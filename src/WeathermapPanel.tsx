@@ -48,6 +48,7 @@ import {
   LabelPlacement,
   sanitizeUrl,
   sanitizeImageSource,
+  isLayerVisible,
   aggregateFieldValues,
   getTimeField,
   sampleAtTime,
@@ -1042,7 +1043,24 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Zoom-dependent labels (#179): hide value labels once zoomed out past the
   // configured number of wheel steps.
   const labelHideZoom = wm?.settings?.link?.labelHideZoom ?? 0;
-  const hideValueLabels = labelHideZoom > 0 && renderedZoomScale >= labelHideZoom;
+  // Layer visibility (#269) folds into the same switch rather than adding a
+  // second one, so the two reasons a value label can be hidden stay in one
+  // place. Port labels have no zoom rule, so they read the layer directly.
+  const hideValueLabels =
+    (labelHideZoom > 0 && renderedZoomScale >= labelHideZoom) || !isLayerVisible(wm, 'valueLabels');
+  const showPortLabels = isLayerVisible(wm, 'portLabels');
+
+  // Hiding a layer removes hover surfaces from under the cursor, and an element
+  // that disappears mid-hover never fires its mouseout — which would strand an
+  // open tooltip with no way to dismiss it. Drop any hover state whenever the
+  // layer settings change (#269). Compared during render rather than in an
+  // effect, so the stale tooltip is never painted for a frame.
+  const layersKey = JSON.stringify(wm?.settings?.layers ?? {});
+  const [renderedLayersKey, setRenderedLayersKey] = useState(layersKey);
+  if (layersKey !== renderedLayersKey) {
+    setRenderedLayersKey(layersKey);
+    setHoveredLink(null as unknown as HoveredLink);
+  }
 
   // VIA-chain data collection for rendering (#201): a segment leaving a
   // connection node displays the incoming link's A-side data. Resolved once
@@ -1793,6 +1811,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         )}
         {hoveredLink ? (
           <div
+            data-testid="weathermap-link-tooltip"
             style={{
               top: hoveredLink.mouseY - 10,
               left: hoveredLink.mouseX + 14,
@@ -2542,7 +2561,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 if (d.nodes[0].id === d.nodes[1].id) {
                   return;
                 }
-                const spots = portLabelLayout()[i];
+                // Hidden port labels skip the layout pass, and its text measuring, entirely.
+                const spots = showPortLabels ? portLabelLayout()[i] : null;
                 const a = spots?.A;
                 const z = spots?.Z;
                 if (!a && !z) {
