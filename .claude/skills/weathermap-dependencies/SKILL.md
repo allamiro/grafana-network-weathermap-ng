@@ -71,6 +71,7 @@ Deliberate pins in the `ignore` list (keep them):
 | `@grafana/data`, `@grafana/runtime`, `@grafana/ui` stay below 12 | The panel builds against the 11.x SDK; `grafanaDependency` is `>=11.0.0`. |
 | React stays below 19 | Grafana supplies React at runtime. |
 | `@types/node` stays below 23 | It tracks the oldest supported runtime, Node 22, so `tsc` rejects APIs Node 22 lacks. |
+| `typescript` stays below 7 | TypeScript 7 (native compiler) has no JS compiler API, which typescript-eslint (peer `<6.1`) and fork-ts-checker load, and it removes `baseUrl`, which `.config/tsconfig.json` sets. |
 | `braces`, `deepmerge` | Vendored copies. |
 
 When Dependabot opens many PRs at once, apply them on one branch and run CI once (see `weathermap-pr-review` §8). Majors that needed real work in the past:
@@ -80,6 +81,8 @@ When Dependabot opens many PRs at once, apply them on one branch and run CI once
 - **`eslint-plugin-react-hooks` 7:** React Compiler rules. `set-state-in-effect`, `refs` and `immutability` warn on 8 existing panel patterns. New code shouldn't add to that list: update refs in effects, not during render.
 - **Jest 30:** brings older `glob`/`minimatch` back, so they get scoped overrides on `@jest/reporters`, `jest-config`, `jest-runtime` and `test-exclude`. Keep `jest-environment-jsdom` on the same major. Its jsdom 26 changes CSS serialization (see `weathermap-regression-tests`).
 - **`@testing-library/jest-dom` 7:** matcher types need a TypeScript reference; `src/jest-dom.d.ts` provides it.
+- **`@grafana/tsconfig` 2:** sets `moduleResolution: "bundler"`, which ts-node rejects beside its `module: "commonjs"` (TS5095), so the webpack config fails to load while typecheck and tests still pass. The root `tsconfig.json` overrides ts-node's options with `moduleResolution: "node"`. Always run `rm -rf dist && npm run build`: a stale `dist/` lets `verify-dist` pass on a failed build.
+- **Security fixes under the Grafana 11 pin:** Dependabot can still open a PR that moves `@grafana/*` to 13 as "ancestor dependencies" of a patched `dompurify` or `i18next`, despite the `>=12` ignore rules (#448 and #451 did, in November–December 2026). Grafana 13's packages are ESM-only and Jest can't load them. Fix the package with an override instead (`dompurify` globally, `i18next` scoped under `@grafana/ui`) and close the PR. Neither package is bundled: Grafana provides `@grafana/*` at runtime.
 - **`@swc/core` 1.16:** requires an absolute `jsc.baseUrl` (`path.resolve(process.cwd(), SOURCE_DIR)` in the webpack config).
 
 ## 6. Node versions

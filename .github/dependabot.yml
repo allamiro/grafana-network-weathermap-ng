@@ -35,6 +35,11 @@ updates:
         versions: ['>=19.0.0']
       - dependency-name: react-dom
         versions: ['>=19.0.0']
+      # TypeScript 7 (the native compiler) has no JS compiler API yet, which
+      # typescript-eslint (peer: typescript < 6.1) and fork-ts-checker load,
+      # and it removes baseUrl, which .config/tsconfig.json sets.
+      - dependency-name: typescript
+        versions: ['>=7.0.0']
       # Patched local copies in vendor/; updated by hand when upstream
       # publishes a fixed release.
       - dependency-name: braces
