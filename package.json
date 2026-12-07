@@ -30,7 +30,7 @@
     "@eslint/compat": "^2.1.1",
     "@grafana/eslint-config": "^10.0.3",
     "@grafana/plugin-e2e": "^4.1.1",
-    "@grafana/tsconfig": "^1.2.0-rc1",
+    "@grafana/tsconfig": "^2.2.0",
     "@playwright/test": "^1.65.2",
     "@stylistic/eslint-plugin": "^6.0.1",
     "@swc/core": "^1.16.22",
@@ -45,7 +45,6 @@
     "@types/lodash": "^4.17.28",
     "@types/lodash.merge": "^4.6.9",
     "@types/node": "^22.20.7",
-    "@types/uuid": "^8.3.0",
     "@typescript-eslint/eslint-plugin": "^8.74.0",
     "@typescript-eslint/parser": "^8.74.0",
     "braces": "file:vendor/braces",
@@ -100,16 +99,17 @@
   "packageManager": "npm@9.6.6",
   "overrides": {
     "serialize-javascript": "7.1.4",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "moment": "2.31.0",
     "js-cookie": "3.0.8",
     "form-data": "4.0.6",
     "@grafana/ui": {
-      "uuid": "11.1.1"
+      "uuid": "11.1.1",
+      "i18next": "^26.3.4"
     },
     "immutable@5.1.5": "5.1.9",
     "@opentelemetry/core": "^2.8.0",
-    "websocket-driver": "0.7.5",
+    "websocket-driver": "0.8.3",
     "protobufjs": "^7.6.5",
     "fast-uri": "^3.1.9",
     "nanoid": "^3.3.18",
@@ -124,7 +124,7 @@
       "react-router": "^7.18.0"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.5"
+      "minimatch": "^11.0.10"
     },
     "deepmerge": "$deepmerge",
     "@jest/reporters": {
@@ -138,7 +138,19 @@
     },
     "test-exclude": {
       "glob": "^14.0.4",
-      "minimatch": "^11.0.5"
+      "minimatch": "^11.0.10"
+    },
+    "jsdom": {
+      "ws": "^8.23.0"
+    },
+    "eslint": {
+      "minimatch": "^11.0.10"
+    },
+    "glob": {
+      "minimatch": "^11.0.10"
+    },
+    "fork-ts-checker-webpack-plugin": {
+      "minimatch": "^11.0.10"
     }
   }
 }
