@@ -32,6 +32,7 @@ import {
   AerospaceIcons,
   VendorIcons,
   CloudIcons,
+  OpticalIcons,
 } from './iconOptions';
 import { finiteOrFallback, getDataFrameName, sanitizeUrl } from 'utils';
 
@@ -328,6 +329,9 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
   const cloudIconsFormatted = CloudIcons.map((t) => {
     return { label: t, value: 'cloud/' + t };
   });
+  const opticalIconsFormatted = OpticalIcons.map((t) => {
+    return { label: t, value: 'optical/' + t };
+  });
 
   let dataWithIds: string[] = [];
   context.data.forEach((d, i) => {
@@ -460,6 +464,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                     options={[
                       { label: 'Cisco Icons', value: 'cisco', options: ciscoIconsFormatted },
                       { label: 'Networking Icons', value: 'networking', options: networkingIconsFormatted },
+                      { label: 'Optical Icons', value: 'optical', options: opticalIconsFormatted },
                       { label: 'Database Icons', value: 'databases', options: databaseIconsFormatted },
                       { label: 'Computer Icons', value: 'computers_monitors', options: computerIconsFormatted },
                       { label: 'Country Flags (circle)', value: 'flags', options: flagIconsFormatted },

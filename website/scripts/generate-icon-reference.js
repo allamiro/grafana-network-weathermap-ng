@@ -37,6 +37,26 @@ const RACK_DESCRIPTIONS = {
   'fiber-patch-panel-1u': '1U fiber patch panel with 12 LC duplex pairs',
 };
 
+const OPTICAL_DESCRIPTIONS = {
+  roadm: 'ROADM: reconfigurable add/drop and express node of a DWDM network',
+  oadm: 'OADM: fixed add/drop site on a DWDM line or ring',
+  amplifier: 'Optical amplifier (EDFA): in-line, booster and pre-amp sites',
+  'raman-amplifier': 'Raman amplifier: long spans, pumped against the signal',
+  'mux-demux': 'Mux / demux (DWDM filter): wavelengths onto and off one fiber',
+  'optical-switch': 'Optical switch / cross-connect (OXC): protection and restoration switching',
+  transponder: 'Transponder: turns a client signal into a DWDM wavelength',
+  muxponder: 'Muxponder: several client signals onto one wavelength',
+  olt: 'OLT: the PON head end',
+  splitter: 'Passive optical splitter (1:N): PON distribution',
+  ont: 'ONT: the home fiber terminal (FTTH)',
+  onu: 'ONU unit: desktop or cabinet PON customer end (SFU, SBU for businesses, CBU for cell sites)',
+  mdu: 'MDU / MxU: multi-dwelling ONU in a building (FTTB) or street cabinet (FTTC)',
+  otdr: 'OTDR / fiber monitor: fiber test and monitoring points',
+  odf: 'Optical distribution frame (ODF): fiber patching sites',
+  'splice-closure': 'Splice closure: outside-plant fiber joints',
+  transceiver: 'Pluggable transceiver (SFP, QSFP, coherent ZR): module and DOM maps',
+};
+
 const AEROSPACE_DESCRIPTIONS = {
   airplane: 'Aircraft (top view) — air routes, in-flight connectivity',
   helicopter: 'Helicopter (side view)',
@@ -83,11 +103,13 @@ function grid(set, names, { dark = false, iconWidth = 44 } = {}) {
   return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;" markdown="0">\n${cells}\n</div>`;
 }
 
-function descTable(set, names, descriptions) {
+function descTable(set, names, descriptions, { iconWidth } = {}) {
+  // icons without an intrinsic size (the optical set) get a fixed width
+  const size = iconWidth ? `width:${iconWidth}px;height:auto;` : 'max-width:170px;height:auto;';
   const rows = names
     .map(
       (n) =>
-        `<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/${set}/${n}.svg" alt="${n}" style="max-width:170px;height:auto;"></td><td><code>${set}/${n}</code></td><td>${descriptions[n] || ''}</td></tr>`
+        `<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/${set}/${n}.svg" alt="${n}" style="${size}"></td><td><code>${set}/${n}</code></td><td>${descriptions[n] || ''}</td></tr>`
     )
     .join('\n');
   return `<table markdown="0">\n<thead><tr><th>Icon</th><th>Id</th><th>Description</th></tr></thead>\n<tbody>\n${rows}\n</tbody>\n</table>`;
@@ -97,7 +119,9 @@ function descTable(set, names, descriptions) {
 
 const sets = {
   networking: list('networking'),
+  optical: list('optical'),
   rack: list('rack'),
+  cloud: list('cloud'),
   vendors: list('vendors'),
   aerospace: list('aerospace'),
   platforms: list('platforms'),
@@ -139,6 +163,20 @@ ${grid('networking', sets.networking)}
 
 ---
 
+## Optical (${sets.optical.length})
+
+Optical network equipment for DWDM, PON and fiber-plant maps, drawn for this
+project in the style of the Cisco symbols so the two sets mix on one map. The
+Cisco set adds an optical amplifier (\`cisco/optical-amplifier\`), DWDM filter
+(\`cisco/dwdm-filter\`), mux (\`cisco/mux\`), optical transport
+(\`cisco/optical-transport\`) and wavelength router (\`cisco/wavelength-router\`);
+fiber ports and SFP cages are under Rack Parts. See the
+[optical level map](guide/use-cases.md#14-optical-level-maps-dbm) use case.
+
+${descTable('optical', sets.optical, OPTICAL_DESCRIPTIONS, { iconWidth: 64 })}
+
+---
+
 ## Rack Parts (${sets.rack.length})
 
 Vendor-neutral construction elements for composing rack elevations directly from
@@ -150,10 +188,27 @@ ${descTable('rack', sets.rack, RACK_DESCRIPTIONS)}
 
 ---
 
+## Cloud (${sets.cloud.length})
+
+Cloud provider logos and provider-badged devices for hybrid/cloud topologies.
+Plain names (\`cloud/aws\`) are brand logos (from the CC0-licensed
+[Simple Icons](https://github.com/simple-icons/simple-icons) project, filled
+with the brand color); \`cloud/<provider>-<device>\` names (\`cloud/aws-router\`)
+combine a device shape from the Networking set with the provider logo as a
+corner badge. The official AWS/Azure/GCP architecture icon packs are not
+bundled for licensing reasons — \`scripts/fetch-cloud-icons.sh\` downloads them
+onto your own Grafana instance, where any SVG can be used via a node's Custom
+icon URL. Product names and logos are trademarks of their respective owners,
+used for identification only.
+
+${grid('cloud', sets.cloud, { dark: true })}
+
+---
+
 ## Vendors (${sets.vendors.length})
 
 Network and server hardware vendors — Juniper, F5, Fortinet, Palo Alto,
-MikroTik, Ubiquiti, Huawei, Dell, HP, Lenovo, Supermicro, and more. Plain
+MikroTik, Ubiquiti, Huawei, Dell, HP, Lenovo, Supermicro, VMware, Fujitsu, and more. Plain
 names (\`vendors/juniper\`) are brand logos (from the CC0-licensed
 [Simple Icons](https://github.com/simple-icons/simple-icons) project, filled
 with the brand color); \`vendors/<vendor>-<device>\` names

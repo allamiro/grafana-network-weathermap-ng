@@ -1,6 +1,6 @@
 # Icon Reference
 
-The plugin bundles **1066 icons** across 12 sets, selectable per node in the editor
+The plugin bundles **1084 icons** across 13 sets, selectable per node in the editor
 (**Nodes → Icon**). Every icon has an id of the form `set/name` — that id is what the
 panel stores, and the icon is served from the plugin itself
 (`public/plugins/tamirsuliman-weathermap-panel/icons/<set>/<name>.svg`), so maps need no
@@ -95,6 +95,41 @@ firewalls, servers, buildings, clouds, and more. The workhorse set for topology 
 
 ---
 
+## Optical (17)
+
+Optical network equipment for DWDM, PON and fiber-plant maps, drawn for this
+project in the style of the Cisco symbols so the two sets mix on one map. The
+Cisco set adds an optical amplifier (`cisco/optical-amplifier`), DWDM filter
+(`cisco/dwdm-filter`), mux (`cisco/mux`), optical transport
+(`cisco/optical-transport`) and wavelength router (`cisco/wavelength-router`);
+fiber ports and SFP cages are under Rack Parts. See the
+[optical level map](guide/use-cases.md#14-optical-level-maps-dbm) use case.
+
+<table markdown="0">
+<thead><tr><th>Icon</th><th>Id</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/amplifier.svg" alt="amplifier" style="width:64px;height:auto;"></td><td><code>optical/amplifier</code></td><td>Optical amplifier (EDFA): in-line, booster and pre-amp sites</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/mdu.svg" alt="mdu" style="width:64px;height:auto;"></td><td><code>optical/mdu</code></td><td>MDU / MxU: multi-dwelling ONU in a building (FTTB) or street cabinet (FTTC)</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/mux-demux.svg" alt="mux-demux" style="width:64px;height:auto;"></td><td><code>optical/mux-demux</code></td><td>Mux / demux (DWDM filter): wavelengths onto and off one fiber</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/muxponder.svg" alt="muxponder" style="width:64px;height:auto;"></td><td><code>optical/muxponder</code></td><td>Muxponder: several client signals onto one wavelength</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/oadm.svg" alt="oadm" style="width:64px;height:auto;"></td><td><code>optical/oadm</code></td><td>OADM: fixed add/drop site on a DWDM line or ring</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/odf.svg" alt="odf" style="width:64px;height:auto;"></td><td><code>optical/odf</code></td><td>Optical distribution frame (ODF): fiber patching sites</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/olt.svg" alt="olt" style="width:64px;height:auto;"></td><td><code>optical/olt</code></td><td>OLT: the PON head end</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/ont.svg" alt="ont" style="width:64px;height:auto;"></td><td><code>optical/ont</code></td><td>ONT: the home fiber terminal (FTTH)</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/onu.svg" alt="onu" style="width:64px;height:auto;"></td><td><code>optical/onu</code></td><td>ONU unit: desktop or cabinet PON customer end (SFU, SBU for businesses, CBU for cell sites)</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/optical-switch.svg" alt="optical-switch" style="width:64px;height:auto;"></td><td><code>optical/optical-switch</code></td><td>Optical switch / cross-connect (OXC): protection and restoration switching</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/otdr.svg" alt="otdr" style="width:64px;height:auto;"></td><td><code>optical/otdr</code></td><td>OTDR / fiber monitor: fiber test and monitoring points</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/raman-amplifier.svg" alt="raman-amplifier" style="width:64px;height:auto;"></td><td><code>optical/raman-amplifier</code></td><td>Raman amplifier: long spans, pumped against the signal</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/roadm.svg" alt="roadm" style="width:64px;height:auto;"></td><td><code>optical/roadm</code></td><td>ROADM: reconfigurable add/drop and express node of a DWDM network</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/splice-closure.svg" alt="splice-closure" style="width:64px;height:auto;"></td><td><code>optical/splice-closure</code></td><td>Splice closure: outside-plant fiber joints</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/splitter.svg" alt="splitter" style="width:64px;height:auto;"></td><td><code>optical/splitter</code></td><td>Passive optical splitter (1:N): PON distribution</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/transceiver.svg" alt="transceiver" style="width:64px;height:auto;"></td><td><code>optical/transceiver</code></td><td>Pluggable transceiver (SFP, QSFP, coherent ZR): module and DOM maps</td></tr>
+<tr><td style="background:#14161c;text-align:center;padding:10px;"><img src="../img/icons/optical/transponder.svg" alt="transponder" style="width:64px;height:auto;"></td><td><code>optical/transponder</code></td><td>Transponder: turns a client signal into a DWDM wavelength</td></tr>
+</tbody>
+</table>
+
+---
+
 ## Rack Parts (18)
 
 Vendor-neutral construction elements for composing rack elevations directly from
@@ -164,10 +199,10 @@ used for identification only.
 
 ---
 
-## Vendors (51)
+## Vendors (52)
 
 Network and server hardware vendors — Juniper, F5, Fortinet, Palo Alto,
-MikroTik, Ubiquiti, Huawei, Dell, HP, Lenovo, Supermicro, VMware, and more. Plain
+MikroTik, Ubiquiti, Huawei, Dell, HP, Lenovo, Supermicro, VMware, Fujitsu, and more. Plain
 names (`vendors/juniper`) are brand logos (from the CC0-licensed
 [Simple Icons](https://github.com/simple-icons/simple-icons) project, filled
 with the brand color); `vendors/<vendor>-<device>` names
@@ -186,6 +221,7 @@ trademarks of their respective owners, used for identification only.
 <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;padding:10px 6px;border:1px solid rgba(128,128,128,.25);border-radius:6px;text-align:center;background:#14161c;"><img src="../img/icons/vendors/fortinet.svg" alt="fortinet" style="width:44px;max-width:100%;height:auto;" loading="lazy"><code style="font-size:.62rem;word-break:break-all;">fortinet</code></div>
 <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;padding:10px 6px;border:1px solid rgba(128,128,128,.25);border-radius:6px;text-align:center;background:#14161c;"><img src="../img/icons/vendors/fortinet-firewall.svg" alt="fortinet-firewall" style="width:44px;max-width:100%;height:auto;" loading="lazy"><code style="font-size:.62rem;word-break:break-all;">fortinet-firewall</code></div>
 <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;padding:10px 6px;border:1px solid rgba(128,128,128,.25);border-radius:6px;text-align:center;background:#14161c;"><img src="../img/icons/vendors/fortinet-switch.svg" alt="fortinet-switch" style="width:44px;max-width:100%;height:auto;" loading="lazy"><code style="font-size:.62rem;word-break:break-all;">fortinet-switch</code></div>
+<div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;padding:10px 6px;border:1px solid rgba(128,128,128,.25);border-radius:6px;text-align:center;background:#14161c;"><img src="../img/icons/vendors/fujitsu.svg" alt="fujitsu" style="width:44px;max-width:100%;height:auto;" loading="lazy"><code style="font-size:.62rem;word-break:break-all;">fujitsu</code></div>
 <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;padding:10px 6px;border:1px solid rgba(128,128,128,.25);border-radius:6px;text-align:center;background:#14161c;"><img src="../img/icons/vendors/hp.svg" alt="hp" style="width:44px;max-width:100%;height:auto;" loading="lazy"><code style="font-size:.62rem;word-break:break-all;">hp</code></div>
 <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;padding:10px 6px;border:1px solid rgba(128,128,128,.25);border-radius:6px;text-align:center;background:#14161c;"><img src="../img/icons/vendors/hp-server.svg" alt="hp-server" style="width:44px;max-width:100%;height:auto;" loading="lazy"><code style="font-size:.62rem;word-break:break-all;">hp-server</code></div>
 <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;padding:10px 6px;border:1px solid rgba(128,128,128,.25);border-radius:6px;text-align:center;background:#14161c;"><img src="../img/icons/vendors/hp-switch.svg" alt="hp-switch" style="width:44px;max-width:100%;height:auto;" loading="lazy"><code style="font-size:.62rem;word-break:break-all;">hp-switch</code></div>

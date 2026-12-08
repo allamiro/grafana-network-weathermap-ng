@@ -75,6 +75,51 @@ test('status color target radios have stable per-node ids (#162)', async () => {
   }
 });
 
+// #467: the optical set is a category of its own in the icon picker, and the
+// picker's search finds its icons by name.
+describe('optical icons in the picker (#467)', () => {
+  const openIconPicker = async (initial: Weathermap) => {
+    const picker = screen.getAllByRole('combobox')[0];
+    fireEvent.keyDown(picker, { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByText('Node A'));
+    fireEvent.click(screen.getByText('Icon'));
+    const nodeA = initial.nodes.find((n) => n.label === 'Node A')!;
+    return document.getElementById(`nwm-node-icon-${nodeA.id}`) as HTMLInputElement;
+  };
+
+  test('searching "roadm" shows it under Optical Icons and selecting it stores the optical path', async () => {
+    const initial = getData(theme);
+    const spy = jest.fn();
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+    const input = await openIconPicker(initial);
+
+    fireEvent.change(input, { target: { value: 'roadm' } });
+    expect(await screen.findByText('Optical Icons')).toBeInTheDocument();
+    // the search narrows the list: other sets' groups are gone
+    expect(screen.queryByText('Networking Icons')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('roadm'));
+
+    const nodeA = spy.mock.calls[spy.mock.calls.length - 1][0].nodes.find(
+      (n: { label: string }) => n.label === 'Node A'
+    );
+    expect(nodeA.nodeIcon.name).toBe('optical/roadm');
+    expect(nodeA.nodeIcon.src).toBe('public/plugins/tamirsuliman-weathermap-panel/icons/optical/roadm.svg');
+  });
+
+  test('searching "amplifier" finds the optical amplifiers next to the Cisco one', async () => {
+    const initial = getData(theme);
+    render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
+    const input = await openIconPicker(initial);
+
+    fireEvent.change(input, { target: { value: 'amplifier' } });
+    expect(await screen.findByText('Optical Icons')).toBeInTheDocument();
+    expect(screen.getByText('Cisco Icons')).toBeInTheDocument();
+    for (const name of ['amplifier', 'raman-amplifier', 'optical-amplifier']) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+    }
+  });
+});
+
 // #200: blank numeric inputs must not write NaN into node positions.
 describe('number inputs do not store NaN (#200)', () => {
   const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];

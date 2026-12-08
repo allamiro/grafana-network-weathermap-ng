@@ -28,7 +28,7 @@ The **Label** is the text shown on/under the node. Leave it blank (and use an ic
 
 Under a node's options you can choose an **icon**:
 
-- **Preset icons** — Cisco, generic networking, database, and computer icon sets are bundled.
+- **Preset icons** — 13 bundled sets: Cisco, networking, optical, rack parts, cloud, vendors, aerospace, platforms, programming languages, computers & monitors, databases, and country flags (circle and square). See the [Icon Reference](../icons.md).
 - **Custom Icon** — choose *Custom Icon* and paste an image URL.
 
 !!! warning "Custom icon URLs are validated"
