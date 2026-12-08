@@ -186,7 +186,7 @@ It applies to every value display mode (Last, Average, Min, Max, 95th Percentile
 - **Scale Unit** = `dBm`, so the legend reads `-41 dBm to -36 dBm`.
 
 !!! tip "Readings between -1 and 1 dBm"
-    Grafana's built-in `dBm` unit adds SI prefixes below 1 dBm in magnitude, so `-0.5` reads `-500 mdBm`. If your levels sit near 0 dBm, type the custom unit `suffix:dBm` in the unit picker instead and set **Link Value Decimal Places** (e.g. `1`): `-0.5` then reads `-0.5 dBm`.
+    The panel shows `dBm` as a plain number, so `-0.5` reads `-0.5 dBm`, never `-500 mdBm` (Grafana's own `dBm` unit adds SI prefixes; the panel doesn't, since 1.6.28, [#466](https://github.com/allamiro/grafana-network-weathermap-ng/issues/466)). Set **Link Value Decimal Places** (e.g. `1`): with automatic decimals Grafana shows readings under 1 with three places (`-0.500 dBm`).
 
 Bandwidth and link status queries are unaffected. Existing maps don't have the option, so they render exactly as before. See the [optical level map recipe](use-cases.md#14-optical-level-maps-dbm).
 
