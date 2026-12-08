@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Generate the InfluxDB and Elasticsearch variants of the WAN Utilization
-demo dashboard (#253).
+"""Generate the per-datasource variants of the WAN Utilization demo dashboard
+(#253): InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL and Graphite.
 
 The weathermap binds series by display name, and the bridge tags every
 sample with the exact display names the Prometheus dashboards use — so the
@@ -139,10 +139,24 @@ mysql = make(
       "datasource": {"uid": "mysql-wm"}}],
 )
 
+# Graphite (#462): the bridge writes tagged series `wm;series=<name>` with each
+# space sent as `__` (the plaintext protocol splits on whitespace).
+# aliasByTags names every series by its tag value and aliasSub turns `__` back
+# into spaces, so the display names match the copied bindings verbatim.
+GRAPHITE = "aliasSub(aliasByTags(seriesByTag('name=wm'), 'series'), '__', ' ')"
+
+graphite = make(
+    "wm-wan-graphite",
+    "WAN Demo — Utilization (Graphite)",
+    "graphite-wm",
+    [{"refId": "A", "target": GRAPHITE, "textEditor": True,
+      "datasource": {"uid": "graphite-wm"}}],
+)
+
 for name, d in (
     ("wm-wan-influx.json", influx), ("wm-wan-elastic.json", elastic),
     ("wm-wan-zabbix.json", zabbix), ("wm-wan-postgres.json", postgres),
-    ("wm-wan-mysql.json", mysql),
+    ("wm-wan-mysql.json", mysql), ("wm-wan-graphite.json", graphite),
 ):
     json.dump(d, open(f"grafana/dashboards/{name}", "w"), indent=2)
     print("wrote", name)

@@ -1,10 +1,17 @@
 # Testing Environment
 
-This docker-compose provides three containers for testing the network weathermap plugin end-to-end.
+This docker-compose runs the network weathermap plugin end-to-end against simulated data.
+
+The core services, enough for every Prometheus demo dashboard:
 
 1. **Grafana** — Runs Grafana 12.x (configurable) with the plugin loaded from the local `dist/` build output
 2. **Prometheus** — Scrapes the exporter for test metrics
 3. **Exporter** — A Prometheus exporter that generates fake bandwidth data and a full simulated WAN
+
+The data-source services, for the per-data-source dashboards (see [Data-source dashboards](#data-source-dashboards)):
+
+- **Bridge** — Scrapes the exporter and writes the same samples, under the same series names, to every backend below
+- **InfluxDB** 2.7 (`:8086`), **Elasticsearch** 8.14 (`:9200`), **Zabbix** 7.0 (server, web UI on `:8081`, its own PostgreSQL), **PostgreSQL** 16 (`:5432`), **MySQL** 8.0 (`:3306`) and **Graphite** 1.1 (graphite-web on `:8180`)
 
 ## Prerequisites
 
@@ -19,11 +26,20 @@ npm run build
 
 ```bash
 cd testing
-docker compose build
-docker compose up
+docker compose up --build grafana prometheus exporter   # Prometheus dashboards only
+docker compose up --build                               # everything, including every data source
 ```
 
-Grafana will be available at `http://localhost:3101`. Five dashboards are provisioned, connected to the Prometheus data source.
+Grafana will be available at `http://localhost:3101` with anonymous Admin access. Every dashboard in `grafana/dashboards/` is provisioned, and every data source in `grafana/provisioning/datasources/`.
+
+To try one data source without starting the rest, start the core services and that backend, then the bridge without its dependencies. It logs a retry for each backend that isn't running and keeps writing to the rest:
+
+```bash
+docker compose up -d --wait --build grafana prometheus exporter graphite
+docker compose up -d --no-deps --build bridge
+```
+
+`--wait` holds until Graphite passes its health check. `--no-deps` skips the bridge's own wait for it, and if the bridge writes before graphite-web is up, some series stay missing from `seriesByTag()` for a long time.
 
 To test against a specific Grafana version:
 
@@ -55,11 +71,28 @@ GRAFANA_VERSION=12.0.0 docker compose up --build
 | **WAN Demo — Drag & Arrange (editing playground)** | The WAN map with three nodes deliberately parked where they crowd their neighbours and drag their links across each other. Only the layout is wrong, so it is a safe place to practise node dragging and watch it commit; grid snapping and guides are on. |
 | **WAN Demo — Port Label Positioning** | The WAN map with per-side **Port Label Offset %** (along the link axis) and **Port Label Distance** (perpendicular) set on every interface label, lifting each one clear of its node icon. |
 
+## Data-source dashboards
+
+The same *WAN Demo — Utilization* map, once per data source. The bridge writes identical samples under identical series names to each backend, so every one of these renders the same map with the same numbers, and only the panel's query differs. The [Data Sources guide](../website/docs/guide/datasources.md) explains each query.
+
+| Dashboard | Data source | Query |
+|---|---|---|
+| **WAN Demo — Utilization** | Prometheus | `wm_link_bps` etc., one query per metric with a legend format |
+| **WAN Demo — Utilization (InfluxDB)** | InfluxDB 2 (Flux) | One Flux query on measurement `wm`, plus a *Rename by regex* transformation |
+| **WAN Demo — Utilization (Elasticsearch)** | Elasticsearch | Average of `value`, terms on `series.keyword`, date histogram; Max data points 250 |
+| **WAN Demo — Utilization (Zabbix)** | Zabbix | Group `WM`, host `wm-sim`, item `/.*/`; data alignment disabled |
+| **WAN Demo — Utilization (PostgreSQL)** | PostgreSQL | `SELECT "time", value, series AS metric FROM wm_metrics …` in Time series format |
+| **WAN Demo — Utilization (MySQL)** | MySQL | The same query with backtick identifiers |
+| **WAN Demo — Utilization (Graphite)** | Graphite | `aliasSub(aliasByTags(seriesByTag('name=wm'), 'series'), '__', ' ')` |
+
+They are generated from the Prometheus dashboard by `scripts/generate-datasource-dashboards.py` (run it from `testing/`).
+
 The WAN dashboards are generated — do not hand-edit them. To change the topology
 or scenarios, edit and re-run:
 
 ```bash
 node testing/scripts/generate-scenario-dashboards.js       # core WAN demos
+(cd testing && python3 scripts/generate-datasource-dashboards.py)  # per-data-source copies of the WAN demo; run after the line above
 python3 testing/scripts/generate-animated-dashboard.py     # animated traffic
 python3 testing/scripts/generate-bgp-dashboards.py         # BGP neighbor map + detail + overview
 python3 testing/scripts/generate-port-label-demo.py        # port label offset + distance

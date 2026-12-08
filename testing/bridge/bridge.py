@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Forward the simulator's Prometheus metrics to InfluxDB and Elasticsearch.
+"""Forward the simulator's Prometheus metrics to every demo datasource.
 
 Scrapes the exporter's /metrics every INTERVAL seconds, computes the same
 series display names the Prometheus demo dashboards use in their legends,
 and writes identical values to:
   - InfluxDB 2.x  (line protocol, measurement "wm", tag "series")
   - Elasticsearch (bulk index wm-metrics: @timestamp, series, value)
+  - Zabbix        (trapper items on host wm-sim, named by series)
+  - PostgreSQL / MySQL (table wm_metrics: time, series, value)
+  - Graphite      (carbon plaintext, tagged series wm;series=<name>)
 
-One source of truth -> three synchronized datasources, so the per-datasource
-demo dashboards render the same map from the same numbers. Stdlib only.
+One source of truth -> every datasource in sync, so the per-datasource demo
+dashboards render the same map from the same numbers.
 """
 import json
 import os
@@ -232,8 +235,29 @@ def my_write(samples, now):
                     (now - datetime.timedelta(minutes=SQL_RETENTION_MIN),))
 
 
+# ---------------------------------------------------------------------------
+# Graphite (#462): carbon's plaintext protocol, one tagged series per display
+# name: `wm;series=<name> <value> <unix-seconds>`. A plaintext line is split on
+# whitespace, so spaces in the display name are sent as GRAPHITE_SPACE and the
+# dashboard query turns them back:
+#   aliasSub(aliasByTags(seriesByTag('name=wm'), 'series'), '__', ' ')
+# Tagged series are stored under a hash, so `/`, `<` and `>` in link names are
+# safe here, unlike in a dotted metric path. No series name contains `__`.
+GRAPHITE_HOST = os.environ.get("GRAPHITE_HOST", "graphite")
+GRAPHITE_PORT = int(os.environ.get("GRAPHITE_PORT", "2003"))
+GRAPHITE_SPACE = "__"
+
+
+def graphite_write(samples, ts):
+    lines = "".join(
+        f"wm;series={s.replace(' ', GRAPHITE_SPACE)} {v} {ts}\n" for s, v in samples
+    )
+    with socket.create_connection((GRAPHITE_HOST, GRAPHITE_PORT), timeout=10) as sock:
+        sock.sendall(lines.encode())
+
+
 def main():
-    print(f"bridge: {EXPORTER} -> {INFLUX} + {ES} every {INTERVAL}s", flush=True)
+    print(f"bridge: {EXPORTER} -> {INFLUX} + {ES} + zabbix + postgres + mysql + graphite every {INTERVAL}s", flush=True)
     while True:
         try:
             samples = scrape()
@@ -295,6 +319,12 @@ def main():
         except Exception as e:
             _reset_my()
             print(f"mysql write error (will retry): {e}", flush=True)
+
+        try:
+            graphite_write(samples, int(ts_ns // 1_000_000_000))
+            ok.append("graphite")
+        except Exception as e:
+            print(f"graphite write error (will retry): {e}", flush=True)
 
         print(f"forwarded {len(samples)} samples -> {'+'.join(ok) or 'none'}", flush=True)
         time.sleep(INTERVAL)

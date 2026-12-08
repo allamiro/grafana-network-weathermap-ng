@@ -74,12 +74,15 @@ body:
     id: datasource
     attributes:
       label: Data source
+      description: Every data source named here has a demo dashboard in the test stack; see the Data Sources guide for the query setup.
       options:
         - Prometheus
         - InfluxDB
         - Zabbix
-        - Graphite
         - Elasticsearch
+        - PostgreSQL
+        - MySQL
+        - Graphite
         - Other / multiple (say which in the description)
         - No data source (topology-only map)
     validations:
