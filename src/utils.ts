@@ -1,6 +1,6 @@
 import { DataFrame, Field, FieldType, FormattedValue, GrafanaTheme2, getFieldDisplayName } from '@grafana/data';
 import merge from 'lodash.merge';
-import { Anchor, DrawnNode, Link, Node, Position, ValueMappingMode, Weathermap } from 'types';
+import { Anchor, DrawnNode, Link, Node, Position, Threshold, ValueMappingMode, Weathermap } from 'types';
 import { v4 as uuidv4 } from 'uuid';
 
 export const CURRENT_VERSION = 14;
@@ -298,6 +298,17 @@ export function handleFileUploadErrors(files: FileList | null): void {
  */
 export function finiteOrFallback(value: number, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
+}
+
+/**
+ * Color-scale thresholds ordered low to high, as a new array (#461). The color
+ * lookup and the legend both assume ascending order, which the editor keeps
+ * but hand-edited or provisioned JSON does not guarantee. Signed-value maps
+ * use this so a scale like [0, -41, -100, -36] still reads correctly; the
+ * saved array is never reordered in place.
+ */
+export function sortThresholds(scale: Threshold[] | null | undefined): Threshold[] {
+  return [...(scale ?? [])].sort((a, b) => a.percent - b.percent);
 }
 
 /**

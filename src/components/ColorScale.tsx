@@ -3,6 +3,7 @@ import { getValueFormat, GrafanaTheme2 } from '@grafana/data';
 import { css, cx } from '@emotion/css';
 import React from 'react';
 import { Threshold, WeathermapSettings } from 'types';
+import { sortThresholds } from 'utils';
 
 // Format an absolute threshold value for the legend. With a scale unit set,
 // route the raw number through Grafana's getValueFormat so it inherits the same
@@ -23,7 +24,12 @@ interface ColorScaleProps {
 
 // TODO: Fix auto-updating to scale that happens before we've had onBlur called on the ColorForm.
 const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
-  const { thresholds, settings } = props;
+  const { settings } = props;
+  // Signed-value maps (#461) list the bands low to high, the order the link
+  // colors are resolved in, even when the saved scale is not sorted. Other
+  // maps keep the saved order, exactly as before.
+  const signedValues = settings.link?.signedValues === true;
+  const thresholds = signedValues ? sortThresholds(props.thresholds) : props.thresholds;
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
 
@@ -95,7 +101,17 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
         {thresholds.map((threshold, i) => {
           const isValueMode = settings.colorScaleMode === 'value';
           let label: string;
-          if (isValueMode) {
+          if (isValueMode && signedValues) {
+            // "-41 dBm to -36 dBm" rather than "-41 dBm – -36 dBm": an en dash
+            // next to a minus sign reads as a subtraction (#461). The top band
+            // is open-ended, so it reads "≥ 0 dBm".
+            const unit = settings.scale.scaleUnit;
+            const current = formatScaleValue(threshold.percent, unit);
+            label =
+              thresholds[i + 1] === undefined
+                ? '≥ ' + current
+                : current + ' to ' + formatScaleValue(thresholds[i + 1].percent, unit);
+          } else if (isValueMode) {
             const unit = settings.scale.scaleUnit;
             const current = formatScaleValue(threshold.percent, unit);
             label =

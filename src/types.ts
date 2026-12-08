@@ -219,6 +219,10 @@ export interface Position {
 
 export interface DrawnLinkSide extends LinkSide {
   currentValue: number;
+  // True when this side's query resolved to a reading (#461). currentValue
+  // stays 0 when it did not, so signed-value maps use this flag to tell
+  // "no data" (n/a, plain link color) from a real reading of 0.
+  hasValue?: boolean;
   currentText: string;
   currentBandwidthText: string;
   currentValueText: string;
@@ -291,6 +295,13 @@ export interface WeathermapSettings {
       font: string;
     };
     showAllWithPercentage: boolean;
+    // Signed link values (#461), for optical levels in dBm, temperatures and
+    // other readings that are not throughput. On: link values keep their sign
+    // in live and timeline modes, thresholds are applied low to high, and a
+    // side with no data shows n/a in the plain link color instead of taking
+    // the color of 0. Absent/false = the throughput behavior (negatives clamp
+    // to 0), so existing maps render unchanged without a migration.
+    signedValues?: boolean;
     defaultUnits?: string;
     linkDecimals?: number;
     valueMappingMode?: ValueMappingMode;

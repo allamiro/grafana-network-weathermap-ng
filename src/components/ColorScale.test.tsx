@@ -175,3 +175,66 @@ test('the scale box uses theme tokens for text and border (#357)', () => {
   expect(box).toHaveStyle({ color: gt.colors.text.primary });
   expect(box).toHaveStyle(`border: 1px solid ${gt.colors.border.weak}`);
 });
+
+// #461: optical level maps use signed thresholds (dBm). With signedValues on,
+// the legend lists the bands low to high whatever order they were saved in,
+// spells ranges as "a to b" (an en dash next to a minus sign, "-41 – -36",
+// reads as a subtraction), and labels the open-ended top band "≥ a".
+describe('signed value legend (#461)', () => {
+  const opticalThresholds = [
+    { color: '#9900ff', percent: 0 },
+    { color: '#ff9900', percent: -41 },
+    { color: '#ff0000', percent: -100 },
+    { color: '#00ff00', percent: -36 },
+  ];
+  const signedSettings = (unit?: string) => {
+    const settings = structuredClone(getData(theme).settings);
+    settings.colorScaleMode = 'value';
+    settings.link.signedValues = true;
+    settings.scale.scaleUnit = unit;
+    return settings;
+  };
+  const items = () => screen.getAllByTestId('scale-item');
+
+  test('bands are sorted low to high with signed dBm labels', () => {
+    render(<ColorScale thresholds={opticalThresholds} settings={signedSettings('dBm')} />);
+    expect(items().map((i) => i.textContent)).toEqual([
+      '-100 dBm to -41 dBm',
+      '-41 dBm to -36 dBm',
+      '-36 dBm to 0 dBm',
+      '≥ 0 dBm',
+    ]);
+  });
+
+  test('each swatch keeps the color of its own band after sorting', () => {
+    render(<ColorScale thresholds={opticalThresholds} settings={signedSettings('dBm')} />);
+    const swatches = items().map((i) => i.firstElementChild!);
+    expect(swatches[0]).toHaveStyle({ backgroundColor: '#ff0000' });
+    expect(swatches[1]).toHaveStyle({ backgroundColor: '#ff9900' });
+    expect(swatches[2]).toHaveStyle({ backgroundColor: '#00ff00' });
+    expect(swatches[3]).toHaveStyle({ backgroundColor: '#9900ff' });
+  });
+
+  test('without a scale unit the signed bounds are bare numbers', () => {
+    render(<ColorScale thresholds={opticalThresholds} settings={signedSettings()} />);
+    expect(items().map((i) => i.textContent)).toEqual(['-100 to -41', '-41 to -36', '-36 to 0', '≥ 0']);
+  });
+
+  test('the saved thresholds array is not reordered in place', () => {
+    const thresholds = structuredClone(opticalThresholds);
+    render(<ColorScale thresholds={thresholds} settings={signedSettings('dBm')} />);
+    expect(thresholds.map((t) => t.percent)).toEqual([0, -41, -100, -36]);
+  });
+
+  test('value mode without signedValues keeps the pre-#461 labels and order', () => {
+    const settings = signedSettings('dBm');
+    delete settings.link.signedValues;
+    render(<ColorScale thresholds={opticalThresholds} settings={settings} />);
+    expect(items().map((i) => i.textContent)).toEqual([
+      '0 dBm – -41 dBm',
+      '-41 dBm – -100 dBm',
+      '-100 dBm – -36 dBm',
+      '-36 dBm+',
+    ]);
+  });
+});

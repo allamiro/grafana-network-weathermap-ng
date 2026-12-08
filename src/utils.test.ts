@@ -2,6 +2,7 @@ import { FieldType, toDataFrame } from '@grafana/data';
 import { defaultNodes, getData, legacyWeathermap, theme } from 'testData';
 import { DrawnNode, Weathermap } from 'types';
 import {
+  sortThresholds,
   addViaToLink,
   buildQueryOptions,
   formatValueText,
@@ -1860,4 +1861,26 @@ test('the value series is the first numeric field, not fields[1] (#53)', () => {
   });
   expect(getValueSeries(f, [f]).map((s) => s.field.name)).toEqual(['bps']);
   expect(getDataFrameName(f, [f])).toBe('core tx');
+});
+
+// #461: signed-value maps resolve colors and the legend low to high, whatever
+// order the saved (possibly hand-edited) scale is in.
+describe('sortThresholds (#461)', () => {
+  test('orders negative and positive stops ascending without touching the input', () => {
+    const scale = [
+      { percent: 0, color: 'purple' },
+      { percent: -41, color: 'orange' },
+      { percent: -100, color: 'red' },
+      { percent: -36, color: 'green' },
+    ];
+    const sorted = sortThresholds(scale);
+    expect(sorted.map((t) => t.color)).toEqual(['red', 'orange', 'green', 'purple']);
+    expect(sorted).not.toBe(scale);
+    expect(scale.map((t) => t.percent)).toEqual([0, -41, -100, -36]);
+  });
+
+  test('a missing scale is an empty list', () => {
+    expect(sortThresholds(undefined)).toEqual([]);
+    expect(sortThresholds(null)).toEqual([]);
+  });
 });
