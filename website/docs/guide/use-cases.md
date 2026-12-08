@@ -26,7 +26,7 @@ End-to-end recipes that combine the options into real dashboards. Each assumes y
    - **Z Side Query** = the reverse direction Z→A. Use either `BKB-CARPINA`'s *bits sent* **or** `SW-CORE`'s *bits received* (both represent Z→A) — not `BKB-CARPINA`'s *bits received*, which is the same A→Z direction as the A side; **Z Bandwidth #** = same capacity.
 3. Set **A Direction Label** = `Outbound`, **Z Direction Label** = `Inbound`.
 4. Add **Port Labels** (e.g. `Eth-Trunk12`) so the physical interface is visible.
-5. Give each node an **Icon** — the plugin bundles 680+ icons across Cisco, networking, database, computer, **country flag** (ISO 3166, circle style), and **rack part** (faceplates, PSU, fans, PDU, ports) sets, plus custom icon URLs.
+5. Give each node an **Icon** — the plugin bundles 1084 icons in 13 sets, including Cisco, networking, **optical** (ROADM, amplifier, transponder, OLT, ONU, splitter and more), vendors, cloud, database, computer, **country flags** (ISO 3166, circle and square) and **rack parts** (faceplates, PSU, fans, PDU, ports), plus custom icon URLs. See the [Icon Reference](../icons.md).
 6. Color scale: `0→green, 50→yellow, 80→orange, 95→red` with **Color Scale Mode = percent**.
 
 Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
@@ -269,7 +269,7 @@ Bind it in the link editor: **A/Z Side Query** = the direction's bits/sec, **A/Z
 
 **Goal:** see the receive power of every fiber direction at a glance on a WDM or DWDM network, and spot links that are degrading or out of range. Optical power is a signed reading in dBm, usually negative (e.g. `-23 dBm`), occasionally `0` or positive.
 
-1. Build the topology as in scenario 1. For each link, bind **A Side Query** to the receive power measured at the **Z** end (the light that traveled A→Z) and **Z Side Query** to the receive power at the **A** end. Bandwidth isn't used; leave it at `0`.
+1. Build the topology as in scenario 1, with icons from the **Optical** set (`optical/roadm` and `optical/oadm` for add/drop sites, `optical/amplifier` for amplifier huts, `optical/transponder` at the ends). For each link, bind **A Side Query** to the receive power measured at the **Z** end (the light that traveled A→Z) and **Z Side Query** to the receive power at the **A** end. Bandwidth isn't used; leave it at `0`.
 2. **Panel Options → Link Options → Signed Values** = on. Without it, negative readings show as `0` because link values are treated as throughput.
 3. **Default Link Units** (or each link's **Link Units**) = `dBm` (*Energy → Decibel-milliwatt*). Labels read `-23 dBm`, and readings near 0 dBm read `-0.5 dBm`, never `-500 mdBm`. Set **Link Value Decimal Places** = `1`.
 4. **Color Scale Mode = Absolute Value**, **Scale Unit** = `dBm`, and thresholds such as:

@@ -1049,6 +1049,7 @@ export const VendorIcons = [
   'fortinet',
   'fortinet-firewall',
   'fortinet-switch',
+  'fujitsu',
   'hp',
   'hp-server',
   'hp-switch',
@@ -1115,4 +1116,26 @@ export const CloudIcons = [
   'gcp-router',
   'gcp-server',
   'gcp-switch',
+];
+
+// Optical network equipment (#467), drawn for this project in the style of
+// the Cisco symbols by scripts/generate-optical-icons.js.
+export const OpticalIcons = [
+  'amplifier',
+  'mdu',
+  'mux-demux',
+  'muxponder',
+  'oadm',
+  'odf',
+  'olt',
+  'ont',
+  'onu',
+  'optical-switch',
+  'otdr',
+  'raman-amplifier',
+  'roadm',
+  'splice-closure',
+  'splitter',
+  'transceiver',
+  'transponder',
 ];

@@ -26,7 +26,7 @@ Each **link** has two sides, A and Z, and each side is driven by one query from 
 
 Every side gets a bandwidth (a fixed number or another query), and the link segment is colored by the **color scale** — either percentage of bandwidth or absolute thresholds.
 
-**Nodes** are the endpoints: label them, give them icons (networking, server, database, and computer icon sets are bundled), and optionally color them from a status metric.
+**Nodes** are the endpoints: label them, give them icons (13 bundled sets, including Cisco, networking, optical, vendors, cloud, databases and country flags), and optionally color them from a status metric.
 
 ## Setting up a map
 

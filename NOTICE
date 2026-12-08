@@ -27,3 +27,7 @@ CC0 1.0 Universal.
 
 Product names and logos are trademarks of their respective owners and are
 used for identification only.
+
+The optical equipment icons (src/icons/optical) are original drawings made
+for this project (scripts/generate-optical-icons.js) in the style of the
+bundled Cisco symbols, and are covered by this project's license.

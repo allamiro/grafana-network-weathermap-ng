@@ -86,8 +86,8 @@ Classic weathermap design language, so teams migrating from the old tooling feel
 </td>
 <td valign="top">
 
-**🖼️ 1066 bundled icons**<br>
-Twelve icon sets served by the plugin itself — no external image hosting, air-gap friendly.
+**🖼️ 1084 bundled icons**<br>
+Thirteen icon sets served by the plugin itself — no external image hosting, air-gap friendly.
 
 </td>
 </tr>
@@ -137,6 +137,7 @@ Twelve icon sets served by the plugin itself — no external image hosting, air-
 
 <img src="src/icons/networking/router.svg" width="42" alt="router">&nbsp;
 <img src="src/icons/cloud/aws.svg" width="42" alt="aws">&nbsp;
+<img src="src/icons/optical/roadm.svg" width="42" alt="roadm">&nbsp;
 <img src="src/icons/cloud/gcp.svg" width="42" alt="gcp">&nbsp;
 <img src="src/icons/cloud/azure.svg" width="42" alt="azure">&nbsp;
 <img src="src/icons/vendors/juniper.svg" width="42" alt="juniper">&nbsp;
@@ -148,16 +149,17 @@ Twelve icon sets served by the plugin itself — no external image hosting, air-
 <img src="src/icons/flags/us.svg" width="42" alt="us flag">&nbsp;
 <img src="src/icons/flags/de.svg" width="42" alt="de flag">
 
-**1066 icons · 12 sets** — every one served by the plugin itself
+**1084 icons · 13 sets** — every one served by the plugin itself
 
 ![Cisco](https://img.shields.io/badge/Cisco-289-1BA0D7?style=flat-square)
 ![Flags](https://img.shields.io/badge/Country_Flags-522-4E9F3D?style=flat-square)
 ![Networking](https://img.shields.io/badge/Networking-72-5C7CFA?style=flat-square)
-![Vendors](https://img.shields.io/badge/Vendors-49-E8590C?style=flat-square)
+![Vendors](https://img.shields.io/badge/Vendors-52-E8590C?style=flat-square)
 ![Databases](https://img.shields.io/badge/Databases-48-B197FC?style=flat-square)
 ![Languages](https://img.shields.io/badge/Languages-22-F59F00?style=flat-square)
 ![Cloud](https://img.shields.io/badge/Cloud-18-FF9900?style=flat-square)
 ![Rack](https://img.shields.io/badge/Rack_Parts-18-868E96?style=flat-square)
+![Optical](https://img.shields.io/badge/Optical-17-0E6F9C?style=flat-square)
 ![Computers](https://img.shields.io/badge/Computers-12-63E6BE?style=flat-square)
 ![Platforms](https://img.shields.io/badge/Platforms-9-326CE5?style=flat-square)
 ![Aerospace](https://img.shields.io/badge/Aerospace-5-D6336C?style=flat-square)
