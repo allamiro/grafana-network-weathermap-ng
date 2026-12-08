@@ -2,7 +2,6 @@ name: ✨ Feature request
 description: A new capability, option, icon set, or integration
 title: "feature: "
 labels: [enhancement]
-assignees: [allamiro]
 body:
   - type: markdown
     attributes:
@@ -49,6 +48,32 @@ body:
     attributes:
       label: Workarounds or alternatives you've considered
       placeholder: Currently we duplicate the panel and filter, but...
+
+  - type: markdown
+    attributes:
+      value: "### Contributing and support"
+
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you like to contribute this feature yourself?
+      description: Open a pull request with your change and it will be reviewed with you before it's merged. See [CONTRIBUTING.md](https://github.com/allamiro/grafana-network-weathermap-ng/blob/main/CONTRIBUTING.md) to get started.
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: donate
+    attributes:
+      label: Have you donated, or would you like to donate, to support development?
+      description: Through [Buy Me a Coffee](https://buymeacoffee.com/pcileky2q) (no account needed) or [GitHub Sponsors](https://github.com/sponsors/allamiro). Either answer is fine; every report is handled the same way.
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
 
   - type: checkboxes
     id: checks
