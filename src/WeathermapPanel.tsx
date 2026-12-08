@@ -507,7 +507,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   function generateDrawnLinks(
     linkList: Link[],
     frameMap: Map<string, number>,
-    rawMap: Map<string, number | undefined>
+    signedMap: Map<string, number | undefined>
   ): DrawnLink[] {
     // Reset the per-anchor fill counters once per pass. Resetting inside
     // generateDrawnLink at index 0 was skipped whenever the first saved link
@@ -524,7 +524,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       return n;
     });
     return linkList.filter(isDrawableLink).flatMap((d, i) => {
-      const drawn = generateDrawnLink(d, i, frameMap, rawMap);
+      const drawn = generateDrawnLink(d, i, frameMap, signedMap);
       return drawn ? [drawn] : [];
     });
   }
@@ -533,7 +533,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     d: Link,
     i: number,
     frameMap: Map<string, number>,
-    rawMap: Map<string, number | undefined>
+    signedMap: Map<string, number | undefined>
   ): DrawnLink | null {
     // Callers pass drawable links only; keep the guard so a partial saved
     // link (#392) can never reach the dereferences below.
@@ -598,7 +598,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         // the series has no usable sample; throughput maps keep the clamped
         // value (negatives and all-null series resolve to 0), as before.
         const frameValue = signedValues
-          ? rawMap.get(toReturn.sides[side].query!)
+          ? signedMap.get(toReturn.sides[side].query!)
           : frameMap.get(toReturn.sides[side].query!);
 
         if (frameValue !== undefined) {
@@ -755,10 +755,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Key: display name (from getDataFrameName).
   // dataFrameMap clamps negatives (throughput, bandwidth, link status).
   // rawFrameMap keeps them (tooltip extra metrics such as RSSI, #370).
-  const { dataFrameMap, rawFrameMap } = useMemo(() => {
+  // signedFrameMap is rawFrameMap for signed link values (#461), except that
+  // a scrubbed time before a series' first sample is "no data" rather than
+  // that later sample.
+  const { dataFrameMap, rawFrameMap, signedFrameMap } = useMemo(() => {
     const mode = wm?.settings?.link?.valueMappingMode;
     const values = new Map<string, number>();
     const rawValues = new Map<string, number | undefined>();
+    const signedLinkValues = new Map<string, number | undefined>();
     data.series.forEach((frame) => {
       if (frame.fields.length < 2) {
         return;
@@ -778,6 +782,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             useTimeline && effectiveScrub !== null
               ? sampleAtTime(times, fieldValues, effectiveScrub)
               : aggregateFieldValues(fieldValues, mode, { preserveNegative: true });
+          const signedValue =
+            useTimeline && effectiveScrub !== null
+              ? sampleAtTime(times, fieldValues, effectiveScrub, { strict: true })
+              : rawValue;
           // Duplicate display names (#204): keep the FIRST series' value. The
           // query dropdown de-duplicates by first occurrence (buildQueryOptions)
           // and node status resolution takes the first match, so a last-wins
@@ -787,13 +795,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           if (!values.has(name)) {
             values.set(name, resolvedValue);
             rawValues.set(name, rawValue);
+            signedLinkValues.set(name, signedValue);
           }
         }
       } catch (e) {
         console.warn('Network Weathermap: Error while attempting to access query data.', e);
       }
     });
-    return { dataFrameMap: values, rawFrameMap: rawValues };
+    return { dataFrameMap: values, rawFrameMap: rawValues, signedFrameMap: signedLinkValues };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, wm?.settings?.link?.valueMappingMode, useTimeline, effectiveScrub]);
 
@@ -819,10 +828,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Update links on props/data change
   useEffect(() => {
     if (wm) {
-      setLinks(generateDrawnLinks(wm.links, dataFrameMap, rawFrameMap));
+      setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options, data, nodes, dataFrameMap, rawFrameMap]);
+  }, [options, data, nodes, dataFrameMap, signedFrameMap]);
 
   const zoom = (e: WheelEvent) => {
     // Use the dominant scroll axis so macOS Shift+scroll (which the OS remaps to
@@ -2382,7 +2391,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         })
                       );
                       tempNodes = nodes.slice();
-                      setLinks(generateDrawnLinks(wm.links, dataFrameMap, rawFrameMap));
+                      setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap));
                     },
                     onStop: (e, position) => {
                       // setDraggedNode(null as unknown as DrawnNode);
@@ -2539,7 +2548,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                             generateDrawnLinks(
                               wm.links.map((l) => (l.id === d.id ? { ...l, waypoints: next } : l)),
                               dataFrameMap,
-                              rawFrameMap
+                              signedFrameMap
                             )
                           );
                         }}
@@ -2567,7 +2576,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           wpPointerRef.current = null;
                           wpDragRef.current = null;
                           setWpDrag(null);
-                          setLinks(generateDrawnLinks(wm.links, dataFrameMap, rawFrameMap));
+                          setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap));
                         }}
                         onContextMenu={(e) => {
                           e.preventDefault();

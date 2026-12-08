@@ -206,6 +206,19 @@ describe('signed link values while scrubbing the timeline (#461)', () => {
     expect(labels(container)).toEqual(['-38  dBm', 'n/a']);
     expect(strokes()).toEqual([ORANGE, noDataColor(wm)]);
   });
+
+  test('4. before the first sample there is no reading yet: n/a, not a later value', () => {
+    const { wm, props } = timelineProps();
+    const { container } = render(<WeathermapPanel {...props} />);
+
+    // Home moves the slider to the start of the range (1,000,000), before
+    // either series' first sample (1,200,000). The step-hold lookup used to
+    // fall back to that later -38 dBm reading.
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'Home', keyCode: 36 });
+
+    expect(labels(container)).toEqual(['n/a', 'n/a']);
+    expect(strokes()).toEqual([noDataColor(wm), noDataColor(wm)]);
+  });
 });
 
 // Backward compatibility: without the opt-in, nothing changes. These pin the

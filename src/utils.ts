@@ -576,11 +576,14 @@ export function valueAtTime(
  * without the throughput-specific negative clamp and 0 default. Used for
  * node status (#201), where negative values are legitimate mapping inputs
  * and "no usable sample" must stay distinguishable from a real 0.
+ * With `{ strict: true }` a time before the first sample is also "no usable
+ * sample" (undefined) instead of falling back to the first sample.
  */
 export function sampleAtTime(
   times: Array<number | null | undefined> | null | undefined,
   values: Array<number | null | undefined> | null | undefined,
-  timeMs: number
+  timeMs: number,
+  options?: { strict?: boolean }
 ): number | undefined {
   if (!times || !values || times.length === 0) {
     return undefined;
@@ -599,8 +602,13 @@ export function sampleAtTime(
       break;
     }
   }
-  // Before the first sample: fall back to the first available point.
+  // Before the first sample: fall back to the first available point. Strict
+  // callers (signed link values, #461) get undefined instead: no reading had
+  // been taken yet at that time, so showing a later one would misreport it.
   if (idx === -1) {
+    if (options?.strict) {
+      return undefined;
+    }
     idx = 0;
   }
 

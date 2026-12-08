@@ -428,6 +428,16 @@ describe('sampleAtTime (raw step-hold, no clamping)', () => {
     expect(sampleAtTime(undefined, undefined, 1000)).toBeUndefined();
     expect(sampleAtTime(times, [null, NaN, null], 2000)).toBeUndefined();
   });
+
+  // #461: signed link values must not show a reading taken after the scrubbed
+  // time. The default keeps the first-sample fallback that extra metrics and
+  // node status rely on.
+  test('strict: a time before the first sample is undefined, later times unchanged', () => {
+    expect(sampleAtTime(times, [-38, -23, -20], 900)).toBe(-38);
+    expect(sampleAtTime(times, [-38, -23, -20], 900, { strict: true })).toBeUndefined();
+    expect(sampleAtTime(times, [-38, -23, -20], 1000, { strict: true })).toBe(-38);
+    expect(sampleAtTime(times, [-38, null, -20], 2500, { strict: true })).toBe(-38);
+  });
 });
 
 // #204: duplicate display names must behave deterministically — the dropdown
