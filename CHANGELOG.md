@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.6.28](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.6.28) (2026-12-08)
+
+Optical level maps, dBm readings without SI prefixes, and Graphite tested end to end. No dashboard migration is needed, and the new option is off by default. The one visible change to existing maps is in dBm readings near 0, which now show as plain numbers (`-0.5 dBm` instead of `-500 mdBm`).
+
+### Features
+
+* **Optical level maps: signed link values in dBm** ([#461](https://github.com/allamiro/grafana-network-weathermap-ng/issues/461), [PR #463](https://github.com/allamiro/grafana-network-weathermap-ng/pull/463)). A link showed a negative reading such as −23 dBm as `0 dBm` and colored it as 0, because link values went through the traffic path, which clamps negatives to 0. The new **Signed Values** switch (Panel options → Link Options, off by default) keeps the sign, live and on the timeline. Used with Color Scale Mode = Absolute Value:
+  * thresholds apply low to high, even when the saved scale isn't sorted;
+  * the legend reads `-41 dBm to -36 dBm`, and the top band `≥ 0 dBm`;
+  * a side with no reading shows `n/a` in the plain link color, while a real 0 dBm shows its threshold color;
+  * scrubbing to a time before a series' first sample shows `n/a`, not a later reading.
+
+  Bandwidth, link status and animation are unchanged. The panel options guide and a new "Optical level maps (dBm)" use case cover the setup. Thanks @xenofree for the detailed request.
+
+### Fixed
+
+* **dBm readings near 0 no longer read `-500 mdBm`** ([#466](https://github.com/allamiro/grafana-network-weathermap-ng/issues/466), [PR #471](https://github.com/allamiro/grafana-network-weathermap-ng/pull/471)). Grafana's built-in dBm unit adds SI prefixes as it does for watts, so −0.5 dBm showed as `-500 mdBm` and −1200 dBm as `-1.20 kdBm` on link labels, tooltips, the legend and the tooltip graph's axis. The panel now formats dBm as a plain number everywhere. Labels that were already right are unchanged, and every other unit still uses Grafana's formatting. Set **Link Value Decimal Places** (e.g. `1`): with automatic decimals Grafana shows readings under 1 with three places (`-0.500 dBm`), as for any unit.
+
+### Documentation
+
+* **Graphite is tested end to end** ([#462](https://github.com/allamiro/grafana-network-weathermap-ng/issues/462), [PR #464](https://github.com/allamiro/grafana-network-weathermap-ng/pull/464)). The catalog README and the bug form listed Graphite, but nothing had run the panel against it. The test stack now runs Graphite, fed the same series as every other backend, with a "WAN Demo — Utilization (Graphite)" dashboard; all 40 series the map binds to resolve. The Data Sources guide has a Graphite section (data source settings, a tagged-series query, `aliasByNode`/`alias` for dotted paths, the whitespace limit and carbon's create rate) with a screenshot. The Zabbix note now says data alignment works either way since 1.5.15, the testing README lists every data-source dashboard, and the bug form says each named source has a demo dashboard.
+
 ## [1.6.27](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.6.27) (2026-12-08)
 
 A security and dependency release. The plugin's behaviour is unchanged: the bundle still contains only `uuid` and `lodash.merge` from npm, at the same versions as 1.6.26.
