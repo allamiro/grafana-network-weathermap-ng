@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.6.27](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.6.27) (2026-12-08)
+
+A security and dependency release. The plugin's behaviour is unchanged: the bundle still contains only `uuid` and `lodash.merge` from npm, at the same versions as 1.6.26.
+
+### Security
+
+* **Every open advisory is cleared** ([PR #457](https://github.com/allamiro/grafana-network-weathermap-ng/pull/457)). `npm audit` reports 0 vulnerabilities, and the 17 Dependabot alerts it covered (1 critical, 10 high, 5 moderate, 1 low) are closed. None of these packages is in the plugin bundle: `dompurify` and `i18next` come from Grafana's own `@grafana/data` and `@grafana/ui` at runtime, and the rest are build and test tools. Most patched releases sit outside the ranges their parents ask for, so they're applied as overrides; eslint's and glob's ranges already allowed the patched `minimatch` and only needed the lockfile to move:
+  * `websocket-driver` 0.8.3 (the development live-reload server): [GHSA-v36f-rjg3-3v46](https://github.com/advisories/GHSA-v36f-rjg3-3v46) (critical) and seven high advisories.
+  * `ws` 8.23.1 (jsdom, tests only): [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
+  * `dompurify` 3.5.1: [GHSA-hrxw-jjj6-2g2j](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j), [GHSA-qm7q-q8h9-jg8q](https://github.com/advisories/GHSA-qm7q-q8h9-jg8q).
+  * `i18next` 26.7.2: [GHSA-6jcc-5g8w-32mx](https://github.com/advisories/GHSA-6jcc-5g8w-32mx).
+  * `minimatch` 11.0.10 or later (lint and test tooling): [GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw), [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4), [GHSA-hqmv-qgp3-jx75](https://github.com/advisories/GHSA-hqmv-qgp3-jx75), [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w).
+
+### Dependencies
+
+* **TypeScript 5.9 to 6.0** ([PR #459](https://github.com/allamiro/grafana-network-weathermap-ng/pull/459)): development only. TypeScript 6 no longer loads every `@types` package by default and deprecates `baseUrl`, which the scaffolded `.config/tsconfig.json` sets. The root `tsconfig.json` now names the `node` and `jest` types and sets `ignoreDeprecations: "6.0"`. TypeScript 7 is held back until typescript-eslint supports it.
+* **@grafana/tsconfig 1.2.0-rc1 to 2.2.0** ([PR #457](https://github.com/allamiro/grafana-network-weathermap-ng/pull/457)): development only. The root `tsconfig.json` gives ts-node `moduleResolution: "node"`, which the webpack config needs to load.
+* **Build and test tooling** ([PR #439](https://github.com/allamiro/grafana-network-weathermap-ng/pull/439), [PR #441](https://github.com/allamiro/grafana-network-weathermap-ng/pull/441), [PR #444](https://github.com/allamiro/grafana-network-weathermap-ng/pull/444), [PR #446](https://github.com/allamiro/grafana-network-weathermap-ng/pull/446), [PR #449](https://github.com/allamiro/grafana-network-weathermap-ng/pull/449), [PR #453](https://github.com/allamiro/grafana-network-weathermap-ng/pull/453), [PR #454](https://github.com/allamiro/grafana-network-weathermap-ng/pull/454), [PR #458](https://github.com/allamiro/grafana-network-weathermap-ng/pull/458) and others): Babel 8, jest-dom 8, copy-webpack-plugin 14, style-loader 4, glob 15, @stylistic/eslint-plugin 6, webpack 5.113, ESLint 10.16 and typescript-eslint 8.74, plus routine patch and minor updates. `@types/uuid` is removed because uuid ships its own types.
+* **CI**: `grafana/plugin-actions/build-plugin` 2.0.3 ([PR #452](https://github.com/allamiro/grafana-network-weathermap-ng/pull/452)).
+
+No dashboard migration or new setting is needed.
+
 ## [1.6.26](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.6.26) (2026-11-19)
 
 ### Dependencies

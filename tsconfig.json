@@ -1,5 +1,12 @@
 {
   "extends": "./.config/tsconfig.json",
+  "compilerOptions": {
+    // TypeScript 6 deprecates baseUrl, which the scaffolded .config/tsconfig.json
+    // sets; it keeps working until TypeScript 7 (ignored in dependabot.yml).
+    "ignoreDeprecations": "6.0",
+    // TypeScript 6 no longer loads every @types package by default.
+    "types": ["node", "jest"]
+  },
   "ts-node": {
     "compilerOptions": {
       "module": "commonjs",
