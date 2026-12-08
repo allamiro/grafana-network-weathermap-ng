@@ -74,6 +74,10 @@ import {
   pathGradientStops,
   sortThresholds,
   getUnitFormatter,
+  nodeDrawnBoxes,
+  clearOfBoxes,
+  labelHitsBoxes,
+  Box,
 } from 'utils';
 import MapNode from './components/MapNode';
 import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
@@ -303,9 +307,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // assumes ascending order. Signed maps sort a copy so a hand-edited scale
   // with negative stops still resolves; other maps keep the saved order, so
   // their rendering is exactly as before.
+  const savedScale = wm?.scale;
   const scaleThresholds = useMemo(
-    () => (signedValues ? sortThresholds(wm?.scale) : (wm?.scale ?? [])),
-    [signedValues, wm?.scale]
+    () => (signedValues ? sortThresholds(savedScale) : (savedScale ?? [])),
+    [signedValues, savedScale]
   );
 
   function getScaleColor(current: number, max: number) {
@@ -1059,6 +1064,92 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return d;
   });
 
+  // Link labels never sit inside their own node's box (#476): nodes are
+  // painted over links, so a label there is hidden. A label that already
+  // clears its node keeps its position, so maps without the problem don't
+  // change. Each node's boxes are measured once per render.
+  const nodeBoxCache = new Map<number, Box[]>();
+  // The node as drawn: while it is dragged with the grid on, MapNode and its
+  // links (getMultiLinkPosition) snap it to the grid.
+  const atDrawnPosition = (d: DrawnNode): DrawnNode =>
+    wm.settings.panel.grid.enabled &&
+    draggedNode &&
+    (draggedNode.index === d.index || selectedNodes.find((n) => n.index === d.index))
+      ? {
+          ...d,
+          x: nearestMultiple(d.x, wm.settings.panel.grid.size),
+          y: nearestMultiple(d.y, wm.settings.panel.grid.size),
+        }
+      : d;
+  const boxesOf = (n: DrawnNode): Box[] => {
+    let boxes = nodeBoxCache.get(n.index);
+    if (!boxes) {
+      boxes = nodeDrawnBoxes(atDrawnPosition(tempNodes[n.index] ?? n), wm);
+      nodeBoxCache.set(n.index, boxes);
+    }
+    return boxes;
+  };
+  // Where a value label sits, as a fraction of the way from `start` (its
+  // node's end) to `end`: `fraction`, moved further along the link only as
+  // far as it takes to clear `node`, and never past `maxFraction`.
+  const valueLabelFraction = (
+    node: DrawnNode,
+    start: Position,
+    end: Position,
+    fraction: number,
+    text: string,
+    maxFraction: number
+  ): number => {
+    const length = Math.hypot(end.x - start.x, end.y - start.y);
+    if (length === 0) {
+      return fraction;
+    }
+    const fs = wm.settings.fontSizing.link;
+    const dir = { x: (end.x - start.x) / length, y: (end.y - start.y) / length };
+    const from = fraction * length;
+    const t = clearOfBoxes(
+      start,
+      dir,
+      from,
+      { hw: (measureText(text, fs).width + fs * 1.5) / 2, hh: fs },
+      boxesOf(node),
+      Math.max(fraction, maxFraction) * length
+    );
+    return t === from ? fraction : t / length;
+  };
+  // Distance along a straight link at which a port label clears its node. The
+  // label is drawn as the renderer draws it: text rotated by `angle` degrees,
+  // its baseline `textY` px across the link from its point. A label already
+  // moved off the link (portLabelDistance) is checked where it really is.
+  const portLabelDistance = (
+    node: DrawnNode,
+    start: Position,
+    dir: Position,
+    dist: number,
+    text: string,
+    angle: number,
+    textY: number,
+    maxDist: number
+  ) => {
+    const fs = wm.settings.fontSizing.link;
+    const cos = Math.cos((angle * Math.PI) / 180);
+    const sin = Math.sin((angle * Math.PI) / 180);
+    // About 1 em tall, the glyphs' middle 0.3 em above the baseline.
+    const half = { hw: measureText(text, fs).width / 2 + 1, hh: fs / 2, u: { x: cos, y: sin } };
+    const across = textY - 0.3 * fs;
+    const origin = { x: start.x - across * sin, y: start.y + across * cos };
+    const t = clearOfBoxes(origin, dir, dist, half, boxesOf(node), maxDist);
+    if (t === dist) {
+      return dist;
+    }
+    // Keep the new spot only if all of the text is clear of every node. With
+    // no room on the link it would run under the far node, or a node the link
+    // passes beneath: it would lose the end of its name or read as that
+    // node's port. Leave it where it was.
+    const at = { x: origin.x + dir.x * t, y: origin.y + dir.y * t };
+    return tempNodes.some((n) => labelHitsBoxes(at, half, boxesOf(n))) ? dist : t;
+  };
+
   // Label collision avoidance (#179): opt-in greedy pass that nudges value
   // labels along their own link until they stop overlapping each other.
   let collisionOffsets: Map<string, number> | null = null;
@@ -1075,23 +1166,38 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       // percent counts from the Z node (reversed path) — otherwise the
       // collision solver evaluates boxes at the mirror-image position and
       // resolves overlaps that don't exist while missing real ones.
+      // Each label's segment starts at its own node, as the render measures
+      // it. On a straight link the label starts where it clears that node
+      // (#476) and the solver never moves it back over the node.
       const pts = d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : undefined;
+      const source = tempNodes[d.source.index] ?? d.source;
+      const target = tempNodes[d.target.index] ?? d.target;
+      const aText = `${d.sides.A.currentText}`;
+      const aPct = (tempNodes[d.target.index].isConnection ? 1 : 0.5) * d.sides.A.labelOffset;
       placements.push({
         key: `${d.id}:A`,
-        segment: { x1: d.lineStartZ.x, y1: d.lineStartZ.y, x2: d.lineStartA.x, y2: d.lineStartA.y },
+        segment: { x1: d.lineStartA.x, y1: d.lineStartA.y, x2: d.lineStartZ.x, y2: d.lineStartZ.y },
         path: pts,
-        offsetPercent: (tempNodes[d.target.index].isConnection ? 1 : 0.5) * d.sides.A.labelOffset,
-        width: measureText(`${d.sides.A.currentText}`, fs).width + fs * 1.5,
+        offsetPercent: pts
+          ? aPct
+          : 100 * valueLabelFraction(source, d.lineStartA, d.lineStartZ, aPct / 100, aText, 0.5),
+        width: measureText(aText, fs).width + fs * 1.5,
         height: fs * 2,
+        avoid: pts ? undefined : boxesOf(source),
       });
       if (!tempNodes[d.target.index].isConnection && !d.singleDirection) {
+        const zText = `${d.sides.Z.currentText}`;
+        const zPct = 0.5 * d.sides.Z.labelOffset;
         placements.push({
           key: `${d.id}:Z`,
-          segment: { x1: d.lineStartA.x, y1: d.lineStartA.y, x2: d.lineStartZ.x, y2: d.lineStartZ.y },
+          segment: { x1: d.lineStartZ.x, y1: d.lineStartZ.y, x2: d.lineStartA.x, y2: d.lineStartA.y },
           path: pts ? [...pts].reverse() : undefined,
-          offsetPercent: 0.5 * d.sides.Z.labelOffset,
-          width: measureText(`${d.sides.Z.currentText}`, fs).width + fs * 1.5,
+          offsetPercent: pts
+            ? zPct
+            : 100 * valueLabelFraction(target, d.lineStartZ, d.lineStartA, zPct / 100, zText, 0.5),
+          width: measureText(zText, fs).width + fs * 1.5,
           height: fs * 2,
+          avoid: pts ? undefined : boxesOf(target),
         });
       }
     }
@@ -1981,14 +2087,27 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 if (d.nodes[0].id === d.nodes[1].id || hideValueLabels) {
                   return;
                 }
-                const aPct =
-                  collisionOffsets?.get(`${d.id}:A`) ??
-                  (tempNodes[d.target.index].isConnection ? 1 : 0.5) * d.sides.A.labelOffset;
+                const solvedA = collisionOffsets?.get(`${d.id}:A`);
+                const aPct = solvedA ?? (tempNodes[d.target.index].isConnection ? 1 : 0.5) * d.sides.A.labelOffset;
                 // Fraction measured from the A node, along the drawn path (#332).
+                // The collision solver's spot already clears the node (#476).
                 const transform =
                   d.pathPoints && d.pathPoints.length > 2
                     ? pointAtPathPercent(d.pathPoints, aPct / 100)
-                    : getPercentPoint(d.lineStartZ, d.lineStartA, aPct / 100);
+                    : getPercentPoint(
+                        d.lineStartZ,
+                        d.lineStartA,
+                        solvedA !== undefined
+                          ? aPct / 100
+                          : valueLabelFraction(
+                              tempNodes[d.source.index] ?? d.source,
+                              d.lineStartA,
+                              d.lineStartZ,
+                              aPct / 100,
+                              `${d.sides.A.currentText}`,
+                              0.5
+                            )
+                      );
                 return (
                   <g
                     data-testid="link-value-label"
@@ -2047,12 +2166,26 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 ) {
                   return;
                 }
-                const zPct = collisionOffsets?.get(`${d.id}:Z`) ?? 0.5 * d.sides.Z.labelOffset;
+                const solvedZ = collisionOffsets?.get(`${d.id}:Z`);
+                const zPct = solvedZ ?? 0.5 * d.sides.Z.labelOffset;
                 // Fraction measured from the Z node, along the drawn path (#332).
                 const transform =
                   d.pathPoints && d.pathPoints.length > 2
                     ? pointAtPathPercent(d.pathPoints, 1 - zPct / 100)
-                    : getPercentPoint(d.lineStartA, d.lineStartZ, zPct / 100);
+                    : getPercentPoint(
+                        d.lineStartA,
+                        d.lineStartZ,
+                        solvedZ !== undefined
+                          ? zPct / 100
+                          : valueLabelFraction(
+                              tempNodes[d.target.index] ?? d.target,
+                              d.lineStartZ,
+                              d.lineStartA,
+                              zPct / 100,
+                              `${d.sides.Z.currentText}`,
+                              0.5
+                            )
+                      );
                 return (
                   <g
                     data-testid="link-value-label"
@@ -2108,6 +2241,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 }
                 const hasBends = Boolean(d.pathPoints && d.pathPoints.length > 2);
                 const perpOffset = -(d.stroke / 2 + wm.settings.fontSizing.link / 2 + 2);
+                // Baseline of each port label across the link; Z's is mirrored when flipped.
+                const aTextY = perpOffset - (d.sides.A.portLabelDistance ?? 0);
+                const zTextY = perpOffset - (d.sides.Z.portLabelDistance ?? 0);
                 const normalize = (raw: number) => {
                   const isFlipped = raw > 90 || raw < -90;
                   return { angle: isFlipped ? raw + 180 : raw, flipped: isFlipped };
@@ -2162,8 +2298,36 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   const zdx = d.lineEndZ.x - d.lineStartZ.x;
                   const zdy = d.lineEndZ.y - d.lineStartZ.y;
                   const zlen = Math.sqrt(zdx * zdx + zdy * zdy);
-                  const aDist = Math.max(0, labelDist + ((d.sides.A.portLabelOffset ?? 0) / 100) * len);
-                  const zDist = Math.max(0, labelDist + ((d.sides.Z.portLabelOffset ?? 0) / 100) * (zlen || len));
+                  let aDist = Math.max(0, labelDist + ((d.sides.A.portLabelOffset ?? 0) / 100) * len);
+                  let zDist = Math.max(0, labelDist + ((d.sides.Z.portLabelOffset ?? 0) / 100) * (zlen || len));
+                  // Keep each port label out from under its own node (#476). On
+                  // a link too short to clear the node within its own half, the
+                  // label may pass the midpoint rather than stay hidden.
+                  const fullLen = Math.hypot(d.lineStartZ.x - d.lineStartA.x, d.lineStartZ.y - d.lineStartA.y);
+                  if (d.sides.A.portLabel) {
+                    aDist = portLabelDistance(
+                      tempNodes[d.source.index] ?? d.source,
+                      d.lineStartA,
+                      { x: dx / len, y: dy / len },
+                      aDist,
+                      d.sides.A.portLabel,
+                      norm.angle,
+                      aTextY,
+                      fullLen
+                    );
+                  }
+                  if (d.sides.Z.portLabel && zlen > 0) {
+                    zDist = portLabelDistance(
+                      tempNodes[d.target.index] ?? d.target,
+                      d.lineStartZ,
+                      { x: zdx / zlen, y: zdy / zlen },
+                      zDist,
+                      d.sides.Z.portLabel,
+                      norm.angle,
+                      norm.flipped ? -zTextY : zTextY,
+                      fullLen
+                    );
+                  }
 
                   aPosX = d.lineStartA.x + (dx / len) * aDist;
                   aPosY = d.lineStartA.y + (dy / len) * aDist;
@@ -2185,7 +2349,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       <g transform={`translate(${aPosX},${aPosY}) rotate(${aAngle})`}>
                         <text
                           x={0}
-                          y={perpOffset - (d.sides.A.portLabelDistance ?? 0)}
+                          y={aTextY}
                           textAnchor="middle"
                           dominantBaseline="auto"
                           fontSize={`${wm.settings.fontSizing.link}px`}
@@ -2200,11 +2364,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       <g transform={`translate(${zPosX},${zPosY}) rotate(${zAngle})`}>
                         <text
                           x={0}
-                          y={
-                            zFlipped
-                              ? -perpOffset + (d.sides.Z.portLabelDistance ?? 0)
-                              : perpOffset - (d.sides.Z.portLabelDistance ?? 0)
-                          }
+                          y={zFlipped ? -zTextY : zTextY}
                           textAnchor="middle"
                           dominantBaseline="auto"
                           fontSize={`${wm.settings.fontSizing.link}px`}
