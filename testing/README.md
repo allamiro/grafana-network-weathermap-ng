@@ -92,6 +92,7 @@ or scenarios, edit and re-run:
 
 ```bash
 node testing/scripts/generate-scenario-dashboards.js       # core WAN demos
+(cd testing && python3 scripts/generate-datasource-dashboards.py)  # per-data-source copies of the WAN demo; run after the line above
 python3 testing/scripts/generate-animated-dashboard.py     # animated traffic
 python3 testing/scripts/generate-bgp-dashboards.py         # BGP neighbor map + detail + overview
 python3 testing/scripts/generate-port-label-demo.py        # port label offset + distance

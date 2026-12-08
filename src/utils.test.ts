@@ -521,10 +521,10 @@ describe('datasource frame shapes resolve (#253)', () => {
   });
 
   test('Graphite shape: unnamed time/value frame named by the alias, trailing null skipped', () => {
-    // Captured from Grafana's Graphite datasource for
+    // Mirrors the frame shape Grafana's Graphite datasource returned live for
     // aliasSub(aliasByTags(seriesByTag('name=wm'), 'series'), '__', ' ') (#462):
     // no frame name, tags as labels, the alias in displayNameFromDS, and a
-    // null for the interval carbon hasn't written yet.
+    // null for the interval carbon hasn't written yet. The values are made up.
     const frame = toDataFrame({
       fields: [
         { name: 'time', type: FieldType.time, values: [1000, 2000, 3000] },
