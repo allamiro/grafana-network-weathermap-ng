@@ -308,3 +308,58 @@ describe('maps without signedValues render exactly as before (#461)', () => {
     expect(strokes()).toEqual([noDataColor(wm), '#C4162A']);
   });
 });
+
+// #466: Grafana's built-in dBm unit applies SI prefixes, so a reading near
+// 0 dBm (common on short optical links) read "-500 mdBm". Every place the
+// panel formats a unit must show the plain number.
+describe('dBm readings near 0 are never SI-scaled (#466)', () => {
+  // One decimal place, as an optical map would set it. Without it Grafana's
+  // automatic decimals show -0.5 as "-0.500", as it does for every unit.
+  const nearZeroMap = (signed = true) => {
+    const wm = opticalMap('rx-near-zero', 'rx-just-above', signed);
+    wm.settings.link.linkDecimals = 1;
+    return wm;
+  };
+  const nearZeroSeries = () => [
+    toDataFrame({
+      fields: [
+        { name: 'Time', type: FieldType.time, values: [1000, 2000] },
+        { name: 'rx-near-zero', type: FieldType.number, values: [-3, -0.5] },
+        { name: 'rx-just-above', type: FieldType.number, values: [-3, 0.3] },
+      ],
+    }),
+  ];
+
+  test('link labels read -0.5 dBm and 0.3 dBm, not mdBm', () => {
+    const { container } = render(<WeathermapPanel {...baseProps(nearZeroMap(), nearZeroSeries())} />);
+    expect(labels(container)).toEqual(['-0.5  dBm', '0.3  dBm']);
+  });
+
+  test('the link hover tooltip reads the plain numbers', () => {
+    render(<WeathermapPanel {...baseProps(nearZeroMap(), nearZeroSeries())} />);
+    fireEvent.mouseMove(screen.getAllByTestId('link')[0].firstChild!, { clientX: 100, clientY: 150 });
+    expect(screen.getByText(/^Usage - /).textContent).toBe('Usage - Inbound: 0.3  dBm, Outbound: -0.5  dBm');
+  });
+
+  test('link and node tooltip extra metrics in dBm read the plain numbers', () => {
+    // Extra metrics format with their own unit, independent of the link's
+    // unit and of Signed Values, so a traffic map shows them the same way.
+    const wm = nearZeroMap(false);
+    wm.links[0].units = 'bps';
+    wm.links[0].tooltipMetrics = [{ label: 'Rx power', queryA: 'rx-near-zero', queryZ: 'rx-just-above', units: 'dBm' }];
+    wm.nodes[0].tooltipMetrics = [{ label: 'Laser Rx', query: 'rx-near-zero', units: 'dBm' }];
+    render(<WeathermapPanel {...baseProps(wm, nearZeroSeries())} />);
+
+    fireEvent.mouseMove(screen.getAllByTestId('link')[0].firstChild!, { clientX: 100, clientY: 150 });
+    const linkRow = screen.getByText(/Rx power/).textContent!;
+    expect(linkRow).toContain('-0.5  dBm');
+    expect(linkRow).toContain('0.3  dBm');
+    expect(linkRow).not.toMatch(/mdBm|kdBm/);
+    fireEvent.mouseLeave(screen.getAllByTestId('link')[0].firstChild!);
+
+    fireEvent.mouseMove(screen.getByText(wm.nodes[0].label!).closest('g')!);
+    const nodeTip = screen.getByTestId('weathermap-node-tooltip').textContent!;
+    expect(nodeTip).toContain('-0.5  dBm');
+    expect(nodeTip).not.toMatch(/mdBm|kdBm/);
+  });
+});

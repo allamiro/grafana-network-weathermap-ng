@@ -276,3 +276,22 @@ describe('link tooltip regressions', () => {
     expect(getComputedStyle(nodeTooltip).borderRadius).toBe(gt.shape.radius.default);
   });
 });
+
+// #466: the tooltip graph's value axis formats ticks with the link's unit.
+// Grafana's dBm unit SI-scales, so a -0.5 dBm tick read "-500 mdBm". The
+// ticks are drawn on a canvas, so read the formatter the panel hands to
+// Grafana's axis instead.
+test('the tooltip graph value axis formats dBm ticks without SI prefixes', () => {
+  const props = panelProps();
+  props.options.weathermap.links[0].units = 'dBm';
+  render(<WeathermapPanel {...props} />);
+  fireEvent.mouseMove(screen.getByTestId('link').firstChild!, { clientX: 100, clientY: 150 });
+
+  const valueField = { name: 'out', type: FieldType.number, config: {}, values: [] };
+  const axis = chartProps().tweakAxis!({} as never, valueField as never) as { formatValue: (v: number) => string };
+  // The axis uses Grafana's automatic decimals (3 for values under 1), as it
+  // does for every unit; the fix is only that no SI prefix is applied.
+  expect(axis.formatValue(-0.5)).toBe('-0.500  dBm');
+  expect(axis.formatValue(-1200)).toBe('-1200  dBm');
+  expect(axis.formatValue(-23)).toBe('-23  dBm');
+});

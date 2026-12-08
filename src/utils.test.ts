@@ -1,8 +1,9 @@
-import { FieldType, toDataFrame } from '@grafana/data';
+import { FieldType, getValueFormat, toDataFrame } from '@grafana/data';
 import { defaultNodes, getData, legacyWeathermap, theme } from 'testData';
 import { DrawnNode, Threshold, Weathermap } from 'types';
 import {
   sortThresholds,
+  getUnitFormatter,
   addViaToLink,
   buildQueryOptions,
   formatValueText,
@@ -1929,4 +1930,44 @@ describe('sortThresholds (#461)', () => {
     ] as unknown as Threshold[];
     expect(sortThresholds(scale).map((t) => t.color)).toEqual(['orange', 'purple']);
   });
+});
+
+// #466: Grafana's built-in dBm unit applies SI prefixes as it does for watts,
+// so -0.5 dBm read "-500.0 mdBm" and -1200 dBm "-1.20 kdBm". dBm is already
+// logarithmic; the panel formats it as a plain number everywhere.
+describe('getUnitFormatter never SI-scales dBm (#466)', () => {
+  const text = (unit: string, value: number, decimals?: number) =>
+    formatValueText(getUnitFormatter(unit)(value, decimals));
+
+  test.each([
+    [-0.5, 1, '-0.5  dBm'],
+    [0.004, 1, '0.0  dBm'],
+    [-0.04, 2, '-0.04  dBm'],
+    [-1200, undefined, '-1200  dBm'],
+    [1500, 0, '1500  dBm'],
+  ])('%s dBm (decimals %s) reads "%s"', (value, decimals, expected) => {
+    expect(text('dBm', value, decimals)).toBe(expected);
+  });
+
+  // Control: wherever Grafana does not scale, the text is byte-identical to
+  // Grafana's own dBm formatter, so no label that is right today changes.
+  test.each([
+    [-23, undefined],
+    [-23, 1],
+    [-23.456, 2],
+    [0, undefined],
+    [2.5, 1],
+    [-99.9, 1],
+  ])('%s dBm (decimals %s) matches Grafana where Grafana does not scale', (value, decimals) => {
+    expect(getUnitFormatter('dBm')(value, decimals)).toEqual(getValueFormat('dBm')(value, decimals));
+  });
+
+  test.each(['bps', 'percent', 'dB', 'none', 'short', 'currencyUSD', 'ms'])(
+    '%s is formatted by Grafana unchanged',
+    (unit) => {
+      for (const value of [-0.5, 0, 1500, 2.5e9]) {
+        expect(getUnitFormatter(unit)(value, 1)).toEqual(getValueFormat(unit)(value, 1));
+      }
+    }
+  );
 });

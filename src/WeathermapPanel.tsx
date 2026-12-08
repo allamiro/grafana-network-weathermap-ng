@@ -2,7 +2,6 @@ import React, { useEffect, useState, useRef, useMemo } from 'react';
 import {
   dateTimeFormat,
   getTimeZone,
-  getValueFormat,
   GrafanaTheme2,
   LoadingState,
   PanelProps,
@@ -74,6 +73,7 @@ import {
   translatePath,
   pathGradientStops,
   sortThresholds,
+  getUnitFormatter,
 } from 'utils';
 import MapNode from './components/MapNode';
 import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
@@ -140,7 +140,7 @@ function generateDrawnNode(d: Node, i: number, wm: Weathermap): DrawnNode {
 }
 
 // Format link values as the proper prefix of bits
-const getlinkValueFormatter = (fmt_id: string) => getValueFormat(fmt_id);
+const getlinkValueFormatter = (fmt_id: string) => getUnitFormatter(fmt_id);
 
 /**
  * Saved dashboards can carry missing or partial weathermap options

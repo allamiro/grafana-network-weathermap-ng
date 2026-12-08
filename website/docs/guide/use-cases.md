@@ -271,7 +271,7 @@ Bind it in the link editor: **A/Z Side Query** = the direction's bits/sec, **A/Z
 
 1. Build the topology as in scenario 1. For each link, bind **A Side Query** to the receive power measured at the **Z** end (the light that traveled A→Z) and **Z Side Query** to the receive power at the **A** end. Bandwidth isn't used; leave it at `0`.
 2. **Panel Options → Link Options → Signed Values** = on. Without it, negative readings show as `0` because link values are treated as throughput.
-3. **Default Link Units** (or each link's **Link Units**) = `dBm` (*Energy → Decibel-milliwatt*). Labels read `-23 dBm`. For levels between -1 and 1 dBm, Grafana's `dBm` unit switches to `mdBm`; use the custom unit `suffix:dBm` with **Link Value Decimal Places** = `1` instead.
+3. **Default Link Units** (or each link's **Link Units**) = `dBm` (*Energy → Decibel-milliwatt*). Labels read `-23 dBm`, and readings near 0 dBm read `-0.5 dBm`, never `-500 mdBm`. Set **Link Value Decimal Places** = `1`.
 4. **Color Scale Mode = Absolute Value**, **Scale Unit** = `dBm`, and thresholds such as:
 
     | Threshold | Color | Meaning |
