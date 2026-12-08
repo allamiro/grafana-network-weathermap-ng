@@ -1988,6 +1988,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     : getPercentPoint(d.lineStartZ, d.lineStartA, aPct / 100);
                 return (
                   <g
+                    data-testid="link-value-label"
                     fontStyle={'italic'}
                     opacity={linkOpacity(d.id)}
                     transform={`translate(${transform.x},${transform.y})`}
@@ -2051,6 +2052,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     : getPercentPoint(d.lineStartA, d.lineStartZ, zPct / 100);
                 return (
                   <g
+                    data-testid="link-value-label"
                     fontStyle={'italic'}
                     opacity={linkOpacity(d.id)}
                     transform={`translate(${transform.x},${transform.y})`}

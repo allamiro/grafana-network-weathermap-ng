@@ -15,7 +15,7 @@ import {
   PanelProps,
   toDataFrame,
 } from '@grafana/data';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions, Threshold, Weathermap } from './types';
 import { getData, theme } from './testData';
@@ -80,7 +80,9 @@ const opticalMap = (a: string, z: string, signedValues = true) => {
 // Value labels: the A-side label group is rendered before the Z-side group.
 // Raw textContent keeps the formatter's double space ("-23  dBm").
 const labels = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll('g[font-style="italic"] text')).map((t) => t.textContent);
+  within(container)
+    .queryAllByTestId('link-value-label')
+    .map((g) => g.querySelector('text')!.textContent);
 
 // Link halves: the first polyline of the link is A, the second Z.
 const strokes = () =>

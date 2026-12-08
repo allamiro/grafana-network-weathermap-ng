@@ -276,7 +276,7 @@ Bind it in the link editor: **A/Z Side Query** = the direction's bits/sec, **A/Z
 
     | Threshold | Color | Meaning |
     |---|---|---|
-    | `-100` | red | below `-41 dBm`: too weak (the lowest stop just needs to sit under any real reading) |
+    | `-100` | red | `-100` to `-41 dBm`: too weak (readings below the lowest stop keep the plain link color, so put it under any real reading) |
     | `-41` | orange | `-41` to `-36 dBm`: degrading |
     | `-36` | green | `-36` to `0 dBm`: normal |
     | `0` | purple | `0 dBm` and above: too hot |

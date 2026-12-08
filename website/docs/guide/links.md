@@ -40,7 +40,7 @@ With bandwidth set, the tooltip and coloring can express **throughput %** (curre
 - **Link Units** — a per-link unit formatter (bps, Bps, packets/s, dBm, …). Falls back to the panel's **Default Link Units**.
 - **Link Value Decimal Places** (panel option) — fixes the number of decimals on all link labels; leave blank for automatic precision.
 
-Link values are treated as throughput by default: a negative reading shows as `0`. For signed readings such as optical receive power in dBm, turn on the panel's [Signed Values](panel-options.md#signed-values-optical-levels-dbm) option: labels keep the sign (`-23 dBm`), thresholds can be negative, and a side with no data shows `n/a` in the plain link color instead of looking like a reading of `0`.
+Link values are treated as throughput by default: a negative reading shows as `0`. For signed readings such as optical receive power in dBm, turn on the panel's [Signed Values](panel-options.md#signed-values-optical-levels-dbm) option **and** set **Color Scale Mode = Absolute Value** (otherwise thresholds are still matched against a percentage of bandwidth). Labels then keep the sign (`-23 dBm`), thresholds can be negative and are matched against the reading itself, and a side with no data shows `n/a` in the plain link color instead of looking like a reading of `0`.
 
 ---
 
