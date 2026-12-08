@@ -2,7 +2,6 @@ name: 🐛 Bug report
 description: A crash, wrong rendering, editor glitch, or anything else misbehaving
 title: "bug: "
 labels: [bug]
-assignees: [allamiro]
 body:
   - type: markdown
     attributes:
@@ -106,6 +105,32 @@ body:
     attributes:
       label: Screenshots, panel JSON, or anything else
       description: Drag and drop images/recordings here. Panel JSON exports help enormously with rendering bugs.
+
+  - type: markdown
+    attributes:
+      value: "### Contributing and support"
+
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you like to contribute the fix yourself?
+      description: Open a pull request with your change and it will be reviewed with you before it's merged. See [CONTRIBUTING.md](https://github.com/allamiro/grafana-network-weathermap-ng/blob/main/CONTRIBUTING.md) to get started.
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: donate
+    attributes:
+      label: Have you donated, or would you like to donate, to support development?
+      description: Through [Buy Me a Coffee](https://buymeacoffee.com/pcileky2q) (no account needed) or [GitHub Sponsors](https://github.com/sponsors/allamiro). Either answer is fine; every report is handled the same way.
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
 
   - type: checkboxes
     id: checks

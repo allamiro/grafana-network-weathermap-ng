@@ -1,1 +1,11 @@
-blank_issues_enabled: true
+# Blank issues are off so every new issue goes through a form, and every
+# reporter answers the contributing and support questions. Questions and
+# show-and-tell go to Discussions instead.
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Questions and ideas
+    url: https://github.com/allamiro/grafana-network-weathermap-ng/discussions
+    about: Ask how to set something up, or share your map, in Discussions.
+  - name: 📖 Documentation
+    url: https://allamiro.github.io/grafana-network-weathermap-ng/
+    about: Guides for nodes, links, data sources and panel options.
