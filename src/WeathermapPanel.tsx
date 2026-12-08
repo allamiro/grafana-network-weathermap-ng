@@ -10,6 +10,7 @@ import {
 import {
   Anchor,
   DrawnLink,
+  DrawnLinkSide,
   DrawnNode,
   Link,
   LinkSide,
@@ -72,6 +73,7 @@ import {
   translatePoint,
   translatePath,
   pathGradientStops,
+  sortThresholds,
 } from 'utils';
 import MapNode from './components/MapNode';
 import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
@@ -293,12 +295,25 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     scrubTime === null ? null : Math.min(timeToMs, Math.max(timeFromMs, scrubTime));
   const useTimeline = timelineEnabled && effectiveScrub !== null;
 
+  // Signed link values (#461): optical levels (dBm) and other non-throughput
+  // readings keep their sign and their "no data" state. Off (absent) = the
+  // throughput behavior every existing map was saved with.
+  const signedValues = wm?.settings?.link?.signedValues === true;
+  // The lookup below assigns the LAST threshold at or under the value, which
+  // assumes ascending order. Signed maps sort a copy so a hand-edited scale
+  // with negative stops still resolves; other maps keep the saved order, so
+  // their rendering is exactly as before.
+  const scaleThresholds = useMemo(
+    () => (signedValues ? sortThresholds(wm?.scale) : (wm?.scale ?? [])),
+    [signedValues, wm?.scale]
+  );
+
   function getScaleColor(current: number, max: number) {
     const defaultColor = getSolidFromAlphaColor(wm.settings.link.stroke.color, wm.settings.panel.backgroundColor);
     let assignedColor = defaultColor;
 
     if (wm.settings.colorScaleMode === 'value') {
-      wm.scale.forEach((threshold: Threshold) => {
+      scaleThresholds.forEach((threshold: Threshold) => {
         if (threshold.percent <= current) {
           assignedColor = threshold.color;
         }
@@ -308,7 +323,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         return defaultColor;
       }
       const percent = (current / max) * 100;
-      wm.scale.forEach((threshold: Threshold) => {
+      scaleThresholds.forEach((threshold: Threshold) => {
         if (threshold.percent <= percent) {
           assignedColor = threshold.color;
         }
@@ -316,6 +331,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
 
     return assignedColor;
+  }
+
+  // Color of one direction of a link. On signed maps a side with no reading
+  // (missing series, all-null data, no sample yet at the scrubbed time) keeps
+  // the plain link color, so it never looks like a real reading of 0 (#461).
+  function getSideColor(side: DrawnLinkSide) {
+    if (signedValues && !side.hasValue) {
+      return getSolidFromAlphaColor(wm.settings.link.stroke.color, wm.settings.panel.backgroundColor);
+    }
+    return getScaleColor(side.currentValue, side.bandwidth);
   }
 
   function getLinkStroke(currentValue: number, bandwidth: number, fixedStroke: number): number {
@@ -365,7 +390,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // To be used to calculate how many links we've drawn
   let tempNodes = nodes.slice();
 
-  const [links, setLinks] = useState(wm ? generateDrawnLinks(wm.links, new Map()) : []);
+  const [links, setLinks] = useState(wm ? generateDrawnLinks(wm.links, new Map(), new Map()) : []);
 
   // Calculate aspect-ratio corrected drag positions
   function getScaledMousePos(pos: { x: number; y: number }): { x: number; y: number } {
@@ -479,7 +504,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Calculate link positions / text / colors / etc.
   // Build the drawable links, skipping partial saved links (#392) and any
   // whose endpoint nodes are missing (#198).
-  function generateDrawnLinks(linkList: Link[], frameMap: Map<string, number>): DrawnLink[] {
+  function generateDrawnLinks(
+    linkList: Link[],
+    frameMap: Map<string, number>,
+    signedMap: Map<string, number | undefined>
+  ): DrawnLink[] {
     // Reset the per-anchor fill counters once per pass. Resetting inside
     // generateDrawnLink at index 0 was skipped whenever the first saved link
     // could not be drawn, so the counters kept growing across renders and
@@ -495,12 +524,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       return n;
     });
     return linkList.filter(isDrawableLink).flatMap((d, i) => {
-      const drawn = generateDrawnLink(d, i, frameMap);
+      const drawn = generateDrawnLink(d, i, frameMap, signedMap);
       return drawn ? [drawn] : [];
     });
   }
 
-  function generateDrawnLink(d: Link, i: number, frameMap: Map<string, number>): DrawnLink | null {
+  function generateDrawnLink(
+    d: Link,
+    i: number,
+    frameMap: Map<string, number>,
+    signedMap: Map<string, number | undefined>
+  ): DrawnLink | null {
     // Callers pass drawable links only; keep the guard so a partial saved
     // link (#392) can never reach the dereferences below.
     if (!isDrawableLink(d)) {
@@ -552,6 +586,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
       // Set the display value to zero, just in case nothing exists
       toReturn.sides[side].currentValue = 0;
+      toReturn.sides[side].hasValue = false;
       toReturn.sides[side].currentText = 'n/a';
       toReturn.sides[side].currentValueText = 'n/a';
       toReturn.sides[side].currentPercentageText = 'n/a%';
@@ -559,10 +594,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
       // Check if we have a query to run for this side's throughput
       if (toReturn.sides[side].query) {
-        const frameValue = frameMap.get(toReturn.sides[side].query!);
+        // Signed maps (#461) read the unclamped value, which is undefined when
+        // the series has no usable sample; throughput maps keep the clamped
+        // value (negatives and all-null series resolve to 0), as before.
+        const frameValue = signedValues
+          ? signedMap.get(toReturn.sides[side].query!)
+          : frameMap.get(toReturn.sides[side].query!);
 
         if (frameValue !== undefined) {
           toReturn.sides[side].currentValue = frameValue;
+          toReturn.sides[side].hasValue = true;
 
           // Get the text formatted to KiB/MiB/etc.
           let scaledSideValue = linkValueFormatter(toReturn.sides[side].currentValue, linkDecimals);
@@ -576,8 +617,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         }
       }
 
-      // Display throughput % when necessary
-      if (toReturn.showThroughputPercentage || wm.settings.link.showAllWithPercentage) {
+      // Display throughput % when necessary. A signed side with no reading
+      // stays a plain "n/a" (#461) rather than the "n/a%" placeholder.
+      if (signedValues && !toReturn.sides[side].hasValue) {
+        toReturn.sides[side].currentText = 'n/a';
+      } else if (toReturn.showThroughputPercentage || wm.settings.link.showAllWithPercentage) {
         toReturn.sides[side].currentText = toReturn.sides[side].currentPercentageText;
       } else {
         toReturn.sides[side].currentText = toReturn.sides[side].currentValueText;
@@ -714,10 +758,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Key: display name (from getDataFrameName).
   // dataFrameMap clamps negatives (throughput, bandwidth, link status).
   // rawFrameMap keeps them (tooltip extra metrics such as RSSI, #370).
-  const { dataFrameMap, rawFrameMap } = useMemo(() => {
+  // signedFrameMap is rawFrameMap for signed link values (#461), except that
+  // a scrubbed time before a series' first sample is "no data" rather than
+  // that later sample.
+  const { dataFrameMap, rawFrameMap, signedFrameMap } = useMemo(() => {
     const mode = wm?.settings?.link?.valueMappingMode;
     const values = new Map<string, number>();
     const rawValues = new Map<string, number | undefined>();
+    const signedLinkValues = new Map<string, number | undefined>();
     data.series.forEach((frame) => {
       if (frame.fields.length < 2) {
         return;
@@ -737,6 +785,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             useTimeline && effectiveScrub !== null
               ? sampleAtTime(times, fieldValues, effectiveScrub)
               : aggregateFieldValues(fieldValues, mode, { preserveNegative: true });
+          const signedValue =
+            useTimeline && effectiveScrub !== null
+              ? sampleAtTime(times, fieldValues, effectiveScrub, { strict: true })
+              : rawValue;
           // Duplicate display names (#204): keep the FIRST series' value. The
           // query dropdown de-duplicates by first occurrence (buildQueryOptions)
           // and node status resolution takes the first match, so a last-wins
@@ -746,13 +798,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           if (!values.has(name)) {
             values.set(name, resolvedValue);
             rawValues.set(name, rawValue);
+            signedLinkValues.set(name, signedValue);
           }
         }
       } catch (e) {
         console.warn('Network Weathermap: Error while attempting to access query data.', e);
       }
     });
-    return { dataFrameMap: values, rawFrameMap: rawValues };
+    return { dataFrameMap: values, rawFrameMap: rawValues, signedFrameMap: signedLinkValues };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, wm?.settings?.link?.valueMappingMode, useTimeline, effectiveScrub]);
 
@@ -778,10 +831,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Update links on props/data change
   useEffect(() => {
     if (wm) {
-      setLinks(generateDrawnLinks(wm.links, dataFrameMap));
+      setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options, data, nodes, dataFrameMap]);
+  }, [options, data, nodes, dataFrameMap, signedFrameMap]);
 
   const zoom = (e: WheelEvent) => {
     // Use the dominant scroll axis so macOS Shift+scroll (which the OS remaps to
@@ -1311,10 +1364,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               padding: ${wm.settings.tooltip.fontSize}px;
               border-radius: ${theme.shape.radius.default};
               border: 1px solid
-                ${getScaleColor(
-                  hoveredLink.link.sides[hoveredLink.side].currentValue,
-                  hoveredLink.link.sides[hoveredLink.side].bandwidth
-                )};
+                ${getSideColor(hoveredLink.link.sides[hoveredLink.side])};
             `}
           >
             <div
@@ -1645,8 +1695,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 */
                 const stops = pathGradientStops(
                   d.pathPoints ?? [d.lineStartA, d.lineStartZ],
-                  getScaleColor(d.sides.A.currentValue, d.sides.A.bandwidth),
-                  getScaleColor(d.sides.Z.currentValue, d.sides.Z.bandwidth)
+                  getSideColor(d.sides.A),
+                  getSideColor(d.sides.Z)
                 );
                 const renderStops = (prefix: string) =>
                   stops.map((s, si) => (
@@ -1786,7 +1836,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           ? (d.statusDownColor || '#d32f2f')
                           : wm.settings.link.gradientColor
                           ? `url(#grad-a-${d.id})`
-                          : getScaleColor(d.sides.A.currentValue, d.sides.A.bandwidth)
+                          : getSideColor(d.sides.A)
                       }
                       strokeDasharray={d.isDown ? '8 4' : undefined}
                       fill="none"
@@ -1818,7 +1868,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         cx={d.lineStartA.x}
                         cy={d.lineStartA.y}
                         r={prevLinks.length > 0 ? Math.max(d.stroke, prevLinks[0].stroke) / 2 : d.stroke / 2}
-                        fill={getScaleColor(d.sides.A.currentValue, d.sides.A.bandwidth)}
+                        fill={getSideColor(d.sides.A)}
                         style={{ paintOrder: 'stroke' }}
                       ></circle>
                     ) : (
@@ -1842,7 +1892,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                               ? (d.statusDownColor || '#d32f2f')
                               : wm.settings.link.gradientColor
                               ? `url(#grad-a-${d.id})`
-                              : getScaleColor(d.sides.A.currentValue, d.sides.A.bandwidth)
+                              : getSideColor(d.sides.A)
                           }
                           onMouseMove={(e) => {
                             handleLinkHover(d, 'A', e);
@@ -1864,7 +1914,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                               ? (d.statusDownColor || '#d32f2f')
                               : wm.settings.link.gradientColor
                               ? `url(#grad-z-${d.id})`
-                              : getScaleColor(d.sides.Z.currentValue, d.sides.Z.bandwidth)
+                              : getSideColor(d.sides.Z)
                           }
                           strokeDasharray={d.isDown ? '8 4' : undefined}
                           fill="none"
@@ -1905,7 +1955,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                               ? (d.statusDownColor || '#d32f2f')
                               : wm.settings.link.gradientColor
                               ? `url(#grad-z-${d.id})`
-                              : getScaleColor(d.sides.Z.currentValue, d.sides.Z.bandwidth)
+                              : getSideColor(d.sides.Z)
                           }
                           onMouseMove={(e) => {
                             handleLinkHover(d, 'Z', e);
@@ -1941,6 +1991,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     : getPercentPoint(d.lineStartZ, d.lineStartA, aPct / 100);
                 return (
                   <g
+                    data-testid="link-value-label"
                     fontStyle={'italic'}
                     opacity={linkOpacity(d.id)}
                     transform={`translate(${transform.x},${transform.y})`}
@@ -2004,6 +2055,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     : getPercentPoint(d.lineStartA, d.lineStartZ, zPct / 100);
                 return (
                   <g
+                    data-testid="link-value-label"
                     fontStyle={'italic'}
                     opacity={linkOpacity(d.id)}
                     transform={`translate(${transform.x},${transform.y})`}
@@ -2344,7 +2396,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         })
                       );
                       tempNodes = nodes.slice();
-                      setLinks(generateDrawnLinks(wm.links, dataFrameMap));
+                      setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap));
                     },
                     onStop: (e, position) => {
                       // setDraggedNode(null as unknown as DrawnNode);
@@ -2500,7 +2552,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           setLinks(
                             generateDrawnLinks(
                               wm.links.map((l) => (l.id === d.id ? { ...l, waypoints: next } : l)),
-                              dataFrameMap
+                              dataFrameMap,
+                              signedFrameMap
                             )
                           );
                         }}
@@ -2528,7 +2581,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           wpPointerRef.current = null;
                           wpDragRef.current = null;
                           setWpDrag(null);
-                          setLinks(generateDrawnLinks(wm.links, dataFrameMap));
+                          setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap));
                         }}
                         onContextMenu={(e) => {
                           e.preventDefault();

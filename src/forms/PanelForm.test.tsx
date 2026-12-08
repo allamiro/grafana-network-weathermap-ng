@@ -122,6 +122,19 @@ test('view mode zoom & pan toggle writes the panel setting (#306)', () => {
   expect(lastValue(spy).settings.panel.viewZoomPan).toBe(false);
 });
 
+// #461: the signed-values opt-in writes immutably and defaults off, so maps
+// saved before it existed keep the throughput behavior.
+test('signed values toggle writes the link setting (#461)', () => {
+  const spy = jest.fn();
+  render(<Harness initial={getData(theme)} onChangeSpy={spy} />);
+  const toggle = screen.getByTestId('nwm-signed-values');
+  expect((toggle as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(toggle);
+  expect(lastValue(spy).settings.link.signedValues).toBe(true);
+  fireEvent.click(screen.getByTestId('nwm-signed-values'));
+  expect(lastValue(spy).settings.link.signedValues).toBe(false);
+});
+
 // #278: the scale legibility overrides render, write immutably, and clear
 // back to the automatic behavior.
 test('scale font color and background controls appear and clear (#278)', async () => {
@@ -300,7 +313,7 @@ describe('every PanelForm control delivers new state without mutating props.valu
     // Pinned exactly: a control that stops delivering moves into `silent`, a
     // removed one lowers the count, and a new one has to be classified here.
     expect(silent).toEqual([]);
-    expect(changed).toHaveLength(52);
+    expect(changed).toHaveLength(53);
   }, 30000);
 
   // Sections PanelForm only shows once their feature is in use.
@@ -323,6 +336,6 @@ describe('every PanelForm control delivers new state without mutating props.valu
     // Pinned exactly: a control that stops delivering moves into `silent`, a
     // removed one lowers the count, and a new one has to be classified here.
     expect(silent).toEqual([]);
-    expect(changed).toHaveLength(68);
+    expect(changed).toHaveLength(69);
   }, 30000);
 });

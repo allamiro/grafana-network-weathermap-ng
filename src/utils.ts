@@ -1,6 +1,6 @@
 import { DataFrame, Field, FieldType, FormattedValue, GrafanaTheme2, getFieldDisplayName } from '@grafana/data';
 import merge from 'lodash.merge';
-import { Anchor, DrawnNode, Link, Node, Position, ValueMappingMode, Weathermap } from 'types';
+import { Anchor, DrawnNode, Link, Node, Position, Threshold, ValueMappingMode, Weathermap } from 'types';
 import { v4 as uuidv4 } from 'uuid';
 
 export const CURRENT_VERSION = 14;
@@ -301,6 +301,25 @@ export function finiteOrFallback(value: number, fallback: number): number {
 }
 
 /**
+ * Color-scale thresholds ordered low to high, as a new array (#461). The color
+ * lookup and the legend both assume ascending order, which the editor keeps
+ * but hand-edited or provisioned JSON does not guarantee. Signed-value maps
+ * use this so a scale like [0, -41, -100, -36] still reads correctly; the
+ * saved array is never reordered in place.
+ */
+export function sortThresholds(scale: Threshold[] | null | undefined): Threshold[] {
+  // Saved options are hand-editable: a non-array scale reads as empty, and an
+  // entry without a finite numeric threshold is skipped rather than allowed
+  // to throw during render or sort unpredictably.
+  if (!Array.isArray(scale)) {
+    return [];
+  }
+  return scale
+    .filter((t): t is Threshold => !!t && typeof t === 'object' && Number.isFinite(t.percent))
+    .sort((a, b) => a.percent - b.percent);
+}
+
+/**
  * A node's `[x, y]` as finite numbers (#339).
  *
  * `position` comes straight out of saved `options.weathermap`, which is
@@ -565,11 +584,14 @@ export function valueAtTime(
  * without the throughput-specific negative clamp and 0 default. Used for
  * node status (#201), where negative values are legitimate mapping inputs
  * and "no usable sample" must stay distinguishable from a real 0.
+ * With `{ strict: true }` a time before the first sample is also "no usable
+ * sample" (undefined) instead of falling back to the first sample.
  */
 export function sampleAtTime(
   times: Array<number | null | undefined> | null | undefined,
   values: Array<number | null | undefined> | null | undefined,
-  timeMs: number
+  timeMs: number,
+  options?: { strict?: boolean }
 ): number | undefined {
   if (!times || !values || times.length === 0) {
     return undefined;
@@ -588,8 +610,13 @@ export function sampleAtTime(
       break;
     }
   }
-  // Before the first sample: fall back to the first available point.
+  // Before the first sample: fall back to the first available point. Strict
+  // callers (signed link values, #461) get undefined instead: no reading had
+  // been taken yet at that time, so showing a later one would misreport it.
   if (idx === -1) {
+    if (options?.strict) {
+      return undefined;
+    }
     idx = 0;
   }
 

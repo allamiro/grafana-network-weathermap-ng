@@ -265,6 +265,31 @@ Bind it in the link editor: **A/Z Side Query** = the direction's bits/sec, **A/Z
 
 ---
 
+## 14. Optical level maps (dBm)
+
+**Goal:** see the receive power of every fiber direction at a glance on a WDM or DWDM network, and spot links that are degrading or out of range. Optical power is a signed reading in dBm, usually negative (e.g. `-23 dBm`), occasionally `0` or positive.
+
+1. Build the topology as in scenario 1. For each link, bind **A Side Query** to the receive power measured at the **Z** end (the light that traveled A→Z) and **Z Side Query** to the receive power at the **A** end. Bandwidth isn't used; leave it at `0`.
+2. **Panel Options → Link Options → Signed Values** = on. Without it, negative readings show as `0` because link values are treated as throughput.
+3. **Default Link Units** (or each link's **Link Units**) = `dBm` (*Energy → Decibel-milliwatt*). Labels read `-23 dBm`. For levels between -1 and 1 dBm, Grafana's `dBm` unit switches to `mdBm`; use the custom unit `suffix:dBm` with **Link Value Decimal Places** = `1` instead.
+4. **Color Scale Mode = Absolute Value**, **Scale Unit** = `dBm`, and thresholds such as:
+
+    | Threshold | Color | Meaning |
+    |---|---|---|
+    | `-100` | red | `-100` to `-41 dBm`: too weak (readings below the lowest stop keep the plain link color, so put it under any real reading) |
+    | `-41` | orange | `-41` to `-36 dBm`: degrading |
+    | `-36` | green | `-36` to `0 dBm`: normal |
+    | `0` | purple | `0 dBm` and above: too hot |
+
+    The legend reads `-100 dBm to -41 dBm` … `≥ 0 dBm`. Rename its title (e.g. *Rx power*).
+5. Optional: turn on the **Timeline Slider** to replay levels during a fiber cut or an amplifier fault. Scrubbed values keep their sign too.
+
+**No data vs 0 dBm:** a direction whose series is missing, all-null, or has no sample yet at the scrubbed time shows **n/a** in the plain link color. A real reading of `0 dBm` shows **0 dBm** in its threshold color (purple above). A reading below the lowest threshold also keeps the plain link color, so keep the lowest stop well below the receiver floor.
+
+See [Signed values](panel-options.md#signed-values-optical-levels-dbm) for the full behavior.
+
+---
+
 ## Tips that apply everywhere
 
 - **Template variables** (`$var`, `${var}`) are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries — build one panel that serves many sites.

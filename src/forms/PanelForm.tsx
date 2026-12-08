@@ -408,6 +408,23 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField
           grow
+          label={'Signed Values'}
+          tooltip={
+            'For readings that are not throughput, such as optical power in dBm or temperatures. Link values keep their sign (live and timeline), thresholds are applied low to high, and a side with no data shows n/a in the plain link color instead of the color of 0. Pair with Color Scale Mode = Absolute Value. Off: negative values show as 0, as for traffic.'
+          }
+        >
+          <InlineSwitch
+            data-testid="nwm-signed-values"
+            value={value.settings.link.signedValues ?? false}
+            onChange={(e) => {
+              let wm = structuredClone(value);
+              wm.settings.link.signedValues = e.currentTarget.checked;
+              onChange(wm);
+            }}
+          />
+        </InlineField>
+        <InlineField
+          grow
           label={'Value Display Mode'}
           tooltip={'How each metric value is resolved across the selected dashboard time range: the most recent point, or an aggregate (average, minimum, maximum, or 95th percentile) over the whole range.'}
         >

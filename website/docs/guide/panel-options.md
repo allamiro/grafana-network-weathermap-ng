@@ -139,6 +139,8 @@ Perfect for **incident retrospectives** (replay an outage), **trend analysis**, 
 !!! note "Scope"
     The slider currently scrubs **link values**. Node status coloring follows the latest value.
 
+With [Signed Values](#signed-values-optical-levels-dbm) on, scrubbed link values keep their sign, and a time with no sample yet shows **n/a** (not `0`).
+
 ---
 
 ## Animation (traffic flow)
@@ -164,6 +166,32 @@ Individual links can also opt in or out via the link editor. See the full guide 
 
 ---
 
+## Signed values (optical levels, dBm)
+
+By default, link values are treated as **throughput**: a negative reading (for example a counter reset in a rate query) shows as `0`, and a series with no usable data also resolves to `0`. That is right for traffic, wrong for readings that are naturally signed, such as optical receive power in **dBm** (usually negative, e.g. `-23 dBm`), temperatures, or deltas.
+
+Turn on **Panel Options → Link Options → Signed Values** (off by default) for those maps:
+
+| | Signed Values off (default) | Signed Values on |
+|---|---|---|
+| Negative reading `-23` | label `0`, colored as `0` | label `-23 dBm`, colored by its threshold |
+| Real reading `0` | label `0`, colored as `0` | label `0 dBm`, colored by its threshold |
+| Missing series, all-null data, or no sample yet (timeline) | label `n/a` (or `0` for all-null data), colored as `0` | label `n/a`, plain link color (no threshold) |
+| Thresholds saved out of order | applied in saved order | applied low to high |
+
+It applies to every value display mode (Last, Average, Min, Max, 95th Percentile) and to the [timeline slider](#timeline-slider). Pair it with:
+
+- **Color Scale Mode = Absolute Value**, so thresholds are matched against the reading itself (negative thresholds are fine) rather than a percentage of bandwidth;
+- **Link Units** (or **Default Link Units**) = `dBm` (*Energy → Decibel-milliwatt*), so labels read `-23 dBm`;
+- **Scale Unit** = `dBm`, so the legend reads `-41 dBm to -36 dBm`.
+
+!!! tip "Readings between -1 and 1 dBm"
+    Grafana's built-in `dBm` unit adds SI prefixes below 1 dBm in magnitude, so `-0.5` reads `-500 mdBm`. If your levels sit near 0 dBm, type the custom unit `suffix:dBm` in the unit picker instead and set **Link Value Decimal Places** (e.g. `1`): `-0.5` then reads `-0.5 dBm`.
+
+Bandwidth and link status queries are unaffected. Existing maps don't have the option, so they render exactly as before. See the [optical level map recipe](use-cases.md#14-optical-level-maps-dbm).
+
+---
+
 ## Coloring behavior
 
 | Option | Purpose |
@@ -178,6 +206,8 @@ Individual links can also opt in or out via the link editor. See the full guide 
 ## Color scale / thresholds
 
 Define the **Color Scale** — a list of `threshold → color` stops. Depending on **Color Scale Mode**, thresholds are matched against utilization **percent** or the raw **value**. The legend at the bottom of the panel reflects these bands. Thresholds above 100% are supported for oversubscribed links.
+
+Each threshold colors values **at or above** it, up to the next one; a value below the lowest threshold keeps the plain link color. Thresholds can be negative in Absolute Value mode, which is how optical maps work: `-100 → red`, `-41 → orange`, `-36 → green`, `0 → purple`. With [Signed Values](#signed-values-optical-levels-dbm) on, the legend lists the bands low to high and reads `-41 dBm to -36 dBm`, with the top band as `≥ 0 dBm`.
 
 ---
 

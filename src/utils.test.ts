@@ -1,7 +1,8 @@
 import { FieldType, toDataFrame } from '@grafana/data';
 import { defaultNodes, getData, legacyWeathermap, theme } from 'testData';
-import { DrawnNode, Weathermap } from 'types';
+import { DrawnNode, Threshold, Weathermap } from 'types';
 import {
+  sortThresholds,
   addViaToLink,
   buildQueryOptions,
   formatValueText,
@@ -426,6 +427,16 @@ describe('sampleAtTime (raw step-hold, no clamping)', () => {
     expect(sampleAtTime([], [], 1000)).toBeUndefined();
     expect(sampleAtTime(undefined, undefined, 1000)).toBeUndefined();
     expect(sampleAtTime(times, [null, NaN, null], 2000)).toBeUndefined();
+  });
+
+  // #461: signed link values must not show a reading taken after the scrubbed
+  // time. The default keeps the first-sample fallback that extra metrics and
+  // node status rely on.
+  test('strict: a time before the first sample is undefined, later times unchanged', () => {
+    expect(sampleAtTime(times, [-38, -23, -20], 900)).toBe(-38);
+    expect(sampleAtTime(times, [-38, -23, -20], 900, { strict: true })).toBeUndefined();
+    expect(sampleAtTime(times, [-38, -23, -20], 1000, { strict: true })).toBe(-38);
+    expect(sampleAtTime(times, [-38, null, -20], 2500, { strict: true })).toBe(-38);
   });
 });
 
@@ -1860,4 +1871,40 @@ test('the value series is the first numeric field, not fields[1] (#53)', () => {
   });
   expect(getValueSeries(f, [f]).map((s) => s.field.name)).toEqual(['bps']);
   expect(getDataFrameName(f, [f])).toBe('core tx');
+});
+
+// #461: signed-value maps resolve colors and the legend low to high, whatever
+// order the saved (possibly hand-edited) scale is in.
+describe('sortThresholds (#461)', () => {
+  test('orders negative and positive stops ascending without touching the input', () => {
+    const scale = [
+      { percent: 0, color: 'purple' },
+      { percent: -41, color: 'orange' },
+      { percent: -100, color: 'red' },
+      { percent: -36, color: 'green' },
+    ];
+    const sorted = sortThresholds(scale);
+    expect(sorted.map((t) => t.color)).toEqual(['red', 'orange', 'green', 'purple']);
+    expect(sorted).not.toBe(scale);
+    expect(scale.map((t) => t.percent)).toEqual([0, -41, -100, -36]);
+  });
+
+  test('a missing scale is an empty list', () => {
+    expect(sortThresholds(undefined)).toEqual([]);
+    expect(sortThresholds(null)).toEqual([]);
+  });
+
+  test('hand-edited junk is skipped instead of throwing', () => {
+    expect(sortThresholds({ 10: '#fff' } as unknown as Threshold[])).toEqual([]);
+    const scale = [
+      null,
+      { percent: 0, color: 'purple' },
+      'red',
+      { color: 'no-threshold' },
+      { percent: NaN, color: 'nan' },
+      { percent: '5', color: 'string' },
+      { percent: -41, color: 'orange' },
+    ] as unknown as Threshold[];
+    expect(sortThresholds(scale).map((t) => t.color)).toEqual(['orange', 'purple']);
+  });
 });
