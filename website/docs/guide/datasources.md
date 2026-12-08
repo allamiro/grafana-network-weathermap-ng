@@ -1,6 +1,6 @@
 # Data Sources
 
-The weathermap is **datasource-agnostic**: it reads whatever time series Grafana hands it. Any datasource that returns a time field and a numeric value field works — Prometheus, InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL, and most others.
+The weathermap is **datasource-agnostic**: it reads whatever time series Grafana hands it. Any datasource that returns a time field and a numeric value field works — Prometheus, InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL, Graphite, and most others.
 
 !!! tip "The one rule that matters everywhere"
     The panel binds link sides to series by **display name** — the name you see in the link editor's *A/B Side Query* dropdown. Keep your legends/aliases **stable**: renaming a series later breaks the binding, and duplicate display names resolve to the **first** matching series. Always pick series from the dropdown rather than typing names by hand.
@@ -15,13 +15,14 @@ Whatever the datasource, building a weathermap dashboard is the same five steps:
 4. **Bind the series**: in the panel editor open **Links**, select a link, and pick the series in the **A Side Query** and **Z Side Query** dropdowns.
 5. **Set bandwidth and thresholds** so the color scale means something.
 
-The demo stack (`cd testing && docker compose up --build`) runs the same simulated WAN metrics through **Prometheus, InfluxDB, Elasticsearch, Zabbix, PostgreSQL, and MySQL simultaneously** — a bridge forwards the exporter's values to every backend, tagged with identical series names. Each provisioned dashboard renders the **same map from the same numbers**:
+The demo stack (`cd testing && docker compose up --build`) runs the same simulated WAN metrics through **Prometheus, InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL, and Graphite simultaneously** — a bridge forwards the exporter's values to every backend, tagged with identical series names. Each provisioned dashboard renders the **same map from the same numbers**:
 
 - *WAN Demo — Utilization* (Prometheus)
 - *WAN Demo — Utilization (InfluxDB)* — one Flux query + a rename-by-regex transformation
 - *WAN Demo — Utilization (Elasticsearch)* — one terms + date-histogram query, no transformation needed
 - *WAN Demo — Utilization (Zabbix)* — one group/host/item wildcard query; item names are the series names, no transformation needed
 - *WAN Demo — Utilization (PostgreSQL)* / *(MySQL)* — one SQL query in Time series format; the `metric` column names the series, no transformation needed
+- *WAN Demo — Utilization (Graphite)* — one `seriesByTag` query; `aliasByTags` names each series after its tag, no transformation needed
 
 Open them side by side to see that the weathermap options are byte-identical — only the queries differ. `testing/scripts/generate-datasource-dashboards.py` regenerates the variants from the Prometheus original.
 
@@ -39,7 +40,7 @@ wm_link_bps{device="core-a", peer="core-b", direction="tx"}
 
 **Legend:** set the query's *Legend* field so the display name is stable and readable:
 
-```
+```text
 {{device}}→{{peer}} {{iface}} {{direction}}
 ```
 
@@ -138,8 +139,8 @@ The [Zabbix datasource plugin](https://grafana.com/grafana/plugins/alexanderzobn
 3. Zabbix's item name becomes the series display name — item names are stable by nature, which suits the binding rule well.
 4. Use *Functions → Alias* (`setAlias`) in the Zabbix query editor if you want shorter dropdown names.
 
-!!! warning "Deviation: disable Data alignment"
-    The Zabbix datasource's **Data alignment** option (on by default) merges all returned series into a single *wide* frame — and the panel currently binds only a wide frame's first value field, so every other link shows `n/a` (tracked in [#260](https://github.com/allamiro/grafana-network-weathermap-ng/issues/260)). Set **Disable data alignment** in the query options; the demo dashboard ships with it disabled.
+!!! note "Data alignment: either setting works from 1.5.15"
+    The Zabbix datasource's **Data alignment** option (on by default) merges all returned series into a single *wide* frame. Before 1.5.15 the panel bound only a wide frame's first value field, so every other link showed `n/a`. Since 1.5.15 ([#260](https://github.com/allamiro/grafana-network-weathermap-ng/issues/260), [PR #263](https://github.com/allamiro/grafana-network-weathermap-ng/pull/263)) every value field of a wide frame is a bindable series, so aligned queries bind too: pick each field from the link dropdown. The demo dashboard keeps alignment **disabled**, which returns one frame per item; that is the shape the demo stack checks live.
 
 !!! warning "Deviation: API payload size on dense history"
     Pulling many items at fine granularity through the Zabbix JSON-RPC API can exhaust the web frontend's PHP `memory_limit` (default 128M → HTTP 500). For dense setups raise it (the demo compose sets `ZBX_MEMORYLIMIT=1024M` on the web container) and enable **trends** in the datasource (the demo uses `trendsFrom: 4h`) so long ranges read hourly aggregates instead of raw history.
@@ -203,6 +204,47 @@ ORDER BY 1
 ![WAN Utilization demo on MySQL](../img/datasources/wm-mysql.png)
 
 *MySQL renders the identical map from the identical numbers — the bridge writes both from one source of truth.*
+
+---
+
+## Graphite
+
+Graphite works with Grafana's built-in Graphite datasource. The demo stack runs `graphiteapp/graphite-statsd` (graphite-web on `:8180`, carbon plaintext on `:2003` inside the stack). The bridge sends every simulated series to carbon as a **tagged** metric, and the provisioned datasource (`uid: graphite-wm`) reads graphite-web.
+
+**Datasource settings:** URL `http://<graphite-web>:80`, **Version** `1.1.x` (tag support needs 1.1 or later), **Type** `Default`.
+
+**What you bind to is the alias.** Grafana's display name for a Graphite series is its target name after the alias functions run. Whatever the last `alias*` function in the query returns is the name the link dropdown shows.
+
+**Tagged series (the demo's setup).** The bridge writes one series per link side as `wm;series=<name>`. One query returns all of them, named after the `series` tag:
+
+```text
+aliasSub(aliasByTags(seriesByTag('name=wm'), 'series'), '__', ' ')
+```
+
+- `seriesByTag('name=wm')` selects every series whose metric name is `wm`.
+- `aliasByTags(…, 'series')` names each one after its `series` tag value.
+- `aliasSub(…, '__', ' ')` turns the `__` the bridge wrote for each space back into a space, so the names match the other demo backends (`LAT CORE-A`, `core-a<->core-b/1 tx`).
+
+**Classic dotted paths.** If your collectors write untagged paths such as `net.core-a.ge-0_0_1.tx_bps`, name each series with `aliasByNode` or a literal `alias`:
+
+```text
+aliasByNode(net.*.*.tx_bps, 1, 2)
+alias(net.core-a.ge-0_0_1.tx_bps, 'core-a<->core-b/1 tx')
+```
+
+`aliasByNode` names a series after the path parts at the given positions (counted from 0), joined with `.`: the first query above gives `core-a.ge-0_0_1`. Use `alias` when you want a literal name that matches an existing map's bindings.
+
+!!! warning "Deviation: Graphite metric names can't carry spaces"
+    The carbon plaintext protocol is `<path> <value> <timestamp>`, split on whitespace, so a space in the path or a tag value breaks the line. In untagged paths `.` also starts a new path level. Write names without spaces (the demo uses `__`) and restore them with `aliasSub` in the query, or bind to the space-free names directly.
+
+!!! note "New series appear gradually"
+    Carbon limits how fast it creates new series (`MAX_CREATES_PER_MINUTE`, 50 in the default `carbon.conf`). Points that arrive for a series it hasn't created yet are dropped, and the series is created from a later point once there's room under the limit. On a fresh install with hundreds of series, links therefore show `n/a` at first and fill in over several minutes; the demo's 232 series take about six. Raise the limit in `carbon.conf` if you onboard many devices at once.
+
+**Use cases:** Graphite suits sites that already collect interface counters with collectd, Diamond or a StatsD pipeline into carbon. Point the weathermap at the same series the existing dashboards use and give each one a stable alias. You don't need to move the data to another store.
+
+![WAN Utilization demo on Graphite](../img/datasources/wm-graphite.png)
+
+*The same map, every value resolved from tagged Graphite series.*
 
 ---
 

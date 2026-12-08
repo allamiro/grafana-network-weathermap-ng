@@ -1,0 +1,13 @@
+# Graphite (#462): graphite-web in the demo stack, fed by the bridge with the
+# same series as every other datasource.
+apiVersion: 1
+
+datasources:
+  - name: Graphite
+    uid: graphite-wm
+    type: graphite
+    access: proxy
+    url: http://graphite:80
+    jsonData:
+      graphiteVersion: "1.1"
+      graphiteType: Default

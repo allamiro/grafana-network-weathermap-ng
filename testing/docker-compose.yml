@@ -113,15 +113,39 @@ services:
       - MYSQL_USER=wm
       - MYSQL_PASSWORD=wm
       - MYSQL_ROOT_PASSWORD=wm-root
+  # Graphite (#462): carbon receives the same series as tagged metrics
+  # (wm;series=<name>) over the plaintext protocol; Grafana reads graphite-web.
+  graphite:
+    image: graphiteapp/graphite-statsd:1.1.10-5
+    ports:
+      - 8180:80
+    # Carbon registers each new series' tags with graphite-web (port 8080 in
+    # the container). If the bridge writes before graphite-web is up, that
+    # registration fails and carbon only retries after 100 more updates, so the
+    # series stays out of seriesByTag() for a long time. The bridge waits for this.
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/tags/autoComplete/tags"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
   bridge:
     build:
       context: bridge
       dockerfile: Dockerfile
     depends_on:
-      - exporter
-      - influxdb
-      - elasticsearch
-      - zabbix-server
-      - zabbix-web
-      - postgres-wm
-      - mysql-wm
+      exporter:
+        condition: service_started
+      influxdb:
+        condition: service_started
+      elasticsearch:
+        condition: service_started
+      zabbix-server:
+        condition: service_started
+      zabbix-web:
+        condition: service_started
+      postgres-wm:
+        condition: service_started
+      mysql-wm:
+        condition: service_started
+      graphite:
+        condition: service_healthy

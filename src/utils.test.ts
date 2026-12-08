@@ -519,6 +519,28 @@ describe('datasource frame shapes resolve (#253)', () => {
     });
     expect(getValueSeries(frame, [frame]).map((s) => s.name)).toEqual(['core-a tx', 'core-a rx']);
   });
+
+  test('Graphite shape: unnamed time/value frame named by the alias, trailing null skipped', () => {
+    // Captured from Grafana's Graphite datasource for
+    // aliasSub(aliasByTags(seriesByTag('name=wm'), 'series'), '__', ' ') (#462):
+    // no frame name, tags as labels, the alias in displayNameFromDS, and a
+    // null for the interval carbon hasn't written yet.
+    const frame = toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1000, 2000, 3000] },
+        {
+          name: 'value',
+          type: FieldType.number,
+          values: [40, 42, null],
+          labels: { name: 'core-a<->core-b/1 tx', series: 'core-a<->core-b/1__tx' },
+          config: { displayNameFromDS: 'core-a<->core-b/1 tx' },
+        },
+      ],
+    });
+    expect(getValueField(frame).name).toBe('value');
+    expect(getDataFrameName(frame, [frame])).toBe('core-a<->core-b/1 tx');
+    expect(aggregateFieldValues(getValueField(frame).values, undefined)).toBe(42);
+  });
 });
 
 describe('wide data frames expose every value field (#260)', () => {
