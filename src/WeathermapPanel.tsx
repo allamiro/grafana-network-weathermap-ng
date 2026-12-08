@@ -617,8 +617,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         }
       }
 
-      // Display throughput % when necessary
-      if (toReturn.showThroughputPercentage || wm.settings.link.showAllWithPercentage) {
+      // Display throughput % when necessary. A signed side with no reading
+      // stays a plain "n/a" (#461) rather than the "n/a%" placeholder.
+      if (signedValues && !toReturn.sides[side].hasValue) {
+        toReturn.sides[side].currentText = 'n/a';
+      } else if (toReturn.showThroughputPercentage || wm.settings.link.showAllWithPercentage) {
         toReturn.sides[side].currentText = toReturn.sides[side].currentPercentageText;
       } else {
         toReturn.sides[side].currentText = toReturn.sides[side].currentValueText;

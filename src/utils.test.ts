@@ -1,6 +1,6 @@
 import { FieldType, toDataFrame } from '@grafana/data';
 import { defaultNodes, getData, legacyWeathermap, theme } from 'testData';
-import { DrawnNode, Weathermap } from 'types';
+import { DrawnNode, Threshold, Weathermap } from 'types';
 import {
   sortThresholds,
   addViaToLink,
@@ -1892,5 +1892,19 @@ describe('sortThresholds (#461)', () => {
   test('a missing scale is an empty list', () => {
     expect(sortThresholds(undefined)).toEqual([]);
     expect(sortThresholds(null)).toEqual([]);
+  });
+
+  test('hand-edited junk is skipped instead of throwing', () => {
+    expect(sortThresholds({ 10: '#fff' } as unknown as Threshold[])).toEqual([]);
+    const scale = [
+      null,
+      { percent: 0, color: 'purple' },
+      'red',
+      { color: 'no-threshold' },
+      { percent: NaN, color: 'nan' },
+      { percent: '5', color: 'string' },
+      { percent: -41, color: 'orange' },
+    ] as unknown as Threshold[];
+    expect(sortThresholds(scale).map((t) => t.color)).toEqual(['orange', 'purple']);
   });
 });

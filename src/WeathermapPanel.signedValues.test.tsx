@@ -154,6 +154,24 @@ describe('signed link values (#461)', () => {
     expect(strokes()).toEqual([noDataColor(wm), GREEN]);
   });
 
+  test('5. with percentage labels on, a side with no reading still reads n/a', () => {
+    const wm = opticalMap('rx-missing', 'rx-green');
+    wm.links[0].showThroughputPercentage = true;
+    wm.links[0].sides.Z.bandwidth = 10;
+    const { container } = render(<WeathermapPanel {...baseProps(wm)} />);
+    expect(labels(container)).toEqual(['n/a', '-230.00%']);
+  });
+
+  test('a malformed saved scale does not break a signed map', () => {
+    const wm = opticalMap('rx-green', 'rx-red');
+    wm.scale = [null, { percent: -36, color: GREEN }, { color: RED }] as unknown as Threshold[];
+    const { container } = render(<WeathermapPanel {...baseProps(wm)} />);
+    expect(labels(container)).toEqual(['-23  dBm', '-45  dBm']);
+    // -45 is below the only valid stop (-36): the plain link color.
+    expect(strokes()).toEqual([GREEN, noDataColor(wm)]);
+    expect(screen.getAllByTestId('scale-item').map((i) => i.textContent)).toEqual(['≥ -36']);
+  });
+
   test.each(['avg', 'min', 'max', 'p95'] as const)('value display mode %s keeps the sign', (mode) => {
     const wm = opticalMap('rx-green', 'rx-red');
     wm.settings.link.valueMappingMode = mode;

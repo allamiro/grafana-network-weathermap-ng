@@ -308,7 +308,15 @@ export function finiteOrFallback(value: number, fallback: number): number {
  * saved array is never reordered in place.
  */
 export function sortThresholds(scale: Threshold[] | null | undefined): Threshold[] {
-  return [...(scale ?? [])].sort((a, b) => a.percent - b.percent);
+  // Saved options are hand-editable: a non-array scale reads as empty, and an
+  // entry without a finite numeric threshold is skipped rather than allowed
+  // to throw during render or sort unpredictably.
+  if (!Array.isArray(scale)) {
+    return [];
+  }
+  return scale
+    .filter((t): t is Threshold => !!t && typeof t === 'object' && Number.isFinite(t.percent))
+    .sort((a, b) => a.percent - b.percent);
 }
 
 /**
