@@ -1,19 +1,20 @@
 import { useStyles2, useTheme2 } from '@grafana/ui';
-import { getValueFormat, GrafanaTheme2 } from '@grafana/data';
+import { GrafanaTheme2 } from '@grafana/data';
 import { css, cx } from '@emotion/css';
 import React from 'react';
 import { Threshold, WeathermapSettings } from 'types';
-import { sortThresholds } from 'utils';
+import { getUnitFormatter, sortThresholds } from 'utils';
 
 // Format an absolute threshold value for the legend. With a scale unit set,
-// route the raw number through Grafana's getValueFormat so it inherits the same
-// automatic prefixing (Kb/s, Mb/s, Gb/s…) the link labels use (#327). Without a
-// unit, keep the raw number — the pre-#327 behavior.
+// route the raw number through the panel's unit formatter so it inherits the
+// same automatic prefixing (Kb/s, Mb/s, Gb/s…) the link labels use (#327), and
+// the same plain dBm (#466). Without a unit, keep the raw number — the pre-#327
+// behavior.
 const formatScaleValue = (value: number, unit?: string): string => {
   if (!unit) {
     return String(value);
   }
-  const formatted = getValueFormat(unit)(value);
+  const formatted = getUnitFormatter(unit)(value);
   return `${formatted.text}${formatted.suffix ?? ''}`;
 };
 

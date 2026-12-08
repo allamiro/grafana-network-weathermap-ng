@@ -238,3 +238,32 @@ describe('signed value legend (#461)', () => {
     ]);
   });
 });
+
+// #466: legend bounds near 0 dBm read as plain numbers, never "-500 mdBm",
+// with and without Signed Values. Legend bounds use Grafana's automatic
+// decimals, which give values under 1 three places.
+describe('dBm legend bounds are never SI-scaled (#466)', () => {
+  const nearZero = [
+    { color: '#ff0000', percent: -3 },
+    { color: '#00ff00', percent: -0.5 },
+  ];
+  const valueSettings = (signed: boolean) => {
+    const settings = structuredClone(getData(theme).settings);
+    settings.colorScaleMode = 'value';
+    settings.link.signedValues = signed;
+    settings.scale.scaleUnit = 'dBm';
+    return settings;
+  };
+  const items = () => screen.getAllByTestId('scale-item').map((i) => i.textContent);
+
+  test('signed legend', () => {
+    render(<ColorScale thresholds={nearZero} settings={valueSettings(true)} />);
+    expect(items()).toEqual(['-3 dBm to -0.500 dBm', '≥ -0.500 dBm']);
+  });
+
+  test('value-mode legend without Signed Values', () => {
+    render(<ColorScale thresholds={nearZero} settings={valueSettings(false)} />);
+    expect(items()).toEqual(['-3 dBm – -0.500 dBm', '-0.500 dBm+']);
+  });
+});
+

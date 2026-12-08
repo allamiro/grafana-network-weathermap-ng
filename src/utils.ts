@@ -1,4 +1,14 @@
-import { DataFrame, Field, FieldType, FormattedValue, GrafanaTheme2, getFieldDisplayName } from '@grafana/data';
+import {
+  DataFrame,
+  Field,
+  FieldType,
+  FormattedValue,
+  GrafanaTheme2,
+  getFieldDisplayName,
+  getValueFormat,
+  toFixedUnit,
+  ValueFormatter,
+} from '@grafana/data';
 import merge from 'lodash.merge';
 import { Anchor, DrawnNode, Link, Node, Position, Threshold, ValueMappingMode, Weathermap } from 'types';
 import { v4 as uuidv4 } from 'uuid';
@@ -649,6 +659,20 @@ export function getValueSeries(frame: DataFrame, allFrames: DataFrame[]): Array<
   }
   return numeric.map((field) => ({ name: getFieldDisplayName(field, frame, allFrames), field }));
 }
+
+// Units Grafana formats with SI prefixes even though they are logarithmic.
+// Its dBm unit scales like watts, so -0.5 dBm read "-500 mdBm" and -1200 dBm
+// "-1.20 kdBm" (#466). toFixedUnit gives the same text Grafana does wherever it
+// doesn't scale, so labels that are right today stay byte-identical. A Map, so
+// a unit id such as "constructor" can't resolve to an Object prototype member.
+const UNSCALED_UNITS = new Map<string, ValueFormatter>([['dBm', toFixedUnit('dBm')]]);
+
+/**
+ * The formatter for a unit id: Grafana's, except that logarithmic units are
+ * never SI-scaled (#466). Every place the panel formats a unit goes through
+ * this: link labels, tooltip metrics, the legend and the tooltip graph axis.
+ */
+export const getUnitFormatter = (unit: string): ValueFormatter => UNSCALED_UNITS.get(unit) ?? getValueFormat(unit);
 
 /**
  * Join a Grafana FormattedValue into display text. Grafana leaves prefix and
