@@ -79,6 +79,8 @@ GRAFANA_URL=http://localhost:3000 npm run e2e
 4. Ensure `npm run test:ci` and `npm run typecheck` pass
 5. Open a pull request referencing the issue number
 
+Pull requests are squash-merged, so each one lands on `main` as a single commit titled after the PR. If you work from a fork, you don't need to squash your branch. Branches in this repository are kept at one commit: review fixes are amended in and force-pushed with lease.
+
 ## Releasing
 
 Releases are **tag-driven**: pushing a tag `vX.Y.Z` triggers
