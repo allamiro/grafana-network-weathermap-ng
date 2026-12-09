@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.6.29](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.6.29) (2026-12-09)
+
+Link labels that were hidden under their own node now show, and optical networks get their own icon set. No dashboard migration or new setting is needed. Labels that were already clear of their node keep their exact position.
+
+### Fixed
+
+* **Link labels hidden under their own node now show** ([#476](https://github.com/allamiro/grafana-network-weathermap-ng/issues/476), [PR #477](https://github.com/allamiro/grafana-network-weathermap-ng/pull/477)). Nodes are drawn over links, so a label placed inside its node's box disappeared. Port labels sat at most 30 px from where the link leaves the node: with center anchors that is the node's center, so they were always hidden, and with side anchors long names were cut off (`HundredG…`, `…Ethernet0/3`). Value labels on short links, or on links reaching a node from its icon side, slid under the icon. This happened with every data source. Each label now moves along its own link only as far as it takes to clear its node's rectangle and icon:
+  * labels already clear keep their exact position;
+  * value labels stop at the link's midpoint; a port label may pass it on a link too short to clear the node within its own half;
+  * a port label set off the link with **Port Label Distance** is judged where it is drawn, and stays put when it is already clear;
+  * a port label moves only to a spot where the whole name can be read. On a link with no room for it (for example one passing under another node) it stays where it was, rather than lose the end of its name or sit at another node;
+  * while a node is dragged with the grid on, its labels clear it at its snapped position.
+
+  With **Label Collision Avoidance** on, labels also start clear of their node, and the solver now measures straight links from each label's own end. Before, it checked the mirror-image spot on the link and could leave overlapping labels on top of each other.
+
+### Features
+
+* **Optical icon set** ([#467](https://github.com/allamiro/grafana-network-weathermap-ng/issues/467), [PR #475](https://github.com/allamiro/grafana-network-weathermap-ng/pull/475)). 17 icons for optical and PON maps, in a new **Optical Icons** group in the node icon picker: amplifier, Raman amplifier, MDU, mux/demux, muxponder, OADM, ODF, OLT, ONT, ONU, optical switch, OTDR, ROADM, splice closure, splitter, transceiver and transponder. They are plain SVG (no scripts, styles or external references), drawn to match the existing sets. The Icons page lists all 1084 icons in 13 sets.
+
+### Documentation
+
+* **Contributing: one commit per pull request** ([PR #474](https://github.com/allamiro/grafana-network-weathermap-ng/pull/474)). Pull requests are squash-merged, and CONTRIBUTING.md now says so.
+* **Issue templates** ([PR #473](https://github.com/allamiro/grafana-network-weathermap-ng/pull/473)). New issues are no longer auto-assigned, and the forms ask reporters whether they would like to contribute a fix or support the project.
+
 ## [1.6.28](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.6.28) (2026-12-08)
 
 Optical level maps, dBm readings without SI prefixes, and Graphite tested end to end. No dashboard migration is needed, and the new option is off by default. The one visible change to existing maps is in dBm readings near 0, which now show as plain numbers (`-0.5 dBm` instead of `-500 mdBm`).
