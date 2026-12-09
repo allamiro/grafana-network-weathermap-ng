@@ -451,6 +451,7 @@ function buildCustomTopology(nodesSpec, linksSpec) {
         ...(l.units ? { units: l.units } : {}),
         ...(l.offset !== undefined ? { linkOffset: l.offset } : {}),
         ...(l.waypoints ? { waypoints: l.waypoints.map(([x, y]) => ({ x, y })) } : {}),
+        ...(l.singleDirection ? { singleDirection: true } : {}),
       })
     );
     nodeA.anchors[aAnchor].numLinks++;
@@ -483,13 +484,13 @@ const PORT_STATUS_TARGET = targetDefaults({ refId: 'G', expr: 'wm_port_status', 
 // a Gi0/1, so frames must carry the device name to stay unique.
 const RACK_CABLING_TARGET = targetDefaults({
   refId: 'H',
-  expr: 'wm_port_status{device=~"R-RTR|R-FW|R-SW1|R-SW2|SRV-1|SRV-2|SRV-3|PDU-A|PDU-B"}',
+  expr: 'wm_port_status{device=~"R-RTR|R-FW|R-SW1|R-SW2|SRV-1|SRV-2|SRV-3|SAN-1|NAS-1|PDU-A|PDU-B"}',
   legendFormat: 'PORT {{device}} {{port}}',
 });
 
 const POWER_TARGET = targetDefaults({ refId: 'I', expr: 'wm_power_watts', legendFormat: 'PWR {{device}} {{feed}}' });
 
-function makeDashboard({ uid, title, description, weathermap, refresh = '10s', timeFrom = 'now-1h', extraTargets = [] }) {
+function makeDashboard({ uid, title, description, weathermap, refresh = '10s', timeFrom = 'now-1h', extraTargets = [], height = 22 }) {
   return {
     annotations: { list: [] },
     editable: true,
@@ -509,7 +510,7 @@ function makeDashboard({ uid, title, description, weathermap, refresh = '10s', t
     panels: [
       {
         datasource: 'Prometheus',
-        gridPos: { h: 22, w: 24, x: 0, y: 0 },
+        gridPos: { h: height, w: 24, x: 0, y: 0 },
         id: 1,
         title,
         type: 'tamirsuliman-weathermap-panel',
@@ -565,9 +566,11 @@ function buildRackPorts() {
 }
 
 
-// Multi-device rack cabling (rear view): port/NIC/PSU/outlet nodes placed on
-// the faceplates drawn by /rack2.svg (1000x760), network cables routed through
-// the left channel, power cables to the redundant PDU-A/PDU-B strips.
+// Multi-device rack cabling (cabling side): port/NIC/PSU/outlet nodes placed
+// on the faceplates drawn by /rack2.svg (1100x1010, a 28U rack at 32 px per U,
+// see serveRack2 in testing/exporter/main.go), network cables dressed through
+// the cable managers and the left channel, power cords to the PDU-A/PDU-B
+// strips.
 function buildRackCabling() {
   const mappings = [
     { value: 0, color: '#F2495C' }, // down / outlet off
@@ -590,87 +593,126 @@ function buildRackCabling() {
     };
   };
 
-  // Router and firewall: 4 rear ports each.
+  // 1U router and firewall: 4 ports each.
   for (let p = 1; p <= 4; p++) {
-    port(`RTR-P${p}`, String(p), 'R-RTR', `Ge0/${p}`, 350 + p * 50, 128);
-    port(`FW-P${p}`, String(p), 'R-FW', `P${p}`, 350 + p * 50, 196);
+    port(`RTR-P${p}`, String(p), 'R-RTR', `Ge0/${p}`, 400 + p * 50, 146);
+    port(`FW-P${p}`, String(p), 'R-FW', `P${p}`, 400 + p * 50, 210);
   }
-  // Two access switches: 8 ports each.
+  // Two 1U access switches: 8 ports each.
   for (let p = 1; p <= 8; p++) {
-    port(`SW1-P${p}`, String(p), 'R-SW1', `Gi0/${p}`, 250 + p * 45, 264);
-    port(`SW2-P${p}`, String(p), 'R-SW2', `Gi0/${p}`, 250 + p * 45, 332);
+    port(`SW1-P${p}`, String(p), 'R-SW1', `Gi0/${p}`, 378 + p * 42, 274);
+    port(`SW2-P${p}`, String(p), 'R-SW2', `Gi0/${p}`, 378 + p * 42, 338);
   }
-  // Servers: two NICs, iLO, and dual PSU inlets (A/B feeds).
-  const srvY = { 'SRV-1': 450, 'SRV-2': 518, 'SRV-3': 586 };
+  // Servers: two NICs, iLO, and dual PSU inlets (A/B feeds). SRV-1 and SRV-3
+  // are 2U, SRV-2 is 1U with a single supply.
+  const srvY = { 'SRV-1': 482, 'SRV-2': 530, 'SRV-3': 586 };
   for (const [srv, y] of Object.entries(srvY)) {
     const key = srv.replace('-', '');
-    port(`${key}-ETH0`, 'eth0', srv, 'eth0', 450, y);
-    port(`${key}-ETH1`, 'eth1', srv, 'eth1', 505, y);
-    port(`${key}-ILO`, 'ilo', srv, 'ilo', 555, y);
+    port(`${key}-ETH0`, 'eth0', srv, 'eth0', 530, y);
+    port(`${key}-ETH1`, 'eth1', srv, 'eth1', 585, y);
+    port(`${key}-ILO`, 'ilo', srv, 'ilo', 640, y);
     if (srv === 'SRV-2') {
-      // Single-supply server (diversity): one inlet, fed from PDU-A only.
-      port(`${key}-PSUA`, 'A', srv, 'psu-a', 648, y);
+      port(`${key}-PSUA`, 'A', srv, 'psu-a', 740, y);
     } else {
-      port(`${key}-PSUA`, 'A', srv, 'psu-a', 610, y);
-      port(`${key}-PSUB`, 'B', srv, 'psu-b', 648, y);
+      port(`${key}-PSUA`, 'A', srv, 'psu-a', 700, y);
+      port(`${key}-PSUB`, 'B', srv, 'psu-b', 740, y);
     }
   }
-  // Two PDU strips (A = primary, B = redundant feed).
-  for (let o = 1; o <= 8; o++) {
-    port(`PDUA-O${o}`, String(o), 'PDU-A', `outlet${o}`, 757, 120 + 78 * (o - 1));
-    port(`PDUB-O${o}`, String(o), 'PDU-B', `outlet${o}`, 842, 120 + 78 * (o - 1));
+  // 2U SAN: one FC port per controller, dual PSUs.
+  port('SAN-FCA', 'fc', 'SAN-1', 'fc-a', 600, 690);
+  port('SAN-FCB', 'fc', 'SAN-1', 'fc-b', 600, 722);
+  port('SAN-PSUA', 'A', 'SAN-1', 'psu-a', 700, 722);
+  port('SAN-PSUB', 'B', 'SAN-1', 'psu-b', 740, 722);
+  // 4U NAS: two 10G ports (eth1 unpatched) and dual PSUs.
+  port('NAS-ETH0', 'eth0', 'NAS-1', 'eth0', 500, 846);
+  port('NAS-ETH1', 'eth1', 'NAS-1', 'eth1', 550, 846);
+  port('NAS-PSUA', 'A', 'NAS-1', 'psu-a', 700, 846);
+  port('NAS-PSUB', 'B', 'NAS-1', 'psu-b', 740, 846);
+  // Two vertical PDUs (A = UPS-backed, B = utility), 12 C13 outlets each.
+  for (let o = 1; o <= 12; o++) {
+    port(`PDUA-O${o}`, String(o), 'PDU-A', `outlet${o}`, 898, 190 + 60 * (o - 1));
+    port(`PDUB-O${o}`, String(o), 'PDU-B', `outlet${o}`, 998, 190 + 60 * (o - 1));
   }
 
-  const net = { cap: 1e9, stroke: 4 };
-  // Power flows one way (PDU -> server), so the outlet is the A side and the
-  // arrows lead from the feed into the PSU inlet.
-  const pwr = (srv, feed, outlet, inlet, viaX, y) => ({
-    frame: `pwr-${srv}-${feed}`,
+  // Cables are polylines laid out the way they are dressed in a real rack.
+  // A network cable drops out of its port into the cable manager below the
+  // device, runs left to its own lane in the cable channel, down the channel,
+  // and along its server's row into the NIC; crossings happen only inside a
+  // manager or the channel, never over a port. Its two value labels sit on
+  // that last run, `aFromZ` and `zFromZ` px from the NIC. A power cord leaves
+  // its outlet sideways into the gap between the rack and the PDUs and turns
+  // into the PSU inlet from above or below, never across an outlet; its one
+  // label sits `at` px along the cord from the outlet.
+  const pathLength = (pts) =>
+    pts.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
+  const pos = (name) => nodesSpec[name].pos;
+  const labelOffset = (pts, fromEnd) => Math.round((200 * fromEnd) / pathLength(pts));
+  const cable = (frame, a, z, waypoints, aFromZ, zFromZ, cap = 1e9) => {
+    const pts = [pos(a), ...waypoints, pos(z)];
+    const length = pathLength(pts);
+    return {
+      frame,
+      a,
+      z,
+      cap,
+      stroke: 4,
+      ...(waypoints.length > 0 ? { waypoints } : {}),
+      aLabelOffset: labelOffset(pts, length - aFromZ),
+      zLabelOffset: labelOffset(pts, zFromZ),
+    };
+  };
+  // Power flows one way (PDU -> device), so the outlet is the A side and the
+  // arrows lead from the feed into the PSU inlet. The cord carries one reading.
+  const cord = (device, feed, outlet, inlet, waypoints, at) => ({
+    frame: `pwr-${device}-${feed}`,
     a: outlet,
     z: inlet,
     power: true,
-    powerQuery: `PWR ${srv.toUpperCase().replace('SRV', 'SRV-')} ${feed}`,
+    powerQuery: `PWR ${device} ${feed}`,
     cap: 1100,
     units: 'watt',
     stroke: 3,
-    aLabelOffset: 78,
-    zLabelOffset: 35,
-    vias: [[viaX, y]],
+    singleDirection: true,
+    waypoints,
+    aLabelOffset: labelOffset([pos(outlet), ...waypoints, pos(inlet)], at),
   });
   const linksSpec = [
-    // Trunks.
-    { frame: 'rtr:1<->fw:1', a: 'RTR-P1', z: 'FW-P1', cap: 10e9, stroke: 4 },
-    { frame: 'fw:2<->sw1:1', a: 'FW-P2', z: 'SW1-P1', cap: 10e9, stroke: 4, aLabelOffset: 80, zLabelOffset: 30, vias: [[158, 196], [158, 264]] },
-    { frame: 'sw1:8<->sw2:8', a: 'SW1-P8', z: 'SW2-P8', cap: 10e9, stroke: 4 },
-    // Switch-to-server runs through the left NET channel.
-    { frame: 'sw1:2<->srv1:eth0', a: 'SW1-P2', z: 'SRV1-ETH0', ...net, aLabelOffset: 85, zLabelOffset: 25, vias: [[172, 264], [172, 450]] },
-    { frame: 'sw1:3<->srv2:eth0', a: 'SW1-P3', z: 'SRV2-ETH0', ...net, aLabelOffset: 85, zLabelOffset: 45, vias: [[186, 264], [186, 518]] },
-    { frame: 'sw2:2<->srv3:eth0', a: 'SW2-P2', z: 'SRV3-ETH0', ...net, aLabelOffset: 85, zLabelOffset: 65, vias: [[200, 332], [200, 586]] },
-    { frame: 'sw2:3<->srv1:eth1', a: 'SW2-P3', z: 'SRV1-ETH1', ...net, aLabelOffset: 85, zLabelOffset: 85, vias: [[214, 332], [214, 450]] },
-    // Power: PDU-A feeds every server's A inlet; PDU-B feeds the dual-supply
-    // servers' B inlets. SRV-2 has a single supply.
-    pwr('srv1', 'a', 'PDUA-O2', 'SRV1-PSUA', 706, 450),
-    pwr('srv2', 'a', 'PDUA-O4', 'SRV2-PSUA', 713, 518),
-    pwr('srv3', 'a', 'PDUA-O6', 'SRV3-PSUA', 720, 586),
-    pwr('srv1', 'b', 'PDUB-O2', 'SRV1-PSUB', 795, 450),
-    pwr('srv3', 'b', 'PDUB-O6', 'SRV3-PSUB', 807, 586),
+    // Trunks: router to firewall and SW1 to SW2 straight through the manager
+    // between them; firewall to SW1 around through the channel.
+    cable('rtr:1<->fw:1', 'RTR-P1', 'FW-P1', [], 40, 24, 10e9),
+    cable('fw:2<->sw1:1', 'FW-P2', 'SW1-P1', [[500, 240], [160, 240], [160, 298], [420, 298]], 562, 144, 10e9),
+    cable('sw1:8<->sw2:8', 'SW1-P8', 'SW2-P8', [], 40, 24, 10e9),
+    // Switch-to-server and storage runs through the left channel.
+    cable('sw1:2<->srv1:eth0', 'SW1-P2', 'SRV1-ETH0', [[462, 307], [172, 307], [172, 482]], 200, 80),
+    // SRV-2 is 1U: its run comes in along the top edge, clear of its name.
+    cable('sw1:3<->srv2:eth0', 'SW1-P3', 'SRV2-ETH0', [[504, 316], [186, 316], [186, 516], [530, 516]], 204, 94),
+    cable('sw2:2<->srv3:eth0', 'SW2-P2', 'SRV3-ETH0', [[462, 362], [200, 362], [200, 586]], 200, 80),
+    // SRV-1's second NIC runs under eth0 and turns up into eth1.
+    cable('sw2:3<->srv1:eth1', 'SW2-P3', 'SRV1-ETH1', [[504, 371], [214, 371], [214, 500], [585, 500]], 223, 105),
+    cable('sw2:4<->nas:eth0', 'SW2-P4', 'NAS-ETH0', [[546, 380], [228, 380], [228, 846]], 190, 70),
+    // Power: PDU-A feeds every A inlet, PDU-B every B inlet, each from the
+    // outlet at the device's height. SRV-2 has a single supply; SRV-3's A
+    // cord sits in PDU-A's dead outlet 8.
+    cord('SRV-1', 'a', 'PDUA-O6', 'SRV1-PSUA', [[812, 490], [812, 464], [700, 464]], 53),
+    cord('SRV-1', 'b', 'PDUB-O6', 'SRV1-PSUB', [[948, 490], [948, 512], [740, 512]], 185),
+    cord('SRV-2', 'a', 'PDUA-O7', 'SRV2-PSUA', [[812, 550], [812, 530]], 53),
+    cord('SRV-3', 'a', 'PDUA-O8', 'SRV3-PSUA', [[700, 610]], 53),
+    cord('SRV-3', 'b', 'PDUB-O8', 'SRV3-PSUB', [[948, 610], [948, 570], [740, 570]], 203),
+    cord('SAN-1', 'a', 'PDUA-O10', 'SAN-PSUA', [[812, 730], [812, 706], [700, 706]], 53),
+    cord('SAN-1', 'b', 'PDUB-O10', 'SAN-PSUB', [[948, 730], [948, 748], [740, 748]], 181),
+    cord('NAS-1', 'a', 'PDUA-O12', 'NAS-PSUA', [[812, 850], [812, 826], [700, 826]], 53),
+    cord('NAS-1', 'b', 'PDUB-O12', 'NAS-PSUB', [[948, 850], [948, 870], [740, 870]], 183),
   ];
 
   return buildCustomTopology(nodesSpec, linksSpec);
 }
 
 // Variant of the rack-cabling topology with the #179 dense-map rendering
-// features enabled: one-way power cables, hover highlight, label collision
+// features enabled: hover highlight, label collision
 // avoidance, zoom-dependent labels, a status legend, and emphasized PSU
 // labels. Requires plugin >= 1.5.12.
 function buildInteractiveRack() {
   const topo = buildRackCabling();
-  for (const l of topo.links) {
-    if (l.units === 'watt') {
-      // Power physically flows one way: PDU outlet (A) -> PSU inlet (Z).
-      l.singleDirection = true;
-    }
-  }
   for (const n of topo.nodes) {
     if (n.label === 'A' || n.label === 'B') {
       n.fontSize = 11;
@@ -893,19 +935,20 @@ const dashboards = [
   }),
   makeDashboard({
     uid: 'wm-rack-cabling',
-    title: 'WAN Demo — Rack Cabling (multi-device, rear view)',
+    title: 'WAN Demo — Rack Cabling (28U elevation)',
     description:
-      'Rear elevation of one rack: router, firewall, two switches, three servers, and redundant PDU-A/PDU-B strips. Every port/NIC/PSU inlet/outlet is a status-colored node; network cables run through the left channel with live traffic, power cables carry each feed\u2019s live wattage. SW1 port 5 is down, SRV-2 lost its standby NIC, and SRV-3\u2019s A feed sits in PDU-A\u2019s dead outlet 6 \u2014 its full draw shifts to the B feed.',
+      'Elevation of one 28U rack, cabling side, laid out like a company rack diagram: fiber patch panel, edge router, firewall and two access switches with cable managers, an out-of-band console server, 1U and 2U servers, a KVM drawer, a 2U SAN array, a 4U NAS and a UPS, fed by redundant PDU-A/PDU-B strips. Every port, NIC, PSU inlet and outlet is a status-colored node; network cables run through the managers and the left channel with live traffic, power cords carry each feed\u2019s live wattage. SW1 port 5 is down, SRV-2 lost its standby NIC, and SRV-3\u2019s A cord sits in PDU-A\u2019s dead outlet 8, so its whole draw is on the B feed.',
     weathermap: makeWeathermap('wm-rack-cabling', buildRackCabling(), {
       panel: {
         backgroundImage: bgImage('rack2.svg'),
-        panelSize: { width: 1000, height: 760 },
+        panelSize: { width: 1100, height: 1010 },
       },
       fontSizing: { node: 8, link: 7 },
       scale: { title: 'Load %', position: { x: 1, y: 58 }, size: { width: 38, height: 150 }, fontSizing: { title: 12, threshold: 10 } },
     }),
     extraTargets: [RACK_CABLING_TARGET, POWER_TARGET],
     refresh: '10s',
+    height: 28,
   }),
   makeDashboard({
     uid: 'wm-rack-interactive',
@@ -915,7 +958,7 @@ const dashboards = [
     weathermap: makeWeathermap('wm-rack-interactive', buildInteractiveRack(), {
       panel: {
         backgroundImage: bgImage('rack2.svg'),
-        panelSize: { width: 1000, height: 760 },
+        panelSize: { width: 1100, height: 1010 },
       },
       link: { hoverHighlight: true, labelCollision: true, labelHideZoom: 2 },
       statusLegend: {
@@ -932,6 +975,7 @@ const dashboards = [
     }),
     extraTargets: [RACK_CABLING_TARGET, POWER_TARGET],
     refresh: '10s',
+    height: 28,
   }),
 ];
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate the Layer Visibility demo dashboard (#269).
 
-Clones the rear-view rack cabling map — the densest demo in the set, 69 nodes
-and 27 cables in one panel — and labels the network ports on top of it, so all
+Clones the rack cabling map — the densest demo in the set, 70 nodes and
+17 cables in one panel — and labels the network ports on top of it, so all
 three label layers compete for the same strip of canvas. That is the state
 #269 describes: everything you need on the map is on the map, and it is
 unreadable.
@@ -39,17 +39,13 @@ wm = panel["options"]["weathermap"]
 # one.
 PORTS = {
     "link-rtr:1<->fw:1": ("Ge0/1", "eth1"),
-    "link-fw:2<->sw1:1/0": ("eth2", None),
-    "link-fw:2<->sw1:1/2": (None, "Gi1/0/1"),
+    "link-fw:2<->sw1:1": ("eth2", "Gi1/0/1"),
     "link-sw1:8<->sw2:8": ("Gi1/0/8", "Gi1/0/8"),
-    "link-sw1:2<->srv1:eth0/0": ("Gi1/0/2", None),
-    "link-sw1:2<->srv1:eth0/2": (None, "eth0"),
-    "link-sw1:3<->srv2:eth0/0": ("Gi1/0/3", None),
-    "link-sw1:3<->srv2:eth0/2": (None, "eth0"),
-    "link-sw2:2<->srv3:eth0/0": ("Gi1/0/2", None),
-    "link-sw2:2<->srv3:eth0/2": (None, "eth0"),
-    "link-sw2:3<->srv1:eth1/0": ("Gi1/0/3", None),
-    "link-sw2:3<->srv1:eth1/2": (None, "eth1"),
+    "link-sw1:2<->srv1:eth0": ("Gi1/0/2", "eth0"),
+    "link-sw1:3<->srv2:eth0": ("Gi1/0/3", "eth0"),
+    "link-sw2:2<->srv3:eth0": ("Gi1/0/2", "eth0"),
+    "link-sw2:3<->srv1:eth1": ("Gi1/0/3", "eth1"),
+    "link-sw2:4<->nas:eth0": ("Gi1/0/4", "eth0"),
 }
 
 # Push the port labels clear of the cable and of the port node they name.
@@ -71,7 +67,7 @@ for link_id, (a_port, z_port) in PORTS.items():
         link["sides"][side]["portLabelDistance"] = PORT_LABEL_DISTANCE
         labelled += 1
 
-assert labelled == 14, f"expected 14 port labels, wrote {labelled}"
+assert labelled == 16, f"expected 16 port labels, wrote {labelled}"
 
 # No settings.layers block: absent means every layer is visible, which is both
 # the "before" picture and the proof that existing dashboards are untouched by

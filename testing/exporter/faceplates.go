@@ -19,10 +19,11 @@ func fpPortFrame(cx, cy int) string {
 	return `<rect x="` + i2s(cx-15) + `" y="` + i2s(cy-12) + `" width="30" height="24" rx="3" fill="#0e1014" stroke="#4a5162" stroke-width="1.5"/>`
 }
 
-// fpGroupTab draws the yellow port-group marker strip common on switch
-// faceplates, spanning x1..x2 at height y.
+// fpGroupTab draws the port-group marker strip common on switch faceplates,
+// spanning x1..x2 at height y. Drawn in a neutral tone: on a weathermap,
+// yellow is a load color, so a yellow strip reads as a cable.
 func fpGroupTab(x1, x2, y int) string {
-	return `<rect x="` + i2s(x1) + `" y="` + i2s(y) + `" width="` + i2s(x2-x1) + `" height="3" rx="1.5" fill="#c9a227"/>`
+	return `<rect x="` + i2s(x1) + `" y="` + i2s(y) + `" width="` + i2s(x2-x1) + `" height="2" rx="1" fill="#4a5162"/>`
 }
 
 // fpRJ45 draws a small realistic RJ45 jack (pin strip + clip notch) for
@@ -52,15 +53,6 @@ func fpFan(cx, cy, r int) string {
 	return s + `<circle cx="` + i2s(cx) + `" cy="` + i2s(cy) + `" r="3" fill="#3d4556"/></g>`
 }
 
-// fpPSU draws a hot-swap PSU module (fan + inlet area + latch). Place a
-// weathermap status node over the inlet position to show power state.
-func fpPSU(x, y int) string {
-	return `<g><rect x="` + i2s(x) + `" y="` + i2s(y) + `" width="62" height="38" rx="3" fill="#1b2027" stroke="#4a5162" stroke-width="1.5"/>` +
-		fpFan(x+16, y+19, 12) +
-		`<rect x="` + i2s(x+34) + `" y="` + i2s(y+7) + `" width="24" height="24" rx="2" fill="#0e1014" stroke="#39445a" stroke-width="1"/>` +
-		`<rect x="` + i2s(x+2) + `" y="` + i2s(y+34) + `" width="14" height="3" rx="1.5" fill="#c9a227"/></g>`
-}
-
 // fpVent draws a dot-grid ventilation grille w x h at top-left x,y.
 func fpVent(x, y, w, h int) string {
 	s := `<g fill="#0e1014">`
@@ -76,14 +68,31 @@ func fpVent(x, y, w, h int) string {
 	return s + `</g>`
 }
 
-// fpVGA draws a VGA/serial-style trapezoid connector.
-func fpVGA(cx, cy int) string {
-	return `<g><path d="M` + i2s(cx-12) + `,` + i2s(cy-6) + ` h24 l-4,12 h-16 Z" fill="#0e1014" stroke="#4a90b8" stroke-width="1.2"/>` +
-		`<circle cx="` + i2s(cx-15) + `" cy="` + i2s(cy) + `" r="2" fill="#3d4556"/><circle cx="` + i2s(cx+15) + `" cy="` + i2s(cy) + `" r="2" fill="#3d4556"/></g>`
+// fpC13 draws a C13 PDU outlet: the socket's outline with its two chamfered
+// top corners. A status node sits inside it to show whether the outlet is
+// energized.
+func fpC13(cx, cy int) string {
+	return `<path d="M` + i2s(cx-14) + `,` + i2s(cy+12) + ` V` + i2s(cy-5) + ` L` + i2s(cx-7) + `,` + i2s(cy-12) +
+		` H` + i2s(cx+7) + ` L` + i2s(cx+14) + `,` + i2s(cy-5) + ` V` + i2s(cy+12) + ` Z" fill="#0e1014" stroke="#5a6478" stroke-width="1.5"/>`
 }
 
-// fpC13 draws a C13 PDU outlet opening; a status node overlays it to show
-// whether the outlet is energized.
-func fpC13(cx, cy int) string {
-	return `<rect x="` + i2s(cx-14) + `" y="` + i2s(cy-12) + `" width="28" height="24" rx="4" fill="#0e1014" stroke="#4a5162" stroke-width="1.5"/>`
+// fpCableManager draws a 1U horizontal cable manager h px tall: a brush slot
+// with D-rings, top-left x,y, w wide. Cables are routed through it.
+func fpCableManager(x, y, w, h int) string {
+	s := `<g><rect x="` + i2s(x) + `" y="` + i2s(y+1) + `" width="` + i2s(w) + `" height="` + i2s(h-2) + `" rx="3" fill="#15181e" stroke="#2a303b" stroke-width="1.5"/>` +
+		`<rect x="` + i2s(x+8) + `" y="` + i2s(y+h/2-2) + `" width="` + i2s(w-16) + `" height="5" rx="2.5" fill="#0b0d11"/>`
+	for i := 0; i < 5; i++ {
+		rx := x + 40 + i*(w-80)/4 - 11
+		s += `<rect x="` + i2s(rx) + `" y="` + i2s(y+4) + `" width="22" height="` + i2s(h-8) + `" rx="7" fill="none" stroke="#2f3644" stroke-width="2"/>`
+	}
+	return s + `</g>`
+}
+
+// fpDriveBay draws a hot-swap drive carrier, top-left x,y: handle, latch and
+// activity light (unlit: the map shows real status, not decoration).
+func fpDriveBay(x, y int) string {
+	return `<g><rect x="` + i2s(x) + `" y="` + i2s(y) + `" width="46" height="24" rx="2" fill="#2a303c" stroke="#3a4558" stroke-width="1.2"/>` +
+		`<rect x="` + i2s(x+4) + `" y="` + i2s(y+4) + `" width="28" height="16" rx="1.5" fill="none" stroke="#3a4558" stroke-width="1"/>` +
+		`<rect x="` + i2s(x+36) + `" y="` + i2s(y+5) + `" width="5" height="14" rx="1.5" fill="#3d4556"/>` +
+		`<circle cx="` + i2s(x+38) + `" cy="` + i2s(y+3) + `" r="1.3" fill="#4a5162"/></g>`
 }

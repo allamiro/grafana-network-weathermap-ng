@@ -27,7 +27,7 @@
     {
       "datasource": "Prometheus",
       "gridPos": {
-        "h": 22,
+        "h": 28,
         "w": 24,
         "x": 0,
         "y": 0
@@ -98,7 +98,7 @@
         },
         {
           "refId": "H",
-          "expr": "wm_port_status{device=~\"R-RTR|R-FW|R-SW1|R-SW2|SRV-1|SRV-2|SRV-3|PDU-A|PDU-B\"}",
+          "expr": "wm_port_status{device=~\"R-RTR|R-FW|R-SW1|R-SW2|SRV-1|SRV-2|SRV-3|SAN-1|NAS-1|PDU-A|PDU-B\"}",
           "legendFormat": "PORT {{device}} {{port}}",
           "exemplar": false,
           "instant": false,
@@ -125,8 +125,8 @@
             {
               "id": "node-rtr-p1",
               "position": [
-                400,
-                128
+                450,
+                146
               ],
               "label": "1",
               "showLabel": true,
@@ -198,8 +198,8 @@
             {
               "id": "node-fw-p1",
               "position": [
-                400,
-                196
+                450,
+                210
               ],
               "label": "1",
               "showLabel": true,
@@ -271,8 +271,8 @@
             {
               "id": "node-rtr-p2",
               "position": [
-                450,
-                128
+                500,
+                146
               ],
               "label": "2",
               "showLabel": true,
@@ -344,8 +344,8 @@
             {
               "id": "node-fw-p2",
               "position": [
-                450,
-                196
+                500,
+                210
               ],
               "label": "2",
               "showLabel": true,
@@ -417,8 +417,8 @@
             {
               "id": "node-rtr-p3",
               "position": [
-                500,
-                128
+                550,
+                146
               ],
               "label": "3",
               "showLabel": true,
@@ -490,8 +490,8 @@
             {
               "id": "node-fw-p3",
               "position": [
-                500,
-                196
+                550,
+                210
               ],
               "label": "3",
               "showLabel": true,
@@ -563,8 +563,8 @@
             {
               "id": "node-rtr-p4",
               "position": [
-                550,
-                128
+                600,
+                146
               ],
               "label": "4",
               "showLabel": true,
@@ -636,8 +636,8 @@
             {
               "id": "node-fw-p4",
               "position": [
-                550,
-                196
+                600,
+                210
               ],
               "label": "4",
               "showLabel": true,
@@ -709,8 +709,8 @@
             {
               "id": "node-sw1-p1",
               "position": [
-                295,
-                264
+                420,
+                274
               ],
               "label": "1",
               "showLabel": true,
@@ -782,8 +782,8 @@
             {
               "id": "node-sw2-p1",
               "position": [
-                295,
-                332
+                420,
+                338
               ],
               "label": "1",
               "showLabel": true,
@@ -855,8 +855,8 @@
             {
               "id": "node-sw1-p2",
               "position": [
-                340,
-                264
+                462,
+                274
               ],
               "label": "2",
               "showLabel": true,
@@ -928,8 +928,8 @@
             {
               "id": "node-sw2-p2",
               "position": [
-                340,
-                332
+                462,
+                338
               ],
               "label": "2",
               "showLabel": true,
@@ -1001,8 +1001,8 @@
             {
               "id": "node-sw1-p3",
               "position": [
-                385,
-                264
+                504,
+                274
               ],
               "label": "3",
               "showLabel": true,
@@ -1074,8 +1074,8 @@
             {
               "id": "node-sw2-p3",
               "position": [
-                385,
-                332
+                504,
+                338
               ],
               "label": "3",
               "showLabel": true,
@@ -1147,8 +1147,8 @@
             {
               "id": "node-sw1-p4",
               "position": [
-                430,
-                264
+                546,
+                274
               ],
               "label": "4",
               "showLabel": true,
@@ -1220,14 +1220,14 @@
             {
               "id": "node-sw2-p4",
               "position": [
-                430,
-                332
+                546,
+                338
               ],
               "label": "4",
               "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 0,
+                  "numLinks": 1,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -1293,8 +1293,8 @@
             {
               "id": "node-sw1-p5",
               "position": [
-                475,
-                264
+                588,
+                274
               ],
               "label": "5",
               "showLabel": true,
@@ -1366,8 +1366,8 @@
             {
               "id": "node-sw2-p5",
               "position": [
-                475,
-                332
+                588,
+                338
               ],
               "label": "5",
               "showLabel": true,
@@ -1439,8 +1439,8 @@
             {
               "id": "node-sw1-p6",
               "position": [
-                520,
-                264
+                630,
+                274
               ],
               "label": "6",
               "showLabel": true,
@@ -1512,8 +1512,8 @@
             {
               "id": "node-sw2-p6",
               "position": [
-                520,
-                332
+                630,
+                338
               ],
               "label": "6",
               "showLabel": true,
@@ -1585,8 +1585,8 @@
             {
               "id": "node-sw1-p7",
               "position": [
-                565,
-                264
+                672,
+                274
               ],
               "label": "7",
               "showLabel": true,
@@ -1658,8 +1658,8 @@
             {
               "id": "node-sw2-p7",
               "position": [
-                565,
-                332
+                672,
+                338
               ],
               "label": "7",
               "showLabel": true,
@@ -1731,8 +1731,8 @@
             {
               "id": "node-sw1-p8",
               "position": [
-                610,
-                264
+                714,
+                274
               ],
               "label": "8",
               "showLabel": true,
@@ -1804,8 +1804,8 @@
             {
               "id": "node-sw2-p8",
               "position": [
-                610,
-                332
+                714,
+                338
               ],
               "label": "8",
               "showLabel": true,
@@ -1877,8 +1877,8 @@
             {
               "id": "node-srv1-eth0",
               "position": [
-                450,
-                450
+                530,
+                482
               ],
               "label": "eth0",
               "showLabel": true,
@@ -1950,8 +1950,8 @@
             {
               "id": "node-srv1-eth1",
               "position": [
-                505,
-                450
+                585,
+                482
               ],
               "label": "eth1",
               "showLabel": true,
@@ -2023,8 +2023,8 @@
             {
               "id": "node-srv1-ilo",
               "position": [
-                555,
-                450
+                640,
+                482
               ],
               "label": "ilo",
               "showLabel": true,
@@ -2096,8 +2096,8 @@
             {
               "id": "node-srv1-psua",
               "position": [
-                610,
-                450
+                700,
+                482
               ],
               "label": "A",
               "showLabel": true,
@@ -2171,8 +2171,8 @@
             {
               "id": "node-srv1-psub",
               "position": [
-                648,
-                450
+                740,
+                482
               ],
               "label": "B",
               "showLabel": true,
@@ -2246,8 +2246,8 @@
             {
               "id": "node-srv2-eth0",
               "position": [
-                450,
-                518
+                530,
+                530
               ],
               "label": "eth0",
               "showLabel": true,
@@ -2319,8 +2319,8 @@
             {
               "id": "node-srv2-eth1",
               "position": [
-                505,
-                518
+                585,
+                530
               ],
               "label": "eth1",
               "showLabel": true,
@@ -2392,8 +2392,8 @@
             {
               "id": "node-srv2-ilo",
               "position": [
-                555,
-                518
+                640,
+                530
               ],
               "label": "ilo",
               "showLabel": true,
@@ -2465,8 +2465,8 @@
             {
               "id": "node-srv2-psua",
               "position": [
-                648,
-                518
+                740,
+                530
               ],
               "label": "A",
               "showLabel": true,
@@ -2540,7 +2540,7 @@
             {
               "id": "node-srv3-eth0",
               "position": [
-                450,
+                530,
                 586
               ],
               "label": "eth0",
@@ -2613,7 +2613,7 @@
             {
               "id": "node-srv3-eth1",
               "position": [
-                505,
+                585,
                 586
               ],
               "label": "eth1",
@@ -2686,7 +2686,7 @@
             {
               "id": "node-srv3-ilo",
               "position": [
-                555,
+                640,
                 586
               ],
               "label": "ilo",
@@ -2759,7 +2759,7 @@
             {
               "id": "node-srv3-psua",
               "position": [
-                610,
+                700,
                 586
               ],
               "label": "A",
@@ -2834,7 +2834,7 @@
             {
               "id": "node-srv3-psub",
               "position": [
-                648,
+                740,
                 586
               ],
               "label": "B",
@@ -2907,10 +2907,602 @@
               "fontBold": true
             },
             {
+              "id": "node-san-fca",
+              "position": [
+                600,
+                690
+              ],
+              "label": "fc",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "horizontal": 5,
+                "vertical": 3
+              },
+              "colors": {
+                "font": "#e6e9ef",
+                "background": "#22252b",
+                "border": "#39445a",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "",
+                "name": "",
+                "size": {
+                  "width": 0,
+                  "height": 0
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "PORT SAN-1 fc-a",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ]
+            },
+            {
+              "id": "node-san-fcb",
+              "position": [
+                600,
+                722
+              ],
+              "label": "fc",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "horizontal": 5,
+                "vertical": 3
+              },
+              "colors": {
+                "font": "#e6e9ef",
+                "background": "#22252b",
+                "border": "#39445a",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "",
+                "name": "",
+                "size": {
+                  "width": 0,
+                  "height": 0
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "PORT SAN-1 fc-b",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ]
+            },
+            {
+              "id": "node-san-psua",
+              "position": [
+                700,
+                722
+              ],
+              "label": "A",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "horizontal": 5,
+                "vertical": 3
+              },
+              "colors": {
+                "font": "#e6e9ef",
+                "background": "#22252b",
+                "border": "#39445a",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "",
+                "name": "",
+                "size": {
+                  "width": 0,
+                  "height": 0
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "PORT SAN-1 psu-a",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ],
+              "fontSize": 11,
+              "fontBold": true
+            },
+            {
+              "id": "node-san-psub",
+              "position": [
+                740,
+                722
+              ],
+              "label": "B",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "horizontal": 5,
+                "vertical": 3
+              },
+              "colors": {
+                "font": "#e6e9ef",
+                "background": "#22252b",
+                "border": "#39445a",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "",
+                "name": "",
+                "size": {
+                  "width": 0,
+                  "height": 0
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "PORT SAN-1 psu-b",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ],
+              "fontSize": 11,
+              "fontBold": true
+            },
+            {
+              "id": "node-nas-eth0",
+              "position": [
+                500,
+                846
+              ],
+              "label": "eth0",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "horizontal": 5,
+                "vertical": 3
+              },
+              "colors": {
+                "font": "#e6e9ef",
+                "background": "#22252b",
+                "border": "#39445a",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "",
+                "name": "",
+                "size": {
+                  "width": 0,
+                  "height": 0
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "PORT NAS-1 eth0",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ]
+            },
+            {
+              "id": "node-nas-eth1",
+              "position": [
+                550,
+                846
+              ],
+              "label": "eth1",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "horizontal": 5,
+                "vertical": 3
+              },
+              "colors": {
+                "font": "#e6e9ef",
+                "background": "#22252b",
+                "border": "#39445a",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "",
+                "name": "",
+                "size": {
+                  "width": 0,
+                  "height": 0
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "PORT NAS-1 eth1",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ]
+            },
+            {
+              "id": "node-nas-psua",
+              "position": [
+                700,
+                846
+              ],
+              "label": "A",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "horizontal": 5,
+                "vertical": 3
+              },
+              "colors": {
+                "font": "#e6e9ef",
+                "background": "#22252b",
+                "border": "#39445a",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "",
+                "name": "",
+                "size": {
+                  "width": 0,
+                  "height": 0
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "PORT NAS-1 psu-a",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ],
+              "fontSize": 11,
+              "fontBold": true
+            },
+            {
+              "id": "node-nas-psub",
+              "position": [
+                740,
+                846
+              ],
+              "label": "B",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "horizontal": 5,
+                "vertical": 3
+              },
+              "colors": {
+                "font": "#e6e9ef",
+                "background": "#22252b",
+                "border": "#39445a",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "",
+                "name": "",
+                "size": {
+                  "width": 0,
+                  "height": 0
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "PORT NAS-1 psu-b",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ],
+              "fontSize": 11,
+              "fontBold": true
+            },
+            {
               "id": "node-pdua-o1",
               "position": [
-                757,
-                120
+                898,
+                190
               ],
               "label": "1",
               "showLabel": true,
@@ -2982,8 +3574,8 @@
             {
               "id": "node-pdub-o1",
               "position": [
-                842,
-                120
+                998,
+                190
               ],
               "label": "1",
               "showLabel": true,
@@ -3055,14 +3647,14 @@
             {
               "id": "node-pdua-o2",
               "position": [
-                757,
-                198
+                898,
+                250
               ],
               "label": "2",
               "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 1,
+                  "numLinks": 0,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -3128,14 +3720,14 @@
             {
               "id": "node-pdub-o2",
               "position": [
-                842,
-                198
+                998,
+                250
               ],
               "label": "2",
               "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 1,
+                  "numLinks": 0,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -3201,8 +3793,8 @@
             {
               "id": "node-pdua-o3",
               "position": [
-                757,
-                276
+                898,
+                310
               ],
               "label": "3",
               "showLabel": true,
@@ -3274,8 +3866,8 @@
             {
               "id": "node-pdub-o3",
               "position": [
-                842,
-                276
+                998,
+                310
               ],
               "label": "3",
               "showLabel": true,
@@ -3347,14 +3939,14 @@
             {
               "id": "node-pdua-o4",
               "position": [
-                757,
-                354
+                898,
+                370
               ],
               "label": "4",
               "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 1,
+                  "numLinks": 0,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -3420,8 +4012,8 @@
             {
               "id": "node-pdub-o4",
               "position": [
-                842,
-                354
+                998,
+                370
               ],
               "label": "4",
               "showLabel": true,
@@ -3493,8 +4085,8 @@
             {
               "id": "node-pdua-o5",
               "position": [
-                757,
-                432
+                898,
+                430
               ],
               "label": "5",
               "showLabel": true,
@@ -3566,8 +4158,8 @@
             {
               "id": "node-pdub-o5",
               "position": [
-                842,
-                432
+                998,
+                430
               ],
               "label": "5",
               "showLabel": true,
@@ -3639,8 +4231,8 @@
             {
               "id": "node-pdua-o6",
               "position": [
-                757,
-                510
+                898,
+                490
               ],
               "label": "6",
               "showLabel": true,
@@ -3712,8 +4304,8 @@
             {
               "id": "node-pdub-o6",
               "position": [
-                842,
-                510
+                998,
+                490
               ],
               "label": "6",
               "showLabel": true,
@@ -3785,14 +4377,14 @@
             {
               "id": "node-pdua-o7",
               "position": [
-                757,
-                588
+                898,
+                550
               ],
               "label": "7",
               "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 0,
+                  "numLinks": 1,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -3858,8 +4450,8 @@
             {
               "id": "node-pdub-o7",
               "position": [
-                842,
-                588
+                998,
+                550
               ],
               "label": "7",
               "showLabel": true,
@@ -3931,14 +4523,14 @@
             {
               "id": "node-pdua-o8",
               "position": [
-                757,
-                666
+                898,
+                610
               ],
               "label": "8",
               "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 0,
+                  "numLinks": 1,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -4004,14 +4596,14 @@
             {
               "id": "node-pdub-o8",
               "position": [
-                842,
-                666
+                998,
+                610
               ],
               "label": "8",
               "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 0,
+                  "numLinks": 1,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -4075,16 +4667,16 @@
               ]
             },
             {
-              "id": "conn-fw:2<->sw1:1-0",
+              "id": "node-pdua-o9",
               "position": [
-                158,
-                196
+                898,
+                670
               ],
-              "label": "",
-              "showLabel": false,
+              "label": "9",
+              "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 2,
+                  "numLinks": 0,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -4107,13 +4699,13 @@
               "useConstantSpacing": false,
               "compactVerticalLinks": false,
               "padding": {
-                "vertical": 6,
-                "horizontal": 12
+                "horizontal": 5,
+                "vertical": 3
               },
               "colors": {
-                "font": "#ffffff",
+                "font": "#e6e9ef",
                 "background": "#22252b",
-                "border": "#5794F2",
+                "border": "#39445a",
                 "statusDown": "#F2495C"
               },
               "nodeIcon": {
@@ -4129,19 +4721,35 @@
                 },
                 "drawInside": false
               },
-              "isConnection": true
+              "isConnection": false,
+              "statusQuery": "PORT PDU-A outlet9",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ]
             },
             {
-              "id": "conn-fw:2<->sw1:1-1",
+              "id": "node-pdub-o9",
               "position": [
-                158,
-                264
+                998,
+                670
               ],
-              "label": "",
-              "showLabel": false,
+              "label": "9",
+              "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 2,
+                  "numLinks": 0,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -4164,13 +4772,13 @@
               "useConstantSpacing": false,
               "compactVerticalLinks": false,
               "padding": {
-                "vertical": 6,
-                "horizontal": 12
+                "horizontal": 5,
+                "vertical": 3
               },
               "colors": {
-                "font": "#ffffff",
+                "font": "#e6e9ef",
                 "background": "#22252b",
-                "border": "#5794F2",
+                "border": "#39445a",
                 "statusDown": "#F2495C"
               },
               "nodeIcon": {
@@ -4186,19 +4794,35 @@
                 },
                 "drawInside": false
               },
-              "isConnection": true
+              "isConnection": false,
+              "statusQuery": "PORT PDU-B outlet9",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ]
             },
             {
-              "id": "conn-sw1:2<->srv1:eth0-0",
+              "id": "node-pdua-o10",
               "position": [
-                172,
-                264
+                898,
+                730
               ],
-              "label": "",
-              "showLabel": false,
+              "label": "10",
+              "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 2,
+                  "numLinks": 1,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -4221,13 +4845,13 @@
               "useConstantSpacing": false,
               "compactVerticalLinks": false,
               "padding": {
-                "vertical": 6,
-                "horizontal": 12
+                "horizontal": 5,
+                "vertical": 3
               },
               "colors": {
-                "font": "#ffffff",
+                "font": "#e6e9ef",
                 "background": "#22252b",
-                "border": "#5794F2",
+                "border": "#39445a",
                 "statusDown": "#F2495C"
               },
               "nodeIcon": {
@@ -4243,19 +4867,35 @@
                 },
                 "drawInside": false
               },
-              "isConnection": true
+              "isConnection": false,
+              "statusQuery": "PORT PDU-A outlet10",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ]
             },
             {
-              "id": "conn-sw1:2<->srv1:eth0-1",
+              "id": "node-pdub-o10",
               "position": [
-                172,
-                450
+                998,
+                730
               ],
-              "label": "",
-              "showLabel": false,
+              "label": "10",
+              "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 2,
+                  "numLinks": 1,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -4278,13 +4918,13 @@
               "useConstantSpacing": false,
               "compactVerticalLinks": false,
               "padding": {
-                "vertical": 6,
-                "horizontal": 12
+                "horizontal": 5,
+                "vertical": 3
               },
               "colors": {
-                "font": "#ffffff",
+                "font": "#e6e9ef",
                 "background": "#22252b",
-                "border": "#5794F2",
+                "border": "#39445a",
                 "statusDown": "#F2495C"
               },
               "nodeIcon": {
@@ -4300,19 +4940,35 @@
                 },
                 "drawInside": false
               },
-              "isConnection": true
+              "isConnection": false,
+              "statusQuery": "PORT PDU-B outlet10",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ]
             },
             {
-              "id": "conn-sw1:3<->srv2:eth0-0",
+              "id": "node-pdua-o11",
               "position": [
-                186,
-                264
+                898,
+                790
               ],
-              "label": "",
-              "showLabel": false,
+              "label": "11",
+              "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 2,
+                  "numLinks": 0,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -4335,13 +4991,13 @@
               "useConstantSpacing": false,
               "compactVerticalLinks": false,
               "padding": {
-                "vertical": 6,
-                "horizontal": 12
+                "horizontal": 5,
+                "vertical": 3
               },
               "colors": {
-                "font": "#ffffff",
+                "font": "#e6e9ef",
                 "background": "#22252b",
-                "border": "#5794F2",
+                "border": "#39445a",
                 "statusDown": "#F2495C"
               },
               "nodeIcon": {
@@ -4357,19 +5013,35 @@
                 },
                 "drawInside": false
               },
-              "isConnection": true
+              "isConnection": false,
+              "statusQuery": "PORT PDU-A outlet11",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ]
             },
             {
-              "id": "conn-sw1:3<->srv2:eth0-1",
+              "id": "node-pdub-o11",
               "position": [
-                186,
-                518
+                998,
+                790
               ],
-              "label": "",
-              "showLabel": false,
+              "label": "11",
+              "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 2,
+                  "numLinks": 0,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -4392,13 +5064,13 @@
               "useConstantSpacing": false,
               "compactVerticalLinks": false,
               "padding": {
-                "vertical": 6,
-                "horizontal": 12
+                "horizontal": 5,
+                "vertical": 3
               },
               "colors": {
-                "font": "#ffffff",
+                "font": "#e6e9ef",
                 "background": "#22252b",
-                "border": "#5794F2",
+                "border": "#39445a",
                 "statusDown": "#F2495C"
               },
               "nodeIcon": {
@@ -4414,19 +5086,35 @@
                 },
                 "drawInside": false
               },
-              "isConnection": true
+              "isConnection": false,
+              "statusQuery": "PORT PDU-B outlet11",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ]
             },
             {
-              "id": "conn-sw2:2<->srv3:eth0-0",
+              "id": "node-pdua-o12",
               "position": [
-                200,
-                332
+                898,
+                850
               ],
-              "label": "",
-              "showLabel": false,
+              "label": "12",
+              "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 2,
+                  "numLinks": 1,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -4449,13 +5137,13 @@
               "useConstantSpacing": false,
               "compactVerticalLinks": false,
               "padding": {
-                "vertical": 6,
-                "horizontal": 12
+                "horizontal": 5,
+                "vertical": 3
               },
               "colors": {
-                "font": "#ffffff",
+                "font": "#e6e9ef",
                 "background": "#22252b",
-                "border": "#5794F2",
+                "border": "#39445a",
                 "statusDown": "#F2495C"
               },
               "nodeIcon": {
@@ -4471,19 +5159,35 @@
                 },
                 "drawInside": false
               },
-              "isConnection": true
+              "isConnection": false,
+              "statusQuery": "PORT PDU-A outlet12",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "color": "#73BF69"
+                },
+                {
+                  "value": 2,
+                  "color": "#55575c"
+                }
+              ]
             },
             {
-              "id": "conn-sw2:2<->srv3:eth0-1",
+              "id": "node-pdub-o12",
               "position": [
-                200,
-                586
+                998,
+                850
               ],
-              "label": "",
-              "showLabel": false,
+              "label": "12",
+              "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 2,
+                  "numLinks": 1,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -4506,13 +5210,13 @@
               "useConstantSpacing": false,
               "compactVerticalLinks": false,
               "padding": {
-                "vertical": 6,
-                "horizontal": 12
+                "horizontal": 5,
+                "vertical": 3
               },
               "colors": {
-                "font": "#ffffff",
+                "font": "#e6e9ef",
                 "background": "#22252b",
-                "border": "#5794F2",
+                "border": "#39445a",
                 "statusDown": "#F2495C"
               },
               "nodeIcon": {
@@ -4528,406 +5232,23 @@
                 },
                 "drawInside": false
               },
-              "isConnection": true
-            },
-            {
-              "id": "conn-sw2:3<->srv1:eth1-0",
-              "position": [
-                214,
-                332
-              ],
-              "label": "",
-              "showLabel": false,
-              "anchors": {
-                "0": {
-                  "numLinks": 2,
-                  "numFilledLinks": 0
+              "isConnection": false,
+              "statusQuery": "PORT PDU-B outlet12",
+              "nodeStatusColorTarget": "background",
+              "statusValueMappings": [
+                {
+                  "value": 0,
+                  "color": "#F2495C"
                 },
-                "1": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
+                {
+                  "value": 1,
+                  "color": "#73BF69"
                 },
-                "2": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "3": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "4": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
+                {
+                  "value": 2,
+                  "color": "#55575c"
                 }
-              },
-              "useConstantSpacing": false,
-              "compactVerticalLinks": false,
-              "padding": {
-                "vertical": 6,
-                "horizontal": 12
-              },
-              "colors": {
-                "font": "#ffffff",
-                "background": "#22252b",
-                "border": "#5794F2",
-                "statusDown": "#F2495C"
-              },
-              "nodeIcon": {
-                "src": "",
-                "name": "",
-                "size": {
-                  "width": 0,
-                  "height": 0
-                },
-                "padding": {
-                  "vertical": 0,
-                  "horizontal": 0
-                },
-                "drawInside": false
-              },
-              "isConnection": true
-            },
-            {
-              "id": "conn-sw2:3<->srv1:eth1-1",
-              "position": [
-                214,
-                450
-              ],
-              "label": "",
-              "showLabel": false,
-              "anchors": {
-                "0": {
-                  "numLinks": 2,
-                  "numFilledLinks": 0
-                },
-                "1": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "2": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "3": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "4": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                }
-              },
-              "useConstantSpacing": false,
-              "compactVerticalLinks": false,
-              "padding": {
-                "vertical": 6,
-                "horizontal": 12
-              },
-              "colors": {
-                "font": "#ffffff",
-                "background": "#22252b",
-                "border": "#5794F2",
-                "statusDown": "#F2495C"
-              },
-              "nodeIcon": {
-                "src": "",
-                "name": "",
-                "size": {
-                  "width": 0,
-                  "height": 0
-                },
-                "padding": {
-                  "vertical": 0,
-                  "horizontal": 0
-                },
-                "drawInside": false
-              },
-              "isConnection": true
-            },
-            {
-              "id": "conn-pwr-srv1-a-0",
-              "position": [
-                706,
-                450
-              ],
-              "label": "",
-              "showLabel": false,
-              "anchors": {
-                "0": {
-                  "numLinks": 2,
-                  "numFilledLinks": 0
-                },
-                "1": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "2": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "3": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "4": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                }
-              },
-              "useConstantSpacing": false,
-              "compactVerticalLinks": false,
-              "padding": {
-                "vertical": 6,
-                "horizontal": 12
-              },
-              "colors": {
-                "font": "#ffffff",
-                "background": "#22252b",
-                "border": "#5794F2",
-                "statusDown": "#F2495C"
-              },
-              "nodeIcon": {
-                "src": "",
-                "name": "",
-                "size": {
-                  "width": 0,
-                  "height": 0
-                },
-                "padding": {
-                  "vertical": 0,
-                  "horizontal": 0
-                },
-                "drawInside": false
-              },
-              "isConnection": true
-            },
-            {
-              "id": "conn-pwr-srv2-a-0",
-              "position": [
-                713,
-                518
-              ],
-              "label": "",
-              "showLabel": false,
-              "anchors": {
-                "0": {
-                  "numLinks": 2,
-                  "numFilledLinks": 0
-                },
-                "1": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "2": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "3": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "4": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                }
-              },
-              "useConstantSpacing": false,
-              "compactVerticalLinks": false,
-              "padding": {
-                "vertical": 6,
-                "horizontal": 12
-              },
-              "colors": {
-                "font": "#ffffff",
-                "background": "#22252b",
-                "border": "#5794F2",
-                "statusDown": "#F2495C"
-              },
-              "nodeIcon": {
-                "src": "",
-                "name": "",
-                "size": {
-                  "width": 0,
-                  "height": 0
-                },
-                "padding": {
-                  "vertical": 0,
-                  "horizontal": 0
-                },
-                "drawInside": false
-              },
-              "isConnection": true
-            },
-            {
-              "id": "conn-pwr-srv3-a-0",
-              "position": [
-                720,
-                586
-              ],
-              "label": "",
-              "showLabel": false,
-              "anchors": {
-                "0": {
-                  "numLinks": 2,
-                  "numFilledLinks": 0
-                },
-                "1": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "2": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "3": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "4": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                }
-              },
-              "useConstantSpacing": false,
-              "compactVerticalLinks": false,
-              "padding": {
-                "vertical": 6,
-                "horizontal": 12
-              },
-              "colors": {
-                "font": "#ffffff",
-                "background": "#22252b",
-                "border": "#5794F2",
-                "statusDown": "#F2495C"
-              },
-              "nodeIcon": {
-                "src": "",
-                "name": "",
-                "size": {
-                  "width": 0,
-                  "height": 0
-                },
-                "padding": {
-                  "vertical": 0,
-                  "horizontal": 0
-                },
-                "drawInside": false
-              },
-              "isConnection": true
-            },
-            {
-              "id": "conn-pwr-srv1-b-0",
-              "position": [
-                795,
-                450
-              ],
-              "label": "",
-              "showLabel": false,
-              "anchors": {
-                "0": {
-                  "numLinks": 2,
-                  "numFilledLinks": 0
-                },
-                "1": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "2": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "3": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "4": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                }
-              },
-              "useConstantSpacing": false,
-              "compactVerticalLinks": false,
-              "padding": {
-                "vertical": 6,
-                "horizontal": 12
-              },
-              "colors": {
-                "font": "#ffffff",
-                "background": "#22252b",
-                "border": "#5794F2",
-                "statusDown": "#F2495C"
-              },
-              "nodeIcon": {
-                "src": "",
-                "name": "",
-                "size": {
-                  "width": 0,
-                  "height": 0
-                },
-                "padding": {
-                  "vertical": 0,
-                  "horizontal": 0
-                },
-                "drawInside": false
-              },
-              "isConnection": true
-            },
-            {
-              "id": "conn-pwr-srv3-b-0",
-              "position": [
-                807,
-                586
-              ],
-              "label": "",
-              "showLabel": false,
-              "anchors": {
-                "0": {
-                  "numLinks": 2,
-                  "numFilledLinks": 0
-                },
-                "1": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "2": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "3": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                },
-                "4": {
-                  "numLinks": 0,
-                  "numFilledLinks": 0
-                }
-              },
-              "useConstantSpacing": false,
-              "compactVerticalLinks": false,
-              "padding": {
-                "vertical": 6,
-                "horizontal": 12
-              },
-              "colors": {
-                "font": "#ffffff",
-                "background": "#22252b",
-                "border": "#5794F2",
-                "statusDown": "#F2495C"
-              },
-              "nodeIcon": {
-                "src": "",
-                "name": "",
-                "size": {
-                  "width": 0,
-                  "height": 0
-                },
-                "padding": {
-                  "vertical": 0,
-                  "horizontal": 0
-                },
-                "drawInside": false
-              },
-              "isConnection": true
+              ]
             }
           ],
           "links": [
@@ -4937,8 +5258,8 @@
                 {
                   "id": "node-rtr-p1",
                   "position": [
-                    400,
-                    128
+                    450,
+                    146
                   ],
                   "label": "1",
                   "showLabel": true,
@@ -5010,8 +5331,8 @@
                 {
                   "id": "node-fw-p1",
                   "position": [
-                    400,
-                    196
+                    450,
+                    210
                   ],
                   "label": "1",
                   "showLabel": true,
@@ -5085,14 +5406,14 @@
                 "A": {
                   "bandwidth": 10000000000,
                   "query": "rtr:1<->fw:1 tx",
-                  "labelOffset": 55,
+                  "labelOffset": 75,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 10000000000,
                   "query": "rtr:1<->fw:1 rx",
-                  "labelOffset": 55,
+                  "labelOffset": 75,
                   "anchor": 0,
                   "dashboardLink": ""
                 }
@@ -5107,13 +5428,13 @@
               "showThroughputPercentage": false
             },
             {
-              "id": "link-fw:2<->sw1:1/0",
+              "id": "link-fw:2<->sw1:1",
               "nodes": [
                 {
                   "id": "node-fw-p2",
                   "position": [
-                    450,
-                    196
+                    500,
+                    210
                   ],
                   "label": "2",
                   "showLabel": true,
@@ -5183,293 +5504,10 @@
                   ]
                 },
                 {
-                  "id": "conn-fw:2<->sw1:1-0",
-                  "position": [
-                    158,
-                    196
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 10000000000,
-                  "query": "fw:2<->sw1:1 tx",
-                  "labelOffset": 80,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "bps",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 4,
-              "showThroughputPercentage": false
-            },
-            {
-              "id": "link-fw:2<->sw1:1/1",
-              "nodes": [
-                {
-                  "id": "conn-fw:2<->sw1:1-0",
-                  "position": [
-                    158,
-                    196
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                },
-                {
-                  "id": "conn-fw:2<->sw1:1-1",
-                  "position": [
-                    158,
-                    264
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "bps",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 4,
-              "showThroughputPercentage": false
-            },
-            {
-              "id": "link-fw:2<->sw1:1/2",
-              "nodes": [
-                {
-                  "id": "conn-fw:2<->sw1:1-1",
-                  "position": [
-                    158,
-                    264
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                },
-                {
                   "id": "node-sw1-p1",
                   "position": [
-                    295,
-                    264
+                    420,
+                    274
                   ],
                   "label": "1",
                   "showLabel": true,
@@ -5541,15 +5579,16 @@
               ],
               "sides": {
                 "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
+                  "bandwidth": 10000000000,
+                  "query": "fw:2<->sw1:1 tx",
+                  "labelOffset": 42,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 10000000000,
                   "query": "fw:2<->sw1:1 rx",
-                  "labelOffset": 30,
+                  "labelOffset": 40,
                   "anchor": 0,
                   "dashboardLink": ""
                 }
@@ -5561,7 +5600,25 @@
                 "offset": 2
               },
               "stroke": 4,
-              "showThroughputPercentage": false
+              "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 500,
+                  "y": 240
+                },
+                {
+                  "x": 160,
+                  "y": 240
+                },
+                {
+                  "x": 160,
+                  "y": 298
+                },
+                {
+                  "x": 420,
+                  "y": 298
+                }
+              ]
             },
             {
               "id": "link-sw1:8<->sw2:8",
@@ -5569,8 +5626,8 @@
                 {
                   "id": "node-sw1-p8",
                   "position": [
-                    610,
-                    264
+                    714,
+                    274
                   ],
                   "label": "8",
                   "showLabel": true,
@@ -5642,8 +5699,8 @@
                 {
                   "id": "node-sw2-p8",
                   "position": [
-                    610,
-                    332
+                    714,
+                    338
                   ],
                   "label": "8",
                   "showLabel": true,
@@ -5717,14 +5774,14 @@
                 "A": {
                   "bandwidth": 10000000000,
                   "query": "sw1:8<->sw2:8 tx",
-                  "labelOffset": 55,
+                  "labelOffset": 75,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 10000000000,
                   "query": "sw1:8<->sw2:8 rx",
-                  "labelOffset": 55,
+                  "labelOffset": 75,
                   "anchor": 0,
                   "dashboardLink": ""
                 }
@@ -5739,13 +5796,13 @@
               "showThroughputPercentage": false
             },
             {
-              "id": "link-sw1:2<->srv1:eth0/0",
+              "id": "link-sw1:2<->srv1:eth0",
               "nodes": [
                 {
                   "id": "node-sw1-p2",
                   "position": [
-                    340,
-                    264
+                    462,
+                    274
                   ],
                   "label": "2",
                   "showLabel": true,
@@ -5815,293 +5872,10 @@
                   ]
                 },
                 {
-                  "id": "conn-sw1:2<->srv1:eth0-0",
-                  "position": [
-                    172,
-                    264
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 1000000000,
-                  "query": "sw1:2<->srv1:eth0 tx",
-                  "labelOffset": 85,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "bps",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 4,
-              "showThroughputPercentage": false
-            },
-            {
-              "id": "link-sw1:2<->srv1:eth0/1",
-              "nodes": [
-                {
-                  "id": "conn-sw1:2<->srv1:eth0-0",
-                  "position": [
-                    172,
-                    264
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                },
-                {
-                  "id": "conn-sw1:2<->srv1:eth0-1",
-                  "position": [
-                    172,
-                    450
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "bps",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 4,
-              "showThroughputPercentage": false
-            },
-            {
-              "id": "link-sw1:2<->srv1:eth0/2",
-              "nodes": [
-                {
-                  "id": "conn-sw1:2<->srv1:eth0-1",
-                  "position": [
-                    172,
-                    450
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                },
-                {
                   "id": "node-srv1-eth0",
                   "position": [
-                    450,
-                    450
+                    530,
+                    482
                   ],
                   "label": "eth0",
                   "showLabel": true,
@@ -6173,15 +5947,16 @@
               ],
               "sides": {
                 "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
+                  "bandwidth": 1000000000,
+                  "query": "sw1:2<->srv1:eth0 tx",
+                  "labelOffset": 153,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 1000000000,
                   "query": "sw1:2<->srv1:eth0 rx",
-                  "labelOffset": 25,
+                  "labelOffset": 19,
                   "anchor": 0,
                   "dashboardLink": ""
                 }
@@ -6193,16 +5968,30 @@
                 "offset": 2
               },
               "stroke": 4,
-              "showThroughputPercentage": false
+              "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 462,
+                  "y": 307
+                },
+                {
+                  "x": 172,
+                  "y": 307
+                },
+                {
+                  "x": 172,
+                  "y": 482
+                }
+              ]
             },
             {
-              "id": "link-sw1:3<->srv2:eth0/0",
+              "id": "link-sw1:3<->srv2:eth0",
               "nodes": [
                 {
                   "id": "node-sw1-p3",
                   "position": [
-                    385,
-                    264
+                    504,
+                    274
                   ],
                   "label": "3",
                   "showLabel": true,
@@ -6272,293 +6061,10 @@
                   ]
                 },
                 {
-                  "id": "conn-sw1:3<->srv2:eth0-0",
-                  "position": [
-                    186,
-                    264
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 1000000000,
-                  "query": "sw1:3<->srv2:eth0 tx",
-                  "labelOffset": 85,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "bps",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 4,
-              "showThroughputPercentage": false
-            },
-            {
-              "id": "link-sw1:3<->srv2:eth0/1",
-              "nodes": [
-                {
-                  "id": "conn-sw1:3<->srv2:eth0-0",
-                  "position": [
-                    186,
-                    264
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                },
-                {
-                  "id": "conn-sw1:3<->srv2:eth0-1",
-                  "position": [
-                    186,
-                    518
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "bps",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 4,
-              "showThroughputPercentage": false
-            },
-            {
-              "id": "link-sw1:3<->srv2:eth0/2",
-              "nodes": [
-                {
-                  "id": "conn-sw1:3<->srv2:eth0-1",
-                  "position": [
-                    186,
-                    518
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                },
-                {
                   "id": "node-srv2-eth0",
                   "position": [
-                    450,
-                    518
+                    530,
+                    530
                   ],
                   "label": "eth0",
                   "showLabel": true,
@@ -6630,15 +6136,16 @@
               ],
               "sides": {
                 "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
+                  "bandwidth": 1000000000,
+                  "query": "sw1:3<->srv2:eth0 tx",
+                  "labelOffset": 156,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 1000000000,
                   "query": "sw1:3<->srv2:eth0 rx",
-                  "labelOffset": 45,
+                  "labelOffset": 20,
                   "anchor": 0,
                   "dashboardLink": ""
                 }
@@ -6650,16 +6157,34 @@
                 "offset": 2
               },
               "stroke": 4,
-              "showThroughputPercentage": false
+              "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 504,
+                  "y": 316
+                },
+                {
+                  "x": 186,
+                  "y": 316
+                },
+                {
+                  "x": 186,
+                  "y": 516
+                },
+                {
+                  "x": 530,
+                  "y": 516
+                }
+              ]
             },
             {
-              "id": "link-sw2:2<->srv3:eth0/0",
+              "id": "link-sw2:2<->srv3:eth0",
               "nodes": [
                 {
                   "id": "node-sw2-p2",
                   "position": [
-                    340,
-                    332
+                    462,
+                    338
                   ],
                   "label": "2",
                   "showLabel": true,
@@ -6729,292 +6254,9 @@
                   ]
                 },
                 {
-                  "id": "conn-sw2:2<->srv3:eth0-0",
-                  "position": [
-                    200,
-                    332
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 1000000000,
-                  "query": "sw2:2<->srv3:eth0 tx",
-                  "labelOffset": 85,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "bps",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 4,
-              "showThroughputPercentage": false
-            },
-            {
-              "id": "link-sw2:2<->srv3:eth0/1",
-              "nodes": [
-                {
-                  "id": "conn-sw2:2<->srv3:eth0-0",
-                  "position": [
-                    200,
-                    332
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                },
-                {
-                  "id": "conn-sw2:2<->srv3:eth0-1",
-                  "position": [
-                    200,
-                    586
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "bps",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 4,
-              "showThroughputPercentage": false
-            },
-            {
-              "id": "link-sw2:2<->srv3:eth0/2",
-              "nodes": [
-                {
-                  "id": "conn-sw2:2<->srv3:eth0-1",
-                  "position": [
-                    200,
-                    586
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                },
-                {
                   "id": "node-srv3-eth0",
                   "position": [
-                    450,
+                    530,
                     586
                   ],
                   "label": "eth0",
@@ -7087,15 +6329,16 @@
               ],
               "sides": {
                 "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
+                  "bandwidth": 1000000000,
+                  "query": "sw2:2<->srv3:eth0 tx",
+                  "labelOffset": 152,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 1000000000,
                   "query": "sw2:2<->srv3:eth0 rx",
-                  "labelOffset": 65,
+                  "labelOffset": 19,
                   "anchor": 0,
                   "dashboardLink": ""
                 }
@@ -7107,16 +6350,30 @@
                 "offset": 2
               },
               "stroke": 4,
-              "showThroughputPercentage": false
+              "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 462,
+                  "y": 362
+                },
+                {
+                  "x": 200,
+                  "y": 362
+                },
+                {
+                  "x": 200,
+                  "y": 586
+                }
+              ]
             },
             {
-              "id": "link-sw2:3<->srv1:eth1/0",
+              "id": "link-sw2:3<->srv1:eth1",
               "nodes": [
                 {
                   "id": "node-sw2-p3",
                   "position": [
-                    385,
-                    332
+                    504,
+                    338
                   ],
                   "label": "3",
                   "showLabel": true,
@@ -7186,293 +6443,10 @@
                   ]
                 },
                 {
-                  "id": "conn-sw2:3<->srv1:eth1-0",
-                  "position": [
-                    214,
-                    332
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 1000000000,
-                  "query": "sw2:3<->srv1:eth1 tx",
-                  "labelOffset": 85,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "bps",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 4,
-              "showThroughputPercentage": false
-            },
-            {
-              "id": "link-sw2:3<->srv1:eth1/1",
-              "nodes": [
-                {
-                  "id": "conn-sw2:3<->srv1:eth1-0",
-                  "position": [
-                    214,
-                    332
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                },
-                {
-                  "id": "conn-sw2:3<->srv1:eth1-1",
-                  "position": [
-                    214,
-                    450
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "bps",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 4,
-              "showThroughputPercentage": false
-            },
-            {
-              "id": "link-sw2:3<->srv1:eth1/2",
-              "nodes": [
-                {
-                  "id": "conn-sw2:3<->srv1:eth1-1",
-                  "position": [
-                    214,
-                    450
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                },
-                {
                   "id": "node-srv1-eth1",
                   "position": [
-                    505,
-                    450
+                    585,
+                    482
                   ],
                   "label": "eth1",
                   "showLabel": true,
@@ -7544,15 +6518,16 @@
               ],
               "sides": {
                 "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
+                  "bandwidth": 1000000000,
+                  "query": "sw2:3<->srv1:eth1 tx",
+                  "labelOffset": 147,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 1000000000,
                   "query": "sw2:3<->srv1:eth1 rx",
-                  "labelOffset": 85,
+                  "labelOffset": 25,
                   "anchor": 0,
                   "dashboardLink": ""
                 }
@@ -7564,18 +6539,36 @@
                 "offset": 2
               },
               "stroke": 4,
-              "showThroughputPercentage": false
+              "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 504,
+                  "y": 371
+                },
+                {
+                  "x": 214,
+                  "y": 371
+                },
+                {
+                  "x": 214,
+                  "y": 500
+                },
+                {
+                  "x": 585,
+                  "y": 500
+                }
+              ]
             },
             {
-              "id": "link-pwr-srv1-a/0",
+              "id": "link-sw2:4<->nas:eth0",
               "nodes": [
                 {
-                  "id": "node-pdua-o2",
+                  "id": "node-sw2-p4",
                   "position": [
-                    757,
-                    198
+                    546,
+                    338
                   ],
-                  "label": "2",
+                  "label": "4",
                   "showLabel": true,
                   "anchors": {
                     "0": {
@@ -7625,7 +6618,7 @@
                     "drawInside": false
                   },
                   "isConnection": false,
-                  "statusQuery": "PORT PDU-A outlet2",
+                  "statusQuery": "PORT R-SW2 Gi0/4",
                   "nodeStatusColorTarget": "background",
                   "statusValueMappings": [
                     {
@@ -7643,16 +6636,16 @@
                   ]
                 },
                 {
-                  "id": "conn-pwr-srv1-a-0",
+                  "id": "node-nas-eth0",
                   "position": [
-                    706,
-                    450
+                    500,
+                    846
                   ],
-                  "label": "",
-                  "showLabel": false,
+                  "label": "eth0",
+                  "showLabel": true,
                   "anchors": {
                     "0": {
-                      "numLinks": 2,
+                      "numLinks": 1,
                       "numFilledLinks": 0
                     },
                     "1": {
@@ -7675,13 +6668,13 @@
                   "useConstantSpacing": false,
                   "compactVerticalLinks": false,
                   "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
+                    "horizontal": 5,
+                    "vertical": 3
                   },
                   "colors": {
-                    "font": "#ffffff",
+                    "font": "#e6e9ef",
                     "background": "#22252b",
-                    "border": "#5794F2",
+                    "border": "#39445a",
                     "statusDown": "#F2495C"
                   },
                   "nodeIcon": {
@@ -7697,48 +6690,78 @@
                     },
                     "drawInside": false
                   },
-                  "isConnection": true
+                  "isConnection": false,
+                  "statusQuery": "PORT NAS-1 eth0",
+                  "nodeStatusColorTarget": "background",
+                  "statusValueMappings": [
+                    {
+                      "value": 0,
+                      "color": "#F2495C"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#73BF69"
+                    },
+                    {
+                      "value": 2,
+                      "color": "#55575c"
+                    }
+                  ]
                 }
               ],
               "sides": {
                 "A": {
-                  "bandwidth": 1100,
-                  "query": "PWR SRV-1 a",
-                  "labelOffset": 78,
+                  "bandwidth": 1000000000,
+                  "query": "sw2:4<->nas:eth0 tx",
+                  "labelOffset": 165,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
+                  "bandwidth": 1000000000,
+                  "query": "sw2:4<->nas:eth0 rx",
+                  "labelOffset": 13,
                   "anchor": 0,
                   "dashboardLink": ""
                 }
               },
-              "units": "watt",
+              "units": "bps",
               "arrows": {
                 "width": 8,
                 "height": 10,
                 "offset": 2
               },
-              "stroke": 3,
+              "stroke": 4,
               "showThroughputPercentage": false,
-              "singleDirection": true
+              "waypoints": [
+                {
+                  "x": 546,
+                  "y": 380
+                },
+                {
+                  "x": 228,
+                  "y": 380
+                },
+                {
+                  "x": 228,
+                  "y": 846
+                }
+              ]
             },
             {
-              "id": "link-pwr-srv1-a/1",
+              "id": "link-pwr-SRV-1-a",
               "nodes": [
                 {
-                  "id": "conn-pwr-srv1-a-0",
+                  "id": "node-pdua-o6",
                   "position": [
-                    706,
-                    450
+                    898,
+                    490
                   ],
-                  "label": "",
-                  "showLabel": false,
+                  "label": "6",
+                  "showLabel": true,
                   "anchors": {
                     "0": {
-                      "numLinks": 2,
+                      "numLinks": 1,
                       "numFilledLinks": 0
                     },
                     "1": {
@@ -7761,13 +6784,13 @@
                   "useConstantSpacing": false,
                   "compactVerticalLinks": false,
                   "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
+                    "horizontal": 5,
+                    "vertical": 3
                   },
                   "colors": {
-                    "font": "#ffffff",
+                    "font": "#e6e9ef",
                     "background": "#22252b",
-                    "border": "#5794F2",
+                    "border": "#39445a",
                     "statusDown": "#F2495C"
                   },
                   "nodeIcon": {
@@ -7783,13 +6806,29 @@
                     },
                     "drawInside": false
                   },
-                  "isConnection": true
+                  "isConnection": false,
+                  "statusQuery": "PORT PDU-A outlet6",
+                  "nodeStatusColorTarget": "background",
+                  "statusValueMappings": [
+                    {
+                      "value": 0,
+                      "color": "#F2495C"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#73BF69"
+                    },
+                    {
+                      "value": 2,
+                      "color": "#55575c"
+                    }
+                  ]
                 },
                 {
                   "id": "node-srv1-psua",
                   "position": [
-                    610,
-                    450
+                    700,
+                    482
                   ],
                   "label": "A",
                   "showLabel": true,
@@ -7863,15 +6902,16 @@
               ],
               "sides": {
                 "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
+                  "bandwidth": 1100,
+                  "query": "PWR SRV-1 a",
+                  "labelOffset": 44,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 1100,
                   "query": "PWR SRV-1 a",
-                  "labelOffset": 35,
+                  "labelOffset": 55,
                   "anchor": 0,
                   "dashboardLink": ""
                 }
@@ -7884,18 +6924,32 @@
               },
               "stroke": 3,
               "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 812,
+                  "y": 490
+                },
+                {
+                  "x": 812,
+                  "y": 464
+                },
+                {
+                  "x": 700,
+                  "y": 464
+                }
+              ],
               "singleDirection": true
             },
             {
-              "id": "link-pwr-srv2-a/0",
+              "id": "link-pwr-SRV-1-b",
               "nodes": [
                 {
-                  "id": "node-pdua-o4",
+                  "id": "node-pdub-o6",
                   "position": [
-                    757,
-                    354
+                    998,
+                    490
                   ],
-                  "label": "4",
+                  "label": "6",
                   "showLabel": true,
                   "anchors": {
                     "0": {
@@ -7945,7 +6999,7 @@
                     "drawInside": false
                   },
                   "isConnection": false,
-                  "statusQuery": "PORT PDU-A outlet4",
+                  "statusQuery": "PORT PDU-B outlet6",
                   "nodeStatusColorTarget": "background",
                   "statusValueMappings": [
                     {
@@ -7963,16 +7017,16 @@
                   ]
                 },
                 {
-                  "id": "conn-pwr-srv2-a-0",
+                  "id": "node-srv1-psub",
                   "position": [
-                    713,
-                    518
+                    740,
+                    482
                   ],
-                  "label": "",
-                  "showLabel": false,
+                  "label": "B",
+                  "showLabel": true,
                   "anchors": {
                     "0": {
-                      "numLinks": 2,
+                      "numLinks": 1,
                       "numFilledLinks": 0
                     },
                     "1": {
@@ -7995,13 +7049,13 @@
                   "useConstantSpacing": false,
                   "compactVerticalLinks": false,
                   "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
+                    "horizontal": 5,
+                    "vertical": 3
                   },
                   "colors": {
-                    "font": "#ffffff",
+                    "font": "#e6e9ef",
                     "background": "#22252b",
-                    "border": "#5794F2",
+                    "border": "#39445a",
                     "statusDown": "#F2495C"
                   },
                   "nodeIcon": {
@@ -8017,19 +7071,38 @@
                     },
                     "drawInside": false
                   },
-                  "isConnection": true
+                  "isConnection": false,
+                  "statusQuery": "PORT SRV-1 psu-b",
+                  "nodeStatusColorTarget": "background",
+                  "statusValueMappings": [
+                    {
+                      "value": 0,
+                      "color": "#F2495C"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#73BF69"
+                    },
+                    {
+                      "value": 2,
+                      "color": "#55575c"
+                    }
+                  ],
+                  "fontSize": 11,
+                  "fontBold": true
                 }
               ],
               "sides": {
                 "A": {
                   "bandwidth": 1100,
-                  "query": "PWR SRV-2 a",
-                  "labelOffset": 78,
+                  "query": "PWR SRV-1 b",
+                  "labelOffset": 119,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
-                  "bandwidth": 0,
+                  "bandwidth": 1100,
+                  "query": "PWR SRV-1 b",
                   "labelOffset": 55,
                   "anchor": 0,
                   "dashboardLink": ""
@@ -8043,22 +7116,36 @@
               },
               "stroke": 3,
               "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 948,
+                  "y": 490
+                },
+                {
+                  "x": 948,
+                  "y": 512
+                },
+                {
+                  "x": 740,
+                  "y": 512
+                }
+              ],
               "singleDirection": true
             },
             {
-              "id": "link-pwr-srv2-a/1",
+              "id": "link-pwr-SRV-2-a",
               "nodes": [
                 {
-                  "id": "conn-pwr-srv2-a-0",
+                  "id": "node-pdua-o7",
                   "position": [
-                    713,
-                    518
+                    898,
+                    550
                   ],
-                  "label": "",
-                  "showLabel": false,
+                  "label": "7",
+                  "showLabel": true,
                   "anchors": {
                     "0": {
-                      "numLinks": 2,
+                      "numLinks": 1,
                       "numFilledLinks": 0
                     },
                     "1": {
@@ -8081,13 +7168,13 @@
                   "useConstantSpacing": false,
                   "compactVerticalLinks": false,
                   "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
+                    "horizontal": 5,
+                    "vertical": 3
                   },
                   "colors": {
-                    "font": "#ffffff",
+                    "font": "#e6e9ef",
                     "background": "#22252b",
-                    "border": "#5794F2",
+                    "border": "#39445a",
                     "statusDown": "#F2495C"
                   },
                   "nodeIcon": {
@@ -8103,13 +7190,29 @@
                     },
                     "drawInside": false
                   },
-                  "isConnection": true
+                  "isConnection": false,
+                  "statusQuery": "PORT PDU-A outlet7",
+                  "nodeStatusColorTarget": "background",
+                  "statusValueMappings": [
+                    {
+                      "value": 0,
+                      "color": "#F2495C"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#73BF69"
+                    },
+                    {
+                      "value": 2,
+                      "color": "#55575c"
+                    }
+                  ]
                 },
                 {
                   "id": "node-srv2-psua",
                   "position": [
-                    648,
-                    518
+                    740,
+                    530
                   ],
                   "label": "A",
                   "showLabel": true,
@@ -8183,15 +7286,16 @@
               ],
               "sides": {
                 "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
+                  "bandwidth": 1100,
+                  "query": "PWR SRV-2 a",
+                  "labelOffset": 60,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 1100,
                   "query": "PWR SRV-2 a",
-                  "labelOffset": 35,
+                  "labelOffset": 55,
                   "anchor": 0,
                   "dashboardLink": ""
                 }
@@ -8204,18 +7308,28 @@
               },
               "stroke": 3,
               "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 812,
+                  "y": 550
+                },
+                {
+                  "x": 812,
+                  "y": 530
+                }
+              ],
               "singleDirection": true
             },
             {
-              "id": "link-pwr-srv3-a/0",
+              "id": "link-pwr-SRV-3-a",
               "nodes": [
                 {
-                  "id": "node-pdua-o6",
+                  "id": "node-pdua-o8",
                   "position": [
-                    757,
-                    510
+                    898,
+                    610
                   ],
-                  "label": "6",
+                  "label": "8",
                   "showLabel": true,
                   "anchors": {
                     "0": {
@@ -8265,7 +7379,7 @@
                     "drawInside": false
                   },
                   "isConnection": false,
-                  "statusQuery": "PORT PDU-A outlet6",
+                  "statusQuery": "PORT PDU-A outlet8",
                   "nodeStatusColorTarget": "background",
                   "statusValueMappings": [
                     {
@@ -8283,152 +7397,9 @@
                   ]
                 },
                 {
-                  "id": "conn-pwr-srv3-a-0",
-                  "position": [
-                    720,
-                    586
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 1100,
-                  "query": "PWR SRV-3 a",
-                  "labelOffset": 78,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "watt",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 3,
-              "showThroughputPercentage": false,
-              "singleDirection": true
-            },
-            {
-              "id": "link-pwr-srv3-a/1",
-              "nodes": [
-                {
-                  "id": "conn-pwr-srv3-a-0",
-                  "position": [
-                    720,
-                    586
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                },
-                {
                   "id": "node-srv3-psua",
                   "position": [
-                    610,
+                    700,
                     586
                   ],
                   "label": "A",
@@ -8503,15 +7474,16 @@
               ],
               "sides": {
                 "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
+                  "bandwidth": 1100,
+                  "query": "PWR SRV-3 a",
+                  "labelOffset": 48,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 1100,
                   "query": "PWR SRV-3 a",
-                  "labelOffset": 35,
+                  "labelOffset": 55,
                   "anchor": 0,
                   "dashboardLink": ""
                 }
@@ -8524,18 +7496,24 @@
               },
               "stroke": 3,
               "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 700,
+                  "y": 610
+                }
+              ],
               "singleDirection": true
             },
             {
-              "id": "link-pwr-srv1-b/0",
+              "id": "link-pwr-SRV-3-b",
               "nodes": [
                 {
-                  "id": "node-pdub-o2",
+                  "id": "node-pdub-o8",
                   "position": [
-                    842,
-                    198
+                    998,
+                    610
                   ],
-                  "label": "2",
+                  "label": "8",
                   "showLabel": true,
                   "anchors": {
                     "0": {
@@ -8585,7 +7563,7 @@
                     "drawInside": false
                   },
                   "isConnection": false,
-                  "statusQuery": "PORT PDU-B outlet2",
+                  "statusQuery": "PORT PDU-B outlet8",
                   "nodeStatusColorTarget": "background",
                   "statusValueMappings": [
                     {
@@ -8601,474 +7579,11 @@
                       "color": "#55575c"
                     }
                   ]
-                },
-                {
-                  "id": "conn-pwr-srv1-b-0",
-                  "position": [
-                    795,
-                    450
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 1100,
-                  "query": "PWR SRV-1 b",
-                  "labelOffset": 78,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "watt",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 3,
-              "showThroughputPercentage": false,
-              "singleDirection": true
-            },
-            {
-              "id": "link-pwr-srv1-b/1",
-              "nodes": [
-                {
-                  "id": "conn-pwr-srv1-b-0",
-                  "position": [
-                    795,
-                    450
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                },
-                {
-                  "id": "node-srv1-psub",
-                  "position": [
-                    648,
-                    450
-                  ],
-                  "label": "B",
-                  "showLabel": true,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 1,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "horizontal": 5,
-                    "vertical": 3
-                  },
-                  "colors": {
-                    "font": "#e6e9ef",
-                    "background": "#22252b",
-                    "border": "#39445a",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": false,
-                  "statusQuery": "PORT SRV-1 psu-b",
-                  "nodeStatusColorTarget": "background",
-                  "statusValueMappings": [
-                    {
-                      "value": 0,
-                      "color": "#F2495C"
-                    },
-                    {
-                      "value": 1,
-                      "color": "#73BF69"
-                    },
-                    {
-                      "value": 2,
-                      "color": "#55575c"
-                    }
-                  ],
-                  "fontSize": 11,
-                  "fontBold": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 1100,
-                  "query": "PWR SRV-1 b",
-                  "labelOffset": 35,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "watt",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 3,
-              "showThroughputPercentage": false,
-              "singleDirection": true
-            },
-            {
-              "id": "link-pwr-srv3-b/0",
-              "nodes": [
-                {
-                  "id": "node-pdub-o6",
-                  "position": [
-                    842,
-                    510
-                  ],
-                  "label": "6",
-                  "showLabel": true,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 1,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "horizontal": 5,
-                    "vertical": 3
-                  },
-                  "colors": {
-                    "font": "#e6e9ef",
-                    "background": "#22252b",
-                    "border": "#39445a",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": false,
-                  "statusQuery": "PORT PDU-B outlet6",
-                  "nodeStatusColorTarget": "background",
-                  "statusValueMappings": [
-                    {
-                      "value": 0,
-                      "color": "#F2495C"
-                    },
-                    {
-                      "value": 1,
-                      "color": "#73BF69"
-                    },
-                    {
-                      "value": 2,
-                      "color": "#55575c"
-                    }
-                  ]
-                },
-                {
-                  "id": "conn-pwr-srv3-b-0",
-                  "position": [
-                    807,
-                    586
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 1100,
-                  "query": "PWR SRV-3 b",
-                  "labelOffset": 78,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                },
-                "Z": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": ""
-                }
-              },
-              "units": "watt",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 3,
-              "showThroughputPercentage": false,
-              "singleDirection": true
-            },
-            {
-              "id": "link-pwr-srv3-b/1",
-              "nodes": [
-                {
-                  "id": "conn-pwr-srv3-b-0",
-                  "position": [
-                    807,
-                    586
-                  ],
-                  "label": "",
-                  "showLabel": false,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "",
-                    "name": "",
-                    "size": {
-                      "width": 0,
-                      "height": 0
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": true
                 },
                 {
                   "id": "node-srv3-psub",
                   "position": [
-                    648,
+                    740,
                     586
                   ],
                   "label": "B",
@@ -9143,15 +7658,16 @@
               ],
               "sides": {
                 "A": {
-                  "bandwidth": 0,
-                  "labelOffset": 55,
+                  "bandwidth": 1100,
+                  "query": "PWR SRV-3 b",
+                  "labelOffset": 129,
                   "anchor": 0,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 1100,
                   "query": "PWR SRV-3 b",
-                  "labelOffset": 35,
+                  "labelOffset": 55,
                   "anchor": 0,
                   "dashboardLink": ""
                 }
@@ -9164,6 +7680,788 @@
               },
               "stroke": 3,
               "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 948,
+                  "y": 610
+                },
+                {
+                  "x": 948,
+                  "y": 570
+                },
+                {
+                  "x": 740,
+                  "y": 570
+                }
+              ],
+              "singleDirection": true
+            },
+            {
+              "id": "link-pwr-SAN-1-a",
+              "nodes": [
+                {
+                  "id": "node-pdua-o10",
+                  "position": [
+                    898,
+                    730
+                  ],
+                  "label": "10",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "horizontal": 5,
+                    "vertical": 3
+                  },
+                  "colors": {
+                    "font": "#e6e9ef",
+                    "background": "#22252b",
+                    "border": "#39445a",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 0,
+                      "height": 0
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "PORT PDU-A outlet10",
+                  "nodeStatusColorTarget": "background",
+                  "statusValueMappings": [
+                    {
+                      "value": 0,
+                      "color": "#F2495C"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#73BF69"
+                    },
+                    {
+                      "value": 2,
+                      "color": "#55575c"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-san-psua",
+                  "position": [
+                    700,
+                    722
+                  ],
+                  "label": "A",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "horizontal": 5,
+                    "vertical": 3
+                  },
+                  "colors": {
+                    "font": "#e6e9ef",
+                    "background": "#22252b",
+                    "border": "#39445a",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 0,
+                      "height": 0
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "PORT SAN-1 psu-a",
+                  "nodeStatusColorTarget": "background",
+                  "statusValueMappings": [
+                    {
+                      "value": 0,
+                      "color": "#F2495C"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#73BF69"
+                    },
+                    {
+                      "value": 2,
+                      "color": "#55575c"
+                    }
+                  ],
+                  "fontSize": 11,
+                  "fontBold": true
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 1100,
+                  "query": "PWR SAN-1 a",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": ""
+                },
+                "Z": {
+                  "bandwidth": 1100,
+                  "query": "PWR SAN-1 a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": ""
+                }
+              },
+              "units": "watt",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 3,
+              "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 812,
+                  "y": 730
+                },
+                {
+                  "x": 812,
+                  "y": 706
+                },
+                {
+                  "x": 700,
+                  "y": 706
+                }
+              ],
+              "singleDirection": true
+            },
+            {
+              "id": "link-pwr-SAN-1-b",
+              "nodes": [
+                {
+                  "id": "node-pdub-o10",
+                  "position": [
+                    998,
+                    730
+                  ],
+                  "label": "10",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "horizontal": 5,
+                    "vertical": 3
+                  },
+                  "colors": {
+                    "font": "#e6e9ef",
+                    "background": "#22252b",
+                    "border": "#39445a",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 0,
+                      "height": 0
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "PORT PDU-B outlet10",
+                  "nodeStatusColorTarget": "background",
+                  "statusValueMappings": [
+                    {
+                      "value": 0,
+                      "color": "#F2495C"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#73BF69"
+                    },
+                    {
+                      "value": 2,
+                      "color": "#55575c"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-san-psub",
+                  "position": [
+                    740,
+                    722
+                  ],
+                  "label": "B",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "horizontal": 5,
+                    "vertical": 3
+                  },
+                  "colors": {
+                    "font": "#e6e9ef",
+                    "background": "#22252b",
+                    "border": "#39445a",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 0,
+                      "height": 0
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "PORT SAN-1 psu-b",
+                  "nodeStatusColorTarget": "background",
+                  "statusValueMappings": [
+                    {
+                      "value": 0,
+                      "color": "#F2495C"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#73BF69"
+                    },
+                    {
+                      "value": 2,
+                      "color": "#55575c"
+                    }
+                  ],
+                  "fontSize": 11,
+                  "fontBold": true
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 1100,
+                  "query": "PWR SAN-1 b",
+                  "labelOffset": 120,
+                  "anchor": 0,
+                  "dashboardLink": ""
+                },
+                "Z": {
+                  "bandwidth": 1100,
+                  "query": "PWR SAN-1 b",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": ""
+                }
+              },
+              "units": "watt",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 3,
+              "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 948,
+                  "y": 730
+                },
+                {
+                  "x": 948,
+                  "y": 748
+                },
+                {
+                  "x": 740,
+                  "y": 748
+                }
+              ],
+              "singleDirection": true
+            },
+            {
+              "id": "link-pwr-NAS-1-a",
+              "nodes": [
+                {
+                  "id": "node-pdua-o12",
+                  "position": [
+                    898,
+                    850
+                  ],
+                  "label": "12",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "horizontal": 5,
+                    "vertical": 3
+                  },
+                  "colors": {
+                    "font": "#e6e9ef",
+                    "background": "#22252b",
+                    "border": "#39445a",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 0,
+                      "height": 0
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "PORT PDU-A outlet12",
+                  "nodeStatusColorTarget": "background",
+                  "statusValueMappings": [
+                    {
+                      "value": 0,
+                      "color": "#F2495C"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#73BF69"
+                    },
+                    {
+                      "value": 2,
+                      "color": "#55575c"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-nas-psua",
+                  "position": [
+                    700,
+                    846
+                  ],
+                  "label": "A",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "horizontal": 5,
+                    "vertical": 3
+                  },
+                  "colors": {
+                    "font": "#e6e9ef",
+                    "background": "#22252b",
+                    "border": "#39445a",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 0,
+                      "height": 0
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "PORT NAS-1 psu-a",
+                  "nodeStatusColorTarget": "background",
+                  "statusValueMappings": [
+                    {
+                      "value": 0,
+                      "color": "#F2495C"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#73BF69"
+                    },
+                    {
+                      "value": 2,
+                      "color": "#55575c"
+                    }
+                  ],
+                  "fontSize": 11,
+                  "fontBold": true
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 1100,
+                  "query": "PWR NAS-1 a",
+                  "labelOffset": 44,
+                  "anchor": 0,
+                  "dashboardLink": ""
+                },
+                "Z": {
+                  "bandwidth": 1100,
+                  "query": "PWR NAS-1 a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": ""
+                }
+              },
+              "units": "watt",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 3,
+              "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 812,
+                  "y": 850
+                },
+                {
+                  "x": 812,
+                  "y": 826
+                },
+                {
+                  "x": 700,
+                  "y": 826
+                }
+              ],
+              "singleDirection": true
+            },
+            {
+              "id": "link-pwr-NAS-1-b",
+              "nodes": [
+                {
+                  "id": "node-pdub-o12",
+                  "position": [
+                    998,
+                    850
+                  ],
+                  "label": "12",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "horizontal": 5,
+                    "vertical": 3
+                  },
+                  "colors": {
+                    "font": "#e6e9ef",
+                    "background": "#22252b",
+                    "border": "#39445a",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 0,
+                      "height": 0
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "PORT PDU-B outlet12",
+                  "nodeStatusColorTarget": "background",
+                  "statusValueMappings": [
+                    {
+                      "value": 0,
+                      "color": "#F2495C"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#73BF69"
+                    },
+                    {
+                      "value": 2,
+                      "color": "#55575c"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-nas-psub",
+                  "position": [
+                    740,
+                    846
+                  ],
+                  "label": "B",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "horizontal": 5,
+                    "vertical": 3
+                  },
+                  "colors": {
+                    "font": "#e6e9ef",
+                    "background": "#22252b",
+                    "border": "#39445a",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 0,
+                      "height": 0
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "PORT NAS-1 psu-b",
+                  "nodeStatusColorTarget": "background",
+                  "statusValueMappings": [
+                    {
+                      "value": 0,
+                      "color": "#F2495C"
+                    },
+                    {
+                      "value": 1,
+                      "color": "#73BF69"
+                    },
+                    {
+                      "value": 2,
+                      "color": "#55575c"
+                    }
+                  ],
+                  "fontSize": 11,
+                  "fontBold": true
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 1100,
+                  "query": "PWR NAS-1 b",
+                  "labelOffset": 121,
+                  "anchor": 0,
+                  "dashboardLink": ""
+                },
+                "Z": {
+                  "bandwidth": 1100,
+                  "query": "PWR NAS-1 b",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": ""
+                }
+              },
+              "units": "watt",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 3,
+              "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 948,
+                  "y": 850
+                },
+                {
+                  "x": 948,
+                  "y": 870
+                },
+                {
+                  "x": 740,
+                  "y": 870
+                }
+              ],
               "singleDirection": true
             }
           ],
@@ -9230,8 +8528,8 @@
               "backgroundColor": "#111217",
               "showTimestamp": true,
               "panelSize": {
-                "width": 1000,
-                "height": 760
+                "width": 1100,
+                "height": 1010
               },
               "zoomScale": 0,
               "offset": {
