@@ -213,6 +213,173 @@ export function calculateRectangleAutoHeight(d: DrawnNode, wm: Weathermap): numb
   return final;
 }
 
+// Node geometry, relative to the node's center (d.x, d.y). MapNode draws with
+// these, and link labels keep clear of the same boxes (#476).
+
+// The y of the node label's text baseline line.
+export function calculateTextY(d: DrawnNode): number {
+  return d.nodeIcon?.drawInside ? d.nodeIcon.size.height / 2 + d.nodeIcon.padding.vertical : 0;
+}
+
+// Top-left x of the node's rectangle.
+export function calculateRectX(d: DrawnNode, wm: Weathermap): number {
+  return Math.min(
+    -calculateRectangleAutoWidth(d, wm) / 2,
+    d.label !== undefined
+      ? -(measureText(d.label, d.fontSize ?? wm.settings.fontSizing.node).width / 2 + d.padding.horizontal)
+      : 0
+  );
+}
+
+// Top-left y of the node's rectangle.
+export function calculateRectY(d: DrawnNode, wm: Weathermap): number {
+  return -calculateRectangleAutoHeight(d, wm) / 2;
+}
+
+// Top y of the node's icon: inside the rectangle, above it, or centered when
+// the node has no label.
+export function calculateIconY(d: DrawnNode, wm: Weathermap): number {
+  if (!d.nodeIcon) {
+    return 0;
+  }
+  if (d.nodeIcon.drawInside) {
+    return d.label!.length > 0
+      ? -(
+          d.nodeIcon.size.height +
+          d.nodeIcon.padding.vertical +
+          measureText(d.label!, d.fontSize ?? wm.settings.fontSizing.node).actualBoundingBoxAscent
+        ) / 2
+      : -d.nodeIcon.size.height / 2;
+  }
+  return d.label!.length > 0
+    ? calculateTextY(d) -
+        d.nodeIcon.size.height -
+        calculateRectangleAutoHeight(d, wm) / 2 -
+        1 -
+        d.nodeIcon.padding.vertical
+    : -d.nodeIcon.size.height / 2;
+}
+
+export interface Box {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+// The boxes a node covers on the map, in panel coordinates: its rectangle
+// (when drawn) and its icon (when it has one). VIA connection points cover
+// nothing, so labels are never pushed away from them.
+export function nodeDrawnBoxes(d: DrawnNode, wm: Weathermap): Box[] {
+  if (d.isConnection || d.label === undefined) {
+    return [];
+  }
+  const boxes: Box[] = [];
+  if (d.label !== '' || d.nodeIcon?.drawInside) {
+    const x1 = d.x + calculateRectX(d, wm);
+    const y1 = d.y + calculateRectY(d, wm);
+    boxes.push({
+      x1,
+      y1,
+      x2: x1 + calculateRectangleAutoWidth(d, wm),
+      y2: y1 + calculateRectangleAutoHeight(d, wm),
+    });
+  }
+  if (d.nodeIcon && sanitizeUrl(d.nodeIcon.src) !== '') {
+    const y1 = d.y + calculateIconY(d, wm);
+    boxes.push({
+      x1: d.x - d.nodeIcon.size.width / 2,
+      y1,
+      x2: d.x + d.nodeIcon.size.width / 2,
+      y2: y1 + d.nodeIcon.size.height,
+    });
+  }
+  return boxes;
+}
+
+// A label's rectangle by its half-size: hw along its text, hh across it. The
+// text runs along `u` (a unit vector); without one it is horizontal.
+export interface LabelHalf {
+  hw: number;
+  hh: number;
+  u?: Position;
+}
+
+// The range of t over which a label centered at origin + t * dir overlaps the
+// box, or null if it never does. Separating axes: the label and the box
+// overlap only where they overlap along all four of their edge directions.
+function overlapRange(origin: Position, dir: Position, half: LabelHalf, b: Box): [number, number] | null {
+  const u = half.u ?? { x: 1, y: 0 };
+  const v = { x: -u.y, y: u.x };
+  const cx = (b.x1 + b.x2) / 2;
+  const cy = (b.y1 + b.y2) / 2;
+  let tNear = -Infinity;
+  let tFar = Infinity;
+  for (const a of [{ x: 1, y: 0 }, { x: 0, y: 1 }, u, v]) {
+    const reach =
+      half.hw * Math.abs(u.x * a.x + u.y * a.y) +
+      half.hh * Math.abs(v.x * a.x + v.y * a.y) +
+      ((b.x2 - b.x1) / 2) * Math.abs(a.x) +
+      ((b.y2 - b.y1) / 2) * Math.abs(a.y);
+    const p = (origin.x - cx) * a.x + (origin.y - cy) * a.y;
+    const d = dir.x * a.x + dir.y * a.y;
+    if (Math.abs(d) < 1e-9) {
+      if (Math.abs(p) >= reach) {
+        return null; // apart along this axis wherever the label is
+      }
+      continue;
+    }
+    const t1 = (-reach - p) / d;
+    const t2 = (reach - p) / d;
+    tNear = Math.max(tNear, Math.min(t1, t2));
+    tFar = Math.min(tFar, Math.max(t1, t2));
+  }
+  return tNear < tFar ? [tNear, tFar] : null;
+}
+
+// Whether a label centered at `center` overlaps any of the boxes.
+export function labelHitsBoxes(center: Position, half: LabelHalf, boxes: Box[]): boolean {
+  return boxes.some((b) => overlapRange(center, { x: 0, y: 0 }, half, b) !== null);
+}
+
+// The smallest distance t >= from at which a label (see LabelHalf) centered
+// at origin + t * dir (dir a unit vector) overlaps none of the boxes. Never
+// more than maxT: a link too short to clear its node keeps the label on the
+// link rather than pushing it past the far end.
+export function clearOfBoxes(
+  origin: Position,
+  dir: Position,
+  from: number,
+  half: LabelHalf,
+  boxes: Box[],
+  maxT: number
+): number {
+  const gap = 2;
+  const ranges: Array<[number, number]> = [];
+  for (const b of boxes) {
+    const r = overlapRange(origin, dir, half, b);
+    if (r) {
+      ranges.push(r);
+    }
+  }
+  let t = from;
+  // Step past each range the label is inside; ranges can chain (label box,
+  // then the icon above it), so repeat until nothing moves it.
+  for (let pass = 0; pass <= ranges.length; pass++) {
+    let moved = false;
+    for (const [tNear, tFar] of ranges) {
+      if (t > tNear && t < tFar + gap) {
+        t = tFar + gap;
+        moved = true;
+      }
+    }
+    if (!moved) {
+      break;
+    }
+  }
+  return Math.min(t, Math.max(from, maxT));
+}
+
 // Generate a basic Node at a certain position and with a certain label.
 export function generateBasicNode(label: string, position: [number, number], theme: GrafanaTheme2): Node {
   return {
@@ -1656,6 +1823,9 @@ export interface LabelPlacement {
   offsetPercent: number;
   width: number;
   height: number;
+  // Boxes the label must not be drawn over: its own node (#476). A spot that
+  // overlaps one is never chosen.
+  avoid?: Box[];
 }
 
 const labelBoxAt = (l: LabelPlacement, pct: number) => {
@@ -1696,7 +1866,10 @@ export function spreadLabels(labels: LabelPlacement[], step = 8, min = 10, max =
           continue;
         }
         const box = labelBoxAt(label, pct);
-        if (!placed.some((p) => boxesOverlap(box, p))) {
+        const blocked = (label.avoid ?? []).some(
+          (b) => box.x0 < b.x2 && box.x1 > b.x1 && box.y0 < b.y2 && box.y1 > b.y1
+        );
+        if (!blocked && !placed.some((p) => boxesOverlap(box, p))) {
           chosen = pct;
           found = true;
           break;

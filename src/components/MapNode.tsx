@@ -2,10 +2,13 @@ import React, { useMemo, useRef } from 'react';
 import { DrawnNode, Weathermap } from '../types';
 import {
   nearestMultiple,
-  measureText,
   getSolidFromAlphaColor,
   calculateRectangleAutoWidth,
   calculateRectangleAutoHeight,
+  calculateIconY,
+  calculateRectX,
+  calculateRectY,
+  calculateTextY,
   getTimeField,
   getValueSeries,
   sanitizeUrl,
@@ -32,27 +35,6 @@ interface NodeProps {
   // Timeline scrub position (ms) or null/undefined for live. When set, node
   // status replays the value at that time — matching link value behavior (#201).
   scrubTimeMs?: number | null;
-}
-
-// Calculate the middle of the rectangle for text centering
-function calculateTextY(d: DrawnNode) {
-  return d.nodeIcon?.drawInside ? d.nodeIcon.size.height / 2 + d.nodeIcon.padding.vertical : 0;
-}
-
-// Find where to draw the rectangle for the node (top left x)
-function calculateRectX(d: DrawnNode, wm: Weathermap) {
-  const offset = Math.min(
-    -calculateRectangleAutoWidth(d, wm) / 2,
-    d.label !== undefined
-      ? -(measureText(d.label, d.fontSize ?? wm.settings.fontSizing.node).width / 2 + d.padding.horizontal)
-      : 0
-  );
-  return offset;
-}
-
-// Find where to draw the rectangle for the node (top left y)
-function calculateRectY(d: DrawnNode, wm: Weathermap) {
-  return -calculateRectangleAutoHeight(d, wm) / 2;
 }
 
 const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
@@ -222,19 +204,7 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
       {node.nodeIcon && sanitizeUrl(node.nodeIcon.src) !== '' ? (
         <image
           x={-node.nodeIcon.size.width / 2}
-          y={
-            node.nodeIcon.drawInside
-              ? node.label!.length > 0
-                ? -(
-                    node.nodeIcon.size.height +
-                    node.nodeIcon.padding.vertical +
-                    measureText(node.label!, node.fontSize ?? wm.settings.fontSizing.node).actualBoundingBoxAscent
-                  ) / 2
-                : -node.nodeIcon.size.height / 2
-              : node.label!.length > 0
-              ? textY - node.nodeIcon.size.height - rectHeight / 2 - 1 - node.nodeIcon.padding.vertical
-              : -node.nodeIcon.size.height / 2
-          }
+          y={calculateIconY(node, wm)}
           width={node.nodeIcon.size.width}
           height={node.nodeIcon.size.height}
           href={sanitizeUrl(node.nodeIcon.src)}

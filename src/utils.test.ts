@@ -2,6 +2,10 @@ import { FieldType, getValueFormat, toDataFrame } from '@grafana/data';
 import { defaultNodes, getData, legacyWeathermap, theme } from 'testData';
 import { DrawnNode, Threshold, Weathermap } from 'types';
 import {
+  Box,
+  clearOfBoxes,
+  labelHitsBoxes,
+  nodeDrawnBoxes,
   sortThresholds,
   getUnitFormatter,
   addViaToLink,
@@ -777,6 +781,24 @@ describe('spreadLabels (#179)', () => {
       expect(pct).toBeGreaterThanOrEqual(10);
       expect(pct).toBeLessThanOrEqual(90);
     }
+  });
+
+  test('never places a label over a box it must avoid, its own node (#476)', () => {
+    const along = (key: string, offsetPercent: number, avoid?: Box[]) => ({
+      key,
+      segment: { x1: 0, y1: 0, x2: 100, y2: 0 },
+      offsetPercent,
+      width: 10,
+      height: 10,
+      avoid,
+    });
+    // Two labels already at 50 and 66 take the spots further out, so the
+    // third would fall back to 34, which is over its node (x up to 44).
+    const node = { x1: 0, y1: -20, x2: 44, y2: 20 };
+    expect(spreadLabels([along('a', 50), along('b', 66), along('c', 50)]).get('c')).toBe(34);
+    const c = spreadLabels([along('a', 50), along('b', 66), along('c', 50, [node])]).get('c')!;
+    expect(c - 5).toBeGreaterThanOrEqual(44);
+    expect(c).toBe(82);
   });
 });
 
@@ -1970,4 +1992,92 @@ describe('getUnitFormatter never SI-scales dBm (#466)', () => {
       }
     }
   );
+});
+
+// #476: link labels are kept clear of their own node's boxes.
+describe('clearOfBoxes', () => {
+  const box = { x1: -20, y1: -10, x2: 20, y2: 10 };
+  const right = { x: 1, y: 0 };
+  const origin = { x: 0, y: 0 };
+
+  test('a label already clear of the boxes stays where it is', () => {
+    expect(clearOfBoxes(origin, right, 60, { hw: 10, hh: 5 }, [box], 200)).toBe(60);
+  });
+
+  test('a label inside a box moves just past it, label size included', () => {
+    // box edge 20 + label half-width 10 + 2 px gap
+    expect(clearOfBoxes(origin, right, 5, { hw: 10, hh: 5 }, [box], 200)).toBe(32);
+  });
+
+  test('boxes that touch along the way are cleared together (a node and its icon)', () => {
+    const icon = { x1: -18, y1: -46, x2: 18, y2: -10 };
+    const up = { x: 0, y: -1 };
+    // rect top -10, then the icon up to -46, plus label half-height 5 and the gap
+    expect(clearOfBoxes(origin, up, 0, { hw: 10, hh: 5 }, [box, icon], 200)).toBe(53);
+  });
+
+  test('never moves past maxT, and never backwards from where the label started', () => {
+    expect(clearOfBoxes(origin, right, 5, { hw: 10, hh: 5 }, [box], 15)).toBe(15);
+    expect(clearOfBoxes(origin, right, 30, { hw: 10, hh: 5 }, [box], 15)).toBe(30);
+  });
+
+  test('a link running beside a box (never entering it) leaves the label alone', () => {
+    expect(clearOfBoxes({ x: 0, y: 50 }, right, 0, { hw: 10, hh: 5 }, [box], 200)).toBe(0);
+  });
+
+  test('a rotated label is checked by its own outline, not the box around it', () => {
+    const s = Math.SQRT1_2;
+    const along = { x: s, y: s }; // text at 45 degrees, moving along itself
+    const beside = { x: -30 * s, y: 30 * s }; // 30 px to the side of the box's center
+    // The text passes the box's corner without touching it...
+    expect(clearOfBoxes(beside, along, 0, { hw: 20, hh: 5, u: along }, [box], 200)).toBe(0);
+    expect(labelHitsBoxes(beside, { hw: 20, hh: 5, u: along }, [box])).toBe(false);
+    // ...though the upright box around the text would overlap it.
+    expect(labelHitsBoxes(beside, { hw: 25 * s, hh: 25 * s }, [box])).toBe(true);
+    // Moving through the box's middle instead, it is pushed clear as usual.
+    expect(clearOfBoxes(origin, along, 0, { hw: 20, hh: 5, u: along }, [box], 200)).toBeGreaterThan(0);
+  });
+});
+
+describe('nodeDrawnBoxes', () => {
+  const drawn = (overrides: Partial<DrawnNode>): DrawnNode =>
+    ({
+      ...getData(theme).nodes[0],
+      x: 100,
+      y: 200,
+      index: 0,
+      labelWidth: 40,
+      filledLinks: 0,
+      width: 0,
+      height: 0,
+      ...overrides,
+    }) as DrawnNode;
+  const icon = {
+    src: 'public/plugins/tamirsuliman-weathermap-panel/icons/optical/olt.svg',
+    name: 'optical/olt',
+    size: { width: 36, height: 36 },
+    padding: { vertical: 0, horizontal: 0 },
+    drawInside: false,
+  };
+
+  test('a labelled node with an icon covers its rectangle and the icon above it', () => {
+    const wm = getData(theme);
+    const [rect, img] = nodeDrawnBoxes(drawn({ nodeIcon: icon }), wm);
+    expect(rect.x1).toBeLessThan(100);
+    expect(rect.x2).toBeGreaterThan(100);
+    expect(rect.y1).toBeLessThan(200);
+    expect(rect.y2).toBeGreaterThan(200);
+    // The rectangle is 18 px tall around y 200 (top 191); the 36 px icon sits
+    // centered above it with a 1 px gap.
+    expect(rect.y1).toBe(191);
+    expect(img).toEqual({ x1: 82, x2: 118, y1: 154, y2: 190 });
+  });
+
+  test('a node without an icon covers only its rectangle', () => {
+    expect(nodeDrawnBoxes(drawn({ nodeIcon: undefined }), getData(theme))).toHaveLength(1);
+  });
+
+  test('a VIA connection point covers nothing', () => {
+    expect(nodeDrawnBoxes(drawn({ nodeIcon: icon, isConnection: true }), getData(theme))).toEqual([]);
+  });
 });
