@@ -13,6 +13,39 @@ import { getData, theme } from 'testData';
 // centers: port labels sat at most 30 px from the center, inside the node at
 // any link length, and value labels on short links slid under the icon.
 
+// Text as the canvas measures it. jsdom's canvas mock gives 1 px per
+// character at any font size; a test can switch to real-font widths. utils
+// creates its canvas context once, on first use, so wrap getContext before
+// any test renders.
+let realFontWidths = false;
+const originalGetContext = HTMLCanvasElement.prototype.getContext;
+beforeAll(() => {
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+    const ctx = (originalGetContext as (...a: unknown[]) => unknown).apply(
+      this,
+      args
+    ) as CanvasRenderingContext2D | null;
+    if (ctx && args[0] === '2d') {
+      const measure = ctx.measureText.bind(ctx);
+      ctx.measureText = (text: string) => {
+        if (!realFontWidths) {
+          return measure(text);
+        }
+        // About 0.55 em per character, and a value label as wide as "2.4 Gb/s".
+        const fs = parseFloat(ctx.font);
+        return {
+          width: text === 'n/a' ? 40 : text.length * 0.55 * fs,
+          actualBoundingBoxAscent: 0.7 * fs,
+        } as TextMetrics;
+      };
+    }
+    return ctx;
+  } as typeof HTMLCanvasElement.prototype.getContext;
+});
+afterAll(() => {
+  HTMLCanvasElement.prototype.getContext = originalGetContext;
+});
+
 const panelProps = (weathermap: Weathermap) =>
   ({
     id: 1,
@@ -90,7 +123,7 @@ const translate = (el: Element | null): [number, number] => {
 const num = (el: Element, attr: string) => parseFloat(el.getAttribute(attr) ?? 'NaN');
 
 // The boxes a node covers, read from what was actually drawn.
-const nodeBoxes = (label: string): Box[] => {
+const nodeBoxes = (label: string, count = 2): Box[] => {
   const g = screen.getByText(label, { selector: 'text' }).closest('g')!;
   const [x, y] = translate(g);
   const boxes: Box[] = [];
@@ -99,7 +132,7 @@ const nodeBoxes = (label: string): Box[] => {
     const by = y + num(el, 'y');
     boxes.push({ x1: bx, y1: by, x2: bx + num(el, 'width'), y2: by + num(el, 'height') });
   }
-  expect(boxes).toHaveLength(2); // the rectangle and the icon: the guard against a vacuous pass
+  expect(boxes).toHaveLength(count); // the rectangle and the icon: the guard against a vacuous pass
   return boxes;
 };
 
@@ -158,6 +191,17 @@ const textHitsBox = (corners: Point[], b: Box): boolean => {
     return Math.max(...p) > Math.min(...q) && Math.max(...q) > Math.min(...p);
   });
 };
+
+// Two rotated rectangles (corner lists) overlap unless an edge direction of
+// either separates them.
+const quadsOverlap = (a: Point[], b: Point[]): boolean =>
+  [a, b]
+    .flatMap((q) => [0, 1].map((i) => ({ x: q[i + 1].x - q[i].x, y: q[i + 1].y - q[i].y })))
+    .every((ax) => {
+      const p = a.map((c) => c.x * ax.x + c.y * ax.y);
+      const q = b.map((c) => c.x * ax.x + c.y * ax.y);
+      return Math.max(...p) > Math.min(...q) && Math.max(...q) > Math.min(...p);
+    });
 
 // Value labels in DOM order: all A-side labels, then all Z-side labels.
 const valueLabelBoxes = (): Box[] =>
@@ -291,6 +335,10 @@ describe('link labels stay clear of their own node (#476)', () => {
     wm.links[0].sides.A.portLabel = 'TenGigabitEthernet0/0/0/1';
     render(<WeathermapPanel {...panelProps(wm)} />);
     expect(translate(screen.getByText('TenGigabitEthernet0/0/0/1').closest('g'))).toEqual(c.expected);
+    // Nor lifted off the line: it covers no value label (#480).
+    const { stroke } = wm.links[0];
+    const fs = wm.settings.fontSizing.link;
+    expect(num(screen.getByText('TenGigabitEthernet0/0/0/1'), 'y')).toBe(-(stroke / 2 + fs / 2 + 2));
   });
 
   // Control: a port label the user moved off the link with portLabelDistance
@@ -414,5 +462,280 @@ describe('labels clear a node dragged on the grid (#476)', () => {
     expect(nodeBoxes('LOW').filter((b) => textHitsBox(portLabelCorners('LOW<UP', fs), b))).toEqual([]);
     expect(nodeBoxes('LOW').filter((b) => overlaps(valueLabelBoxes()[1], b))).toEqual([]);
     fireEvent.mouseUp(document);
+  });
+});
+
+// #480: a port label is drawn beside its link and a value label on it, each
+// placed without knowing where the other is. With the WAN demo's settings
+// (link font 8 px, stroke 6) the port label's glyphs reached 1.6 px into the
+// value label's pill wherever the two met along the link. Port labels are
+// long here (jsdom measures 1 px per character) so they reach the pill.
+describe('port labels stay clear of value labels (#480)', () => {
+  const withDemoSizes = (wm: Weathermap, stroke = 6): Weathermap => {
+    wm.settings.fontSizing.link = 8;
+    wm.links.forEach((l) => (l.stroke = stroke));
+    return wm;
+  };
+  const longName = (name: string) => `${name}${'-'.repeat(60)}`;
+  // The pill as seen: its rectangle plus half of its 2 px border.
+  const pills = () => valueLabelBoxes().map((b) => ({ x1: b.x1 - 1, y1: b.y1 - 1, x2: b.x2 + 1, y2: b.y2 + 1 }));
+  const portLabelsCovering = (names: string[], fs: number) =>
+    names.flatMap((n) =>
+      pills()
+        .filter((p) => textHitsBox(portLabelCorners(n, fs), p))
+        .map(() => n)
+    );
+
+  const cases: Array<{
+    name: string;
+    positions: Record<string, [number, number]>;
+    anchors?: [Anchor, Anchor];
+    stroke?: number;
+    distance?: number;
+  }> = [
+    { name: 'left to right', positions: { L: [100, 300], R: [400, 300] }, anchors: [Anchor.Right, Anchor.Left] },
+    // Turned to stay upright: the Z label is mirrored to below the line.
+    { name: 'right to left', positions: { R: [400, 300], L: [100, 300] }, anchors: [Anchor.Left, Anchor.Right] },
+    { name: 'diagonal', positions: { UP: [100, 100], LOW: [380, 330] } },
+    { name: 'vertical', positions: { UP: [300, 80], LOW: [300, 420] } },
+    // A thin line brings the label even closer to the pill.
+    {
+      name: 'thin line',
+      positions: { L: [100, 300], R: [400, 300] },
+      anchors: [Anchor.Right, Anchor.Left],
+      stroke: 2,
+    },
+    // Moved onto the line with a negative portLabelDistance.
+    {
+      name: 'label set across the line',
+      positions: { L: [100, 300], R: [400, 300] },
+      anchors: [Anchor.Right, Anchor.Left],
+      distance: -10,
+    },
+  ];
+
+  test.each(cases)('$name: no port label covers a value label', (c) => {
+    const [a, z] = Object.keys(c.positions);
+    const wm = withDemoSizes(buildMap(c.positions, [[a, z, ...(c.anchors ?? [])]]), c.stroke);
+    const names = [longName(`${a}>${z}`), longName(`${z}<${a}`)];
+    wm.links[0].sides.A.portLabel = names[0];
+    wm.links[0].sides.Z.portLabel = names[1];
+    if (c.distance !== undefined) {
+      wm.links[0].sides.A.portLabelDistance = c.distance;
+      wm.links[0].sides.Z.portLabelDistance = c.distance;
+    }
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    expect(pills()).toHaveLength(2);
+    expect(portLabelsCovering(names, 8)).toEqual([]);
+    // Still clear of both nodes.
+    for (const [n, node] of [
+      [names[0], a],
+      [names[1], z],
+    ]) {
+      expect(nodeBoxes(node).filter((b) => textHitsBox(portLabelCorners(n, 8), b))).toEqual([]);
+    }
+  });
+
+  // The first move is the smallest: the label keeps its point on the link
+  // (which keeps it clear of its node) and only its baseline moves, further
+  // from the line on the side it was drawn. The reference is the same map with
+  // the value labels at the middle of the link, out of the port labels' way.
+  test('a port label is lifted away from the line, keeping its point', () => {
+    const draw = (labelOffset?: number) => {
+      const wm = withDemoSizes(buildMap({ L: [100, 300], R: [400, 300] }, [['L', 'R', Anchor.Right, Anchor.Left]]));
+      wm.links[0].sides.A.portLabel = longName('L>R');
+      wm.links[0].sides.Z.portLabel = longName('R<L');
+      if (labelOffset !== undefined) {
+        wm.links[0].sides.A.labelOffset = labelOffset;
+        wm.links[0].sides.Z.labelOffset = labelOffset;
+      }
+      const { unmount } = render(<WeathermapPanel {...panelProps(wm)} />);
+      const drawn = [longName('L>R'), longName('R<L')].map((n) => ({
+        at: translate(screen.getByText(n).closest('g')),
+        y: num(screen.getByText(n), 'y'),
+      }));
+      expect(portLabelsCovering([longName('L>R'), longName('R<L')], 8)).toEqual([]);
+      unmount();
+      return drawn;
+    };
+    const apart = draw(100);
+    const lifted = draw();
+    lifted.forEach((l, i) => {
+      expect(apart[i].y).toBe(-(3 + 4 + 2));
+      expect(l.at).toEqual(apart[i].at);
+      expect(l.y).toBeLessThan(apart[i].y);
+    });
+  });
+
+  // Control: a port label that does not reach the value label keeps its
+  // default baseline, (stroke / 2 + font / 2 + 2) px from the line.
+  test('a port label clear of the value label does not move', () => {
+    const wm = withDemoSizes(buildMap({ L: [100, 300], R: [600, 300] }, [['L', 'R', Anchor.Right, Anchor.Left]]));
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    expect(num(screen.getByText('L>R'), 'y')).toBe(-(3 + 4 + 2));
+    expect(num(screen.getByText('R<L'), 'y')).toBe(-(3 + 4 + 2));
+    expect(portLabelsCovering(['L>R', 'R<L'], 8)).toEqual([]);
+  });
+
+  // Lifting the label off the pill would put it under the node M, whose box
+  // ends 1.6 px above the label. It goes to the other side of the line
+  // instead, keeping its point on the link. With a node N below as well
+  // (its icon starts just under the pill), neither lift is free and it slides
+  // along the link past the pill, keeping its baseline.
+  test.each([
+    {
+      name: 'a node above: the label goes below the line',
+      positions: { L: [100, 300], R: [400, 300], M: [175, 274] } as Record<string, [number, number]>,
+      below: true,
+    },
+    {
+      name: 'nodes above and below: the label slides along the link',
+      positions: { L: [100, 300], R: [400, 300], M: [175, 274], N: [175, 356] } as Record<string, [number, number]>,
+      below: false,
+    },
+  ])('$name', (c) => {
+    const wm = withDemoSizes(buildMap(c.positions, [['L', 'R', Anchor.Right, Anchor.Left]]));
+    const name = longName('L>R');
+    wm.links[0].sides.A.portLabel = name;
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    const corners = portLabelCorners(name, 8);
+    for (const n of Object.keys(c.positions)) {
+      expect([n, nodeBoxes(n).filter((b) => textHitsBox(corners, b))]).toEqual([n, []]);
+    }
+    expect(portLabelsCovering([name], 8)).toEqual([]);
+    const [x, y] = translate(screen.getByText(name).closest('g'));
+    expect(y).toBe(300);
+    if (c.below) {
+      expect(num(screen.getByText(name), 'y')).toBeGreaterThan(0);
+    } else {
+      expect(num(screen.getByText(name), 'y')).toBe(-(3 + 4 + 2));
+      expect(x).toBeGreaterThan(194 + 32);
+    }
+  });
+
+  // Two links side by side, 11 px apart, their port labels moved 25 % along
+  // so both are clear of L's icon: lifting the lower link's label off both
+  // pills would put it exactly where the upper link's label was lifted to
+  // (the WAN demo's Eth-Trunk1 / Eth-Trunk2). Labels that move avoid every
+  // other label where it is drawn.
+  test('port labels of parallel links do not land on each other', () => {
+    const wm = withDemoSizes(
+      buildMap({ L: [100, 300], R: [400, 300] }, [
+        ['L', 'R', Anchor.Right, Anchor.Left],
+        ['L', 'R', Anchor.Right, Anchor.Left],
+      ])
+    );
+    const names = [longName('trunk-1'), longName('trunk-2')];
+    wm.links[0].sides.A.portLabel = names[0];
+    wm.links[1].sides.A.portLabel = names[1];
+    wm.links.forEach((l) => (l.sides.A.portLabelOffset = 25));
+    wm.links.forEach((l) => delete l.sides.Z.portLabel);
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    expect(pills()).toHaveLength(4);
+    expect(portLabelsCovering(names, 8)).toEqual([]);
+    expect(quadsOverlap(portLabelCorners(names[0], 8), portLabelCorners(names[1], 8))).toBe(false);
+  });
+
+  // Nodes above and below block both lifts, so the only move left is the
+  // slide. It must keep the whole label on its link: here, on a short link to
+  // a node with no icon, clearing both pills would take it past R, off the
+  // drawn line. With nowhere to go it stays where it was.
+  test('a port label never slides past the far end of its link', () => {
+    const wm = withDemoSizes(
+      buildMap({ L: [100, 300], R: [200, 300], M: [175, 274], N: [175, 356] }, [['L', 'R', Anchor.Right, Anchor.Left]])
+    );
+    wm.nodes.find((n) => n.label === 'R')!.nodeIcon = generateBasicNode('R', [200, 300], theme).nodeIcon;
+    const name = longName('L>R');
+    wm.links[0].sides.A.portLabel = name;
+    delete wm.links[0].sides.Z.portLabel;
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    const end = Math.min(...nodeBoxes('R', 1).map((b) => b.x1)); // the link meets R's left side
+    expect(Math.max(...portLabelCorners(name, 8).map((c) => c.x))).toBeLessThanOrEqual(end);
+  });
+
+  // The same on a polyline: a slide is along the label's own segment, so it
+  // must not carry the label round the bend at (180, 300), off the line. The
+  // value label is moved toward L to sit under the port label.
+  test('a port label never slides round a polyline bend', () => {
+    const wm = withDemoSizes(
+      buildMap({ L: [100, 300], R: [180, 520], M: [175, 274], N: [175, 356] }, [['L', 'R', Anchor.Right, Anchor.Top]])
+    );
+    wm.links[0].waypoints = [{ x: 180, y: 300 }];
+    wm.links[0].sides.A.labelOffset = 20;
+    const name = longName('L>R');
+    wm.links[0].sides.A.portLabel = name;
+    delete wm.links[0].sides.Z.portLabel;
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    expect(Math.max(...portLabelCorners(name, 8).map((c) => c.x))).toBeLessThanOrEqual(180);
+  });
+
+  // A bend 24 px past the label leaves it almost no room to slide, but a
+  // lift still goes up to 4 em: everything a lift could reach must still be
+  // avoided. The label is set across the line, so it must lift well clear of
+  // the pill, which would put it on M. It goes below the line instead.
+  test('a port label with no room to slide still avoids a node within lifting reach', () => {
+    const wm = withDemoSizes(
+      buildMap({ L: [100, 300], R: [152, 450], M: [128, 280] }, [['L', 'R', Anchor.Right, Anchor.Top]])
+    );
+    wm.links[0].waypoints = [{ x: 152, y: 300 }];
+    wm.links[0].sides.A.portLabel = 'Gi0/1';
+    wm.links[0].sides.A.portLabelDistance = -10;
+    wm.links[0].sides.A.labelOffset = 10;
+    delete wm.links[0].sides.Z.portLabel;
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    const corners = portLabelCorners('Gi0/1', 8);
+    expect(nodeBoxes('M').filter((b) => textHitsBox(corners, b))).toEqual([]);
+    expect(portLabelsCovering(['Gi0/1'], 8)).toEqual([]);
+  });
+
+  // Labels are placed in link order, each avoiding the others. Here the
+  // second B to C link's label at B finds every move blocked by where the
+  // B to A link's label starts; that label then moves off its own pill,
+  // freeing the way. A label left on a pill is tried again once the others
+  // have moved. (Found by comparing one and several passes on random maps.)
+  test('a port label is tried again after the labels in its way have moved', () => {
+    const wm = withDemoSizes(
+      buildMap({ A: [123, 180], B: [136, 107], C: [238, 210], D: [311, 171] }, [
+        ['B', 'C'],
+        ['B', 'A'],
+        ['B', 'C'],
+      ])
+    );
+    const names: string[] = [];
+    wm.links.forEach((l, k) => {
+      l.sides.A.portLabel = `a${k}${'-'.repeat(30)}`;
+      l.sides.Z.portLabel = `z${k}${'-'.repeat(30)}`;
+      names.push(l.sides.A.portLabel, l.sides.Z.portLabel);
+    });
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    expect(pills()).toHaveLength(6);
+    expect(portLabelsCovering(names, 8)).toEqual([]);
+  });
+});
+
+// Real-font widths (see realFontWidths). On a steep link a horizontal pill is wide across the line, so
+// the port label must be lifted further than on a flat one (the WAN demo's
+// CORE-A to EDGE-1 link, 180 px long: no room to slide past both pills).
+// Font 9 px keeps these widths out of the text cache the other tests fill.
+describe('port labels clear a wide value label on a steep link (#480)', () => {
+  beforeEach(() => (realFontWidths = true));
+  afterEach(() => (realFontWidths = false));
+
+  test('the port label is lifted clear of the pill', () => {
+    const wm = buildMap({ CA: [300, 170], E1: [220, 350] }, [['CA', 'E1', Anchor.Bottom, Anchor.Top]]);
+    wm.settings.fontSizing.link = 9;
+    wm.links[0].stroke = 6;
+    const name = 'HundredGigE0/0/1';
+    wm.links[0].sides.A.portLabel = name;
+    delete wm.links[0].sides.Z.portLabel;
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    const corners = portLabelCorners(name, 9);
+    const drawn = valueLabelBoxes().map((b) => ({ x1: b.x1 - 1, y1: b.y1 - 1, x2: b.x2 + 1, y2: b.y2 + 1 }));
+    expect(drawn).toHaveLength(2);
+    expect(drawn[0].x2 - drawn[0].x1).toBeGreaterThan(50); // the guard: a wide pill
+    expect(drawn.filter((b) => textHitsBox(corners, b))).toEqual([]);
+    for (const n of ['CA', 'E1']) {
+      expect([n, nodeBoxes(n).filter((b) => textHitsBox(corners, b))]).toEqual([n, []]);
+    }
   });
 });
