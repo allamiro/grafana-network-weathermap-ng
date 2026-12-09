@@ -21,7 +21,7 @@ Network Weathermap NG goes well beyond the classic weathermap. It animates traff
 
 ![Link tooltip: both directions, bandwidth, errors and a live graph](https://raw.githubusercontent.com/allamiro/grafana-network-weathermap-ng/main/src/img/link-tooltip-graph.png)
 
-![Rack rear elevation: port status, cabling load and power feeds](https://raw.githubusercontent.com/allamiro/grafana-network-weathermap-ng/main/src/img/rack-rear-elevation.png)
+![Rack elevation: servers, SAN and NAS, port status, cabling load and power feeds](https://raw.githubusercontent.com/allamiro/grafana-network-weathermap-ng/main/src/img/rack-rear-elevation.png)
 
 ![Incident replay: scrub the timeline to see the map at any moment](https://raw.githubusercontent.com/allamiro/grafana-network-weathermap-ng/main/src/img/incident-replay-timeline.png)
 

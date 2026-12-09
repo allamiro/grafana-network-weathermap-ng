@@ -176,23 +176,23 @@ Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
 
 ## 11. Rack cabling & power redundancy (multi-device rear view)
 
-**Goal:** one rack's rear elevation — router, firewall, switches, servers — with the actual cable runs between ports **and** the A/B power feeds, so a failed feed or unpatched port is visible at a glance.
+**Goal:** one rack's elevation drawn the way a company rack diagram is — patch panel, router, firewall, switches with cable managers, console server, 1U and 2U servers, KVM drawer, SAN and NAS storage, UPS — with the actual cable runs between ports **and** the A/B power feeds, so a failed feed or unpatched port is visible at a glance.
 
 ![Rack cabling demo](../img/use-cases/wm-rack-cabling.png)
 
 !!! tip "Background image hosting"
     The background is a **URL** — any `http://` or `https://` link works, or drop the file in Grafana's `public/` folder and reference it as `public/img/<name>` (air-gap friendly). `data:` URLs are rejected. Details: [Panel Options → Background](panel-options.md#background).
 
-1. Draw the rack rear elevation (device faceplates, cable channels, PDU strips) as the **Background** image with **Move With Map** enabled.
+1. Draw the rack elevation (U-numbered rails, device faceplates at their real heights, cable managers, a cable channel, vertical PDU strips) as the **Background** image with **Move With Map** enabled. Blank panels between the network, compute and storage groups keep the drawing readable.
 2. Add one small node per port/NIC/PSU-inlet/PDU-outlet, placed over the drawn openings, each with a **Status Query** and threshold mappings (`0 → red`, `1 → green`, `2 → gray`).
-3. Draw each network cable as a link between the two port nodes it patches, routed through the cable channel with VIAs; give each cable its live traffic query.
-4. Draw power cables from PDU outlets to PSU inlets with the PDU outlet as the **A side** so the arrows lead feed → server; set **Units** to `watt` and use each PSU's **per-feed** power-draw series on both sides of its cable (e.g. `power{feed="A"}` on the A-feed cable, `{feed="B"}` on the B-feed cable) — that way a dead outlet shows 0 W on its own cable while the surviving feed carries the full draw.
+3. Draw each network cable as a link between the two port nodes it patches and route it with **waypoints**: down into the cable manager under the device, along the channel, and along the server's row into the NIC, so it never crosses another port. Give each cable its live traffic query, and set each side's label offset so the value pills sit on the cable's last straight run.
+4. Draw power cables from the PDU outlet at each device's height to its PSU inlet, with the PDU outlet as the **A side** and **Single Direction** on, so one arrow leads feed → server; set **Units** to `watt` and use each PSU's **per-feed** power-draw series on both sides of its cable (e.g. `power{feed="A"}` on the A-feed cable, `{feed="B"}` on the B-feed cable) — that way a dead outlet shows 0 W on its own cable while the surviving feed carries the full draw.
 5. Mix dual- and single-supply servers as your rack really is — a dual-fed server survives a dead outlet (its full draw shifts to the B feed and the wattage labels show it); a single-supply server visibly does not have that safety net.
 
 !!! note "Where power metrics come from"
     Smart/metered PDUs (APC, Raritan, Vertiv, …) expose per-outlet state, voltage, current, and power over **SNMP** — scrape them with the Prometheus `snmp_exporter`. If your PDU is dumb (no metrics), get the wattage from the **server side** instead: BMC interfaces via `ipmi_exporter` or Redfish (iDRAC/iLO), or the OS's power sensors via `node_exporter`'s hwmon collectors. The map doesn't care which — it just needs one series per feed.
 
-**Demo:** *WAN Demo — Rack Cabling (multi-device, rear view)* — SW1 port 5 down, SRV-2's standby NIC down, and SRV-3's A feed plugged into PDU-A's dead outlet 6: its A cable reads 0 W while the B feed carries the full draw.
+**Demo:** *WAN Demo — Rack Cabling (28U elevation)* — a 28U rack with 1U, 2U and 4U devices: SW1 port 5 down, SRV-2's standby NIC down, NAS-1's second port unpatched (gray), and SRV-3's A cord plugged into PDU-A's dead outlet 8: its A cable reads 0 W while the B feed carries the full draw.
 
 ---
 

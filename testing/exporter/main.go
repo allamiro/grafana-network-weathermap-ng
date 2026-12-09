@@ -77,13 +77,14 @@ var simLinks = []simLink{
 	{link: "sw1:3<->srv2:eth0", device: "R-SW1", peer: "SRV-2", iface: "Gi0/3", capacity: 1e9, txBase: 0.30, rxBase: 0.45},
 	{link: "sw2:2<->srv3:eth0", device: "R-SW2", peer: "SRV-3", iface: "Gi0/2", capacity: 1e9, txBase: 0.55, rxBase: 0.65},
 	{link: "sw2:3<->srv1:eth1", device: "R-SW2", peer: "SRV-1", iface: "Gi0/3", capacity: 1e9, txBase: 0.10, rxBase: 0.15},
+	{link: "sw2:4<->nas:eth0", device: "R-SW2", peer: "NAS-1", iface: "Gi0/4", capacity: 1e9, txBase: 0.35, rxBase: 0.60},
 }
 
 var simDevices = []string{
 	"CORE-A", "CORE-B", "EDGE-1", "EDGE-2", "SITE-ATL", "SITE-DFW", "SITE-NYC", "INET",
 	"AGG-A", "AGG-B", "DC-WEST", "DC-EAST", "FW-1", "SW-CORE", "RACK1-TOR", "RACK2-TOR", "STORAGE",
 	"NYC", "LON", "FRA", "DXB",
-	"R-RTR", "R-FW", "R-SW1", "R-SW2", "SRV-1", "SRV-2", "SRV-3", "PDU-A", "PDU-B",
+	"R-RTR", "R-FW", "R-SW1", "R-SW2", "SRV-1", "SRV-2", "SRV-3", "SAN-1", "NAS-1", "PDU-A", "PDU-B",
 }
 
 // SITE-DFW flaps: down for ~2 minutes out of every 10 (drives node status
@@ -175,7 +176,7 @@ func simulatePorts(now time.Time) {
 	wmPortStatus.WithLabelValues(rackDevice, "Te1/1/2").Set(1)
 
 	// Multi-device rack (rack-cabling demo): SW1 port 5 is hard down, SRV-2's
-	// standby NIC is down, SRV-3's iLO is unreachable, PDU outlet 6 is off.
+	// standby NIC is down, SRV-3's iLO is unreachable, PDU-A outlet 8 is off.
 	for p := 1; p <= 8; p++ {
 		s1 := 1.0
 		if p == 5 {
@@ -201,7 +202,7 @@ func simulatePorts(now time.Time) {
 		}
 		wmPortStatus.WithLabelValues(srv, "ilo").Set(ilo)
 		// Dual power feeds: psu-a on PDU-A, psu-b on PDU-B. SRV-3's A feed is
-		// plugged into PDU-A's dead outlet 6, so its full draw shifts to the B
+		// plugged into PDU-A's dead outlet 8, so its full draw shifts to the B
 		// feed — the redundancy story on the rack-cabling dashboard.
 		total := 280 + 140*math.Abs(math.Sin(float64(now.UnixMilli())/900000+float64(len(srv))))
 		psuA, psuB := 1.0, 1.0
@@ -223,9 +224,27 @@ func simulatePorts(now time.Time) {
 			wmPowerWatts.WithLabelValues(srv, "b").Set(wattsB)
 		}
 	}
-	for o := 1; o <= 8; o++ {
+	// NAS-1: eth0 to R-SW2, eth1 left unpatched (admin-disabled), dual PSUs
+	// sharing a steadier load than the servers.
+	wmPortStatus.WithLabelValues("NAS-1", "eth0").Set(1)
+	wmPortStatus.WithLabelValues("NAS-1", "eth1").Set(2)
+	wmPortStatus.WithLabelValues("NAS-1", "psu-a").Set(1)
+	wmPortStatus.WithLabelValues("NAS-1", "psu-b").Set(1)
+	nas := 420 + 60*math.Abs(math.Sin(float64(now.UnixMilli())/1200000))
+	wmPowerWatts.WithLabelValues("NAS-1", "a").Set(nas * 0.5)
+	wmPowerWatts.WithLabelValues("NAS-1", "b").Set(nas * 0.5)
+	// SAN-1: both controllers' FC ports up, dual PSUs.
+	wmPortStatus.WithLabelValues("SAN-1", "fc-a").Set(1)
+	wmPortStatus.WithLabelValues("SAN-1", "fc-b").Set(1)
+	wmPortStatus.WithLabelValues("SAN-1", "psu-a").Set(1)
+	wmPortStatus.WithLabelValues("SAN-1", "psu-b").Set(1)
+	san := 520 + 50*math.Abs(math.Sin(float64(now.UnixMilli())/1500000+1))
+	wmPowerWatts.WithLabelValues("SAN-1", "a").Set(san * 0.5)
+	wmPowerWatts.WithLabelValues("SAN-1", "b").Set(san * 0.5)
+	// PDU outlets: PDU-A's outlet 8 (SRV-3's A feed) is off.
+	for o := 1; o <= 12; o++ {
 		v := 1.0
-		if o == 6 {
+		if o == 8 {
 			v = 0
 		}
 		wmPortStatus.WithLabelValues("PDU-A", "outlet"+strconv.Itoa(o)).Set(v)
@@ -395,91 +414,188 @@ func rackHoles() string {
 // PDU strip. Used as the background of the rack-cabling demo dashboard; the
 // port/NIC/PSU/outlet squares are weathermap nodes and the cables are links
 // routed through the left (network) and right (power) cable channels.
+// RACK B-02 for the rack-cabling demos: a 28U rack at 32 px per U, cabling
+// side, laid out like a company rack elevation: patch panel and network gear
+// at the top, each with a cable manager, then out-of-band console, servers,
+// KVM drawer, SAN and NAS storage, and a UPS at the bottom, with blank panels
+// between the groups. Two vertical PDUs carry 12 C13 outlets each. Every
+// port, NIC, PSU inlet and outlet sits where buildRackCabling
+// (testing/scripts/generate-scenario-dashboards.js) places its status node, so
+// change both together.
 func serveRack2(w http.ResponseWriter, r *http.Request) {
-	unit := func(y, h int, label string, labelX int) string {
-		anchor := ""
-		if labelX > 450 {
-			anchor = ` text-anchor="end"`
-		}
-		return `<rect x="220" y="` + itoa(y) + `" width="450" height="` + itoa(h) + `" rx="5" fill="#232a38" stroke="#39445a" stroke-width="2"/>` +
-			`<text x="` + itoa(labelX) + `" y="` + itoa(y+22) + `"` + anchor + ` fill="#c7cdd9" font-family="sans-serif" font-size="14" font-weight="600">` + label + `</text>`
+	const top, pitch, units = 66, 32, 28
+	const fx, fw = 260, 500 // faceplate left edge and width
+	row := func(i int) int { return top + i*pitch }
+	label := func(y int, name, kind string) string {
+		return `<text x="270" y="` + itoa(y+13) + `" fill="#d5dae3" font-family="sans-serif" font-size="11" font-weight="600">` + name + `</text>` +
+			`<text x="270" y="` + itoa(y+25) + `" fill="#7d8698" font-family="sans-serif" font-size="8.5">` + kind + `</text>`
 	}
-	holes := ""
-	for y := 55; y <= 725; y += 22 {
-		holes += `<circle cx="130" cy="` + itoa(y) + `" r="3"/><circle cx="690" cy="` + itoa(y) + `" r="3"/>`
+	plate := func(y, u int, fill string) string {
+		return `<rect x="` + itoa(fx) + `" y="` + itoa(y+1) + `" width="` + itoa(fw) + `" height="` + itoa(u*pitch-2) + `" rx="3" fill="` + fill + `" stroke="#3a4558" stroke-width="1.5"/>`
+	}
+	box := func(x, y, bw, bh int) string {
+		return `<rect x="` + itoa(x) + `" y="` + itoa(y) + `" width="` + itoa(bw) + `" height="` + itoa(bh) + `" rx="3" fill="#1b2027" stroke="#4a5162" stroke-width="1.2"/>`
+	}
+	blank := func(i int) string {
+		y := row(i)
+		return `<rect x="` + itoa(fx) + `" y="` + itoa(y+1) + `" width="` + itoa(fw) + `" height="` + itoa(pitch-2) + `" rx="3" fill="#191c23" stroke="#2a303b" stroke-width="1"/>` +
+			`<circle cx="` + itoa(fx+10) + `" cy="` + itoa(y+16) + `" r="2.5" fill="#2e3340"/><circle cx="` + itoa(fx+fw-10) + `" cy="` + itoa(y+16) + `" r="2.5" fill="#2e3340"/>`
 	}
 
-	// Port openings under every status node position (see buildRackCabling in
-	// testing/scripts/generate-scenario-dashboards.js).
-	frames := ""
-	for p := 1; p <= 4; p++ {
-		frames += fpPortFrame(350+p*50, 128) + fpPortFrame(350+p*50, 196)
-	}
-	for p := 1; p <= 8; p++ {
-		frames += fpPortFrame(250+45*p, 264) + fpPortFrame(250+45*p, 332)
-	}
-	serverArt := ""
-	for i, y := range []int{412, 480, 548} {
-		cy := y + 38
-		serverArt += fpVGA(255, cy) + fpVent(285, y+22, 130, 28) +
-			fpPortFrame(450, cy) + fpPortFrame(505, cy) + fpPortFrame(555, cy)
-		if i == 1 {
-			// SRV-2: single power supply.
-			serverArt += `<rect x="605" y="` + itoa(y+8) + `" width="60" height="46" rx="3" fill="#1b2027" stroke="#4a5162" stroke-width="1.5"/>` +
-				fpFan(620, y+18, 8) + fpPortFrame(648, cy)
-		} else {
-			serverArt += `<rect x="585" y="` + itoa(y+8) + `" width="80" height="46" rx="3" fill="#1b2027" stroke="#4a5162" stroke-width="1.5"/>` +
-				fpFan(602, y+18, 8) + fpFan(650, y+18, 8) +
-				fpPortFrame(610, cy) + fpPortFrame(648, cy)
+	// Rails: three holes per U, U numbers counted from the bottom.
+	rails := `<g fill="#2e3340">`
+	numbers := `<g fill="#5a6478" font-family="sans-serif" font-size="9" text-anchor="end">`
+	for i := 0; i < units; i++ {
+		y := row(i)
+		for _, dy := range []int{6, 16, 26} {
+			rails += `<circle cx="140" cy="` + itoa(y+dy) + `" r="2.5"/><circle cx="780" cy="` + itoa(y+dy) + `" r="2.5"/>`
 		}
+		numbers += `<text x="112" y="` + itoa(y+19) + `">` + itoa(units-i) + `</text>`
 	}
-	patch := ""
-	for j := 0; j < 12; j++ {
-		patch += fpRJ45(300+j*30, 383)
+	rails += `</g>`
+	numbers += `</g>`
+
+	dev := ""
+	// U28: fiber patch panel, where the carrier's WAN handoff lands.
+	dev += plate(row(0), 1, "#1d2533") + label(row(0), "PP-01", "fiber patch panel · 12 LC")
+	for c := 0; c < 12; c++ {
+		x := 420 + 26*c
+		dev += `<rect x="` + itoa(x) + `" y="` + itoa(row(0)+10) + `" width="8" height="12" rx="1.5" fill="#0e1014" stroke="#4a5162"/>` +
+			`<rect x="` + itoa(x+10) + `" y="` + itoa(row(0)+10) + `" width="8" height="12" rx="1.5" fill="#0e1014" stroke="#4a5162"/>`
 	}
-	pdu := func(x int, label string) string {
-		out := `<rect x="` + itoa(x) + `" y="60" width="55" height="640" rx="6" fill="#1f2430" stroke="#39445a" stroke-width="3"/>` +
-			`<text x="` + itoa(x+6) + `" y="86" fill="#c7cdd9" font-family="sans-serif" font-size="12" font-weight="600">` + label + `</text>`
-		for o := 1; o <= 8; o++ {
-			y := 120 + 78*(o-1)
-			out += fpC13(x+27, y) + `<text x="` + itoa(x-12) + `" y="` + itoa(y+4) + `" fill="#4a5162" font-family="sans-serif" font-size="10">` + itoa(o) + `</text>`
+	// U27, U25, U23, U21, U19: cable managers under each network device.
+	for _, i := range []int{1, 3, 5, 7, 9} {
+		dev += fpCableManager(fx, row(i), fw, pitch)
+	}
+	// U26 router, U24 firewall: four ports each.
+	dev += plate(row(2), 1, "#1d2533") + label(row(2), "R-RTR", "1U edge router") + fpSFP(690, row(2)+16) + fpSFP(732, row(2)+16)
+	dev += plate(row(4), 1, "#1d2533") + label(row(4), "R-FW", "1U firewall") + fpFan(725, row(4)+16, 11)
+	for p := 0; p < 4; p++ {
+		dev += fpPortFrame(450+50*p, row(2)+16) + fpPortFrame(450+50*p, row(4)+16)
+	}
+	// U22, U20: 8-port access switches.
+	dev += plate(row(6), 1, "#1d2533") + label(row(6), "R-SW1", "1U access switch")
+	dev += plate(row(8), 1, "#1d2533") + label(row(8), "R-SW2", "1U access switch")
+	for p := 0; p < 8; p++ {
+		dev += fpPortFrame(420+42*p, row(6)+16) + fpPortFrame(420+42*p, row(8)+16)
+	}
+	dev += fpGroupTab(405, 561, row(6)+30) + fpGroupTab(573, 729, row(6)+30) +
+		fpGroupTab(405, 561, row(8)+30) + fpGroupTab(573, 729, row(8)+30)
+	// U18: out-of-band console server: serial lines to every device's console.
+	dev += plate(row(10), 1, "#1d2533") + label(row(10), "OOB-1", "1U console server")
+	for c := 0; c < 8; c++ {
+		dev += fpRJ45(430+30*c, row(10)+16)
+	}
+	dev += fpRJ45(700, row(10)+16) + `<text x="714" y="` + itoa(row(10)+20) + `" fill="#5a6478" font-family="sans-serif" font-size="8">mgmt</text>`
+	dev += blank(11)
+
+	// Servers: SRV-1 (2U, U16-15), SRV-2 (1U, U14), SRV-3 (2U, U13-12). NICs
+	// and iLO on the I/O row, A/B PSU inlets on the right; SRV-2 has one PSU.
+	// io is the I/O row's offset from the server's top edge.
+	server := func(i, u, io int, name string, dual bool) string {
+		y := row(i)
+		cy := y + io
+		out := plate(y, u, "#232a38") + label(y, name, itoa(u)+"U server")
+		if u == 2 {
+			out += fpVent(350, y+6, 130, 22)
+		} else {
+			out += fpVent(350, y+8, 130, 16)
+		}
+		out += fpPortFrame(530, cy) + fpPortFrame(585, cy) + fpPortFrame(640, cy)
+		if dual {
+			out += box(678, y+4, 80, u*pitch-8) + fpPortFrame(700, cy) + fpPortFrame(740, cy)
+		} else {
+			out += box(718, y+4, 40, u*pitch-8) + fpPortFrame(740, cy)
 		}
 		return out
+	}
+	// SRV-1's I/O row sits high to leave room under it for its second NIC's run.
+	dev += server(12, 2, 32, "SRV-1", true) + server(14, 1, 16, "SRV-2", false) + server(15, 2, 40, "SRV-3", true)
+
+	// U11: KVM console drawer (folded).
+	kvm := row(17)
+	dev += plate(kvm, 1, "#20242c") + label(kvm, "KVM-1", "1U console drawer") +
+		`<rect x="420" y="` + itoa(kvm+12) + `" width="250" height="8" rx="4" fill="#2a303c" stroke="#3a4558"/>` +
+		`<rect x="700" y="` + itoa(kvm+9) + `" width="40" height="14" rx="3" fill="none" stroke="#4a5162" stroke-width="1.5"/>`
+	dev += blank(18)
+
+	// U9-8: SAN-1, a 2U block-storage array: small-form-factor drives, two
+	// controllers (one FC port each, stacked) and dual PSUs.
+	san := row(19)
+	dev += plate(san, 2, "#20242c") + label(san, "SAN-1", "2U storage array · FC")
+	for c := 0; c < 12; c++ {
+		dev += `<rect x="` + itoa(360+17*c) + `" y="` + itoa(san+8) + `" width="13" height="48" rx="1.5" fill="#2a303c" stroke="#3a4558"/>` +
+			`<circle cx="` + itoa(366+17*c) + `" cy="` + itoa(san+13) + `" r="1.3" fill="#4a5162"/>`
+	}
+	dev += box(574, san+4, 52, 26) + box(574, san+34, 52, 26) +
+		fpPortFrame(600, san+16) + fpPortFrame(600, san+48) +
+		box(678, san+4, 80, 56) + fpFan(700, san+16, 7) + fpFan(740, san+16, 7) +
+		fpPortFrame(700, san+48) + fpPortFrame(740, san+48)
+
+	// U7-4: NAS-1, 4U file storage: twelve 3.5" bays, two 10G ports, dual PSUs.
+	nas := row(21)
+	dev += plate(nas, 4, "#20242c") + label(nas, "NAS-1", "4U file storage · 12 bays")
+	for rr := 0; rr < 2; rr++ {
+		for c := 0; c < 6; c++ {
+			dev += fpDriveBay(380+48*c, nas+12+30*rr)
+		}
+	}
+	dev += fpVent(270, nas+70, 180, 24) +
+		fpPortFrame(500, nas+108) + fpPortFrame(550, nas+108) +
+		box(678, nas+52, 80, 72) + fpFan(700, nas+68, 7) + fpFan(740, nas+68, 7) +
+		fpPortFrame(700, nas+108) + fpPortFrame(740, nas+108)
+	dev += blank(25)
+
+	// U2-1: UPS-1 feeding PDU-A. Drawn only: its load and battery are not
+	// simulated.
+	ups := row(26)
+	dev += plate(ups, 2, "#1e2229") + label(ups, "UPS-1", "2U UPS · 3 kVA") +
+		`<rect x="400" y="` + itoa(ups+12) + `" width="110" height="40" rx="3" fill="#0d1210" stroke="#2e3340" stroke-width="1.2"/>` +
+		`<g fill="#2f4a3a">`
+	for b := 0; b < 5; b++ {
+		dev += `<rect x="` + itoa(410+18*b) + `" y="` + itoa(ups+24) + `" width="12" height="16" rx="1.5"/>`
+	}
+	dev += `</g>` + fpVent(530, ups+10, 70, 44)
+	for o := 0; o < 4; o++ {
+		dev += fpC13(630+36*o, ups+34)
+	}
+
+	// Vertical PDUs: header with name, load display and breaker, then twelve
+	// C13 outlets 60 px apart.
+	pdu := func(x int, name, feed string) string {
+		cx := x + 28
+		out := `<rect x="` + itoa(x) + `" y="70" width="56" height="888" rx="6" fill="#1f2430" stroke="#39445a" stroke-width="2.5"/>` +
+			`<text x="` + itoa(cx) + `" y="90" text-anchor="middle" fill="#d5dae3" font-family="sans-serif" font-size="11" font-weight="600">` + name + `</text>` +
+			`<rect x="` + itoa(x+8) + `" y="100" width="40" height="18" rx="2" fill="#0d1210" stroke="#2e3340"/>` +
+			`<text x="` + itoa(cx) + `" y="113" text-anchor="middle" fill="#6fae7c" font-family="monospace" font-size="9">16 A</text>` +
+			`<rect x="` + itoa(x+14) + `" y="128" width="28" height="14" rx="2" fill="#262c38" stroke="#3a4558"/>` +
+			`<rect x="` + itoa(x+18) + `" y="131" width="8" height="8" rx="1" fill="#5a6478"/>`
+		for o := 1; o <= 12; o++ {
+			out += fpC13(cx, 190+60*(o-1))
+		}
+		// Input cord out of the bottom of the strip; the feed is named above it.
+		return out + `<path d="M` + itoa(cx) + `,958 V974" stroke="#3a4558" stroke-width="5" stroke-linecap="round"/>` +
+			`<text x="` + itoa(cx) + `" y="60" text-anchor="middle" fill="#8a93a5" font-family="sans-serif" font-size="10">` + feed + `</text>`
 	}
 
 	w.Header().Set("Content-Type", "image/svg+xml")
 	w.Header().Set("Cache-Control", "max-age=3600")
-	_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 760">
-  <rect width="1000" height="760" fill="#14161c"/>
-  <text x="110" y="28" fill="#c7cdd9" font-family="sans-serif" font-size="17" font-weight="600">RACK B-02 — rear elevation</text>
-  <!-- rack frame -->
-  <rect x="110" y="40" width="600" height="700" rx="8" fill="#1b1e26" stroke="#4a5162" stroke-width="4"/>
-  <g fill="#2e3340">` + holes + `</g>
-  <!-- left network cable channel (routing gutter) -->
-  <rect x="145" y="48" width="72" height="684" rx="4" fill="#181c24" stroke="#252b36" stroke-width="1"/>
-  <text x="158" y="66" fill="#4a5568" font-family="sans-serif" font-size="10">NET</text>
-  <!-- device faceplates -->
-  ` + unit(90, 60, "R-RTR", 232) + fpVent(295, 104, 80, 36) + fpSFP(630, 120) + fpSFP(630, 136) +
-		unit(158, 60, "R-FW", 232) + fpVent(295, 172, 80, 36) + fpFan(635, 196, 15) +
-		unit(226, 60, "R-SW1", 232) + fpGroupTab(280, 460, 284) + fpGroupTab(470, 640, 284) + fpSFP(650, 240) +
-		unit(294, 60, "R-SW2", 232) + fpGroupTab(280, 460, 352) + fpGroupTab(470, 640, 352) + fpSFP(650, 308) + `
-  <rect x="220" y="362" width="450" height="42" rx="5" fill="#1f2430" stroke="#2e3340" stroke-width="2"/>
-  <text x="232" y="388" fill="#4a5162" font-family="sans-serif" font-size="13">patch</text>
-  ` + patch +
-		unit(412, 60, "SRV-1", 232) + unit(480, 60, "SRV-2", 232) + unit(548, 60, "SRV-3", 232) + serverArt + `
-  <rect x="220" y="616" width="450" height="112" rx="5" fill="#1f2430" stroke="#2e3340" stroke-width="2"/>
-  <text x="232" y="644" fill="#4a5162" font-family="sans-serif" font-size="13">blanking panels</text>
-  ` + fpVent(320, 650, 300, 50) + `
-  <!-- PDU strips: A (primary) and B (redundant) feeds -->
-  <text x="730" y="52" fill="#8a93a5" font-family="sans-serif" font-size="11">Power feeds</text>
-  ` + pdu(730, "PDU-A") + pdu(815, "PDU-B") + frames + `
-  <!-- legend -->
+	_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1010">
+  <rect width="1100" height="1010" fill="#14161c"/>
+  <text x="120" y="32" fill="#c7cdd9" font-family="sans-serif" font-size="17" font-weight="600">RACK B-02 — 28U, cabling side</text>
+  <rect x="120" y="50" width="680" height="922" rx="8" fill="#1b1e26" stroke="#4a5162" stroke-width="4"/>
+  ` + rails + numbers + `
+  <!-- left cable channel -->
+  <rect x="152" y="58" width="100" height="906" rx="4" fill="#181c24" stroke="#252b36" stroke-width="1"/>
+  <text x="160" y="72" fill="#4a5568" font-family="sans-serif" font-size="9">CABLES</text>
+  ` + dev + `
+  ` + pdu(870, "PDU-A", "A feed · UPS") + pdu(970, "PDU-B", "B feed · utility") + `
   <g font-family="sans-serif" font-size="11">
-    <rect x="730" y="712" width="245" height="42" rx="4" fill="#181c24" stroke="#2e3340"/>
-    <rect x="740" y="720" width="10" height="10" rx="2" fill="#73BF69"/><text x="754" y="729" fill="#8a93a5">up</text>
-    <rect x="782" y="720" width="10" height="10" rx="2" fill="#F2495C"/><text x="796" y="729" fill="#8a93a5">down/off</text>
-    <rect x="856" y="720" width="10" height="10" rx="2" fill="#55575c"/><text x="870" y="729" fill="#8a93a5">disabled</text>
-    <text x="740" y="746" fill="#8a93a5">thick = data (load color) · thin = power (W)</text>
+    <rect x="120" y="980" width="440" height="26" rx="4" fill="#181c24" stroke="#2e3340"/>
+    <rect x="132" y="988" width="10" height="10" rx="2" fill="#73BF69"/><text x="147" y="997" fill="#8a93a5">up</text>
+    <rect x="173" y="988" width="10" height="10" rx="2" fill="#F2495C"/><text x="188" y="997" fill="#8a93a5">down / off</text>
+    <rect x="255" y="988" width="10" height="10" rx="2" fill="#55575c"/><text x="270" y="997" fill="#8a93a5">disabled</text>
+    <text x="332" y="997" fill="#8a93a5">thick = data · thin = power (W)</text>
   </g>
 </svg>`))
 }
