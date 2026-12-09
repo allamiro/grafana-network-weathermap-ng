@@ -76,8 +76,8 @@
             {
               "id": "bgp-transit-a",
               "position": [
-                170,
-                70
+                90,
+                40
               ],
               "label": "TRANSIT-A",
               "showLabel": true,
@@ -137,7 +137,7 @@
               "id": "bgp-peer-x",
               "position": [
                 440,
-                45
+                40
               ],
               "label": "PEER-X",
               "showLabel": true,
@@ -196,8 +196,8 @@
             {
               "id": "bgp-transit-b",
               "position": [
-                720,
-                70
+                810,
+                40
               ],
               "label": "TRANSIT-B",
               "showLabel": true,
@@ -256,8 +256,8 @@
             {
               "id": "bgp-edge1",
               "position": [
-                230,
-                210
+                240,
+                240
               ],
               "label": "EDGE1",
               "showLabel": true,
@@ -316,8 +316,8 @@
             {
               "id": "bgp-edge2",
               "position": [
-                660,
-                210
+                650,
+                240
               ],
               "label": "EDGE2",
               "showLabel": true,
@@ -377,7 +377,7 @@
               "id": "bgp-core1",
               "position": [
                 350,
-                350
+                370
               ],
               "label": "CORE1",
               "showLabel": true,
@@ -437,7 +437,7 @@
               "id": "bgp-core2",
               "position": [
                 560,
-                350
+                370
               ],
               "label": "CORE2",
               "showLabel": true,
@@ -497,7 +497,7 @@
               "id": "bgp-lb1",
               "position": [
                 455,
-                470
+                490
               ],
               "label": "LB1",
               "showLabel": true,
@@ -556,8 +556,8 @@
             {
               "id": "bgp-peer-y",
               "position": [
-                860,
-                210
+                870,
+                240
               ],
               "label": "PEER-Y",
               "showLabel": true,
@@ -621,8 +621,8 @@
                 {
                   "id": "bgp-edge1",
                   "position": [
-                    230,
-                    210
+                    240,
+                    240
                   ],
                   "label": "EDGE1",
                   "showLabel": true,
@@ -681,8 +681,8 @@
                 {
                   "id": "bgp-transit-a",
                   "position": [
-                    170,
-                    70
+                    90,
+                    40
                   ],
                   "label": "TRANSIT-A",
                   "showLabel": true,
@@ -800,8 +800,8 @@
                 {
                   "id": "bgp-edge1",
                   "position": [
-                    230,
-                    210
+                    240,
+                    240
                   ],
                   "label": "EDGE1",
                   "showLabel": true,
@@ -860,8 +860,8 @@
                 {
                   "id": "bgp-transit-a",
                   "position": [
-                    170,
-                    70
+                    90,
+                    40
                   ],
                   "label": "TRANSIT-A",
                   "showLabel": true,
@@ -979,8 +979,8 @@
                 {
                   "id": "bgp-edge1",
                   "position": [
-                    230,
-                    210
+                    240,
+                    240
                   ],
                   "label": "EDGE1",
                   "showLabel": true,
@@ -1040,7 +1040,7 @@
                   "id": "bgp-peer-x",
                   "position": [
                     440,
-                    45
+                    40
                   ],
                   "label": "PEER-X",
                   "showLabel": true,
@@ -1158,8 +1158,8 @@
                 {
                   "id": "bgp-edge2",
                   "position": [
-                    660,
-                    210
+                    650,
+                    240
                   ],
                   "label": "EDGE2",
                   "showLabel": true,
@@ -1218,8 +1218,8 @@
                 {
                   "id": "bgp-peer-y",
                   "position": [
-                    860,
-                    210
+                    870,
+                    240
                   ],
                   "label": "PEER-Y",
                   "showLabel": true,
@@ -1337,8 +1337,8 @@
                 {
                   "id": "bgp-edge2",
                   "position": [
-                    660,
-                    210
+                    650,
+                    240
                   ],
                   "label": "EDGE2",
                   "showLabel": true,
@@ -1397,8 +1397,8 @@
                 {
                   "id": "bgp-transit-b",
                   "position": [
-                    720,
-                    70
+                    810,
+                    40
                   ],
                   "label": "TRANSIT-B",
                   "showLabel": true,
@@ -1516,8 +1516,8 @@
                 {
                   "id": "bgp-edge2",
                   "position": [
-                    660,
-                    210
+                    650,
+                    240
                   ],
                   "label": "EDGE2",
                   "showLabel": true,
@@ -1576,8 +1576,8 @@
                 {
                   "id": "bgp-transit-b",
                   "position": [
-                    720,
-                    70
+                    810,
+                    40
                   ],
                   "label": "TRANSIT-B",
                   "showLabel": true,
@@ -1696,7 +1696,7 @@
                   "id": "bgp-core1",
                   "position": [
                     350,
-                    350
+                    370
                   ],
                   "label": "CORE1",
                   "showLabel": true,
@@ -1755,8 +1755,8 @@
                 {
                   "id": "bgp-edge1",
                   "position": [
-                    230,
-                    210
+                    240,
+                    240
                   ],
                   "label": "EDGE1",
                   "showLabel": true,
@@ -1875,7 +1875,7 @@
                   "id": "bgp-core2",
                   "position": [
                     560,
-                    350
+                    370
                   ],
                   "label": "CORE2",
                   "showLabel": true,
@@ -1934,8 +1934,8 @@
                 {
                   "id": "bgp-edge2",
                   "position": [
-                    660,
-                    210
+                    650,
+                    240
                   ],
                   "label": "EDGE2",
                   "showLabel": true,
@@ -2054,7 +2054,7 @@
                   "id": "bgp-core1",
                   "position": [
                     350,
-                    350
+                    370
                   ],
                   "label": "CORE1",
                   "showLabel": true,
@@ -2114,7 +2114,7 @@
                   "id": "bgp-core2",
                   "position": [
                     560,
-                    350
+                    370
                   ],
                   "label": "CORE2",
                   "showLabel": true,
@@ -2233,7 +2233,7 @@
                   "id": "bgp-core1",
                   "position": [
                     350,
-                    350
+                    370
                   ],
                   "label": "CORE1",
                   "showLabel": true,
@@ -2293,7 +2293,7 @@
                   "id": "bgp-lb1",
                   "position": [
                     455,
-                    470
+                    490
                   ],
                   "label": "LB1",
                   "showLabel": true,
@@ -2455,7 +2455,8 @@
                 "enabled": false,
                 "speed": 2
               },
-              "gradientColor": false
+              "gradientColor": false,
+              "labelCollision": true
             },
             "fontSizing": {
               "node": 10,

@@ -24,17 +24,18 @@ DASH = os.path.join(HERE, "..", "grafana", "dashboards")
 PROM = "${DS_PROMETHEUS}"
 
 # --- Topology (mirrors the exporter's simBGPSessions) ---------------------- #
-# node -> (x, y, icon, role)
+# node -> (x, y, icon, role). The transits sit well away from the edge
+# routers: each pair carries two parallel sessions with four value labels.
 NODES = {
-    "TRANSIT-A": (170, 70, "cloud", "AS64500 upstream"),
-    "PEER-X":    (440, 45, "cloud", "AS64502 IX peer"),
-    "TRANSIT-B": (720, 70, "cloud", "AS64501 upstream"),
-    "EDGE1":     (230, 210, "router", "AS65001 border (Juniper)"),
-    "EDGE2":     (660, 210, "router", "AS65001 border (Juniper)"),
-    "CORE1":     (350, 350, "router", "AS65001 RR (Cisco)"),
-    "CORE2":     (560, 350, "router", "AS65001 RR (Cisco)"),
-    "LB1":       (455, 470, "loadbalancer", "AS65001 F5 (VIP inject)"),
-    "PEER-Y":    (860, 210, "cloud", "AS64503 peer (down)"),
+    "TRANSIT-A": (90, 40, "cloud", "AS64500 upstream"),
+    "PEER-X":    (440, 40, "cloud", "AS64502 IX peer"),
+    "TRANSIT-B": (810, 40, "cloud", "AS64501 upstream"),
+    "EDGE1":     (240, 240, "router", "AS65001 border (Juniper)"),
+    "EDGE2":     (650, 240, "router", "AS65001 border (Juniper)"),
+    "CORE1":     (350, 370, "router", "AS65001 RR (Cisco)"),
+    "CORE2":     (560, 370, "router", "AS65001 RR (Cisco)"),
+    "LB1":       (455, 490, "loadbalancer", "AS65001 F5 (VIP inject)"),
+    "PEER-Y":    (870, 240, "cloud", "AS64503 peer (down)"),
 }
 
 # local, peer, afi, type, peer_as, limit, offset(parallel)
@@ -140,6 +141,9 @@ def build_map(template_dash):
     wm["settings"]["scale"]["title"] = "Max-prefix %"
     wm["settings"]["colorScaleMode"] = "percent"
     wm["settings"]["link"]["defaultUnits"] = "short"
+    # Two sessions per transit share each edge router's link: four value
+    # labels and two port labels on one short run. Let them spread out.
+    wm["settings"]["link"]["labelCollision"] = True
     wm["settings"]["animation"] = {
         "enabled": True, "respectReducedMotion": True, "pauseInEditMode": True,
         "maxAnimatedLinks": 100, "showLegend": True,

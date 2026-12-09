@@ -153,7 +153,7 @@ Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
 2. Place a node per PoP/city at its location on the map; the bundled **Country Flags** icon set (ISO two-letter codes) marks each PoP's country.
 3. Add the submarine/backbone links between them with per-direction queries and capacities; use **Port Labels** for the cable/system names.
 
-**Demo:** *WAN Demo — Global Backbone (map background)* — NYC, London, Frankfurt, and Dubai over a recolored public-domain world map; clicking `NYC` drills into the regional WAN.
+**Demo:** *WAN Demo — Global Backbone (map background)* — NYC, London, Frankfurt, and Dubai over a recolored public-domain world map; clicking `NYC` drills into the regional WAN. The London–Dubai cable (EIG-1) follows its sea route as a polyline, which keeps it and its labels apart from the overland Frankfurt–Dubai link. Cities that sit close together on a world map leave no room for a link's labels, so the demo links only distant PoPs.
 
 ---
 
@@ -290,6 +290,10 @@ Bind it in the link editor: **A/Z Side Query** = the direction's bits/sec, **A/Z
 **No data vs 0 dBm:** a direction whose series is missing, all-null, or has no sample yet at the scrubbed time shows **n/a** in the plain link color. A real reading of `0 dBm` shows **0 dBm** in its threshold color (purple above). A reading below the lowest threshold also keeps the plain link color, so keep the lowest stop well below the receiver floor.
 
 See [Signed values](panel-options.md#signed-values-optical-levels-dbm) for the full behavior.
+
+![Optical levels demo: receive power on every fiber from the OLT](../img/use-cases/wm-optical-levels.png)
+
+**Demo:** *Optical Demo — Receive power levels (dBm)* — fibers from a GPON OLT to six units: four PON units behind its splitter and two point-to-point units straight from the OLT, colored and labelled by the receive power at the unit. The thresholds follow GPON class B+ optics: below `-28 dBm` red, `-28` to `-25 dBm` orange, `-25` to `-8 dBm` green, `-8 dBm` and above purple. The home ONT's drop fiber is bent for 90 seconds every 9 minutes and falls to about `-31.5 dBm`.
 
 ---
 
