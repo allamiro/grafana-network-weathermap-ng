@@ -450,6 +450,7 @@ function buildCustomTopology(nodesSpec, linksSpec) {
         ...(l.stroke ? { stroke: l.stroke } : {}),
         ...(l.units ? { units: l.units } : {}),
         ...(l.offset !== undefined ? { linkOffset: l.offset } : {}),
+        ...(l.waypoints ? { waypoints: l.waypoints.map(([x, y]) => ({ x, y })) } : {}),
       })
     );
     nodeA.anchors[aAnchor].numLinks++;
@@ -758,8 +759,29 @@ const dashboards = [
         [
           { frame: 'nyc<->lon', a: 'NYC', z: 'LON', cap: 100e9, portLabel: 'TAT-14', directionLabels: true },
           { frame: 'nyc<->fra', a: 'NYC', z: 'FRA', cap: 100e9, portLabel: 'AC-2', directionLabels: true },
-          { frame: 'lon<->fra', a: 'LON', z: 'FRA', cap: 100e9, portLabel: 'PEB-1', directionLabels: true },
-          { frame: 'lon<->dxb', a: 'LON', z: 'DXB', cap: 100e9, portLabel: 'EIG-1', directionLabels: true },
+          // Intercontinental cables only: London and Frankfurt sit too close on
+          // a world map for a link between them to carry readable labels.
+          // EIG runs by sea (Bay of Biscay, Gibraltar, Suez, the Red Sea),
+          // which keeps it apart from SMW-5, drawn overland.
+          {
+            frame: 'lon<->dxb',
+            a: 'LON',
+            z: 'DXB',
+            cap: 100e9,
+            portLabel: 'EIG-1',
+            directionLabels: true,
+            // Bay of Biscay, Gibraltar, off Algeria, south of Sicily, Port
+            // Said, Suez, the Red Sea (x = 435 + 2.8 * lon, y = 336 - 3.36 * lat).
+            waypoints: [
+              [410, 186],
+              [417, 215],
+              [452, 208],
+              [477, 217],
+              [526, 230],
+              [529, 243],
+              [552, 291],
+            ],
+          },
           { frame: 'fra<->dxb', a: 'FRA', z: 'DXB', cap: 100e9, portLabel: 'SMW-5', directionLabels: true },
         ]
       ),
@@ -767,6 +789,7 @@ const dashboards = [
         panel: {
           backgroundImage: bgImage('worldmap.svg'),
         },
+        link: { labelCollision: true },
         scale: { title: 'Backbone Load' },
       }
     ),

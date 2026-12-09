@@ -70,6 +70,7 @@ GRAFANA_VERSION=12.0.0 docker compose up --build
 | **WAN Demo — BGP Fleet Overview** | Established / down / total counters, a session status table, and a prefixes-received bar gauge. |
 | **WAN Demo — Drag & Arrange (editing playground)** | The WAN map with three nodes deliberately parked where they crowd their neighbours and drag their links across each other. Only the layout is wrong, so it is a safe place to practise node dragging and watch it commit; grid snapping and guides are on. |
 | **FTTx Demo — PON access network (animated)** | A GPON access network after OptCore's PON application diagram: an OLT feeding a splitter, FTTO (SBU), base-station backhaul (CBU, E1), FTTH (home ONT), FTTB (MxU) and FTTC (curb unit), with voice uplinked over SDH and data over the packet network. Asymmetric GPON bandwidths, downstream/upstream direction labels, ONU status coloring and Rx power (dBm) in the node tooltip. The home ONT loses signal for 90 s every 9 min (background `:8080/pon.svg`). |
+| **Optical Demo — Receive power levels (dBm)** | Signed link values for optical levels: every fiber from the OLT, through the splitter, to six PON and point-to-point units, colored and labelled by the receive power at the unit (red below the GPON B+ sensitivity of -28 dBm, orange marginal, green normal, purple too hot). The home ONT drops to about -31.5 dBm for 90 s every 9 min. Uses the FTTx demo's metrics. |
 | **WAN Demo — Layer Visibility** | The rack rear elevation deliberately over-labelled — port numbers on every jack, live throughput on every cable, interface names on both ends of every network run. Ships with every layer visible; Panel Options → **Layers** turns node, value, and port labels off and back on without deleting any of them. |
 | **WAN Demo — Port Label Positioning** | The WAN map with per-side **Port Label Offset %** (along the link axis) and **Port Label Distance** (perpendicular) set on every interface label, lifting each one clear of its node icon. |
 
@@ -101,6 +102,7 @@ python3 testing/scripts/generate-port-label-demo.py        # port label offset +
 python3 testing/scripts/generate-drag-demo.py             # drag & arrange playground
 python3 testing/scripts/generate-polyline-demo.py          # polyline waypoints
 node testing/scripts/generate-fttx-demo.js                 # FTTx/PON access network; run after the animated demo
+node testing/scripts/generate-optical-levels-demo.js       # optical receive power levels (dBm); run after the FTTx demo
 python3 testing/scripts/generate-polyline-offset-demo.py   # polyline waypoints + Link Offset
 (cd testing && python3 scripts/generate-layers-demo.py)    # layer visibility (dense rack); run after the core WAN demos
 ```

@@ -173,7 +173,7 @@
               "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 3,
+                  "numLinks": 2,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -232,7 +232,7 @@
               "showLabel": true,
               "anchors": {
                 "0": {
-                  "numLinks": 3,
+                  "numLinks": 2,
                   "numFilledLinks": 0
                 },
                 "1": {
@@ -416,7 +416,7 @@
                   "showLabel": true,
                   "anchors": {
                     "0": {
-                      "numLinks": 3,
+                      "numLinks": 2,
                       "numFilledLinks": 0
                     },
                     "1": {
@@ -568,7 +568,7 @@
                   "showLabel": true,
                   "anchors": {
                     "0": {
-                      "numLinks": 3,
+                      "numLinks": 2,
                       "numFilledLinks": 0
                     },
                     "1": {
@@ -647,156 +647,6 @@
               "showThroughputPercentage": false
             },
             {
-              "id": "link-lon<->fra",
-              "nodes": [
-                {
-                  "id": "node-lon",
-                  "position": [
-                    432,
-                    165
-                  ],
-                  "label": "LON",
-                  "showLabel": true,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 3,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/flags/gb.svg",
-                    "name": "flags/gb",
-                    "size": {
-                      "width": 26,
-                      "height": 26
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": false,
-                  "statusQuery": "STATUS LON",
-                  "nodeStatusColorTarget": "both"
-                },
-                {
-                  "id": "node-fra",
-                  "position": [
-                    478,
-                    196
-                  ],
-                  "label": "FRA",
-                  "showLabel": true,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 3,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/flags/de.svg",
-                    "name": "flags/de",
-                    "size": {
-                      "width": 26,
-                      "height": 26
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": false,
-                  "statusQuery": "STATUS FRA",
-                  "nodeStatusColorTarget": "both"
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 100000000000,
-                  "query": "lon<->fra tx",
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": "",
-                  "portLabel": "PEB-1",
-                  "directionLabel": "Out"
-                },
-                "Z": {
-                  "bandwidth": 100000000000,
-                  "query": "lon<->fra rx",
-                  "labelOffset": 55,
-                  "anchor": 0,
-                  "dashboardLink": "",
-                  "directionLabel": "In"
-                }
-              },
-              "units": "bps",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 6,
-              "showThroughputPercentage": false
-            },
-            {
               "id": "link-lon<->dxb",
               "nodes": [
                 {
@@ -809,7 +659,7 @@
                   "showLabel": true,
                   "anchors": {
                     "0": {
-                      "numLinks": 3,
+                      "numLinks": 2,
                       "numFilledLinks": 0
                     },
                     "1": {
@@ -944,7 +794,37 @@
                 "offset": 2
               },
               "stroke": 6,
-              "showThroughputPercentage": false
+              "showThroughputPercentage": false,
+              "waypoints": [
+                {
+                  "x": 410,
+                  "y": 186
+                },
+                {
+                  "x": 417,
+                  "y": 215
+                },
+                {
+                  "x": 452,
+                  "y": 208
+                },
+                {
+                  "x": 477,
+                  "y": 217
+                },
+                {
+                  "x": 526,
+                  "y": 230
+                },
+                {
+                  "x": 529,
+                  "y": 243
+                },
+                {
+                  "x": 552,
+                  "y": 291
+                }
+              ]
             },
             {
               "id": "link-fra<->dxb",
@@ -959,7 +839,7 @@
                   "showLabel": true,
                   "anchors": {
                     "0": {
-                      "numLinks": 3,
+                      "numLinks": 2,
                       "numFilledLinks": 0
                     },
                     "1": {
@@ -1146,7 +1026,8 @@
                 "enabled": false,
                 "speed": 2
               },
-              "gradientColor": false
+              "gradientColor": false,
+              "labelCollision": true
             },
             "fontSizing": {
               "node": 10,
