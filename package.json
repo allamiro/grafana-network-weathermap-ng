@@ -1,6 +1,6 @@
 {
   "name": "tamirsuliman-weathermap-panel",
-  "version": "1.6.30",
+  "version": "1.7.0",
   "description": "An actively maintained network weathermap panel plugin for Grafana 11 and later.",
   "scripts": {
     "postinstall": "patch-package",
