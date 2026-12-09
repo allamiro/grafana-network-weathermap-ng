@@ -326,6 +326,7 @@ func main() {
 			simulate(p, i, now)
 			simulatePorts(now)
 			simulateBGP(i, now)
+			simulatePON(p, i, now)
 
 			i++
 			time.Sleep(updateDelay)
@@ -334,6 +335,7 @@ func main() {
 
 	http.Handle("/metrics", promhttp.Handler())
 	http.HandleFunc("/floorplan.svg", serveFloorplan)
+	http.HandleFunc("/pon.svg", servePON)
 	http.HandleFunc("/worldmap.svg", serveWorldmap)
 	http.HandleFunc("/rack.svg", serveRack)
 	http.HandleFunc("/rack2.svg", serveRack2)

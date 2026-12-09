@@ -69,6 +69,7 @@ GRAFANA_VERSION=12.0.0 docker compose up --build
 | **WAN Demo — BGP Session Detail** | Per-router drill-down (state / prefixes / uptime / flaps), reached from the map; `node_name` variable. |
 | **WAN Demo — BGP Fleet Overview** | Established / down / total counters, a session status table, and a prefixes-received bar gauge. |
 | **WAN Demo — Drag & Arrange (editing playground)** | The WAN map with three nodes deliberately parked where they crowd their neighbours and drag their links across each other. Only the layout is wrong, so it is a safe place to practise node dragging and watch it commit; grid snapping and guides are on. |
+| **FTTx Demo — PON access network (animated)** | A GPON access network after OptCore's PON application diagram: an OLT feeding a splitter, FTTO (SBU), base-station backhaul (CBU, E1), FTTH (home ONT), FTTB (MxU) and FTTC (curb unit), with voice uplinked over SDH and data over the packet network. Asymmetric GPON bandwidths, downstream/upstream direction labels, ONU status coloring and Rx power (dBm) in the node tooltip. The home ONT loses signal for 90 s every 9 min (background `:8080/pon.svg`). |
 | **WAN Demo — Port Label Positioning** | The WAN map with per-side **Port Label Offset %** (along the link axis) and **Port Label Distance** (perpendicular) set on every interface label, lifting each one clear of its node icon. |
 
 ## Data-source dashboards
@@ -98,6 +99,7 @@ python3 testing/scripts/generate-bgp-dashboards.py         # BGP neighbor map + 
 python3 testing/scripts/generate-port-label-demo.py        # port label offset + distance
 python3 testing/scripts/generate-drag-demo.py             # drag & arrange playground
 python3 testing/scripts/generate-polyline-demo.py          # polyline waypoints
+node testing/scripts/generate-fttx-demo.js                 # FTTx/PON access network; run after the animated demo
 python3 testing/scripts/generate-polyline-offset-demo.py   # polyline waypoints + Link Offset
 ```
 
@@ -121,10 +123,11 @@ The exporter (`testing/exporter/main.go`) produces:
 - `wm_port_status{device, port}` — per-port status for the rack boards (0 = down, 1 = up, 2 = admin-disabled); covers switch ports, server NICs/iLO/PSU inlets, and PDU outlets.
 - `wm_power_watts{device, feed}` — per-feed server power draw for the rack-cabling demo (feed `a`/`b`; SRV-2 is single-supply, SRV-3's dead A feed reads 0 with the full draw on `b`).
 - `bgp_session_up` / `bgp_session_state` / `bgp_prefixes_received` / `bgp_prefixes_advertised` / `bgp_prefix_limit` / `bgp_session_uptime_seconds` / `bgp_peer_flaps_total` `{node_name, peer, peer_ip, peer_as, afi, session_type, vendor}` — normalized BGP neighbor telemetry (`testing/exporter/bgp.go`): a dual-stack AS65001 with Cisco RRs, Juniper borders, and an F5, peering eBGP to two transits + an IX peer. **EDGE2↔TRANSIT-B flaps** (down ~90 s every 8 min) and **EDGE2↔PEER-Y is permanently down**. In production these names come from recording rules over the vendor's raw metric — see [`tools/bgp/`](../tools/bgp/).
+- `wm_pon_bps{link, direction}` / `wm_pon_link_status{link}` / `wm_pon_rx_dbm{onu}` / `wm_pon_onu_status{onu}` — the FTTx/PON demo (`testing/exporter/pon.go`). Branch traffic is the sum of each unit's subscribers plus GEM overhead, and the OLT's PON port is the sum of its branches. Rx power sits within the GPON class B+ budget; **the home ONT (`ONT-H`) drops to about -31.5 dBm and loses signal for 90 s every 9 min**.
 - Every link also gets staggered ~45 s micro-bursts every 13 minutes so the maps keep changing like a real enterprise network.
 
 The exporter also serves the demo background images over HTTP (port 8080,
-published by the compose file): `/floorplan.svg`, `/worldmap.svg`, `/rack.svg`, `/rack2.svg`.
+published by the compose file): `/floorplan.svg`, `/worldmap.svg`, `/rack.svg`, `/rack2.svg`, `/pon.svg`.
 
 ### If port 8080 is already taken
 
