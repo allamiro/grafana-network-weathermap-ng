@@ -1,5 +1,5 @@
 import React from 'react';
-import { getDefaultRelativeTimeRange, getTimeZone, LoadingState, PanelProps } from '@grafana/data';
+import { getDefaultRelativeTimeRange, getTimeZone, LoadingState, PanelProps, toDataFrame } from '@grafana/data';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { locationService } from '@grafana/runtime';
 import { WeathermapPanel } from 'WeathermapPanel';
@@ -737,5 +737,119 @@ describe('port labels clear a wide value label on a steep link (#480)', () => {
     for (const n of ['CA', 'E1']) {
       expect([n, nodeBoxes(n).filter((b) => textHitsBox(corners, b))]).toEqual([n, []]);
     }
+  });
+});
+
+describe('down-link ✕ markers stay clear of value labels', () => {
+  // A down link with animation on gets static ✕ badges at a quarter, half
+  // and three quarters of its length. Value labels sit half way along each
+  // half by default: at a quarter and three quarters, under two of the
+  // badges, so the DOWN pills read "D✕WN" (WAN, BGP and FTTx demos).
+
+  // Every link is down: its status query's latest value is 0.
+  const downProps = (wm: Weathermap) => {
+    wm.settings.animation = { enabled: true };
+    wm.links.forEach((l) => (l.statusQuery = 'link status'));
+    const props = panelProps(wm);
+    (props.data as { series: unknown[] }).series = [
+      toDataFrame({
+        refId: 'S',
+        fields: [
+          { name: 'Time', values: [1000, 2000] },
+          { name: 'Value', values: [1, 0], config: { displayNameFromDS: 'link status' } },
+        ],
+      }),
+    ];
+    return props;
+  };
+
+  // Each badge as drawn: its disc, ring included.
+  const markerBoxes = (): Box[] =>
+    screen.getAllByTestId('link-down-marker').map((g) => {
+      const c = g.querySelector('circle')!;
+      const r = num(c, 'r') + num(c, 'stroke-width') / 2;
+      return { x1: num(c, 'cx') - r, y1: num(c, 'cy') - r, x2: num(c, 'cx') + r, y2: num(c, 'cy') + r };
+    });
+
+  const cases: Array<{ name: string; positions: Record<string, [number, number]>; links: Array<[string, string]> }> = [
+    { name: 'long horizontal link', positions: { L: [100, 300], R: [600, 300] }, links: [['L', 'R']] },
+    { name: 'diagonal link', positions: { UP: [200, 100], LOW: [420, 330] }, links: [['UP', 'LOW']] },
+    { name: 'short vertical link', positions: { UP: [300, 100], LOW: [300, 260] }, links: [['UP', 'LOW']] },
+    {
+      name: 'two parallel links',
+      positions: { L: [100, 300], R: [520, 300] },
+      links: [
+        ['L', 'R'],
+        ['L', 'R'],
+      ],
+    },
+  ];
+
+  test.each(cases)('$name: no ✕ covers a value label', ({ positions, links }) => {
+    render(<WeathermapPanel {...downProps(buildMap(positions, links))} />);
+    // Guards against a vacuous pass: every link is down, so each shows two
+    // DOWN pills and keeps at least its middle badge.
+    expect(screen.getAllByText('DOWN')).toHaveLength(links.length * 2);
+    // Each link draws its badges in its own group: every link keeps at least
+    // one, so one link's badges can't make up for another losing all of its.
+    const perLink = new Map<Element, number>();
+    screen.getAllByTestId('link-down-marker').forEach((g) => {
+      perLink.set(g.parentElement!, (perLink.get(g.parentElement!) ?? 0) + 1);
+    });
+    expect(perLink.size).toBe(links.length);
+    expect([...perLink.values()].every((n) => n >= 1)).toBe(true);
+    const markers = markerBoxes();
+    const pills = valueLabelBoxes();
+    expect(pills).toHaveLength(links.length * 2);
+    expect(markers.filter((m) => pills.some((p) => overlaps(m, p)))).toEqual([]);
+  });
+
+  test('a ✕ never lands on a node', () => {
+    render(<WeathermapPanel {...downProps(buildMap({ UP: [300, 100], LOW: [300, 260] }, [['UP', 'LOW']]))} />);
+    const nodes = [...nodeBoxes('UP'), ...nodeBoxes('LOW')];
+    expect(markerBoxes().filter((m) => nodes.some((b) => overlaps(m, b)))).toEqual([]);
+  });
+
+  // The middle badge always stays: with the whole middle third under a wide
+  // node, the outer badges still find room, and the middle one is drawn at
+  // the midpoint anyway rather than dropped.
+  test('a blocked middle third still keeps the middle badge', () => {
+    const wm = buildMap({ L: [100, 300], R: [600, 300], MID: [350, 300] }, [['L', 'R', Anchor.Right, Anchor.Left]]);
+    wm.settings.layers = { valueLabels: false };
+    wm.nodes.find((n) => n.label === 'MID')!.padding = { horizontal: 110, vertical: 10 };
+    render(<WeathermapPanel {...downProps(wm)} />);
+    const [lx] = translate(screen.getByText('L', { selector: 'text' }).closest('g'));
+    const [rx] = translate(screen.getByText('R', { selector: 'text' }).closest('g'));
+    const halfL = (nodeBoxes('L')[0].x2 - nodeBoxes('L')[0].x1) / 2;
+    const halfR = (nodeBoxes('R')[0].x2 - nodeBoxes('R')[0].x1) / 2;
+    const stroke = wm.links[0].stroke;
+    const startA = lx + halfL - stroke / 2;
+    const startZ = rx - halfR + stroke / 2;
+    // Guard: the wide node really covers the whole middle third.
+    const mid = nodeBoxes('MID');
+    const third = (startZ - startA) / 3;
+    expect(Math.min(...mid.map((b) => b.x1))).toBeLessThan(startA + third);
+    expect(Math.max(...mid.map((b) => b.x2))).toBeGreaterThan(startZ - third);
+    const xs = markerBoxes().map((b) => (b.x1 + b.x2) / 2);
+    expect(xs.some((x) => Math.abs(x - (startA + startZ) / 2) < 1e-6)).toBe(true);
+  });
+
+  // Control: with value labels hidden nothing is in the way, so the badges
+  // keep exactly their quarter, half and three-quarter spots.
+  test('badges with nothing in the way keep their spots', () => {
+    const wm = buildMap({ L: [100, 300], R: [600, 300] }, [['L', 'R', Anchor.Right, Anchor.Left]]);
+    wm.settings.layers = { valueLabels: false };
+    render(<WeathermapPanel {...downProps(wm)} />);
+    expect(screen.queryAllByTestId('link-value-label')).toHaveLength(0);
+    const xs = markerBoxes().map((b) => (b.x1 + b.x2) / 2);
+    expect(xs).toHaveLength(3);
+    const [lx] = translate(screen.getByText('L', { selector: 'text' }).closest('g'));
+    const [rx] = translate(screen.getByText('R', { selector: 'text' }).closest('g'));
+    const halfL = (nodeBoxes('L')[0].x2 - nodeBoxes('L')[0].x1) / 2;
+    const halfR = (nodeBoxes('R')[0].x2 - nodeBoxes('R')[0].x1) / 2;
+    const stroke = wm.links[0].stroke;
+    const startA = lx + halfL - stroke / 2;
+    const startZ = rx - halfR + stroke / 2;
+    [0.25, 0.5, 0.75].forEach((t, i) => expect(xs[i]).toBeCloseTo(startA + (startZ - startA) * t, 5));
   });
 });

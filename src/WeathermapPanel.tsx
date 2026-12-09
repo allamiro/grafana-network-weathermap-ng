@@ -1,11 +1,5 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
-import {
-  dateTimeFormat,
-  getTimeZone,
-  GrafanaTheme2,
-  LoadingState,
-  PanelProps,
-} from '@grafana/data';
+import { dateTimeFormat, getTimeZone, GrafanaTheme2, LoadingState, PanelProps } from '@grafana/data';
 import {
   Anchor,
   DrawnLink,
@@ -24,12 +18,7 @@ import {
   Threshold,
 } from 'types';
 import { css, cx, keyframes } from '@emotion/css';
-import {
-  Button,
-  Slider,
-  useStyles2,
-  useTheme2,
-} from '@grafana/ui';
+import { Button, Slider, useStyles2, useTheme2 } from '@grafana/ui';
 import { getTemplateSrv, locationService } from '@grafana/runtime';
 import {
   measureText,
@@ -78,6 +67,7 @@ import {
   nodeDrawnBoxes,
   clearOfBoxes,
   labelHitsBoxes,
+  LabelHalf,
   Box,
 } from 'utils';
 import MapNode from './components/MapNode';
@@ -218,7 +208,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // state — it must never be written into the saved panel options (viewers
   // may not even have edit rights, and one viewer's zoom is not dashboard
   // content). Rendering uses saved zoomScale + this local delta.
-  const viewZoomPanEnabled = wm ? wm.settings.panel.viewZoomPan ?? false : false;
+  const viewZoomPanEnabled = wm ? (wm.settings.panel.viewZoomPan ?? false) : false;
   const viewInteractions = viewZoomPanEnabled && !isEditMode;
   const [viewZoomDelta, setViewZoomDelta] = useState(0);
   const renderedZoomScale = (wm ? wm.settings.panel.zoomScale : 0) + viewZoomDelta;
@@ -296,8 +286,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // the resolved data stay in sync even after the time range changes.
   const timeFromMs = timeRange.from.valueOf();
   const timeToMs = timeRange.to.valueOf();
-  const effectiveScrub =
-    scrubTime === null ? null : Math.min(timeToMs, Math.max(timeFromMs, scrubTime));
+  const effectiveScrub = scrubTime === null ? null : Math.min(timeToMs, Math.max(timeFromMs, scrubTime));
   const useTimeline = timelineEnabled && effectiveScrub !== null;
 
   // Signed link values (#461): optical levels (dBm) and other non-throughput
@@ -553,13 +542,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const tmplSrv = getTemplateSrv();
     (['A', 'Z'] as const).forEach((side) => {
       if (toReturn.sides[side].bandwidthQuery) {
-        toReturn.sides[side].bandwidthQuery = tmplSrv?.replace(toReturn.sides[side].bandwidthQuery!) ?? toReturn.sides[side].bandwidthQuery;
+        toReturn.sides[side].bandwidthQuery =
+          tmplSrv?.replace(toReturn.sides[side].bandwidthQuery!) ?? toReturn.sides[side].bandwidthQuery;
       }
       if (toReturn.sides[side].query) {
         toReturn.sides[side].query = tmplSrv?.replace(toReturn.sides[side].query!) ?? toReturn.sides[side].query;
       }
       if (toReturn.sides[side].dashboardLink) {
-        toReturn.sides[side].dashboardLink = tmplSrv?.replace(toReturn.sides[side].dashboardLink) ?? toReturn.sides[side].dashboardLink;
+        toReturn.sides[side].dashboardLink =
+          tmplSrv?.replace(toReturn.sides[side].dashboardLink) ?? toReturn.sides[side].dashboardLink;
       }
     });
     if (toReturn.statusQuery) {
@@ -934,7 +925,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const savedOffsetY = wm ? wm.settings.panel.offset.y : 0;
   useEffect(() => {
     if (!isDragging) {
-      setOffset((prev) => (prev.x === savedOffsetX && prev.y === savedOffsetY ? prev : { x: savedOffsetX, y: savedOffsetY }));
+      setOffset((prev) =>
+        prev.x === savedOffsetX && prev.y === savedOffsetY ? prev : { x: savedOffsetX, y: savedOffsetY }
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedOffsetX, savedOffsetY]);
@@ -1288,6 +1281,56 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       );
     }
     return valuePills;
+  };
+
+  // Where a down link's static ✕ badges go (#273). They belong at a quarter,
+  // half and three quarters of the drawn path, but value labels sit half way
+  // along each half by default, under the outer two, so the DOWN pills read
+  // "D✕WN". Each badge keeps its spot when nothing is there; otherwise it
+  // moves along the path, within its own third, to the nearest spot clear of
+  // every value label and node. An outer badge with no clear spot is left
+  // out; the middle badge always stays, at the midpoint if its third is full.
+  const downMarkerSpots = (d: DrawnLink, badgeR: number): Array<{ t: number; at: Position }> => {
+    const path = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
+    const length = pathTotalLength(path);
+    const half: LabelHalf = { hw: badgeR + 1, hh: badgeR + 1 };
+    // Only boxes near the link can be in the way.
+    const xs = path.map((p) => p.x);
+    const ys = path.map((p) => p.y);
+    const reach = half.hw;
+    const near = (b: Box) =>
+      b.x1 < Math.max(...xs) + reach &&
+      b.x2 > Math.min(...xs) - reach &&
+      b.y1 < Math.max(...ys) + reach &&
+      b.y2 > Math.min(...ys) - reach;
+    const inTheWay = [...valueLabelPills(), ...tempNodes.flatMap((n) => boxesOf(n))].filter(near);
+    const clear = (p: Position) => !labelHitsBoxes(p, half, inTheWay);
+    const spots: Array<{ t: number; at: Position }> = [];
+    [0.25, 0.5, 0.75].forEach((t, i) => {
+      if (!(length > 0)) {
+        return;
+      }
+      const lo = (i / 3) * length;
+      const hi = ((i + 1) / 3) * length;
+      const home = t * length;
+      for (let step = 0; home - step >= lo || home + step <= hi; step++) {
+        for (const dist of step === 0 ? [home] : [home + step, home - step]) {
+          if (dist < lo || dist > hi) {
+            continue;
+          }
+          const at = pointAtPathLength(path, dist);
+          if (clear(at)) {
+            spots.push({ t, at });
+            return;
+          }
+        }
+      }
+    });
+    if (!spots.some(({ t }) => t === 0.5)) {
+      spots.push({ t: 0.5, at: pointAtPathPercent(path, 0.5) });
+      spots.sort((a, b) => a.t - b.t);
+    }
+    return spots;
   };
 
   // Where each port label is drawn before #480's move: its point on the link,
@@ -1745,9 +1788,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const paused =
-        reducedMotion ||
-        ((anim?.pauseInEditMode ?? true) && isEditMode) ||
-        (useTimeline && effectiveScrub !== null);
+        reducedMotion || ((anim?.pauseInEditMode ?? true) && isEditMode) || (useTimeline && effectiveScrub !== null);
       if (paused) {
         return false;
       }
@@ -1796,12 +1837,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               font-size: ${theme.typography.bodySmall.fontSize};
               text-align: center;
               box-shadow: ${theme.shadows.z1};
-              background-color: ${dataNotice.level === 'error'
-                ? theme.colors.error.main
-                : theme.colors.warning.main};
-              color: ${dataNotice.level === 'error'
-                ? theme.colors.error.contrastText
-                : theme.colors.warning.contrastText};
+              background-color: ${dataNotice.level === 'error' ? theme.colors.error.main : theme.colors.warning.main};
+              color: ${
+                dataNotice.level === 'error' ? theme.colors.error.contrastText : theme.colors.warning.contrastText
+              };
             `}
           >
             {dataNotice.message}
@@ -1830,8 +1869,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               flex-direction: column;
               padding: ${wm.settings.tooltip.fontSize}px;
               border-radius: ${theme.shape.radius.default};
-              border: 1px solid
-                ${getSideColor(hoveredLink.link.sides[hoveredLink.side])};
+              border: 1px solid ${getSideColor(hoveredLink.link.sides[hoveredLink.side])};
             `}
           >
             <div
@@ -1865,16 +1903,25 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               {hoveredLink.link.sides[hoveredLink.side === 'A' ? 'A' : 'Z'].currentPercentageText}
             </div>
             {hoveredLink.link.tooltipMetrics && hoveredLink.link.tooltipMetrics.length > 0 && (
-              <div style={{ borderTop: `1px solid ${theme.colors.border.medium}`, marginTop: '4px', paddingTop: '4px' }}>
+              <div
+                style={{ borderTop: `1px solid ${theme.colors.border.medium}`, marginTop: '4px', paddingTop: '4px' }}
+              >
                 {hoveredLink.link.tooltipMetrics.map((metric: LinkTooltipMetric, idx: number) => {
                   const fmt = getlinkValueFormatter(
-                    metric.units || (hoveredLink.link.units ? hoveredLink.link.units : wm.settings.link.defaultUnits ? wm.settings.link.defaultUnits : 'bps')
+                    metric.units ||
+                      (hoveredLink.link.units
+                        ? hoveredLink.link.units
+                        : wm.settings.link.defaultUnits
+                          ? wm.settings.link.defaultUnits
+                          : 'bps')
                   );
                   const linkDecimals = wm.settings.link.linkDecimals;
                   const inboundVal = metric.queryA ? rawFrameMap.get(metric.queryA) : undefined;
                   const outboundVal = metric.queryZ ? rawFrameMap.get(metric.queryZ) : undefined;
                   const fmtVal = (v: number | undefined) => {
-                    if (v === undefined) { return 'n/a'; }
+                    if (v === undefined) {
+                      return 'n/a';
+                    }
                     return formatValueText(fmt(v, linkDecimals));
                   };
                   const parts: string[] = [];
@@ -1886,7 +1933,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   }
                   return (
                     <div key={idx} style={{ fontSize: wm.settings.tooltip.fontSize }}>
-                      {metric.label}{parts.length > 0 ? ` - ${parts.join(', ')}` : ''}
+                      {metric.label}
+                      {parts.length > 0 ? ` - ${parts.join(', ')}` : ''}
                     </div>
                   );
                 })}
@@ -2067,9 +2115,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             top: 0,
             left: 0,
             backgroundImage:
-              wm.settings.panel.backgroundImage &&
-              !wm.settings.panel.backgroundImage.attachToCanvas &&
-              bgSafeSrc
+              wm.settings.panel.backgroundImage && !wm.settings.panel.backgroundImage.attachToCanvas && bgSafeSrc
                 ? `url(${bgSafeSrc})`
                 : 'none',
             backgroundSize: wm.settings.panel.backgroundImage?.fit,
@@ -2209,9 +2255,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             })`}
             overflow="visible"
           >
-            {wm.settings.panel.backgroundImage &&
-            wm.settings.panel.backgroundImage.attachToCanvas &&
-            bgSafeSrc ? (
+            {wm.settings.panel.backgroundImage && wm.settings.panel.backgroundImage.attachToCanvas && bgSafeSrc ? (
               <image
                 href={bgSafeSrc}
                 x={0}
@@ -2222,8 +2266,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   wm.settings.panel.backgroundImage.fit === 'cover'
                     ? 'xMidYMid slice'
                     : wm.settings.panel.backgroundImage.fit === 'auto'
-                    ? 'none'
-                    : 'xMidYMid meet'
+                      ? 'none'
+                      : 'xMidYMid meet'
                 }
               />
             ) : (
@@ -2300,10 +2344,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       strokeWidth={getLinkStroke(d.sides.A.currentValue, d.sides.A.bandwidth, d.stroke)}
                       stroke={
                         d.isDown
-                          ? (d.statusDownColor || '#d32f2f')
+                          ? d.statusDownColor || '#d32f2f'
                           : wm.settings.link.gradientColor
-                          ? `url(#grad-a-${d.id})`
-                          : getSideColor(d.sides.A)
+                            ? `url(#grad-a-${d.id})`
+                            : getSideColor(d.sides.A)
                       }
                       strokeDasharray={d.isDown ? '8 4' : undefined}
                       fill="none"
@@ -2323,11 +2367,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         ...(d.isDown && d.statusBlink
                           ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
                           : wm.settings.link.flowAnimation?.enabled
-                          ? {
-                              strokeDasharray: '10 5',
-                              animation: `${linkFlowForwardAnimation} ${wm.settings.link.flowAnimation.speed}s linear infinite`,
-                            }
-                          : {}),
+                            ? {
+                                strokeDasharray: '10 5',
+                                animation: `${linkFlowForwardAnimation} ${wm.settings.link.flowAnimation.speed}s linear infinite`,
+                              }
+                            : {}),
                       }}
                     ></polyline>
                     {tempNodes[d.source.index].isConnection ? (
@@ -2356,10 +2400,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                                     `}
                           fill={
                             d.isDown
-                              ? (d.statusDownColor || '#d32f2f')
+                              ? d.statusDownColor || '#d32f2f'
                               : wm.settings.link.gradientColor
-                              ? `url(#grad-a-${d.id})`
-                              : getSideColor(d.sides.A)
+                                ? `url(#grad-a-${d.id})`
+                                : getSideColor(d.sides.A)
                           }
                           onMouseMove={(e) => {
                             handleLinkHover(d, 'A', e);
@@ -2373,43 +2417,43 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           style={d.sides.A.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}}
                         ></polygon>
                         {!d.singleDirection && (
-                        <React.Fragment>
-                        <polyline
-                          strokeWidth={getLinkStroke(d.sides.Z.currentValue, d.sides.Z.bandwidth, d.stroke)}
-                          stroke={
-                            d.isDown
-                              ? (d.statusDownColor || '#d32f2f')
-                              : wm.settings.link.gradientColor
-                              ? `url(#grad-z-${d.id})`
-                              : getSideColor(d.sides.Z)
-                          }
-                          strokeDasharray={d.isDown ? '8 4' : undefined}
-                          fill="none"
-                          strokeLinejoin="round"
-                          points={pathToPoints(d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ])}
-                          onMouseMove={(e) => {
-                            handleLinkHover(d, 'Z', e);
-                          }}
-                          onMouseOut={handleLinkHoverLoss}
-                          onClick={() => {
-                            if (!isEditMode && d.sides.Z.dashboardLink.length > 0) {
-                              openDashboardLink(d.sides.Z.dashboardLink);
-                            }
-                          }}
-                          style={{
-                            ...(d.sides.Z.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}),
-                            ...(d.isDown && d.statusBlink
-                              ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
-                              : wm.settings.link.flowAnimation?.enabled
-                              ? {
-                                  strokeDasharray: '10 5',
-                                  animation: `${linkFlowForwardAnimation} ${wm.settings.link.flowAnimation.speed}s linear infinite`,
+                          <React.Fragment>
+                            <polyline
+                              strokeWidth={getLinkStroke(d.sides.Z.currentValue, d.sides.Z.bandwidth, d.stroke)}
+                              stroke={
+                                d.isDown
+                                  ? d.statusDownColor || '#d32f2f'
+                                  : wm.settings.link.gradientColor
+                                    ? `url(#grad-z-${d.id})`
+                                    : getSideColor(d.sides.Z)
+                              }
+                              strokeDasharray={d.isDown ? '8 4' : undefined}
+                              fill="none"
+                              strokeLinejoin="round"
+                              points={pathToPoints(d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ])}
+                              onMouseMove={(e) => {
+                                handleLinkHover(d, 'Z', e);
+                              }}
+                              onMouseOut={handleLinkHoverLoss}
+                              onClick={() => {
+                                if (!isEditMode && d.sides.Z.dashboardLink.length > 0) {
+                                  openDashboardLink(d.sides.Z.dashboardLink);
                                 }
-                              : {}),
-                          }}
-                        ></polyline>
-                        <polygon
-                          points={`
+                              }}
+                              style={{
+                                ...(d.sides.Z.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}),
+                                ...(d.isDown && d.statusBlink
+                                  ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
+                                  : wm.settings.link.flowAnimation?.enabled
+                                    ? {
+                                        strokeDasharray: '10 5',
+                                        animation: `${linkFlowForwardAnimation} ${wm.settings.link.flowAnimation.speed}s linear infinite`,
+                                      }
+                                    : {}),
+                              }}
+                            ></polyline>
+                            <polygon
+                              points={`
                                         ${d.arrowCenterZ.x}
                                         ${d.arrowCenterZ.y}
                                         ${d.arrowPolygonZ.p1.x}
@@ -2417,25 +2461,25 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                                         ${d.arrowPolygonZ.p2.x}
                                         ${d.arrowPolygonZ.p2.y}
                                     `}
-                          fill={
-                            d.isDown
-                              ? (d.statusDownColor || '#d32f2f')
-                              : wm.settings.link.gradientColor
-                              ? `url(#grad-z-${d.id})`
-                              : getSideColor(d.sides.Z)
-                          }
-                          onMouseMove={(e) => {
-                            handleLinkHover(d, 'Z', e);
-                          }}
-                          onMouseOut={handleLinkHoverLoss}
-                          onClick={() => {
-                            if (!isEditMode && d.sides.Z.dashboardLink.length > 0) {
-                              openDashboardLink(d.sides.Z.dashboardLink);
-                            }
-                          }}
-                          style={d.sides.Z.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}}
-                        ></polygon>
-                        </React.Fragment>
+                              fill={
+                                d.isDown
+                                  ? d.statusDownColor || '#d32f2f'
+                                  : wm.settings.link.gradientColor
+                                    ? `url(#grad-z-${d.id})`
+                                    : getSideColor(d.sides.Z)
+                              }
+                              onMouseMove={(e) => {
+                                handleLinkHover(d, 'Z', e);
+                              }}
+                              onMouseOut={handleLinkHoverLoss}
+                              onClick={() => {
+                                if (!isEditMode && d.sides.Z.dashboardLink.length > 0) {
+                                  openDashboardLink(d.sides.Z.dashboardLink);
+                                }
+                              }}
+                              style={d.sides.Z.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}}
+                            ></polygon>
+                          </React.Fragment>
                         )}
                       </React.Fragment>
                     )}
@@ -2647,10 +2691,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     const badgeR = Math.max(6, d.stroke);
                     return (
                       <g key={`${d.id}-anim-down`} pointerEvents="none">
-                        {[0.25, 0.5, 0.75].map((t) => {
-                          // Along the drawn path (#332) — the straight chord for
-                          // ordinary links, the polyline for waypointed ones.
-                          const mPos = pointAtPathPercent(d.pathPoints ?? [d.lineStartA, d.lineStartZ], t);
+                        {downMarkerSpots(d, badgeR).map(({ t, at: mPos }) => {
                           const mx = mPos.x;
                           const my = mPos.y;
                           return (
@@ -2751,93 +2792,97 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               {[...nodes]
                 .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0) || a.index - b.index)
                 .map((d) => (
-                <MapNode
-                  key={d.id}
-                  {...{
-                    node: d,
-                    draggedNode: draggedNode,
-                    selectedNodes: selectedNodes,
-                    wm: wm,
-                    scrubTimeMs: useTimeline ? effectiveScrub : null,
-                    onDrag: (e, position) => {
-                      // Return early if we actually want to just pan the whole weathermap.
-                      if (e.ctrlKey || e.metaKey) {
-                        return;
-                      }
+                  <MapNode
+                    key={d.id}
+                    {...{
+                      node: d,
+                      draggedNode: draggedNode,
+                      selectedNodes: selectedNodes,
+                      wm: wm,
+                      scrubTimeMs: useTimeline ? effectiveScrub : null,
+                      onDrag: (e, position) => {
+                        // Return early if we actually want to just pan the whole weathermap.
+                        if (e.ctrlKey || e.metaKey) {
+                          return;
+                        }
 
-                      // Otherwise set our currently dragged node and manage scaling and grid settings.
-                      setDraggedNode(d);
-                      setNodes((prevState) =>
-                        prevState.map((val, index) => {
-                          if (index === d.index || selectedNodes.find((n) => n.id === nodes[index].id)) {
-                            const scaledPos = getScaledMousePos({ x: position.deltaX, y: position.deltaY });
-                            // Saved position is read back here, so an unreadable
-                            // one would otherwise write NaN into the options the
-                            // moment a broken node is dragged (#339).
-                            const [savedX, savedY] = finitePosition(wm.nodes[index].position);
-                            val.x = Math.round(
-                              wm.settings.panel.grid.enabled ? savedX + (val.x + scaledPos.x - savedX) : val.x + scaledPos.x
-                            );
-                            val.y = Math.round(
-                              wm.settings.panel.grid.enabled ? savedY + (val.y + scaledPos.y - savedY) : val.y + scaledPos.y
-                            );
-                          }
-                          return val;
-                        })
-                      );
-                      tempNodes = nodes.slice();
-                      setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap));
-                    },
-                    onStop: (e, position) => {
-                      // setDraggedNode(null as unknown as DrawnNode);
-                      setDraggedNode(null as unknown as DrawnNode);
-                      // Build the persisted positions immutably: writing into
-                      // wm.nodes[..] hands Grafana the same references (#225).
-                      const movedIndexes = new Set<number>([d.index, ...selectedNodes.map((n) => n.index)]);
-                      const snappedPosition = (index: number): [number, number] => [
-                        wm.settings.panel.grid.enabled
-                          ? nearestMultiple(nodes[index].x, wm.settings.panel.grid.size)
-                          : nodes[index].x,
-                        wm.settings.panel.grid.enabled
-                          ? nearestMultiple(nodes[index].y, wm.settings.panel.grid.size)
-                          : nodes[index].y,
-                      ];
-                      const current: Weathermap = {
-                        ...wm,
-                        nodes: wm.nodes.map((n, ni) =>
-                          movedIndexes.has(ni) ? { ...n, position: snappedPosition(ni) } : n
-                        ),
-                      };
+                        // Otherwise set our currently dragged node and manage scaling and grid settings.
+                        setDraggedNode(d);
+                        setNodes((prevState) =>
+                          prevState.map((val, index) => {
+                            if (index === d.index || selectedNodes.find((n) => n.id === nodes[index].id)) {
+                              const scaledPos = getScaledMousePos({ x: position.deltaX, y: position.deltaY });
+                              // Saved position is read back here, so an unreadable
+                              // one would otherwise write NaN into the options the
+                              // moment a broken node is dragged (#339).
+                              const [savedX, savedY] = finitePosition(wm.nodes[index].position);
+                              val.x = Math.round(
+                                wm.settings.panel.grid.enabled
+                                  ? savedX + (val.x + scaledPos.x - savedX)
+                                  : val.x + scaledPos.x
+                              );
+                              val.y = Math.round(
+                                wm.settings.panel.grid.enabled
+                                  ? savedY + (val.y + scaledPos.y - savedY)
+                                  : val.y + scaledPos.y
+                              );
+                            }
+                            return val;
+                          })
+                        );
+                        tempNodes = nodes.slice();
+                        setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap));
+                      },
+                      onStop: (e, position) => {
+                        // setDraggedNode(null as unknown as DrawnNode);
+                        setDraggedNode(null as unknown as DrawnNode);
+                        // Build the persisted positions immutably: writing into
+                        // wm.nodes[..] hands Grafana the same references (#225).
+                        const movedIndexes = new Set<number>([d.index, ...selectedNodes.map((n) => n.index)]);
+                        const snappedPosition = (index: number): [number, number] => [
+                          wm.settings.panel.grid.enabled
+                            ? nearestMultiple(nodes[index].x, wm.settings.panel.grid.size)
+                            : nodes[index].x,
+                          wm.settings.panel.grid.enabled
+                            ? nearestMultiple(nodes[index].y, wm.settings.panel.grid.size)
+                            : nodes[index].y,
+                        ];
+                        const current: Weathermap = {
+                          ...wm,
+                          nodes: wm.nodes.map((n, ni) =>
+                            movedIndexes.has(ni) ? { ...n, position: snappedPosition(ni) } : n
+                          ),
+                        };
 
-                      onOptionsChange({
-                        ...options,
-                        weathermap: current,
-                      });
-                    },
-                    onClick: (e) => {
-                      const clicked = tempNodes[d.index];
-                      if ((e.ctrlKey || e.metaKey) && isEditMode) {
-                        setSelectedNodes((v) => {
-                          // Return a NEW array: mutating and returning the same
-                          // reference makes React skip selection re-renders (#225).
-                          const cIndex = v.findIndex((n) => n.id === clicked.id);
-                          return cIndex > -1 ? v.filter((_, vi) => vi !== cIndex) : [...v, clicked];
+                        onOptionsChange({
+                          ...options,
+                          weathermap: current,
                         });
-                      } else if (!isEditMode && clicked.dashboardLink) {
-                        openDashboardLink(clicked.dashboardLink, clicked.openInSameTab);
-                      }
-                      // No options write here: a click changes nothing that is
-                      // saved. Drops are persisted by onStop, and selection
-                      // re-renders through its own state.
-                    },
-                    onMouseMove: (e) => handleNodeHover(d, e),
-                    onMouseLeave: (e) => handleNodeHoverLoss(e),
-                    onContextMenu: (e) => handleRemoveVia(d, e),
-                    disabled: !isEditMode,
-                    data: data,
-                  }}
-                />
-              ))}
+                      },
+                      onClick: (e) => {
+                        const clicked = tempNodes[d.index];
+                        if ((e.ctrlKey || e.metaKey) && isEditMode) {
+                          setSelectedNodes((v) => {
+                            // Return a NEW array: mutating and returning the same
+                            // reference makes React skip selection re-renders (#225).
+                            const cIndex = v.findIndex((n) => n.id === clicked.id);
+                            return cIndex > -1 ? v.filter((_, vi) => vi !== cIndex) : [...v, clicked];
+                          });
+                        } else if (!isEditMode && clicked.dashboardLink) {
+                          openDashboardLink(clicked.dashboardLink, clicked.openInSameTab);
+                        }
+                        // No options write here: a click changes nothing that is
+                        // saved. Drops are persisted by onStop, and selection
+                        // re-renders through its own state.
+                      },
+                      onMouseMove: (e) => handleNodeHover(d, e),
+                      onMouseLeave: (e) => handleNodeHoverLoss(e),
+                      onContextMenu: (e) => handleRemoveVia(d, e),
+                      disabled: !isEditMode,
+                      data: data,
+                    }}
+                  />
+                ))}
             </g>
             <g>
               {/*
@@ -3004,8 +3049,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                             const step = e.shiftKey
                               ? 10
                               : wm.settings.panel.grid.enabled
-                              ? wm.settings.panel.grid.size
-                              : 1;
+                                ? wm.settings.panel.grid.size
+                                : 1;
                             const moves: { [key: string]: [number, number] } = {
                               ArrowLeft: [-step, 0],
                               ArrowRight: [step, 0],
