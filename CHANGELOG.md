@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.7.0](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.7.0) (2026-12-09)
+
+Busy maps can now hide whole kinds of label with one switch, and the ✕ badges on a down link no longer cover its DOWN labels. No dashboard migration is needed: the new layer switches default to on, so existing maps look the same until someone turns one off.
+
+### Features
+
+* **Layer switches for labels** ([#269](https://github.com/allamiro/grafana-network-weathermap-ng/issues/269), [PR #352](https://github.com/allamiro/grafana-network-weathermap-ng/pull/352)). A dense map, such as a rack elevation, can carry a port number on every jack, a rate on every cable and an interface name at both ends of every run. Each label is right, but together they are unreadable, and until now the only way to quiet the map was to delete labels and add them back later. **Panel Options → Layers** has three switches: **Show Node Labels**, **Show Value Labels** and **Show Port Labels**. Turning one off hides that kind of label everywhere; the labels' settings stay as they were, so turning it back on restores them exactly.
+  * All three default to on. A node's own **Show Label** still applies while node labels are on, and **Hide Labels When Zoomed Out** keeps working as before.
+  * Hidden labels are not drawn at all, so they don't respond to hover and are left out of **Export SVG**.
+  * A tooltip open on a label that gets hidden closes, instead of staying stuck on screen.
+
+### Fixed
+
+* **Down-link ✕ badges no longer cover the DOWN labels** ([#486](https://github.com/allamiro/grafana-network-weathermap-ng/issues/486), [PR #487](https://github.com/allamiro/grafana-network-weathermap-ng/pull/487)). With traffic animation on, a down link gets three ✕ badges at 25 %, 50 % and 75 % of its length. Value labels sit at 25 % and 75 % by default, so two badges landed on the DOWN pills, which read "D✕WN", and on a short link a badge could land on a node. Seen on the WAN animated traffic demo (CORE-A ↔ CORE-B, EDGE-1 → SITE-DFW) and the BGP neighbor map. A badge with nothing in the way stays exactly where it was. Otherwise it moves along the link, within its own third, to the nearest spot clear of every value label and node. An outer badge with no clear spot is left out, but every down link keeps its middle badge. With value labels hidden, nothing changes.
+
+### Chores
+
+* **Lint warnings cleared** ([PR #490](https://github.com/allamiro/grafana-network-weathermap-ng/pull/490)). `npm run lint` reported 12 warnings from the newer React hooks rules; it now reports none. Node and link positions now update in the same render as the options or data that changed them, rather than one frame later.
+* **The plugin presents itself as Network Weathermap NG** ([PR #485](https://github.com/allamiro/grafana-network-weathermap-ng/pull/485)). The catalog page has a new overview and a captioned screenshot for each major feature: FTTx/PON access network, link tooltip graph, rack elevation, incident replay and building floor plan.
+
+### Documentation
+
+* **The docs present Network Weathermap NG as its own project** ([PR #484](https://github.com/allamiro/grafana-network-weathermap-ng/pull/484)), listing every demo data source, Graphite, MySQL and PostgreSQL included.
+* **Readable demos and an optical levels demo** ([PR #488](https://github.com/allamiro/grafana-network-weathermap-ng/pull/488)). The BGP neighbor map is re-laid out so every label can be read. The backbone's EIG-1 cable follows its real route by sea, through the Mediterranean, Suez and the Red Sea. A new *Optical Demo — Receive power levels (dBm)* colors six fibers from a GPON OLT by receive power, using the signed dBm link values from 1.6.28.
+* **Rack elevation demo** ([PR #489](https://github.com/allamiro/grafana-network-weathermap-ng/pull/489)). The rack-cabling demos now draw a 28U rack the way a company rack diagram does: patch panel, router, firewall and switches with cable managers, a console server, 1U and 2U servers, a KVM drawer, SAN and NAS storage and a UPS, fed by two 12-outlet PDUs. Cables run through the managers and the cable channel instead of over ports.
+
 ## [1.6.30](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.6.30) (2026-12-09)
 
 Port labels no longer run into the value label on the same link. No dashboard migration or new setting is needed. Port labels that were already clear keep their exact position.
