@@ -1,7 +1,7 @@
 {
   "name": "tamirsuliman-weathermap-panel",
   "version": "1.6.30",
-  "description": "A modernized, actively maintained network weathermap plugin for Grafana. Continuation of the original knightss27-weathermap-panel.",
+  "description": "An actively maintained network weathermap panel plugin for Grafana 11 and later.",
   "scripts": {
     "postinstall": "patch-package",
     "build": "webpack -c ./.config/webpack/webpack.config.ts --env production",
