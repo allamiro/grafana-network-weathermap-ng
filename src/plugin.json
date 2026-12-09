@@ -3,12 +3,22 @@
   "name": "Network Weathermap NG",
   "id": "tamirsuliman-weathermap-panel",
   "info": {
-    "description": "Next-generation, actively maintained network weathermap by Tamir Suliman. A continuation and fork of the deprecated Network Weathermap plugin, updated for modern Grafana.",
+    "description": "Next-generation, actively maintained network weathermap by Tamir Suliman, for Grafana 11 and later.",
     "author": {
       "name": "Tamir Suliman",
       "url": "https://github.com/allamiro"
     },
-    "keywords": ["network weathermap", "network", "weathermap"],
+    "keywords": [
+      "network weathermap",
+      "network",
+      "weathermap",
+      "network map",
+      "topology",
+      "traffic",
+      "fttx",
+      "optical",
+      "rack"
+    ],
     "logos": {
       "small": "img/logo.svg",
       "large": "img/logo.svg"
@@ -17,6 +27,10 @@
       {
         "name": "Github",
         "url": "https://github.com/allamiro/grafana-network-weathermap-ng"
+      },
+      {
+        "name": "Documentation",
+        "url": "https://allamiro.github.io/grafana-network-weathermap-ng/"
       },
       {
         "name": "License",
@@ -28,10 +42,20 @@
       }
     ],
     "screenshots": [
-      { "name": "General Example 1", "path": "img/general-example.png" },
-      { "name": "General Example 2", "path": "img/example_00.png" },
-      { "name": "General Example 3", "path": "img/example_01.png" },
-      { "name": "General Example 4", "path": "img/example_02.png" }
+      { "name": "FTTx/PON access network with live traffic on every link", "path": "img/fttx-pon-access-network.png" },
+      {
+        "name": "Link tooltip: both directions, bandwidth, errors and a live graph",
+        "path": "img/link-tooltip-graph.png"
+      },
+      {
+        "name": "Rack rear elevation: port status, cabling load and power feeds",
+        "path": "img/rack-rear-elevation.png"
+      },
+      {
+        "name": "Incident replay: scrub the timeline to see the map at any moment",
+        "path": "img/incident-replay-timeline.png"
+      },
+      { "name": "Building floor plan background with links on top", "path": "img/building-floor-plan.png" }
     ],
     "version": "%VERSION%",
     "updated": "%TODAY%"

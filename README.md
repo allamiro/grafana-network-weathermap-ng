@@ -40,7 +40,7 @@ Live network weathermaps for Grafana — nodes, links, and color scales driven b
 [**FAQ**](https://allamiro.github.io/grafana-network-weathermap-ng/faq/)
 
 
-<img src="src/img/general-example.png" alt="A live network weathermap rendered by the plugin" width="760">
+<img src="src/img/fttx-pon-access-network.png" alt="An FTTx/PON access network drawn by the plugin, with live traffic on every link" width="760">
 
 </div>
 
