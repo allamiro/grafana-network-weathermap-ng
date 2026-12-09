@@ -1204,6 +1204,348 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     collisionOffsets = spreadLabels(placements);
   }
 
+  // Where each value label is drawn: measured from its own node along the
+  // drawn path (#332), at the collision solver's spot when it has one (that
+  // spot already clears the node), otherwise moved off its node (#476).
+  const valueLabelPoint = (d: DrawnLink, side: 'A' | 'Z'): Position => {
+    const bent = d.pathPoints && d.pathPoints.length > 2;
+    if (side === 'A') {
+      const solved = collisionOffsets?.get(`${d.id}:A`);
+      const pct = solved ?? (tempNodes[d.target.index].isConnection ? 1 : 0.5) * d.sides.A.labelOffset;
+      return bent
+        ? pointAtPathPercent(d.pathPoints!, pct / 100)
+        : getPercentPoint(
+            d.lineStartZ,
+            d.lineStartA,
+            solved !== undefined
+              ? pct / 100
+              : valueLabelFraction(
+                  tempNodes[d.source.index] ?? d.source,
+                  d.lineStartA,
+                  d.lineStartZ,
+                  pct / 100,
+                  `${d.sides.A.currentText}`,
+                  0.5
+                )
+          );
+    }
+    const solved = collisionOffsets?.get(`${d.id}:Z`);
+    const pct = solved ?? 0.5 * d.sides.Z.labelOffset;
+    return bent
+      ? pointAtPathPercent(d.pathPoints!, 1 - pct / 100)
+      : getPercentPoint(
+          d.lineStartA,
+          d.lineStartZ,
+          solved !== undefined
+            ? pct / 100
+            : valueLabelFraction(
+                tempNodes[d.target.index] ?? d.target,
+                d.lineStartZ,
+                d.lineStartA,
+                pct / 100,
+                `${d.sides.Z.currentText}`,
+                0.5
+              )
+        );
+  };
+  const showsValueLabel = (d: DrawnLink, side: 'A' | 'Z'): boolean =>
+    !hideValueLabels &&
+    d.nodes[0].id !== d.nodes[1].id &&
+    (side === 'A' || (!tempNodes[d.target.index].isConnection && !d.singleDirection));
+
+  // Every value label's pill as drawn, border included, for port labels to
+  // keep clear of (#480). Built on first use, once per render.
+  let valuePills: Box[] | null = null;
+  const valueLabelPills = (): Box[] => {
+    if (!valuePills) {
+      const fs = wm.settings.fontSizing.link;
+      valuePills = resolvedLinks.flatMap((d) =>
+        (['A', 'Z'] as const)
+          .filter((side) => showsValueLabel(d, side))
+          .map((side) => {
+            const p = valueLabelPoint(d, side);
+            const hw = (measureText(`${d.sides[side].currentText}`, fs).width + fs * 1.5) / 2 + 1;
+            return { x1: p.x - hw, y1: p.y - fs - 1, x2: p.x + hw, y2: p.y + fs + 1 };
+          })
+      );
+    }
+    return valuePills;
+  };
+
+  // Where each port label is drawn before #480's move: its point on the link,
+  // rotation, baseline across the link (as rendered: Z's is mirrored when
+  // the labels are turned to stay upright), the direction along the link
+  // away from its node, and how far its point can go that way and stay on the
+  // drawn line: to the far end of a straight link, or to the next bend of a
+  // polyline. Null for a link with no length.
+  interface PortLabelSpot {
+    text: string;
+    pos: Position;
+    angle: number;
+    textY: number;
+    along: Position;
+    room: number;
+  }
+  const portLabelSpots = (d: DrawnLink): { A?: PortLabelSpot; Z?: PortLabelSpot } | null => {
+    const hasBends = Boolean(d.pathPoints && d.pathPoints.length > 2);
+    const perpOffset = -(d.stroke / 2 + wm.settings.fontSizing.link / 2 + 2);
+    // Baseline of each port label across the link; Z's is mirrored when flipped.
+    const aTextY = perpOffset - (d.sides.A.portLabelDistance ?? 0);
+    const zTextY = perpOffset - (d.sides.Z.portLabelDistance ?? 0);
+    const normalize = (raw: number) => {
+      const isFlipped = raw > 90 || raw < -90;
+      return { angle: isFlipped ? raw + 180 : raw, flipped: isFlipped };
+    };
+
+    let aPosX: number, aPosY: number, zPosX: number, zPosY: number;
+    let aAngle: number, zAngle: number, zFlipped: boolean;
+    // Unit directions along the link, away from each label's node, and the
+    // room each label's point has that way.
+    let aAlong: Position, zAlong: Position;
+    let aRoom: number, zRoom: number;
+
+    if (hasBends) {
+      // Polyline link (#332): each port label sits at an arc
+      // distance from its own node, but BOTH rotations come from
+      // the forward (A->Z) path direction at that point. Sampling
+      // the Z direction on the reversed half-path would flip its
+      // normalized angle, silently moving the Z label to the other
+      // side of the line than a straight link puts it.
+      const full = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
+      const fullLen = pathTotalLength(full);
+      const lenA = pathTotalLength(d.pathPointsA ?? [d.lineStartA, d.lineEndA]);
+      const lenZ = pathTotalLength(d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ]);
+      if (lenA === 0 || fullLen === 0) {
+        return null;
+      }
+      const labelDist = Math.min(lenA * 0.25, 30);
+      const aDist = Math.max(0, labelDist + ((d.sides.A.portLabelOffset ?? 0) / 100) * lenA);
+      const zDist = Math.max(0, labelDist + ((d.sides.Z.portLabelOffset ?? 0) / 100) * (lenZ || lenA));
+      const aPos = pointAtPathLength(full, aDist);
+      const zPos = pointAtPathLength(full, Math.max(0, fullLen - zDist));
+      const aDir = directionAtPathLength(full, aDist);
+      const zDir = directionAtPathLength(full, Math.max(0, fullLen - zDist));
+      aPosX = aPos.x;
+      aPosY = aPos.y;
+      zPosX = zPos.x;
+      zPosY = zPos.y;
+      const aNorm = normalize(Math.atan2(aDir.y, aDir.x) * (180 / Math.PI));
+      const zNorm = normalize(Math.atan2(zDir.y, zDir.x) * (180 / Math.PI));
+      aAngle = aNorm.angle;
+      zAngle = zNorm.angle;
+      zFlipped = zNorm.flipped;
+      aAlong = aDir;
+      zAlong = { x: -zDir.x, y: -zDir.y };
+      // The bends, as distances along the path: A's label slides toward Z up
+      // to the next one, Z's toward A back to the previous one.
+      const bends: number[] = [];
+      for (let k = 1, acc = 0; k < full.length - 1; k++) {
+        acc += Math.hypot(full[k].x - full[k - 1].x, full[k].y - full[k - 1].y);
+        bends.push(acc);
+      }
+      const zAt = Math.max(0, fullLen - zDist);
+      aRoom = (bends.find((b) => b > aDist) ?? fullLen) - aDist;
+      zRoom = zAt - ([...bends].reverse().find((b) => b < zAt) ?? 0);
+    } else {
+      const dx = d.lineEndA.x - d.lineStartA.x;
+      const dy = d.lineEndA.y - d.lineStartA.y;
+      const len = Math.sqrt(dx * dx + dy * dy);
+      if (len === 0) {
+        return null;
+      }
+      const norm = normalize(Math.atan2(dy, dx) * (180 / Math.PI));
+      const labelDist = Math.min(len * 0.25, 30);
+
+      // Slide the port label along the link axis (#309): add a signed
+      // percentage of the link length to the default distance, clamped
+      // so it never lands behind its own endpoint. Unset/0 = default.
+      const zdx = d.lineEndZ.x - d.lineStartZ.x;
+      const zdy = d.lineEndZ.y - d.lineStartZ.y;
+      const zlen = Math.sqrt(zdx * zdx + zdy * zdy);
+      let aDist = Math.max(0, labelDist + ((d.sides.A.portLabelOffset ?? 0) / 100) * len);
+      let zDist = Math.max(0, labelDist + ((d.sides.Z.portLabelOffset ?? 0) / 100) * (zlen || len));
+      // Keep each port label out from under its own node (#476). On
+      // a link too short to clear the node within its own half, the
+      // label may pass the midpoint rather than stay hidden.
+      const fullLen = Math.hypot(d.lineStartZ.x - d.lineStartA.x, d.lineStartZ.y - d.lineStartA.y);
+      if (d.sides.A.portLabel) {
+        aDist = portLabelDistance(
+          tempNodes[d.source.index] ?? d.source,
+          d.lineStartA,
+          { x: dx / len, y: dy / len },
+          aDist,
+          d.sides.A.portLabel,
+          norm.angle,
+          aTextY,
+          fullLen
+        );
+      }
+      if (d.sides.Z.portLabel && zlen > 0) {
+        zDist = portLabelDistance(
+          tempNodes[d.target.index] ?? d.target,
+          d.lineStartZ,
+          { x: zdx / zlen, y: zdy / zlen },
+          zDist,
+          d.sides.Z.portLabel,
+          norm.angle,
+          norm.flipped ? -zTextY : zTextY,
+          fullLen
+        );
+      }
+
+      aPosX = d.lineStartA.x + (dx / len) * aDist;
+      aPosY = d.lineStartA.y + (dy / len) * aDist;
+      zPosX = zlen > 0 ? d.lineStartZ.x + (zdx / zlen) * zDist : d.lineStartZ.x;
+      zPosY = zlen > 0 ? d.lineStartZ.y + (zdy / zlen) * zDist : d.lineStartZ.y;
+      aAngle = norm.angle;
+      zAngle = norm.angle;
+      zFlipped = norm.flipped;
+      aAlong = { x: dx / len, y: dy / len };
+      zAlong = zlen > 0 ? { x: zdx / zlen, y: zdy / zlen } : { x: -dx / len, y: -dy / len };
+      aRoom = fullLen - aDist;
+      zRoom = fullLen - zDist;
+    }
+    // A port label only renders at a real node. On a VIA link, withSideData
+    // copies the origin A-side (incl. portLabel) onto every downstream segment
+    // for value/color propagation, so without this guard the port label would
+    // re-render at each VIA bend.
+    return {
+      A:
+        d.sides.A.portLabel && !tempNodes[d.source.index]?.isConnection
+          ? {
+              text: d.sides.A.portLabel,
+              pos: { x: aPosX, y: aPosY },
+              angle: aAngle,
+              textY: aTextY,
+              along: aAlong,
+              room: aRoom,
+            }
+          : undefined,
+      Z:
+        d.sides.Z.portLabel && !tempNodes[d.target.index]?.isConnection
+          ? {
+              text: d.sides.Z.portLabel,
+              pos: { x: zPosX, y: zPosY },
+              angle: zAngle,
+              textY: zFlipped ? -zTextY : zTextY,
+              along: zAlong,
+              room: zRoom,
+            }
+          : undefined,
+    };
+  };
+
+  // The text of a port label drawn at `spot`: its centre and half-sizes. The
+  // glyphs are about 1 em tall, their middle 0.3 em above the baseline.
+  const portLabelShape = (spot: PortLabelSpot) => {
+    const fs = wm.settings.fontSizing.link;
+    const cos = Math.cos((spot.angle * Math.PI) / 180);
+    const sin = Math.sin((spot.angle * Math.PI) / 180);
+    const half = { hw: measureText(spot.text, fs).width / 2 + 1, hh: fs / 2, u: { x: cos, y: sin } };
+    const across = spot.textY - 0.3 * fs;
+    return { cos, sin, half, across, center: { x: spot.pos.x - across * sin, y: spot.pos.y + across * cos } };
+  };
+  const boundsOf = (spot: PortLabelSpot): Box => {
+    const { half, center, cos, sin } = portLabelShape(spot);
+    const rx = half.hw * Math.abs(cos) + half.hh * Math.abs(sin);
+    const ry = half.hw * Math.abs(sin) + half.hh * Math.abs(cos);
+    return { x1: center.x - rx, y1: center.y - ry, x2: center.x + rx, y2: center.y + ry };
+  };
+
+  // A port label never covers a value label (#480). Both sit near the node,
+  // the port label beside the line and the value label's pill on it, so they
+  // can meet. A label that clears every pill is left exactly where it is. One
+  // that covers a pill takes the first of these moves that clears every pill,
+  // every node and every other port label:
+  //   1. lift it straight away from the line, keeping its point on the link
+  //      (which keeps it clear of its node);
+  //   2. lift it to the other side of the line (parallel links: the lower
+  //      link's label goes below its own line, not onto its neighbour's);
+  //   3. slide it along the link, away from its node, past the pill, as far
+  //      as the whole label stays on the drawn line: not past the far end of
+  //      the link, nor round a polyline's bend.
+  // Lifts go up to 4 em: on a steep link a value label's pill is wide across
+  // the line. With no move, it stays where it was: touching a pill is better
+  // than hidden under a node or another label.
+  // `labels` are every port label's bounds, `self` this label's index in it.
+  const portLabelClearOfValues = (spot: PortLabelSpot, labels: Box[], self: number): PortLabelSpot => {
+    const fs = wm.settings.fontSizing.link;
+    const { cos, sin, half, across, center } = portLabelShape(spot);
+    const maxLift = 4 * fs;
+    const maxSlide = Math.max(0, Math.min(2 * half.hw + 4 * fs, spot.room - half.hw));
+    // Far enough to see anything a lift or a slide could reach.
+    const reach = half.hw + half.hh + Math.max(maxSlide, maxLift);
+    const isNear = (b: Box) =>
+      b.x1 - reach < center.x && center.x < b.x2 + reach && b.y1 - reach < center.y && center.y < b.y2 + reach;
+    const pills = valueLabelPills().filter(isNear);
+    if (!labelHitsBoxes(center, half, pills)) {
+      return spot;
+    }
+    const blocking = [
+      ...pills,
+      ...tempNodes.flatMap((n) => boxesOf(n).filter(isNear)),
+      ...labels.filter((b, j) => j !== self && isNear(b)),
+    ];
+    const away = across > 0 ? 1 : -1;
+    const moves: Array<[Position, number]> = [
+      [{ x: -away * sin, y: away * cos }, maxLift],
+      [{ x: away * sin, y: -away * cos }, maxLift],
+      [spot.along, maxSlide],
+    ];
+    for (const [dir, max] of moves) {
+      const t = clearOfBoxes(center, dir, 0, half, blocking, max);
+      const at = { x: center.x + dir.x * t, y: center.y + dir.y * t };
+      if (!labelHitsBoxes(at, half, blocking)) {
+        // Back to the label's frame: the part across the line moves the
+        // baseline, the part along it moves the point.
+        const lift = dir.x * -sin + dir.y * cos;
+        const slide = dir.x * cos + dir.y * sin;
+        return {
+          ...spot,
+          pos: { x: spot.pos.x + cos * slide * t, y: spot.pos.y + sin * slide * t },
+          textY: spot.textY + lift * t,
+        };
+      }
+    }
+    return spot;
+  };
+
+  // Every link's port labels as drawn, by link index. Placed in link order;
+  // a label that moves avoids every other label where it is drawn, or for
+  // labels not placed yet, where it starts. A label left on a pill is tried
+  // again once the others have moved, since one that moved later may have
+  // freed its way; until no label moves. Built on first use, once per render.
+  let portLabels: Array<{ A?: PortLabelSpot; Z?: PortLabelSpot } | null> | null = null;
+  const portLabelLayout = () => {
+    if (!portLabels) {
+      const placed = resolvedLinks.map((d) => (d.nodes[0].id === d.nodes[1].id ? null : portLabelSpots(d)));
+      const all = placed.flatMap((p, i) =>
+        (['A', 'Z'] as const).filter((side) => p?.[side]).map((side) => ({ i, side }))
+      );
+      const start = all.map(({ i, side }) => placed[i]![side]!);
+      const bounds = start.map(boundsOf);
+      // Each pass only retries labels still where they started (a label
+      // clear of every pill returns at once), and a label that moves stays
+      // moved, so this ends: at most one pass per label.
+      for (let pass = 0, moved = true; moved && pass <= all.length; pass++) {
+        moved = false;
+        all.forEach(({ i, side }, k) => {
+          if (placed[i]![side] !== start[k]) {
+            return;
+          }
+          const spot = portLabelClearOfValues(start[k], bounds, k);
+          if (spot !== start[k]) {
+            placed[i]![side] = spot;
+            bounds[k] = boundsOf(spot);
+            moved = true;
+          }
+        });
+      }
+      portLabels = placed;
+    }
+    return portLabels;
+  };
+
   // VIA editing on the canvas (#67): double-click a link to insert a waypoint
   // (a connection node at the link midpoint, which can then be dragged), and
   // right-click a VIA to remove it and merge the two segments back together.
@@ -2087,27 +2429,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 if (d.nodes[0].id === d.nodes[1].id || hideValueLabels) {
                   return;
                 }
-                const solvedA = collisionOffsets?.get(`${d.id}:A`);
-                const aPct = solvedA ?? (tempNodes[d.target.index].isConnection ? 1 : 0.5) * d.sides.A.labelOffset;
-                // Fraction measured from the A node, along the drawn path (#332).
-                // The collision solver's spot already clears the node (#476).
-                const transform =
-                  d.pathPoints && d.pathPoints.length > 2
-                    ? pointAtPathPercent(d.pathPoints, aPct / 100)
-                    : getPercentPoint(
-                        d.lineStartZ,
-                        d.lineStartA,
-                        solvedA !== undefined
-                          ? aPct / 100
-                          : valueLabelFraction(
-                              tempNodes[d.source.index] ?? d.source,
-                              d.lineStartA,
-                              d.lineStartZ,
-                              aPct / 100,
-                              `${d.sides.A.currentText}`,
-                              0.5
-                            )
-                      );
+                const transform = valueLabelPoint(d, 'A');
                 return (
                   <g
                     data-testid="link-value-label"
@@ -2166,26 +2488,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 ) {
                   return;
                 }
-                const solvedZ = collisionOffsets?.get(`${d.id}:Z`);
-                const zPct = solvedZ ?? 0.5 * d.sides.Z.labelOffset;
-                // Fraction measured from the Z node, along the drawn path (#332).
-                const transform =
-                  d.pathPoints && d.pathPoints.length > 2
-                    ? pointAtPathPercent(d.pathPoints, 1 - zPct / 100)
-                    : getPercentPoint(
-                        d.lineStartA,
-                        d.lineStartZ,
-                        solvedZ !== undefined
-                          ? zPct / 100
-                          : valueLabelFraction(
-                              tempNodes[d.target.index] ?? d.target,
-                              d.lineStartZ,
-                              d.lineStartA,
-                              zPct / 100,
-                              `${d.sides.Z.currentText}`,
-                              0.5
-                            )
-                      );
+                const transform = valueLabelPoint(d, 'Z');
                 return (
                   <g
                     data-testid="link-value-label"
@@ -2239,105 +2542,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 if (d.nodes[0].id === d.nodes[1].id) {
                   return;
                 }
-                const hasBends = Boolean(d.pathPoints && d.pathPoints.length > 2);
-                const perpOffset = -(d.stroke / 2 + wm.settings.fontSizing.link / 2 + 2);
-                // Baseline of each port label across the link; Z's is mirrored when flipped.
-                const aTextY = perpOffset - (d.sides.A.portLabelDistance ?? 0);
-                const zTextY = perpOffset - (d.sides.Z.portLabelDistance ?? 0);
-                const normalize = (raw: number) => {
-                  const isFlipped = raw > 90 || raw < -90;
-                  return { angle: isFlipped ? raw + 180 : raw, flipped: isFlipped };
-                };
-
-                let aPosX: number, aPosY: number, zPosX: number, zPosY: number;
-                let aAngle: number, zAngle: number, zFlipped: boolean;
-
-                if (hasBends) {
-                  // Polyline link (#332): each port label sits at an arc
-                  // distance from its own node, but BOTH rotations come from
-                  // the forward (A->Z) path direction at that point. Sampling
-                  // the Z direction on the reversed half-path would flip its
-                  // normalized angle, silently moving the Z label to the other
-                  // side of the line than a straight link puts it.
-                  const full = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
-                  const fullLen = pathTotalLength(full);
-                  const lenA = pathTotalLength(d.pathPointsA ?? [d.lineStartA, d.lineEndA]);
-                  const lenZ = pathTotalLength(d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ]);
-                  if (lenA === 0 || fullLen === 0) {
-                    return;
-                  }
-                  const labelDist = Math.min(lenA * 0.25, 30);
-                  const aDist = Math.max(0, labelDist + ((d.sides.A.portLabelOffset ?? 0) / 100) * lenA);
-                  const zDist = Math.max(0, labelDist + ((d.sides.Z.portLabelOffset ?? 0) / 100) * (lenZ || lenA));
-                  const aPos = pointAtPathLength(full, aDist);
-                  const zPos = pointAtPathLength(full, Math.max(0, fullLen - zDist));
-                  const aDir = directionAtPathLength(full, aDist);
-                  const zDir = directionAtPathLength(full, Math.max(0, fullLen - zDist));
-                  aPosX = aPos.x;
-                  aPosY = aPos.y;
-                  zPosX = zPos.x;
-                  zPosY = zPos.y;
-                  const aNorm = normalize(Math.atan2(aDir.y, aDir.x) * (180 / Math.PI));
-                  const zNorm = normalize(Math.atan2(zDir.y, zDir.x) * (180 / Math.PI));
-                  aAngle = aNorm.angle;
-                  zAngle = zNorm.angle;
-                  zFlipped = zNorm.flipped;
-                } else {
-                  const dx = d.lineEndA.x - d.lineStartA.x;
-                  const dy = d.lineEndA.y - d.lineStartA.y;
-                  const len = Math.sqrt(dx * dx + dy * dy);
-                  if (len === 0) {
-                    return;
-                  }
-                  const norm = normalize(Math.atan2(dy, dx) * (180 / Math.PI));
-                  const labelDist = Math.min(len * 0.25, 30);
-
-                  // Slide the port label along the link axis (#309): add a signed
-                  // percentage of the link length to the default distance, clamped
-                  // so it never lands behind its own endpoint. Unset/0 = default.
-                  const zdx = d.lineEndZ.x - d.lineStartZ.x;
-                  const zdy = d.lineEndZ.y - d.lineStartZ.y;
-                  const zlen = Math.sqrt(zdx * zdx + zdy * zdy);
-                  let aDist = Math.max(0, labelDist + ((d.sides.A.portLabelOffset ?? 0) / 100) * len);
-                  let zDist = Math.max(0, labelDist + ((d.sides.Z.portLabelOffset ?? 0) / 100) * (zlen || len));
-                  // Keep each port label out from under its own node (#476). On
-                  // a link too short to clear the node within its own half, the
-                  // label may pass the midpoint rather than stay hidden.
-                  const fullLen = Math.hypot(d.lineStartZ.x - d.lineStartA.x, d.lineStartZ.y - d.lineStartA.y);
-                  if (d.sides.A.portLabel) {
-                    aDist = portLabelDistance(
-                      tempNodes[d.source.index] ?? d.source,
-                      d.lineStartA,
-                      { x: dx / len, y: dy / len },
-                      aDist,
-                      d.sides.A.portLabel,
-                      norm.angle,
-                      aTextY,
-                      fullLen
-                    );
-                  }
-                  if (d.sides.Z.portLabel && zlen > 0) {
-                    zDist = portLabelDistance(
-                      tempNodes[d.target.index] ?? d.target,
-                      d.lineStartZ,
-                      { x: zdx / zlen, y: zdy / zlen },
-                      zDist,
-                      d.sides.Z.portLabel,
-                      norm.angle,
-                      norm.flipped ? -zTextY : zTextY,
-                      fullLen
-                    );
-                  }
-
-                  aPosX = d.lineStartA.x + (dx / len) * aDist;
-                  aPosY = d.lineStartA.y + (dy / len) * aDist;
-                  zPosX = zlen > 0 ? d.lineStartZ.x + (zdx / zlen) * zDist : d.lineStartZ.x;
-                  zPosY = zlen > 0 ? d.lineStartZ.y + (zdy / zlen) * zDist : d.lineStartZ.y;
-                  aAngle = norm.angle;
-                  zAngle = norm.angle;
-                  zFlipped = norm.flipped;
+                const spots = portLabelLayout()[i];
+                const a = spots?.A;
+                const z = spots?.Z;
+                if (!a && !z) {
+                  return;
                 }
-
                 return (
                   <React.Fragment key={i}>
                     {/* A port label only renders at a real node. On a VIA link,
@@ -2345,11 +2555,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         onto every downstream segment for value/color propagation,
                         so without this guard the port label would re-render at
                         each VIA bend. */}
-                    {d.sides.A.portLabel && !tempNodes[d.source.index]?.isConnection && (
-                      <g transform={`translate(${aPosX},${aPosY}) rotate(${aAngle})`}>
+                    {a && (
+                      <g transform={`translate(${a.pos.x},${a.pos.y}) rotate(${a.angle})`}>
                         <text
                           x={0}
-                          y={aTextY}
+                          y={a.textY}
                           textAnchor="middle"
                           dominantBaseline="auto"
                           fontSize={`${wm.settings.fontSizing.link}px`}
@@ -2360,11 +2570,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         </text>
                       </g>
                     )}
-                    {d.sides.Z.portLabel && !tempNodes[d.target.index]?.isConnection && (
-                      <g transform={`translate(${zPosX},${zPosY}) rotate(${zAngle})`}>
+                    {z && (
+                      <g transform={`translate(${z.pos.x},${z.pos.y}) rotate(${z.angle})`}>
                         <text
                           x={0}
-                          y={zFlipped ? -zTextY : zTextY}
+                          y={z.textY}
                           textAnchor="middle"
                           dominantBaseline="auto"
                           fontSize={`${wm.settings.fontSizing.link}px`}
