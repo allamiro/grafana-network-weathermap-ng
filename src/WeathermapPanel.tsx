@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useRef, useMemo } from 'react';
 import { dateTimeFormat, getTimeZone, GrafanaTheme2, LoadingState, PanelProps } from '@grafana/data';
 import {
   Anchor,
@@ -165,7 +165,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       return handleVersionedStateUpdates(JSON.parse(JSON.stringify(normalized)), theme);
     }
     return normalized;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.weathermap, theme]) as Weathermap;
 
   // Dashboards imported from the original knightss27 plugin carry query
@@ -183,7 +182,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     data.state === LoadingState.Done && !data.error && (data.errors === undefined || data.errors.length === 0);
   const reboundWm = useMemo(
     () => (savedWm && dataComplete && data.series.length > 0 ? rebindLegacyQueryNames(savedWm, data.series) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [savedWm, dataComplete, data]
   );
   const wm = (reboundWm ?? savedWm) as Weathermap;
@@ -228,39 +226,46 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // live data refresh. Keyed on the raw source, so it runs once per change
   // rather than once (previously five times) per render.
   const bgSafeSrc = useMemo(() => sanitizeImageSource(bgConfiguredSrc), [bgConfiguredSrc]);
-  const [bgImageStatus, setBgImageStatus] = useState<'ok' | 'failed' | 'rejected'>('ok');
+  // The probe's answer, tagged with the source it answered for. The status is
+  // derived from it during render, so a source that changed since the probe
+  // ran reads 'ok' until its own probe answers: an OLD failure is never
+  // reported against a NEW source, which matters most for a valid-but-slow
+  // image. The tag is a small object made once per source, not the source
+  // itself, so a removed embedded image is not kept alive by this state.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new key whenever the source changes
+  const bgProbeKey = useMemo(() => ({}), [bgSafeSrc]);
+  const [bgProbe, setBgProbe] = useState<{ key: object; failed: boolean } | null>(null);
+  const bgImageStatus: 'ok' | 'failed' | 'rejected' =
+    !isEditMode || !bgConfiguredSrc
+      ? 'ok'
+      : !bgSafeSrc
+        ? // Non-empty source that the sanitizer refused (bad scheme, or a data
+          // URI of a type we do not accept): never even attempted.
+          'rejected'
+        : bgProbe?.key === bgProbeKey && bgProbe.failed
+          ? 'failed'
+          : 'ok';
   useEffect(() => {
-    if (!isEditMode || !bgConfiguredSrc) {
-      setBgImageStatus('ok');
+    if (!isEditMode || !bgConfiguredSrc || !bgSafeSrc) {
       return;
     }
-    if (!bgSafeSrc) {
-      // Non-empty source that the sanitizer refused (bad scheme, or a data URI
-      // of a type we do not accept) — never even attempted.
-      setBgImageStatus('rejected');
-      return;
-    }
-    // Clear any previous verdict before probing: otherwise the render between
-    // "source changed" and "new probe answered" reports the OLD failure against
-    // the NEW source, which is worst for a valid-but-slow image.
-    setBgImageStatus('ok');
     let cancelled = false;
     const probe = new Image();
     probe.onload = () => {
       if (!cancelled) {
-        setBgImageStatus('ok');
+        setBgProbe({ key: bgProbeKey, failed: false });
       }
     };
     probe.onerror = () => {
       if (!cancelled) {
-        setBgImageStatus('failed');
+        setBgProbe({ key: bgProbeKey, failed: true });
       }
     };
     probe.src = bgSafeSrc;
     return () => {
       cancelled = true;
     };
-  }, [isEditMode, bgConfiguredSrc, bgSafeSrc]);
+  }, [isEditMode, bgConfiguredSrc, bgSafeSrc, bgProbeKey]);
 
   // In-flight waypoint drag (#336): state drives the handle/preview render,
   // wpDragRef is the commit source of truth (event closures can be stale),
@@ -508,7 +513,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // generateDrawnLink at index 0 was skipped whenever the first saved link
     // could not be drawn, so the counters kept growing across renders and
     // bundled links drifted further apart on every redraw.
-    tempNodes = tempNodes.map((n) => {
+    tempNodes.forEach((n) => {
       n.anchors = {
         0: { numLinks: n.anchors[0].numLinks, numFilledLinks: 0 },
         1: { numLinks: n.anchors[1].numLinks, numFilledLinks: 0 },
@@ -516,7 +521,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         3: { numLinks: n.anchors[3].numLinks, numFilledLinks: 0 },
         4: { numLinks: n.anchors[4].numLinks, numFilledLinks: 0 },
       };
-      return n;
     });
     return linkList.filter(isDrawableLink).flatMap((d, i) => {
       const drawn = generateDrawnLink(d, i, frameMap, signedMap);
@@ -803,35 +807,40 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       }
     });
     return { dataFrameMap: values, rawFrameMap: rawValues, signedFrameMap: signedLinkValues };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, wm?.settings?.link?.valueMappingMode, useTimeline, effectiveScrub]);
 
-  // Minimize uneeded state changes
-  const mounted = useRef(false);
-
-  // Update nodes on props/data change
-  useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-    } else if (wm) {
+  // Rebuild the drawn nodes when the options or data change. Done while
+  // rendering (React's pattern for state that follows props), not in an
+  // effect, so no frame is committed with nodes from the previous options.
+  // The mount render already built them in useState above.
+  const [nodesBuiltFrom, setNodesBuiltFrom] = useState({ options, data });
+  if (nodesBuiltFrom.options !== options || nodesBuiltFrom.data !== data) {
+    setNodesBuiltFrom({ options, data });
+    if (wm) {
       setNodes(
         wm.nodes.map((d, i) => {
           return generateDrawnNode(d, i, wm);
         })
       );
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options, data]);
+  }
 
   tempNodes = nodes.slice();
 
-  // Update links on props/data change
-  useEffect(() => {
+  // Rebuild the drawn links when the options, data, nodes or resolved values
+  // change, the same way. The mount render built them before any values were
+  // resolved, so the first pass always rebuilds.
+  const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap };
+  const [linksBuiltFrom, setLinksBuiltFrom] = useState<typeof linkInputs | null>(null);
+  if (
+    !linksBuiltFrom ||
+    (Object.keys(linkInputs) as Array<keyof typeof linkInputs>).some((k) => linksBuiltFrom[k] !== linkInputs[k])
+  ) {
+    setLinksBuiltFrom(linkInputs);
     if (wm) {
       setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options, data, nodes, dataFrameMap, signedFrameMap]);
+  }
 
   const zoom = (e: WheelEvent) => {
     // Use the dominant scroll axis so macOS Shift+scroll (which the OS remaps to
@@ -872,9 +881,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // register wheel passively, so preventDefault() from the JSX onWheel prop
   // cannot reliably stop the dashboard page from scrolling while zooming.
   const zoomHandlerRef = useRef(zoom);
-  zoomHandlerRef.current = zoom;
+  useLayoutEffect(() => {
+    zoomHandlerRef.current = zoom;
+  });
   const svgElRef = useRef<SVGSVGElement | null>(null);
-  const nativeWheel = useRef((e: WheelEvent) => zoomHandlerRef.current(e)).current;
+  const [nativeWheel] = useState(() => (e: WheelEvent) => zoomHandlerRef.current(e));
   const setSvgRef = (el: SVGSVGElement | null) => {
     if (svgElRef.current === el) {
       return;
@@ -904,15 +915,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
   const [isDragging, setDragging] = useState(false);
 
-  let aspectX = wm ? wm.settings.panel.panelSize.width / width2 : 1;
-  let aspectY = wm ? wm.settings.panel.panelSize.height / height2 : 1;
-  let aspectMultiplier = Math.max(aspectX, aspectY);
-
-  const updateAspects = () => {
-    aspectX = wm ? wm.settings.panel.panelSize.width / width2 : 1;
-    aspectY = wm ? wm.settings.panel.panelSize.height / height2 : 1;
-    aspectMultiplier = Math.max(aspectX, aspectY);
-  };
+  const aspectX = wm ? wm.settings.panel.panelSize.width / width2 : 1;
+  const aspectY = wm ? wm.settings.panel.panelSize.height / height2 : 1;
+  const aspectMultiplier = Math.max(aspectX, aspectY);
 
   const [offset, setOffset] = useState(wm ? wm.settings.panel.offset : { x: 0, y: 0 });
 
@@ -923,14 +928,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // mouse-up persists the final offset back into the options.
   const savedOffsetX = wm ? wm.settings.panel.offset.x : 0;
   const savedOffsetY = wm ? wm.settings.panel.offset.y : 0;
-  useEffect(() => {
+  const [offsetSyncedTo, setOffsetSyncedTo] = useState({ x: savedOffsetX, y: savedOffsetY });
+  if (offsetSyncedTo.x !== savedOffsetX || offsetSyncedTo.y !== savedOffsetY) {
+    setOffsetSyncedTo({ x: savedOffsetX, y: savedOffsetY });
     if (!isDragging) {
       setOffset((prev) =>
         prev.x === savedOffsetX && prev.y === savedOffsetY ? prev : { x: savedOffsetX, y: savedOffsetY }
       );
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedOffsetX, savedOffsetY]);
+  }
 
   const drag = (e: React.MouseEvent<SVGSVGElement, MouseEvent>) => {
     if (e.ctrlKey || e.metaKey || e.buttons === 4 || e.shiftKey || (viewInteractions && e.buttons === 1)) {
@@ -1266,11 +1272,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
   // Every value label's pill as drawn, border included, for port labels to
   // keep clear of (#480). Built on first use, once per render.
-  let valuePills: Box[] | null = null;
+  const valuePillCache: { pills: Box[] | null } = { pills: null };
   const valueLabelPills = (): Box[] => {
-    if (!valuePills) {
+    if (!valuePillCache.pills) {
       const fs = wm.settings.fontSizing.link;
-      valuePills = resolvedLinks.flatMap((d) =>
+      valuePillCache.pills = resolvedLinks.flatMap((d) =>
         (['A', 'Z'] as const)
           .filter((side) => showsValueLabel(d, side))
           .map((side) => {
@@ -1280,7 +1286,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           })
       );
     }
-    return valuePills;
+    return valuePillCache.pills;
   };
 
   // Where a down link's static ✕ badges go (#273). They belong at a quarter,
@@ -1576,9 +1582,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // labels not placed yet, where it starts. A label left on a pill is tried
   // again once the others have moved, since one that moved later may have
   // freed its way; until no label moves. Built on first use, once per render.
-  let portLabels: Array<{ A?: PortLabelSpot; Z?: PortLabelSpot } | null> | null = null;
+  const portLabelCache: { layout: Array<{ A?: PortLabelSpot; Z?: PortLabelSpot } | null> | null } = { layout: null };
   const portLabelLayout = () => {
-    if (!portLabels) {
+    if (!portLabelCache.layout) {
       const placed = resolvedLinks.map((d) => (d.nodes[0].id === d.nodes[1].id ? null : portLabelSpots(d)));
       const all = placed.flatMap((p, i) =>
         (['A', 'Z'] as const).filter((side) => p?.[side]).map((side) => ({ i, side }))
@@ -1602,9 +1608,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           }
         });
       }
-      portLabels = placed;
+      portLabelCache.layout = placed;
     }
-    return portLabels;
+    return portLabelCache.layout;
   };
 
   // VIA editing on the canvas (#67): double-click a link to insert a waypoint
@@ -2140,7 +2146,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           ref={setSvgRef}
           onMouseDown={(e) => {
             e.preventDefault();
-            updateAspects();
             setDragging(true);
           }}
           onMouseMove={(e) => {
@@ -2830,8 +2835,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                             return val;
                           })
                         );
-                        tempNodes = nodes.slice();
-                        setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap));
+                        // The links follow on the next render, which rebuilds
+                        // them whenever the nodes change.
                       },
                       onStop: (e, position) => {
                         // setDraggedNode(null as unknown as DrawnNode);
