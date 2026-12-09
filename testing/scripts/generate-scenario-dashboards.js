@@ -64,7 +64,7 @@ const DEVICES = {
   'SITE-ATL': { pos: [120, 480], icon: 'networking/building' },
   'SITE-DFW': { pos: [330, 480], icon: 'networking/building' },
   'SITE-NYC': { pos: [640, 500], icon: 'networking/building' },
-  INET: { pos: [640, 60], icon: 'networking/cloud' },
+  INET: { pos: [760, 60], icon: 'networking/cloud' },
 };
 
 // via: position of a connection node that curves the link.

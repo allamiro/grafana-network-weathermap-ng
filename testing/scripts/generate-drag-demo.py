@@ -48,7 +48,7 @@ CRAMPED = {
 TIDY = {
     "node-edge-1": [220, 330],
     "node-site-dfw": [330, 480],
-    "node-inet": [640, 60],
+    "node-inet": [760, 60],
 }
 
 moved = 0

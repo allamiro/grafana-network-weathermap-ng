@@ -44,7 +44,7 @@ PLACEMENT = {
     # the line so it stops overlapping EDGE-1's value label.
     "link-edge-1<->site-dfw": (44, 24),
     "link-edge-2<->site-nyc/a": (18, 34),
-    # INET sits directly above CORE-B, so the long port label rides over
+    # INET sits up and to the right of CORE-B, so the long port label rides over
     # CORE-B's icon: slide toward the midpoint and push it off the line to the
     # right (negative distance) into open space, away from the CORE-B stack.
     "link-core-b<->inet": (25, -35),

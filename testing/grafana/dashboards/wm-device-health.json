@@ -700,7 +700,7 @@
             {
               "id": "node-inet",
               "position": [
-                640,
+                760,
                 60
               ],
               "label": "INET",
@@ -2569,7 +2569,7 @@
                 {
                   "id": "node-inet",
                   "position": [
-                    640,
+                    760,
                     60
                   ],
                   "label": "INET",
