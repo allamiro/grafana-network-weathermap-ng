@@ -63,7 +63,9 @@ export const PanelForm = ({ value, onChange }: Props) => {
   // deleted background). Read the latest value through a ref, and stamp each
   // read so a superseded one discards itself.
   const valueRef = React.useRef(value);
-  valueRef.current = value;
+  React.useLayoutEffect(() => {
+    valueRef.current = value;
+  });
   const uploadSeq = React.useRef(0);
   // Invalidate any in-flight read and drop its note — used when the background
   // is added or removed, so a stale result can neither land nor be reported.
@@ -275,11 +277,13 @@ export const PanelForm = ({ value, onChange }: Props) => {
                     className={css`
                       margin-top: 4px;
                       font-size: 11px;
-                      color: ${bgUploadNote.level === 'error'
-                        ? theme.colors.error.text
-                        : bgUploadNote.level === 'warn'
-                        ? theme.colors.warning.text
-                        : theme.colors.text.secondary};
+                      color: ${
+                        bgUploadNote.level === 'error'
+                          ? theme.colors.error.text
+                          : bgUploadNote.level === 'warn'
+                            ? theme.colors.warning.text
+                            : theme.colors.text.secondary
+                      };
                     `}
                   >
                     {bgUploadNote.text}
@@ -308,7 +312,9 @@ export const PanelForm = ({ value, onChange }: Props) => {
               label="Move With Map"
               className={styles.inlineField}
               style={{ marginLeft: '24px' }}
-              tooltip={'Attach the background image to the map canvas so it pans and zooms with the nodes and links instead of staying fixed.'}
+              tooltip={
+                'Attach the background image to the map canvas so it pans and zooms with the nodes and links instead of staying fixed.'
+              }
             >
               <InlineSwitch
                 value={value.settings.panel.backgroundImage.attachToCanvas ?? false}
@@ -440,7 +446,9 @@ export const PanelForm = ({ value, onChange }: Props) => {
         <InlineField
           grow
           label={'Value Display Mode'}
-          tooltip={'How each metric value is resolved across the selected dashboard time range: the most recent point, or an aggregate (average, minimum, maximum, or 95th percentile) over the whole range.'}
+          tooltip={
+            'How each metric value is resolved across the selected dashboard time range: the most recent point, or an aggregate (average, minimum, maximum, or 95th percentile) over the whole range.'
+          }
         >
           <Select
             options={[
@@ -461,7 +469,9 @@ export const PanelForm = ({ value, onChange }: Props) => {
         <InlineField
           grow
           label={'Timeline Slider'}
-          tooltip={'Show a slider at the bottom of the panel to scrub through the selected time range and view link values as they were at that moment.'}
+          tooltip={
+            'Show a slider at the bottom of the panel to scrub through the selected time range and view link values as they were at that moment.'
+          }
         >
           <InlineSwitch
             value={value.settings.link.timeline?.enabled ?? false}
@@ -482,7 +492,13 @@ export const PanelForm = ({ value, onChange }: Props) => {
             value={value.settings.link.defaultUnits ? value.settings.link.defaultUnits : 'bps'}
           />
         </InlineField>
-        <InlineField grow label={'Link Value Decimal Places'} tooltip={'Number of decimal places for throughput labels and percentage values. Leave blank for automatic precision.'}>
+        <InlineField
+          grow
+          label={'Link Value Decimal Places'}
+          tooltip={
+            'Number of decimal places for throughput labels and percentage values. Leave blank for automatic precision.'
+          }
+        >
           <Input
             type="number"
             min={0}
@@ -590,7 +606,12 @@ export const PanelForm = ({ value, onChange }: Props) => {
         <FormDivider title="Arrow Options" />
 
         <FormDivider title="Link Visualization" />
-        <InlineField grow label="Gradient Color" tooltip="Blend A-side and Z-side utilization colors along each link" className={styles.inlineField}>
+        <InlineField
+          grow
+          label="Gradient Color"
+          tooltip="Blend A-side and Z-side utilization colors along each link"
+          className={styles.inlineField}
+        >
           <InlineSwitch
             value={value.settings.link.gradientColor ?? false}
             onChange={(e) => {
@@ -600,7 +621,12 @@ export const PanelForm = ({ value, onChange }: Props) => {
             }}
           />
         </InlineField>
-        <InlineField grow label="Flow Animation" tooltip="Animate dashes along each link to indicate traffic direction" className={styles.inlineField}>
+        <InlineField
+          grow
+          label="Flow Animation"
+          tooltip="Animate dashes along each link to indicate traffic direction"
+          className={styles.inlineField}
+        >
           <InlineSwitch
             value={value.settings.link.flowAnimation?.enabled ?? false}
             onChange={(e) => {
@@ -614,7 +640,12 @@ export const PanelForm = ({ value, onChange }: Props) => {
           />
         </InlineField>
         {value.settings.link.flowAnimation?.enabled && (
-          <InlineField grow label="Animation Speed (s)" tooltip="Duration in seconds for one full animation cycle" className={styles.inlineField}>
+          <InlineField
+            grow
+            label="Animation Speed (s)"
+            tooltip="Duration in seconds for one full animation cycle"
+            className={styles.inlineField}
+          >
             <Slider
               min={0.5}
               max={10}
@@ -631,7 +662,12 @@ export const PanelForm = ({ value, onChange }: Props) => {
             />
           </InlineField>
         )}
-        <InlineField grow label="Dynamic Stroke Width" tooltip="Scale link thickness with traffic utilization instead of using a fixed stroke" className={styles.inlineField}>
+        <InlineField
+          grow
+          label="Dynamic Stroke Width"
+          tooltip="Scale link thickness with traffic utilization instead of using a fixed stroke"
+          className={styles.inlineField}
+        >
           <InlineSwitch
             value={value.settings.link.dynamicStroke?.enabled ?? false}
             onChange={(e) => {
@@ -1266,10 +1302,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
                 ...(options.settings.animation ?? {}),
                 maxAnimatedLinks: Math.max(
                   0,
-                  finiteOrFallback(
-                    e.currentTarget.valueAsNumber,
-                    options.settings.animation?.maxAnimatedLinks ?? 100
-                  )
+                  finiteOrFallback(e.currentTarget.valueAsNumber, options.settings.animation?.maxAnimatedLinks ?? 100)
                 ),
               };
               onChange(options);

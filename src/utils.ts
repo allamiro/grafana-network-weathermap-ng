@@ -572,7 +572,10 @@ export function needsMigration(wm: Weathermap | undefined | null): boolean {
   const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
   const str = (v: unknown) => typeof v === 'string';
   const get = (o: unknown, ...keys: string[]): unknown =>
-    keys.reduce((acc: unknown, k) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[k] : undefined), o);
+    keys.reduce(
+      (acc: unknown, k) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[k] : undefined),
+      o
+    );
   const st = wm.settings as unknown;
   // Validate the numeric leaves render code dereferences — presence of an
   // empty object (e.g. panelSize: {}) must also trigger repair.
@@ -868,8 +871,7 @@ export const getUnitFormatter = (unit: string): ValueFormatter => UNSCALED_UNITS
  * suffix, and currencies put the symbol in prefix. Joining the parts raw
  * rendered "5 undefined" and dropped "$" (#380).
  */
-export const formatValueText = (v: FormattedValue): string =>
-  `${v.prefix ?? ''}${v.text} ${v.suffix ?? ''}`.trim();
+export const formatValueText = (v: FormattedValue): string => `${v.prefix ?? ''}${v.text} ${v.suffix ?? ''}`.trim();
 
 export const getDataFrameName = (frame: DataFrame, allFrames: DataFrame[]): string => {
   return getFieldDisplayName(getValueField(frame), frame, allFrames);
@@ -1091,7 +1093,6 @@ export function isSafeUrl(raw: string | undefined | null): boolean {
   // Strip leading/trailing whitespace and any control characters (including
   // tabs and newlines) that could be used to obfuscate a scheme such as
   // `java\nscript:alert(1)`.
-  // eslint-disable-next-line no-control-regex
   const value = raw.replace(/[\u0000-\u001F\u007F ]/g, '').trim();
 
   if (value === '') {
