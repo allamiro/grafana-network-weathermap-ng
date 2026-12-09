@@ -10,7 +10,17 @@ import {
   ValueFormatter,
 } from '@grafana/data';
 import merge from 'lodash.merge';
-import { Anchor, DrawnNode, Link, Node, Position, Threshold, ValueMappingMode, Weathermap } from 'types';
+import {
+  Anchor,
+  DrawnNode,
+  LayerVisibility,
+  Link,
+  Node,
+  Position,
+  Threshold,
+  ValueMappingMode,
+  Weathermap,
+} from 'types';
 import { v4 as uuidv4 } from 'uuid';
 
 export const CURRENT_VERSION = 14;
@@ -465,6 +475,17 @@ export function handleFileUploadErrors(files: FileList | null): void {
       throw new Error('File type must be an image format.');
     }
   }
+}
+
+/**
+ * Is a display layer visible? (#269) Absent settings, an absent block, and an
+ * absent field all mean VISIBLE, so a saved map without any layer config —
+ * i.e. every map that existed before this feature — renders unchanged.
+ * Centralised so the "absent means visible" default cannot drift between the
+ * render sites and the editor.
+ */
+export function isLayerVisible(wm: Weathermap | undefined | null, layer: keyof LayerVisibility): boolean {
+  return wm?.settings?.layers?.[layer] !== false;
 }
 
 /**
