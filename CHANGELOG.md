@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.6.30](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.6.30) (2026-12-09)
+
+Port labels no longer run into the value label on the same link. No dashboard migration or new setting is needed. Port labels that were already clear keep their exact position.
+
+### Fixed
+
+* **Port labels no longer cover the value label on their link** ([#480](https://github.com/allamiro/grafana-network-weathermap-ng/issues/480), [PR #482](https://github.com/allamiro/grafana-network-weathermap-ng/pull/482)). An interface name drawn beside a link could cross the rate pill on the same link. On the WAN demo, `HundredGigE0/0/1`, `Eth-Trunk2` and the `GigabitEthernet0/x` labels crossed their `Gb/s` pills. The two labels were placed independently: a port label sits just beside the line and the pill sits on it, so with a small link font or a thin line the glyphs reached into the pill. A port label that covers a value label now takes the first of these moves that clears every value label, every node and every other port label:
+  * a lift further from the line, on its own side, keeping its point on the link;
+  * a lift to the other side of the line;
+  * a slide along the link, away from its node, staying on the link: never past its far end, and never round a polyline's bend.
+
+  Where no move clears everything, the label stays where it was. Labels on parallel links avoid each other, so trunk pairs don't stack their names. Polyline links are covered too. On the 27 demo dashboards, port labels covering a value label went from 106 to 3, and port labels covering a node from 77 to 4. The 3 left are on links whose value labels already cover each other.
+
+### Documentation
+
+* **FTTx/PON demo and use case** ([#468](https://github.com/allamiro/grafana-network-weathermap-ng/issues/468), [PR #481](https://github.com/allamiro/grafana-network-weathermap-ng/pull/481)). A new demo dashboard, *FTTx Demo — PON access network (animated)*, built with the optical icon set from 1.6.29. One OLT port feeds a splitter that serves FTTO, base-station backhaul, FTTH and FTTB, with traffic that adds up the way a real PON does, Rx power in dBm in the node tooltips, and a recurring loss-of-signal on the home ONT. Use case 15 in the guide walks through it.
+* **WAN demo layout** ([PR #479](https://github.com/allamiro/grafana-network-weathermap-ng/pull/479)). INET moves up and to the right of CORE-B on the 13 dashboards that share the WAN layout, so the CORE-B → INET link has room for its port label.
+
 ## [1.6.29](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.6.29) (2026-12-09)
 
 Link labels that were hidden under their own node now show, and optical networks get their own icon set. No dashboard migration or new setting is needed. Labels that were already clear of their node keep their exact position.
