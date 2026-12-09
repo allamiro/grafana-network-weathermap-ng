@@ -1,8 +1,8 @@
 # Migrating from `knightss27-weathermap-panel`
 
-Network Weathermap NG is a continuation of the original
-[knightss27/grafana-network-weathermap](https://github.com/knightss27/grafana-network-weathermap),
-archived in 2023. Maps built with the original plugin move across without being redrawn —
+Maps built with the archived
+[knightss27/grafana-network-weathermap](https://github.com/knightss27/grafana-network-weathermap)
+plugin (archived in 2023) move across to Network Weathermap NG without being redrawn —
 nodes, links, colours, scales, and layout are all read from the same saved structure.
 
 This page is the complete migration path, including the one step people most often get
@@ -113,7 +113,7 @@ stable.
 | Minimum Grafana version | **11.0.0+** — see the [FAQ](../faq.md) |
 | Plugin signature | Releases from the Grafana catalog are signed |
 
-Features added since the fork — traffic animation, BGP neighbour status, polyline links —
+Features the knightss27 plugin never had — traffic animation, BGP neighbour status, polyline links —
 are all opt-in and default to off, so a migrated map looks the same as it did before until
 you turn them on.
 

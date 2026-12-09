@@ -5,7 +5,7 @@
 </center>
 
 <center>
-A modernized, actively maintained network weathermap panel plugin for Grafana 11+.<br>
+An actively maintained network weathermap panel plugin for Grafana 11+.<br>
 Maintained by <a href="https://github.com/allamiro">Tamir Suliman</a> — Plugin ID: <code>tamirsuliman-weathermap-panel</code>
 </center>
 
@@ -24,39 +24,41 @@ New here? Start with the step-by-step guide:
 
 ---
 
-## About This Fork
+## About
 
-This plugin is a continuation of the original [knightss27/grafana-network-weathermap](https://github.com/knightss27/grafana-network-weathermap), which was archived in 2023. What began as a compatibility rescue — keeping a much-loved panel working on modern Grafana — has since grown into an actively maintained project with new capabilities, a full documentation site, a hardened core, and runnable demos. This page is a short tour of where the fork stands today.
+Network Weathermap NG is an actively maintained panel plugin with live traffic animation, status maps, incident replay, a hardened core, a full documentation site, and runnable demos. This page is a short tour of where it stands today.
 
-### What's new since the fork
+### Highlights
 
-The panel does considerably more than the archived original, and every capability below is driven entirely by the metrics you already query — no extra agents, no packet capture.
+Every capability below is driven entirely by the metrics you already query — no extra agents, no packet capture.
 
 - **Live traffic animation** — links animate moving dots whose speed and density track real utilization, with a down-link ✕ badge. See the [Traffic Animation guide](guide/animation.md).
 - **BGP neighbor status maps** — turn session state into a live map, with fleet and detail dashboards and an SNMP/gNMI collection kit. See the [BGP guide](guide/bgp.md).
 - **Timeline / incident replay** — scrub back through history and watch link utilization *and* node status replay step by step.
 - **View-mode zoom & pan** — an opt-in setting that lets dashboard viewers zoom and pan without opening the editor.
-- **Faceplate & rack generators** — one-click **Generate Port Grid** (switch faceplates, patch panels, PDU strips, blade chassis) and **Generate Rack Elevation** (devices laid out by rack unit) build whole port boards as editable nodes in a single step.
+- **Racks, floor plans and world maps** — put the map on a background image (uploaded or linked) that pans and zooms with it. The demos include a rack rear elevation with port status and power feeds, a building floor plan, and a world-map backbone.
+- **Layer switches** — show or hide port labels, value labels and node labels separately, and hide labels automatically when zoomed out, so dense rack and topology views stay readable.
+- **Optical networks** — 17 optical icons and signed link values, so Rx power in dBm colors correctly and never gets an SI prefix.
 - **Richer nodes & labels** — larger node sizing, scalable font color with an optional background box, and per-side port-label positioning to keep labels clear of icons and parallel links.
 - **1084 bundled icons across 13 sets** — networking, optical, cloud, vendors, platforms, databases, country flags and more, all served by the plugin itself (air-gap friendly). Browse the [Icon Reference](icons.md).
-- **Runnable demos** — a Docker demo stack provisions every scenario (WAN utilization, incident replay, rack boards, the world-map backbone) against Prometheus, InfluxDB, Elasticsearch, and Zabbix. Explore them in the [Use Cases guide](guide/use-cases.md).
+- **Runnable demos** — a Docker demo stack provisions every scenario (WAN utilization, incident replay, rack boards, the world-map backbone) against Prometheus, InfluxDB, Graphite, Elasticsearch, MySQL, PostgreSQL and Zabbix. Explore them in the [Use Cases guide](guide/use-cases.md).
 - **Dashboard backup/restore utility** — a dependency-free tool to snapshot your existing Grafana dashboards, queries, and data sources before installing or upgrading.
 
 ### Documentation
 
-The fork ships this full documentation site — a step-by-step [Getting Started](guide/getting-started.md) tutorial, deep-dive guides for [Nodes](guide/nodes.md), [Links](guide/links.md), [Panel Options](guide/panel-options.md), and [Interactions & Editing](guide/interactions.md), feature guides for [Traffic Animation](guide/animation.md) and [BGP Neighbor Status](guide/bgp.md), a [Data Sources](guide/datasources.md) reference with per-source notes, a gallery of [Use Cases](guide/use-cases.md), the [Icon Reference](icons.md), and an [FAQ](faq.md).
+This site has a step-by-step [Getting Started](guide/getting-started.md) tutorial, deep-dive guides for [Nodes](guide/nodes.md), [Links](guide/links.md), [Panel Options](guide/panel-options.md), and [Interactions & Editing](guide/interactions.md), feature guides for [Traffic Animation](guide/animation.md) and [BGP Neighbor Status](guide/bgp.md), a [Data Sources](guide/datasources.md) reference with per-source notes, a gallery of [Use Cases](guide/use-cases.md), the [Icon Reference](icons.md), and an [FAQ](faq.md).
 
 ### Reliability & fixes
 
-Reliability is treated as a feature. The panel is tested against hostile input — malformed saved options, links pointing at deleted nodes, empty data frames — so it renders instead of crashing, and the editor state is deep-frozen in tests so accidental mutation fails CI. Playwright end-to-end suites run on real Grafana from the declared minimum through the latest release. Along the way the fork has fixed data-source binding across Prometheus, InfluxDB, Elasticsearch, and Zabbix (wide-frame value binding, Zabbix alignment and trends), corrected link gradient rendering to the arrow tips, and stays on top of dependency security advisories.
+Reliability is treated as a feature. The panel is tested against hostile input — malformed saved options, links pointing at deleted nodes, empty data frames — so it renders instead of crashing, and the editor state is deep-frozen in tests so accidental mutation fails CI. Playwright end-to-end suites run on real Grafana from the declared minimum through the latest release. Along the way it has fixed data-source binding across Prometheus, InfluxDB, Elasticsearch, and Zabbix (wide-frame value binding, Zabbix alignment and trends), corrected link gradient rendering to the arrow tips, and stays on top of dependency security advisories.
 
 ### Under the hood
 
-The original was rebuilt for modern Grafana. What changed from the archived plugin:
+Built for modern Grafana:
 
 | Area | Change |
 |---|---|
-| Plugin ID | `tamirsuliman-weathermap-panel` (was `knightss27-weathermap-panel`) |
+| Plugin ID | `tamirsuliman-weathermap-panel`. Maps from `knightss27-weathermap-panel` keep their data; change the panel `type` in the dashboard JSON first. See [Migrating](guide/migrating.md) |
 | Grafana SDK | `@grafana/data` / `runtime` / `ui` updated and verified from **Grafana 11 → 13** (requires **11.0.0+**) |
 | React | Upgraded 17 → 18 (React 19 `findDOMNode` crash fixed) |
 | TypeScript | On 5.4+ — all `@ts-ignore` overrides removed |

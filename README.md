@@ -215,14 +215,14 @@ The playground provisions WAN utilization, incident replay, rack boards, the wor
 
 ## 🛡️ Built to not break
 
-This fork treats reliability as a feature. Beyond unit coverage, the suite is built around *regression traps* for the bugs that bite weathermaps in production:
+Reliability is treated as a feature. Beyond unit coverage, the suite is built around *regression traps* for the bugs that bite weathermaps in production:
 
 - **Hostile-data safe** — malformed or partial saved options, links pointing at deleted nodes, empty data frames, overlapping nodes: the panel renders instead of crashing, guaranteed by tests.
 - **Immutable by construction** — every editor interaction delivers new state; the test harnesses deep-freeze the options object so any in-place mutation fails CI instantly.
 - **Playwright E2E** on real Grafana (declared minimum *and* latest), including link and node tooltip hovers — weekly, on demand, and on every PR that changes the plugin source, its dependencies, or the E2E suite.
 - **Release discipline** — packaging layout checks on PRs, type-check and API-compatibility gates against Grafana 11, 12 and 13, signed artifacts with checksums and provenance attestation.
 
-### 🔄 What was modernized from the original
+### 🔄 Built for modern Grafana
 
 | Area | | Change |
 |---|:-:|---|
@@ -248,7 +248,7 @@ Issues and PRs are welcome — please open an issue first for significant change
 ## 🧾 Credits & license
 
 Created and maintained by **[Tamir Suliman](https://github.com/allamiro)** ([allamiro@gmail.com](mailto:allamiro@gmail.com)).
-A continuation of the archived [knightss27-weathermap-panel](https://github.com/knightss27/grafana-network-weathermap) — thank you to its original author.
+Originally based on [knightss27-weathermap-panel](https://github.com/knightss27/grafana-network-weathermap) by Seth Knights — thank you. See [NOTICE](NOTICE).
 
 Icon sets bundled under their respective licenses (Simple Icons CC0, devicon MIT, circle-flags MIT, flag-icons MIT) — see [NOTICE](NOTICE). Product names and logos are trademarks of their owners, used for identification only.
 
@@ -276,5 +276,4 @@ or <a href="https://github.com/sponsors/allamiro">sponsor on GitHub</a>.</sub>
 </div>
 
 
-> A continuation of the archived [knightss27-weathermap-panel](https://github.com/knightss27/grafana-network-weathermap),
-> rebuilt for modern Grafana — React 18, Grafana 11→13, TypeScript 5, and a hardened, regression-tested core.
+> Built for modern Grafana — React 18, Grafana 11→13, TypeScript 5, and a hardened, regression-tested core.
