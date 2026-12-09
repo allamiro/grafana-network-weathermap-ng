@@ -290,6 +290,26 @@ See [Signed values](panel-options.md#signed-values-optical-levels-dbm) for the f
 
 ---
 
+## 15. FTTx access network (PON)
+
+**Goal:** one map of a passive optical network: an OLT whose GPON port feeds a splitter, the subscriber units behind it, and the uplinks to the core. It shows what each access scenario carries, which unit has lost its light, and the unit's receive power.
+
+![FTTx access network demo](../img/use-cases/wm-fttx-pon.png)
+
+The layout follows the PON application diagram in OptCore's [Passive Optical Network (PON) Knowledge Introduction](https://www.optcore.net/passive-optical-network-knowledge-introduction/) (2017-12-08). One GPON port serves FTTO (a business on an SBU), base-station backhaul (E1s from a BTS and a Node B to a CBU), FTTH (a home ONT) and FTTB (an MxU in a building). A VIP ONT and an FTTC curb unit have their own GE links. The OLT hands voice to SDH (E1/STM-1) and data to the packet network (FE/GE).
+
+1. Use the **Optical** icons: `optical/olt`, `optical/splitter`, `optical/onu` (SBU, CBU), `optical/ont` and `optical/mdu` (MxU, curb unit). See the [Icon Reference](../icons.md).
+2. Point every access link from the network side to the subscriber side (**A** = OLT or splitter), so the A side is downstream. Set **Direction Label** = `Downstream` on A and `Upstream` on Z. On the uplinks toward the core the A side (the OLT) sends the subscribers' upstream traffic, so swap the two labels there.
+3. GPON is asymmetric: give the PON links **Bandwidth #** = `2488320000` on the A side and `1244160000` on the Z side. Utilization is then measured against each direction's real line rate.
+4. Add **Port Labels** where the interface matters (`GPON`, `GE`, `E1`, `VDSL2`) and set **Port Label Distance** = `10` so each one sits beside the link, clear of the value label.
+5. On each ONU/ONT node, set the **Status → Query** to the unit's status series (`1` = up, `0` = loss of signal). A unit that loses its light turns red. Give its links a **Status Query** too, so they read **DOWN** and stop animating instead of showing `0 b/s`.
+6. Add a node **Tooltip** metric for **Rx power** with **Units** = `dBm`. Hovering a unit shows its receive power (e.g. `-23.8 dBm`). Compare the units behind the splitter (SBU, CBU, the home ONT, MxU) with the GPON class B+ budget (about `-28 dBm`), and the VIP ONT and curb unit with the budget of their point-to-point GE optics.
+7. Optional: a background image with dashed boxes groups the access scenarios. Turn on **Move With Map** so the boxes stay under their nodes when you pan or zoom.
+
+**Demo:** *FTTx Demo — PON access network (animated)*. The traffic adds up the way a real PON does. Each branch carries its subscribers' traffic plus GEM framing overhead, and the OLT's PON port carries the sum of the branches. The voice trunks (PBX, BTS, Node B) go out over SDH, and the rest goes over the packet network. Every 9 minutes the home ONT's drop fiber is bent for 90 seconds: its receive power falls to about `-31.5 dBm`, below the class B+ sensitivity, so the ONT loses signal, turns red, and its links go **DOWN**.
+
+---
+
 ## Tips that apply everywhere
 
 - **Template variables** (`$var`, `${var}`) are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries — build one panel that serves many sites.
