@@ -1,7 +1,7 @@
 Grafana Network Weathermap NG
 Copyright 2026 Tamir Suliman (https://github.com/allamiro)
 
-This product is a continuation and modernization of the Network Weathermap
+This product is derived from the Network Weathermap
 panel plugin (https://github.com/knightss27/grafana-network-weathermap),
 Copyright 2022 Seth Knights, licensed under the Apache License, Version 2.0.
 

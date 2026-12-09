@@ -5,7 +5,7 @@ New to the plugin? See the **[Tutorial → Getting Started](guide/getting-starte
 ## Installation & versions
 
 - **Q: Is this the same plugin as `knightss27-weathermap-panel`?**
-    - This is a continuation fork. The original plugin was archived in 2023. This fork (`tamirsuliman-weathermap-panel`, display name **Network Weathermap NG**) is modernized and actively maintained. Config exported from the original plugin is read directly — see the [migration guide](guide/migrating.md) for the step-by-step, including the panel-type change that must be made in the JSON rather than the UI.
+    - No. This is a separate, actively maintained plugin: `tamirsuliman-weathermap-panel`, display name **Network Weathermap NG**. `knightss27-weathermap-panel` was archived in 2023. Config exported from it is read directly — see the [migration guide](guide/migrating.md) for the step-by-step, including the panel-type change that must be made in the JSON rather than the UI.
 
 - **Q: What is the minimum Grafana version?**
     - Grafana **11.0.0**. The plugin uses `@grafana/*` SDK v11 APIs. API compatibility is verified against Grafana 11.x and 12.x in CI.
