@@ -346,6 +346,7 @@ func main() {
 			simulatePorts(now)
 			simulateBGP(i, now)
 			simulatePON(p, i, now)
+			simulateDWDM(p, i, now)
 
 			i++
 			time.Sleep(updateDelay)

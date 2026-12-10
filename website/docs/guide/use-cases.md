@@ -317,6 +317,42 @@ The layout follows the PON application diagram in OptCore's [Passive Optical Net
 
 ---
 
+## 16. DWDM transport ring (span loss, OSNR, LOS)
+
+**Goal:** one map of a DWDM line system: ROADMs in a ring with in-line amplifiers between them, every fiber span colored by its worst receive power over the window. It shows which span is losing light and how fast, which one has lost it entirely, and each span's loss, OSNR, pre-FEC BER and Q-factor.
+
+![DWDM ring demo](../img/use-cases/wm-dwdm-ring.png)
+
+Each link is one span, the fiber pair between two amplifier sites (a ROADM or an in-line amplifier hut). Operators watch the span rather than the lightpath because that is where the fiber is: a bend, a dirty connector or a cut shows up first as a change in span loss, long before the channels running over it start to fail.
+
+1. Use the **Optical** icons: `optical/roadm` for the add/drop sites and `optical/amplifier` for the in-line amplifier (ILA) huts. See the [Icon Reference](../icons.md).
+2. Point every span the same way round the ring (**A** sends to **Z**). Bind **A Side Query** to the per-channel receive power at **Z** (the light A sent) and **Z Side Query** to the receive power at **A**. Name the sides after where the light is read: **Direction Label** = `Rx at ILA-1` on A and `Rx at ROADM-1` on Z. Bandwidth isn't used; leave it at `0`.
+3. **Signed Values** = on, **Default Link Units** = `dBm`, **Link Value Decimal Places** = `1`, and **Color Scale Mode = Absolute Value** with thresholds for an amplifier's input: below `-25 dBm` red (out of OSNR margin), `-25` to `-22 dBm` orange (low margin), `-22` to `-8 dBm` green, `-8 dBm` and above purple (preamplifier overload). See [use case 14](#14-optical-level-maps-dbm) for how signed values and the thresholds behave.
+4. **Value Display Mode** = `Min`. Each span then shows the lowest receive power it had in the window, not the last sample, so a span that sagged for a minute an hour ago is still orange when you look. The mode applies to every series on the panel, status included: a span that lost its light at any time in the window reads **DOWN** until the event leaves the window. Turn on the **Timeline Slider** to scrub to the moment it happened.
+5. Give each span a **Status Query** on the line system's loss-of-signal state (`1` = light on both fibers, `0` = LOS). With **Enable Traffic Animation** on, a span in LOS reads **DOWN** with ✕ badges, which is not the same as **n/a** (no reading collected). The ✕ badges are hidden in edit mode and when the viewer's system asks for reduced motion; **DOWN** still shows. The spans have no bandwidth, so no dots move; turn **Show Animation Legend** off, since there is no traffic for it to explain.
+6. Add four **Tooltip Extra Metrics** per span, one series per direction: span loss (Tx at A minus Rx at Z, **Units** = `dB`), OSNR (`dB`), pre-FEC BER (`sci`, scientific notation, so it reads `1.6e-3`) and Q-factor (`dB`). For span loss and BER the worst is the highest value, but **Value Display Mode = Min** would give the lowest. So make these instant queries that take the worst over the range themselves (`max_over_time` for loss and BER, `min_over_time` for OSNR and Q), and label them that way, e.g. *Span loss (max)*. An instant query returns one value for the whole window, so these readings stay the same while you scrub the timeline; read the trend from the receive-power graph instead.
+7. Hover a span: the mini graph under the tooltip plots both directions' receive power over the window. Launch power is held constant, so a falling line is the span loss rising, and its slope tells you how long until it crosses the red threshold.
+
+The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_dwdm_rx_dbm` | `RX {{span}} {{direction}}` | A/Z Side Query |
+| `wm_dwdm_span_status` | `LOS {{span}}` | Status Query |
+| `max_over_time(wm_dwdm_span_loss_db[$__range])` (instant) | `LOSS {{span}} {{direction}}` | Tooltip: Span loss (max) |
+| `min_over_time(wm_dwdm_osnr_db[$__range])` (instant) | `OSNR {{span}} {{direction}}` | Tooltip: OSNR (min) |
+| `max_over_time(wm_dwdm_prefec_ber[$__range])` (instant) | `BER {{span}} {{direction}}` | Tooltip: Pre-FEC BER (max) |
+| `min_over_time(wm_dwdm_q_db[$__range])` (instant) | `Q {{span}} {{direction}}` | Tooltip: Q-factor (min) |
+
+In production the span loss is usually a recording rule over the line system's own Tx and Rx readings, e.g. `wm_dwdm_tx_dbm - on(span, direction) wm_dwdm_rx_dbm`, and loss of signal comes from the amplifier's LOS alarm.
+
+**Demo:** *DWDM Demo — Transport ring (span loss, OSNR, LOS)*. Six ROADMs in a ring, with in-line amplifiers on the three longest hauls. Spans lose 15.5 to 23.5 dB, so the per-channel receive power sits between about `-13` and `-20 dBm`, with OSNR 22 to 28 dB, Q-factor 9 to 11 dB and pre-FEC BER around `1e-4` to `3e-3`. Every hour, two faults repeat:
+
+- ROADM-2 → ROADM-3 degrades in one fiber only, as a bend or a dirty connector would, compressed from weeks into 50 minutes. Its loss climbs from 17.5 to 28 dB, the receive power at ROADM-3 falls from about `-15` to `-25.5 dBm` (green, then orange, then red), OSNR drops to about 17.5 dB and BER rises past `1e-2`. Then the fiber is repaired and the span returns to normal.
+- At minute 20, ROADM-6 ↔ ROADM-1 is cut for 3 minutes. Both receivers read their `-40 dBm` floor and the span reads **DOWN** with ✕ badges, not `-40 dBm` and not **n/a**. Its loss, OSNR, BER and Q series stop, because without light there is nothing to measure, so the tooltip keeps the worst values from before the cut and the graph drops to the floor.
+
+---
+
 ## Tips that apply everywhere
 
 - **Template variables** (`$var`, `${var}`) are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries — build one panel that serves many sites.
