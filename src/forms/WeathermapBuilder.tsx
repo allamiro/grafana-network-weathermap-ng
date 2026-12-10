@@ -7,7 +7,14 @@ import { ColorForm } from './ColorForm';
 import { PanelForm } from './PanelForm';
 import { v4 as uuidv4 } from 'uuid';
 import { useTheme2 } from '@grafana/ui';
-import { generateBasicNode, CURRENT_VERSION, generateBasicLink, handleVersionedStateUpdates, needsMigration } from 'utils';
+import {
+  generateBasicNode,
+  CURRENT_VERSION,
+  generateBasicLink,
+  handleVersionedStateUpdates,
+  isNewerSchema,
+  needsMigration,
+} from 'utils';
 
 interface Settings {
   placeholder: string;
@@ -119,8 +126,9 @@ export const WeathermapBuilder = (props: Props) => {
 
   React.useEffect(() => {
     // Only persist when render had to substitute a default or migrated copy.
-    // Once the write lands, wm === value and this effect goes quiet.
-    if (wm !== value) {
+    // Once the write lands, wm === value and this effect goes quiet. A map
+    // saved by a newer plugin release is never written back on its own.
+    if (wm !== value && !isNewerSchema(value)) {
       props.onChange(wm);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

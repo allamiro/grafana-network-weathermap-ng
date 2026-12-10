@@ -27,6 +27,7 @@ import {
   finitePosition,
   getSolidFromAlphaColor,
   handleVersionedStateUpdates,
+  isNewerSchema,
   isSafeUrl,
   measureText,
   nearestMultiple,
@@ -134,6 +135,47 @@ describe('needsMigration (#224)', () => {
     expect(needsMigration(wm as never)).toBe(true);
     wm.version = 3;
     expect(needsMigration(wm as never)).toBe(true);
+  });
+
+  // A map saved by a newer release must not be migrated down to this one.
+  test('false for a complete map saved by a newer version', () => {
+    const wm = migrated();
+    wm.version = CURRENT_VERSION + 1;
+    expect(needsMigration(wm)).toBe(false);
+    expect(isNewerSchema(wm)).toBe(true);
+  });
+
+  test('true for a newer-version map with incomplete settings, which keeps its version', () => {
+    const wm = migrated() as unknown as { version: number; settings: Record<string, unknown>; extra?: unknown };
+    wm.version = CURRENT_VERSION + 1;
+    wm.extra = { fromTheFuture: true };
+    delete wm.settings.tooltip;
+    expect(needsMigration(wm as never)).toBe(true);
+
+    const repaired = handleVersionedStateUpdates(wm as never, theme) as unknown as typeof wm;
+    expect(repaired.version).toBe(CURRENT_VERSION + 1);
+    expect(repaired.settings.tooltip).toBeDefined();
+    expect(repaired.extra).toEqual({ fromTheFuture: true });
+  });
+
+  test('true for non-numeric versions', () => {
+    const wm = migrated() as unknown as Record<string, unknown>;
+    wm.version = String(CURRENT_VERSION);
+    expect(needsMigration(wm as never)).toBe(true);
+    expect(isNewerSchema(wm as never)).toBe(false);
+    wm.version = Infinity;
+    expect(needsMigration(wm as never)).toBe(true);
+    // Not "newer": an infinite version migrates to the current one, as before.
+    expect(isNewerSchema(wm as never)).toBe(false);
+    expect(handleVersionedStateUpdates(wm as never, theme).version).toBe(CURRENT_VERSION);
+  });
+
+  test('isNewerSchema is false for current, older and missing versions', () => {
+    const wm = migrated();
+    expect(isNewerSchema(wm)).toBe(false);
+    wm.version = 3;
+    expect(isNewerSchema(wm)).toBe(false);
+    expect(isNewerSchema(undefined)).toBe(false);
   });
 
   test.each(['panel', 'tooltip', 'scale', 'link', 'fontSizing'])(
@@ -326,15 +368,14 @@ describe('aggregateFieldValues', () => {
 
   // #370: tooltip extra metrics keep every finite reading. Throughput callers
   // omit the flag and still clamp negatives. Zero is a real measurement.
-  test.each([-100, -67.5, -1, -0.01, 0, 0.01, 1, 67.5, 100])(
-    'preserveNegative keeps finite sample %s',
-    (sample) => {
-      expect(aggregateFieldValues([sample], 'last', { preserveNegative: true })).toBe(sample);
-    }
-  );
+  test.each([-100, -67.5, -1, -0.01, 0, 0.01, 1, 67.5, 100])('preserveNegative keeps finite sample %s', (sample) => {
+    expect(aggregateFieldValues([sample], 'last', { preserveNegative: true })).toBe(sample);
+  });
 
   test('preserveNegative skips null, NaN, and infinities', () => {
-    expect(aggregateFieldValues([null, undefined, NaN, Infinity, -Infinity, -7], 'last', { preserveNegative: true })).toBe(-7);
+    expect(
+      aggregateFieldValues([null, undefined, NaN, Infinity, -Infinity, -7], 'last', { preserveNegative: true })
+    ).toBe(-7);
     expect(aggregateFieldValues([Infinity, -Infinity, NaN], 'last', { preserveNegative: true })).toBeUndefined();
     expect(aggregateFieldValues([Infinity], 'last')).toBe(0);
     expect(aggregateFieldValues([-51], 'last')).toBe(0);
@@ -724,8 +765,8 @@ describe('traffic-flow animation mapping (#273)', () => {
 });
 
 describe('resolveLinkChain (#179)', () => {
-  const node = (id: string, isConnection = false) => ({ id, isConnection } as never);
-  const link = (id: string, a: unknown, z: unknown) => ({ id, nodes: [a, z] } as never);
+  const node = (id: string, isConnection = false) => ({ id, isConnection }) as never;
+  const link = (id: string, a: unknown, z: unknown) => ({ id, nodes: [a, z] }) as never;
 
   it('walks a VIA chain in both directions from a middle segment', () => {
     const a = node('a');
