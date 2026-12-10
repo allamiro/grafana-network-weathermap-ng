@@ -30,6 +30,17 @@ docker compose up --build grafana prometheus exporter   # Prometheus dashboards 
 docker compose up --build                               # everything, including every data source
 ```
 
+All published ports bind to `127.0.0.1`, so the anonymous-Admin Grafana and
+unauthenticated demo backends are reachable only from this machine. Container-to-container
+connections still use service names on the Compose network. Commands and local URLs
+stay the same. For access from another machine, use an SSH tunnel instead of exposing
+the demo's ports to your network.
+
+Grafana defaults to `12.4.0` in both Compose and standalone Docker builds;
+Prometheus is pinned to `v3.16.0`, and both Zabbix images to `alpine-7.0.32`.
+Update fixed tags deliberately when refreshing the demo. `GRAFANA_VERSION` still
+overrides the Grafana version as shown below.
+
 Grafana will be available at `http://localhost:3101` with anonymous Admin access. Every dashboard in `grafana/dashboards/` is provisioned, and every data source in `grafana/provisioning/datasources/`.
 
 To try one data source without starting the rest, start the core services and that backend, then the bridge without its dependencies. It logs a retry for each backend that isn't running and keeps writing to the rest:
