@@ -1294,23 +1294,46 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // along each half by default, under the outer two, so the DOWN pills read
   // "D✕WN". Each badge keeps its spot when nothing is there; otherwise it
   // moves along the path, within its own third, to the nearest spot clear of
-  // every value label and node. An outer badge with no clear spot is left
-  // out; the middle badge always stays, at the midpoint if its third is full.
+  // every value label and node, and of the badges already drawn on other
+  // down links (parallel links run only a little apart, so badges at the
+  // same spot on each would fuse). Other links' badges never cost a badge:
+  // when no spot in the third clears them too, the badge takes the nearest
+  // spot clear of labels and nodes alone. An outer badge with no such spot
+  // is left out; the middle badge always stays, at the midpoint if its third
+  // is full.
+  // Built up across the links of one render, in drawing order, so
+  // downMarkerSpots must only be called from the render path, once per link.
+  const placedBadges: { boxes: Box[] } = { boxes: [] };
   const downMarkerSpots = (d: DrawnLink, badgeR: number): Array<{ t: number; at: Position }> => {
     const path = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
     const length = pathTotalLength(path);
     const half: LabelHalf = { hw: badgeR + 1, hh: badgeR + 1 };
     // Only boxes near the link can be in the way.
+    const reach = half.hw;
     const xs = path.map((p) => p.x);
     const ys = path.map((p) => p.y);
-    const reach = half.hw;
-    const near = (b: Box) =>
-      b.x1 < Math.max(...xs) + reach &&
-      b.x2 > Math.min(...xs) - reach &&
-      b.y1 < Math.max(...ys) + reach &&
-      b.y2 > Math.min(...ys) - reach;
-    const inTheWay = [...valueLabelPills(), ...tempNodes.flatMap((n) => boxesOf(n))].filter(near);
-    const clear = (p: Position) => !labelHitsBoxes(p, half, inTheWay);
+    const [minX, maxX] = [Math.min(...xs) - reach, Math.max(...xs) + reach];
+    const [minY, maxY] = [Math.min(...ys) - reach, Math.max(...ys) + reach];
+    const near = (b: Box) => b.x1 < maxX && b.x2 > minX && b.y1 < maxY && b.y2 > minY;
+    const labelsAndNodes = [...valueLabelPills(), ...tempNodes.flatMap((n) => boxesOf(n))].filter(near);
+    const otherBadges = placedBadges.boxes.filter(near);
+    const clearOfLabelsAndNodes = (p: Position) => !labelHitsBoxes(p, half, labelsAndNodes);
+    const clearOfAll = (p: Position) => clearOfLabelsAndNodes(p) && !labelHitsBoxes(p, half, otherBadges);
+    // The nearest spot to `home` within [lo, hi] that `clear` accepts.
+    const nearestClear = (home: number, lo: number, hi: number, clear: (p: Position) => boolean) => {
+      for (let step = 0; home - step >= lo || home + step <= hi; step++) {
+        for (const dist of step === 0 ? [home] : [home + step, home - step]) {
+          if (dist < lo || dist > hi) {
+            continue;
+          }
+          const at = pointAtPathLength(path, dist);
+          if (clear(at)) {
+            return at;
+          }
+        }
+      }
+      return undefined;
+    };
     const spots: Array<{ t: number; at: Position }> = [];
     [0.25, 0.5, 0.75].forEach((t, i) => {
       if (!(length > 0)) {
@@ -1319,23 +1342,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       const lo = (i / 3) * length;
       const hi = ((i + 1) / 3) * length;
       const home = t * length;
-      for (let step = 0; home - step >= lo || home + step <= hi; step++) {
-        for (const dist of step === 0 ? [home] : [home + step, home - step]) {
-          if (dist < lo || dist > hi) {
-            continue;
-          }
-          const at = pointAtPathLength(path, dist);
-          if (clear(at)) {
-            spots.push({ t, at });
-            return;
-          }
-        }
+      const at = nearestClear(home, lo, hi, clearOfAll) ?? nearestClear(home, lo, hi, clearOfLabelsAndNodes);
+      if (at) {
+        spots.push({ t, at });
       }
     });
     if (!spots.some(({ t }) => t === 0.5)) {
       spots.push({ t: 0.5, at: pointAtPathPercent(path, 0.5) });
       spots.sort((a, b) => a.t - b.t);
     }
+    spots.forEach(({ at }) =>
+      placedBadges.boxes.push({ x1: at.x - half.hw, y1: at.y - half.hh, x2: at.x + half.hw, y2: at.y + half.hh })
+    );
     return spots;
   };
 
