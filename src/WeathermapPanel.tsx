@@ -1,5 +1,12 @@
 import React, { useEffect, useLayoutEffect, useState, useRef, useMemo } from 'react';
-import { dateTimeFormat, getTimeZone, GrafanaTheme2, LoadingState, PanelProps } from '@grafana/data';
+import {
+  dateTimeForTimeZone,
+  dateTimeFormat,
+  getTimeZone,
+  GrafanaTheme2,
+  LoadingState,
+  PanelProps,
+} from '@grafana/data';
 import {
   Anchor,
   DrawnLink,
@@ -151,6 +158,9 @@ const normalizeWeathermap = (raw: Weathermap | undefined | null): Weathermap | u
  */
 export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: PanelProps<SimpleOptions>) => {
   const { options, data, width: width2, height: height2, onOptionsChange, timeRange } = props;
+  // The dashboard's time zone, as other panels use it. getTimeZone() alone
+  // gives the user's profile zone and ignores a dashboard set to, say, UTC.
+  const timeZone = getTimeZone({ timeZone: props.timeZone });
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   // Render from a normalized — and, when the saved schema is older or the map
@@ -1954,7 +1964,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               queryA={hoveredLink.link.sides.A.query}
               queryZ={hoveredLink.link.sides.Z.query}
               timeRange={timeRange}
-              timeZone={getTimeZone()}
+              timeZone={timeZone}
               settings={wm.settings.tooltip}
               bandwidth={hoveredLink.link.sides[hoveredLink.side].bandwidth}
               units={hoveredLink.link.units || wm.settings.link.defaultUnits || 'bps'}
@@ -3096,7 +3106,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             `
           )}
         >
-          {wm.settings.panel.showTimestamp ? timeRange.to.toLocaleString() : ''}
+          {/* Same text as the time range's own toString(), but in the dashboard's
+              time zone rather than whichever zone the range was parsed in. */}
+          {wm.settings.panel.showTimestamp ? dateTimeForTimeZone(timeZone, timeRange.to.valueOf()).toString() : ''}
         </div>
         {timelineEnabled &&
           (() => {
@@ -3138,7 +3150,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     min-width: ${theme.spacing(16)};
                   `}
                 >
-                  {useTimeline ? dateTimeFormat(current, { timeZone: getTimeZone() }) : 'Live (latest)'}
+                  {useTimeline ? dateTimeFormat(current, { timeZone }) : 'Live (latest)'}
                 </span>
                 <div style={{ flex: '1 1 auto' }}>
                   <Slider
