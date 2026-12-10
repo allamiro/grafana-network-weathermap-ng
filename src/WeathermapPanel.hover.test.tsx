@@ -295,3 +295,23 @@ test('the tooltip graph value axis formats dBm ticks without SI prefixes', () =>
   expect(axis.formatValue(-1200)).toBe('-1200  dBm');
   expect(axis.formatValue(-23)).toBe('-23  dBm');
 });
+
+// T1: the saved tooltip font size was written without a unit
+// (`font-size: 8 !important`), which is invalid CSS, so the tooltip box fell
+// back to the map's inherited size.
+test.each(['link', 'node'] as const)('the %s tooltip box uses the saved tooltip font size', (kind) => {
+  const props = panelProps();
+  props.options.weathermap.settings.tooltip.fontSize = 13;
+  render(<WeathermapPanel {...props} />);
+  if (kind === 'link') {
+    fireEvent.mouseMove(screen.getByTestId('link').firstChild!, { clientX: 100, clientY: 150 });
+  } else {
+    fireEvent.mouseMove(screen.getByText(props.options.weathermap.nodes[0].label!).closest('g')!, {
+      clientX: 100,
+      clientY: 150,
+    });
+  }
+  const tooltip = screen.getByTestId(`weathermap-${kind}-tooltip`);
+  expect(getComputedStyle(tooltip).fontSize).toBe('13px');
+  expect(getComputedStyle(tooltip).padding).toBe('13px');
+});

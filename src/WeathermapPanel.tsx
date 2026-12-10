@@ -1939,7 +1939,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               pointer-events: none;
               background-color: ${tooltipBackground};
               color: ${tooltipTextColor} !important;
-              font-size: ${tooltipFontSize} !important;
+              font-size: ${tooltipFontSize}px !important;
               z-index: ${theme.zIndex.portal};
               display: flex;
               flex-direction: column;
@@ -2050,7 +2050,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               pointer-events: none;
               background-color: ${tooltipBackground};
               color: ${tooltipTextColor} !important;
-              font-size: ${tooltipFontSize} !important;
+              font-size: ${tooltipFontSize}px !important;
               z-index: ${theme.zIndex.portal};
               display: flex;
               flex-direction: column;

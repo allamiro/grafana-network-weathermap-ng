@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { StandardEditorProps } from '@grafana/data';
+import { colorManipulator, createTheme, StandardEditorProps, ThemeContext } from '@grafana/data';
 import { WeathermapBuilder } from './WeathermapBuilder';
 import { Weathermap } from 'types';
 import { CURRENT_VERSION, handleVersionedStateUpdates } from 'utils';
@@ -172,4 +172,64 @@ test('editor renders no duplicate element ids (#167)', async () => {
   for (const radio of screen.getAllByRole('radio')) {
     expect(radio.id).not.toBe('');
   }
+});
+
+// T1: a new map's default tooltip text was always white, on a background taken
+// from the current theme, so a map created in the light theme got white text
+// on a near-white tooltip.
+describe('default tooltip colors for a new map (T1)', () => {
+  const newMapIn = (mode: 'light' | 'dark') => {
+    const onChange = jest.fn();
+    const props = {
+      value: undefined,
+      onChange,
+      context: { data: [] },
+      item: { settings: { placeholder: '' } },
+    } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
+    render(
+      <ThemeContext.Provider value={createTheme({ colors: { mode } })}>
+        <WeathermapBuilder {...props} />
+      </ThemeContext.Provider>
+    );
+    return onChange.mock.calls[0][0] as Weathermap;
+  };
+
+  test.each(['light', 'dark'] as const)('text is readable on the background in the %s theme', (mode) => {
+    const { textColor, backgroundColor } = newMapIn(mode).settings.tooltip;
+    // asHexString also reads named colors such as 'white'.
+    const ratio = colorManipulator.getContrastRatio(colorManipulator.asHexString(textColor), backgroundColor);
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('a new map in the light theme gets dark text', () => {
+    const t = createTheme({ colors: { mode: 'light' } });
+    const { textColor, backgroundColor } = newMapIn('light').settings.tooltip;
+    expect(backgroundColor).toBe(t.colors.background.canvas);
+    expect(colorManipulator.getLuminance(colorManipulator.asHexString(textColor))).toBeLessThan(0.2);
+  });
+
+  test('a new map in the dark theme keeps white text (control)', () => {
+    const { textColor } = newMapIn('dark').settings.tooltip;
+    expect(colorManipulator.asHexString(textColor).toLowerCase()).toBe('#ffffff');
+  });
+
+  test('a saved map keeps its saved tooltip colors in the light theme (no migration)', () => {
+    const saved = handleVersionedStateUpdates(getData(theme), theme);
+    saved.settings.tooltip.textColor = 'white';
+    saved.settings.tooltip.backgroundColor = '#F4F5F5';
+    const onChange = jest.fn();
+    const props = {
+      value: saved,
+      onChange,
+      context: { data: [] },
+      item: { settings: { placeholder: '' } },
+    } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
+    render(
+      <ThemeContext.Provider value={createTheme({ colors: { mode: 'light' } })}>
+        <WeathermapBuilder {...props} />
+      </ThemeContext.Provider>
+    );
+    expect(onChange).not.toHaveBeenCalled();
+    expect(saved.settings.tooltip.textColor).toBe('white');
+  });
 });

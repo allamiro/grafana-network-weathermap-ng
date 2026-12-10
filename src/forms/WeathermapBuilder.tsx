@@ -80,7 +80,9 @@ export const WeathermapBuilder = (props: Props) => {
       },
       tooltip: {
         fontSize: 9,
-        textColor: 'white',
+        // The text color that reads best on the default background, so a map
+        // created in the light theme gets dark text instead of white (T1).
+        textColor: theme.colors.getContrastText(theme.colors.background.canvas),
         backgroundColor: theme.colors.background.canvas,
         inboundColor: '#00cf00',
         outboundColor: '#fade2a',
