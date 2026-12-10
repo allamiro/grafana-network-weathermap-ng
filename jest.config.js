@@ -7,4 +7,7 @@ module.exports = {
   ...require('./.config/jest.config'),
   setupFiles: ['<rootDir>/jest-polyfills.js'],
   setupFilesAfterEnv: ['<rootDir>/jest-setup.js', 'jest-canvas-mock'],
+  // Agent tooling. .claude/worktrees/ holds whole checkouts of the repo, whose
+  // package.json and vendor/ packages collide in Jest's haste map.
+  modulePathIgnorePatterns: ['<rootDir>/.claude/', '<rootDir>/.agents/'],
 };
