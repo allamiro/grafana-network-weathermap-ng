@@ -32,8 +32,58 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  # Pull requests that only touch docs or the demo stack skip the build.
+  # That means Markdown outside src/ (CHANGELOG.md ships in the plugin zip,
+  # so it counts as code), the issue templates, and files under website/ and
+  # testing/ (the docker-compose demo) that nothing builds, lints or tests:
+  # JS/TS files eslint checks, the demo dashboards a unit test reads, and any
+  # testing/ file named in src/ or tests/ all count as code. Anything else, or
+  # an empty diff, runs the full job. Pushes and manual runs always run.
+  # Required checks must still report, so the jobs below are skipped by an
+  # `if:` (reported as passed), not by a paths filter (never reported). If this
+  # job fails, its output is empty and the checks run anyway.
+  changes:
+    name: Detect code changes (Test)
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          code=true
+          if [ "$EVENT" = "pull_request" ]; then
+            code=false
+            while IFS= read -r f; do
+              case "$f" in
+                src/* | CHANGELOG.md) code=true ;;
+                # Scripts eslint ignores (eslint.config.mjs) and nothing tests.
+                testing/scripts/* | website/scripts/* | website/docs/javascripts/*) ;;
+                # Any other JS/TS file is linted by npm run lint.
+                *.js | *.jsx | *.ts | *.tsx | *.mjs | *.cjs) code=true ;;
+                # Unit tests read demo dashboards (all_dashboards.json).
+                testing/grafana/dashboards/*) code=true ;;
+                # Any other testing/ file a test or src names is a fixture.
+                testing/*) git grep -qF -e "$(basename "$f")" -- src tests && code=true ;;
+                website/* | .github/ISSUE_TEMPLATE/* | *.md) ;;
+                *) code=true ;;
+              esac
+              # --no-renames: a file moved out of src/ lists its old path too.
+            done <<< "$(git -c core.quotePath=false diff --no-renames --name-only "$BASE...$HEAD")"
+          fi
+          echo "code=$code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   test:
     name: Test
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
