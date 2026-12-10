@@ -804,6 +804,81 @@ describe('down-link ✕ markers stay clear of value labels', () => {
     expect(markers.filter((m) => pills.some((p) => overlaps(m, p)))).toEqual([]);
   });
 
+  // Each link's badges, in drawing order: a link draws its badges in its own
+  // group, so the badges are grouped by their parent element.
+  const badgesPerLink = (): Box[][] => {
+    const perLink = new Map<Element, Box[]>();
+    screen.getAllByTestId('link-down-marker').forEach((g) => {
+      const c = g.querySelector('circle')!;
+      const r = num(c, 'r') + num(c, 'stroke-width') / 2;
+      const box = { x1: num(c, 'cx') - r, y1: num(c, 'cy') - r, x2: num(c, 'cx') + r, y2: num(c, 'cy') + r };
+      perLink.set(g.parentElement!, [...(perLink.get(g.parentElement!) ?? []), box]);
+    });
+    return [...perLink.values()];
+  };
+
+  // Parallel links between the same two nodes are drawn only a little apart,
+  // so badges at the same spot on each link touch: the WAN demo's
+  // CORE-A ↔ CORE-B pair showed its ✕s fused in pairs. Each link's badges
+  // step along their own third to clear the badges already drawn, and no
+  // link gives up a badge to do so.
+  test.each([2, 3])('%i parallel down links: no ✕ overlaps another link’s ✕', (count) => {
+    const links = Array.from({ length: count }, (): [string, string] => ['L', 'R']);
+    render(<WeathermapPanel {...downProps(buildMap({ L: [100, 300], R: [520, 300] }, links))} />);
+    const groups = badgesPerLink();
+    // Guard: every link is down and draws its own badges, all three of them.
+    expect(groups).toHaveLength(count);
+    expect(groups.map((g) => g.length)).toEqual(Array(count).fill(3));
+    const clashes = groups.flatMap((mine, i) =>
+      groups.slice(i + 1).flatMap((theirs) => mine.filter((m) => theirs.some((t) => overlaps(m, t))))
+    );
+    expect(clashes).toEqual([]);
+  });
+
+  // Avoiding another link's badges must never cost a badge. On a short
+  // parallel pair there is no spot in a third clear of the first link's
+  // badges; the second link then places its badges as if the first link's
+  // were not there (clear of labels and nodes only), as it did before
+  // parallel links avoided each other, instead of dropping its outer badges.
+  test('short parallel down links each keep all three badges', () => {
+    const links: Array<[string, string]> = [
+      ['L', 'R'],
+      ['L', 'R'],
+    ];
+    render(<WeathermapPanel {...downProps(buildMap({ L: [100, 300], R: [260, 300] }, links))} />);
+    const groups = badgesPerLink();
+    expect(groups).toHaveLength(2);
+    expect(groups.map((g) => g.length)).toEqual([3, 3]);
+  });
+
+  // Control: badges only step aside for another link's badges that are
+  // actually near. Two down links far apart, with value labels hidden, keep
+  // exactly their quarter, half and three-quarter spots.
+  test('well-separated down links keep their spots', () => {
+    const wm = buildMap({ L1: [100, 150], R1: [600, 150], L2: [100, 450], R2: [600, 450] }, [
+      ['L1', 'R1', Anchor.Right, Anchor.Left],
+      ['L2', 'R2', Anchor.Right, Anchor.Left],
+    ]);
+    wm.settings.layers = { valueLabels: false };
+    render(<WeathermapPanel {...downProps(wm)} />);
+    expect(screen.queryAllByTestId('link-value-label')).toHaveLength(0);
+    const groups = badgesPerLink();
+    expect(groups).toHaveLength(2);
+    groups.forEach((boxes, i) => {
+      const [a, z] = [`L${i + 1}`, `R${i + 1}`];
+      const [lx] = translate(screen.getByText(a, { selector: 'text' }).closest('g'));
+      const [rx] = translate(screen.getByText(z, { selector: 'text' }).closest('g'));
+      const halfL = (nodeBoxes(a)[0].x2 - nodeBoxes(a)[0].x1) / 2;
+      const halfR = (nodeBoxes(z)[0].x2 - nodeBoxes(z)[0].x1) / 2;
+      const stroke = wm.links[i].stroke;
+      const startA = lx + halfL - stroke / 2;
+      const startZ = rx - halfR + stroke / 2;
+      const xs = boxes.map((b) => (b.x1 + b.x2) / 2);
+      expect(xs).toHaveLength(3);
+      [0.25, 0.5, 0.75].forEach((t, k) => expect(xs[k]).toBeCloseTo(startA + (startZ - startA) * t, 5));
+    });
+  });
+
   test('a ✕ never lands on a node', () => {
     render(<WeathermapPanel {...downProps(buildMap({ UP: [300, 100], LOW: [300, 260] }, [['UP', 'LOW']]))} />);
     const nodes = [...nodeBoxes('UP'), ...nodeBoxes('LOW')];
