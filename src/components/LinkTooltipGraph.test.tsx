@@ -1,5 +1,14 @@
 import React from 'react';
-import { dateTime, FieldType, getTimeZone, LoadingState, PanelData, toDataFrame } from '@grafana/data';
+import {
+  createTheme,
+  dateTime,
+  FieldType,
+  getTimeZone,
+  LoadingState,
+  PanelData,
+  ThemeContext,
+  toDataFrame,
+} from '@grafana/data';
 import * as grafanaUi from '@grafana/ui';
 import { render } from '@testing-library/react';
 import { LinkTooltipGraph } from './LinkTooltipGraph';
@@ -90,5 +99,95 @@ describe('LinkTooltipGraph', () => {
     } finally {
       timeSeriesSpy.mockRestore();
     }
+  });
+
+  // #492: the tooltip draws its own background (settings.backgroundColor,
+  // black by default), but Grafana paints the graph's axis labels in the
+  // dashboard theme's text colour. In the light theme that is dark grey on
+  // black, so the time axis looked empty. Both axes must use the tooltip's
+  // text colour, while Grafana's hover readout keeps the dashboard theme.
+  describe('axis label colour (#492)', () => {
+    const lightTheme = createTheme({ colors: { mode: 'light' } });
+
+    const renderGraph = (textColor: string | undefined, theme = lightTheme) => {
+      const frame = toDataFrame({
+        name: 'Traffic',
+        refId: 'Traffic',
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1000, 2000] },
+          { name: 'value', type: FieldType.number, values: [10, 20], labels: { metric: 'in' } },
+          { name: 'value', type: FieldType.number, values: [30, 40], labels: { metric: 'out' } },
+        ],
+      });
+      const timeRange = { from: dateTime(1000), to: dateTime(2000), raw: { from: 'now-1h', to: 'now' } };
+      const data: PanelData = { state: LoadingState.Done, series: [frame], timeRange };
+
+      let tooltipConfig: any;
+      let tooltipThemeText: string | undefined;
+      const tooltipSpy = jest.spyOn(grafanaUi, 'TooltipPlugin').mockImplementation((props: any) => {
+        tooltipConfig = props.config;
+        tooltipThemeText = grafanaUi.useTheme2().colors.text.primary;
+        return null;
+      });
+      try {
+        render(
+          <ThemeContext.Provider value={theme}>
+            <LinkTooltipGraph
+              data={data}
+              queryA="value out"
+              queryZ="value in"
+              timeRange={timeRange}
+              timeZone={getTimeZone()}
+              settings={
+                {
+                  textColor,
+                  backgroundColor: 'black',
+                  inboundColor: '#00cf00',
+                  outboundColor: '#fade2a',
+                  fontSize: 10,
+                  scaleToBandwidth: false,
+                } as any
+              }
+              bandwidth={1000}
+              units="bps"
+              inboundLabel="In"
+              outboundLabel="Out"
+            />
+          </ThemeContext.Provider>
+        );
+      } finally {
+        tooltipSpy.mockRestore();
+      }
+      expect(tooltipConfig).toBeDefined();
+      const axes: Array<{ scale: string; stroke: unknown; show: boolean }> = tooltipConfig.getConfig().axes;
+      return { axes, tooltipThemeText };
+    };
+
+    test('time and value axis labels use the tooltip text colour, not the theme text colour', () => {
+      const { axes, tooltipThemeText } = renderGraph('white');
+
+      const timeAxis = axes.find((a) => a.scale === 'x');
+      const valueAxes = axes.filter((a) => a.scale !== 'x');
+      expect(timeAxis).toBeDefined();
+      expect(timeAxis!.show).toBe(true);
+      expect(timeAxis!.stroke).toBe('white');
+      expect(valueAxes.length).toBeGreaterThan(0);
+      valueAxes.forEach((a) => expect(a.stroke).toBe('white'));
+
+      // Grafana's own hover readout still follows the dashboard theme.
+      expect(tooltipThemeText).toBe(lightTheme.colors.text.primary);
+    });
+
+    test('a custom tooltip text colour is used as is', () => {
+      const darkTheme = createTheme({ colors: { mode: 'dark' } });
+      const { axes, tooltipThemeText } = renderGraph('#ff00ff', darkTheme);
+      axes.forEach((a) => expect(a.stroke).toBe('#ff00ff'));
+      expect(tooltipThemeText).toBe(darkTheme.colors.text.primary);
+    });
+
+    test('without a tooltip text colour the axes keep the theme text colour', () => {
+      const { axes } = renderGraph(undefined);
+      axes.forEach((a) => expect(a.stroke).toBe(lightTheme.colors.text.primary));
+    });
   });
 });
