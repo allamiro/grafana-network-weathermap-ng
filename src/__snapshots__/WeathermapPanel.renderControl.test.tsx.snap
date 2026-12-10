@@ -1172,11 +1172,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
-  >
-    Thu Jan 01 1970 00:00:02 GMT+0000
-  </div>
-  <div
     css="position: absolute; bottom: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background-color: #22252b; border-top: 1px solid rgba(204, 204, 220, 0.12);"
     data-testid="weathermap-timeline"
   >
@@ -1196,6 +1191,11 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
         Live
       </span>
     </button>
+    <span
+      css="position: absolute; bottom: 100%; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    >
+      Thu Jan 01 1970 00:00:02 GMT+0000
+    </span>
   </div>
 </div>
 `;
