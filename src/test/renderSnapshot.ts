@@ -66,6 +66,12 @@ const emotionRules = (): Map<string, string[]> => {
   return rules;
 };
 
+// The panel prefixes its SVG paint-server ids (gradients, grid pattern) with a
+// per-instance id, e.g. wm-1-r3-grad-a-<link>, so repeated panels keep their
+// own. The useId part depends on render order, so it never goes into a
+// snapshot or an expectation: strip it back to grad-a-<link> / smallGrid.
+export const stripSvgIdPrefix = (s: string) => s.replace(/wm-[\w-]+?-(grad-[az]-|smallGrid\b)/g, '$1');
+
 // A detached copy of `root` for toMatchSnapshot: emotion classes become a
 // `css` attribute holding their declarations, whitespace inside coordinate
 // attributes is collapsed, Grafana's labelled classes keep only their label,
@@ -80,7 +86,8 @@ export const normalizeRender = (root: Element, { omit = [] as string[] } = {}): 
   const elements = [clone, ...Array.from(clone.querySelectorAll('*'))];
   elements.forEach((el) => {
     Array.from(el.attributes).forEach((attr) => {
-      const spaced = COORDINATE_ATTRIBUTES.has(attr.name) ? attr.value.replace(/\s+/g, ' ').trim() : attr.value;
+      const raw = stripSvgIdPrefix(attr.value);
+      const spaced = COORDINATE_ATTRIBUTES.has(attr.name) ? raw.replace(/\s+/g, ' ').trim() : raw;
       const value = spaced.replace(UUID, (id) => {
         if (!ids.has(id)) {
           ids.set(id, `<id-${ids.size + 1}>`);
@@ -139,8 +146,8 @@ export const scaleFacts = (container: Element) => {
   const legend = container.querySelector('[data-testid="color-scale"]');
   return {
     links: q('link').map((g) => ({
-      strokes: Array.from(g.querySelectorAll('polyline')).map((p) => p.getAttribute('stroke')),
-      arrows: Array.from(g.querySelectorAll('polygon')).map((p) => p.getAttribute('fill')),
+      strokes: Array.from(g.querySelectorAll('polyline')).map((p) => stripSvgIdPrefix(p.getAttribute('stroke') ?? '')),
+      arrows: Array.from(g.querySelectorAll('polygon')).map((p) => stripSvgIdPrefix(p.getAttribute('fill') ?? '')),
     })),
     labels: q('link-value-label').map((g) => g.querySelector('text')!.textContent),
     legend: legend && {

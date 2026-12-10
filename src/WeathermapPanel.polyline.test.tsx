@@ -499,7 +499,7 @@ describe('gradient coloring on bent links (#336)', () => {
     });
 
   const stopsOf = (container: HTMLElement, which: 'a' | 'z' = 'a') =>
-    Array.from(container.querySelectorAll(`linearGradient[id^="grad-${which}-"] stop`)).map((s) => ({
+    Array.from(container.querySelectorAll(`linearGradient[id*="-grad-${which}-"] stop`)).map((s) => ({
       offset: s.getAttribute('offset') ?? '',
       color: s.getAttribute('stop-color') ?? '',
     }));
@@ -560,7 +560,7 @@ describe('gradient coloring on bent links (#336)', () => {
       wm.links[0].linkOffset = 20;
     });
     const axis = (c: HTMLElement) => {
-      const g = c.querySelector('linearGradient[id^="grad-a-"]')!;
+      const g = c.querySelector('linearGradient[id*="-grad-a-"]')!;
       return { y1: Number(g.getAttribute('y1')), y2: Number(g.getAttribute('y2')) };
     };
     const before = axis(plain.container);

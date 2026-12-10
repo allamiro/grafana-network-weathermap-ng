@@ -605,7 +605,7 @@ test('Gradient color applies to link arrow tips (issue #283)', () => {
   expect(arrows.length).toBeGreaterThan(0);
   // Arrow heads must be painted with the gradient, not a solid color, so the
   // gradient continues smoothly to the tips.
-  expect(arrows.every((p) => (p.getAttribute('fill') || '').startsWith('url(#grad'))).toBe(true);
+  expect(arrows.every((p) => /^url\(#.+-grad-[az]-/.test(p.getAttribute('fill') || ''))).toBe(true);
 });
 
 test('Arrow tips use a solid color when gradient is off', () => {
@@ -620,7 +620,7 @@ test('Arrow tips use a solid color when gradient is off', () => {
   const { container } = render(<WeathermapPanel {...testProps} />);
   const arrows = Array.from(container.querySelectorAll('polygon'));
   expect(arrows.length).toBeGreaterThan(0);
-  expect(arrows.some((p) => (p.getAttribute('fill') || '').startsWith('url(#grad'))).toBe(false);
+  expect(arrows.some((p) => (p.getAttribute('fill') || '').startsWith('url(#'))).toBe(false);
 });
 
 // DOCUMENT_POSITION_FOLLOWING = 4 (avoids colliding with the imported `Node` type).
@@ -1621,7 +1621,7 @@ describe('link rendering regressions (audit)', () => {
     return { x, y };
   };
   const gradientEnds = (container: HTMLElement, id: string) => {
-    const g = container.querySelector(`#${id}`)!;
+    const g = container.querySelector(`[id$="-${id}"]`)!;
     expect(g).not.toBeNull();
     return {
       start: { x: Number(g.getAttribute('x1')), y: Number(g.getAttribute('y1')) },
@@ -1766,7 +1766,7 @@ describe('link rendering regressions (audit)', () => {
 
     const { container } = render(<WeathermapPanel {...testProps} />);
     const stops = () =>
-      Array.from(container.querySelectorAll(`#grad-a-${weathermap.links[0].id} stop`)).map((s) =>
+      Array.from(container.querySelectorAll(`[id$="-grad-a-${weathermap.links[0].id}"] stop`)).map((s) =>
         s.getAttribute('stop-color')
       );
     const before = stops();

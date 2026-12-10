@@ -248,7 +248,7 @@ describe('render control: existing maps render exactly as before (#469, #470)', 
     const { container } = render(<WeathermapPanel {...panelProps(wm)} />);
 
     const gradient = (id: string) =>
-      Array.from(container.querySelectorAll(`#${id} stop`)).map((s) => s.getAttribute('stop-color'));
+      Array.from(container.querySelectorAll(`[id$="-${id}"] stop`)).map((s) => s.getAttribute('stop-color'));
     expect(gradient('grad-a-control-link-0')).toEqual(['#333333', '#111111']);
     expect(gradient('grad-z-control-link-0')).toEqual(['#333333', '#111111']);
     expect(gradient('grad-a-control-link-1')).toEqual(['#444444', '#111111']);
@@ -521,7 +521,7 @@ describe('render control: existing maps render exactly as before (#469, #470)', 
     const { container } = render(<WeathermapPanel {...panelProps(wm)} />);
 
     const stops = (id: string) =>
-      Array.from(container.querySelectorAll(`#${id} stop`)).map((s) => [
+      Array.from(container.querySelectorAll(`[id$="-${id}"] stop`)).map((s) => [
         s.getAttribute('offset'),
         s.getAttribute('stop-color'),
       ]);

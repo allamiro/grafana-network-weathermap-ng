@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useState, useRef, useMemo } from 'react';
 import {
   dateTimeForTimeZone,
   dateTimeFormat,
@@ -105,7 +105,7 @@ const linkBlinkAnimation = keyframes`
 `;
 
 // Calculate node position, width, etc.
-function generateDrawnNode(d: Node, i: number, wm: Weathermap): DrawnNode {
+function generateDrawnNode(d: Node, i: number, wm: Weathermap, interpolate: (s: string) => string): DrawnNode {
   let toReturn: DrawnNode = { ...d } as DrawnNode;
   toReturn.index = i;
   // Saved positions are hostile input (#339): a missing or null position used
@@ -118,15 +118,14 @@ function generateDrawnNode(d: Node, i: number, wm: Weathermap): DrawnNode {
   toReturn.y = posY;
 
   // Resolve Grafana template variables ($var) at draw time
-  const tmplSrv = getTemplateSrv();
   if (toReturn.label !== undefined) {
-    toReturn.label = tmplSrv?.replace(toReturn.label) ?? toReturn.label;
+    toReturn.label = interpolate(toReturn.label);
   }
   if (toReturn.statusQuery) {
-    toReturn.statusQuery = tmplSrv?.replace(toReturn.statusQuery) ?? toReturn.statusQuery;
+    toReturn.statusQuery = interpolate(toReturn.statusQuery);
   }
   if (toReturn.dashboardLink) {
-    toReturn.dashboardLink = tmplSrv?.replace(toReturn.dashboardLink) ?? toReturn.dashboardLink;
+    toReturn.dashboardLink = interpolate(toReturn.dashboardLink);
   }
 
   toReturn.labelWidth = measureText(
@@ -165,6 +164,19 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const timeZone = getTimeZone({ timeZone: props.timeZone });
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
+  // Template variables resolve through the panel's own replaceVariables: it
+  // carries the panel's scoped variables, so each copy of a repeated panel
+  // gets its own value. The global template service only knows the
+  // dashboard-wide value. It stays as the fallback for hosts without one.
+  const { replaceVariables } = props;
+  const interpolate = (s: string): string =>
+    replaceVariables ? replaceVariables(s) : (getTemplateSrv()?.replace(s) ?? s);
+  // SVG ids are global to the page. Repeated or duplicated panels carry the
+  // same link ids, so without a per-panel prefix one panel's url(#…) paints
+  // with another panel's gradient or grid pattern.
+  const reactId = useId();
+  const svgIdPrefix = `wm-${props.id}-${reactId.replace(/[^A-Za-z0-9_-]/g, '')}`;
+  const svgId = (name: string) => `${svgIdPrefix}-${name}`;
   // Render from a normalized — and, when the saved schema is older or the map
   // is partial, locally migrated — copy, so the first render is already safe
   // even before the migrated options are persisted below.
@@ -394,7 +406,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const [nodes, setNodes] = useState(
     wm
       ? wm.nodes.map((d, i) => {
-          return generateDrawnNode(d, i, wm);
+          return generateDrawnNode(d, i, wm, interpolate);
         })
       : []
   );
@@ -555,22 +567,19 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     toReturn.index = i;
 
     // Resolve Grafana template variables ($var) in all query and link strings
-    const tmplSrv = getTemplateSrv();
     (['A', 'Z'] as const).forEach((side) => {
       if (toReturn.sides[side].bandwidthQuery) {
-        toReturn.sides[side].bandwidthQuery =
-          tmplSrv?.replace(toReturn.sides[side].bandwidthQuery!) ?? toReturn.sides[side].bandwidthQuery;
+        toReturn.sides[side].bandwidthQuery = interpolate(toReturn.sides[side].bandwidthQuery!);
       }
       if (toReturn.sides[side].query) {
-        toReturn.sides[side].query = tmplSrv?.replace(toReturn.sides[side].query!) ?? toReturn.sides[side].query;
+        toReturn.sides[side].query = interpolate(toReturn.sides[side].query!);
       }
       if (toReturn.sides[side].dashboardLink) {
-        toReturn.sides[side].dashboardLink =
-          tmplSrv?.replace(toReturn.sides[side].dashboardLink) ?? toReturn.sides[side].dashboardLink;
+        toReturn.sides[side].dashboardLink = interpolate(toReturn.sides[side].dashboardLink);
       }
     });
     if (toReturn.statusQuery) {
-      toReturn.statusQuery = tmplSrv?.replace(toReturn.statusQuery) ?? toReturn.statusQuery;
+      toReturn.statusQuery = interpolate(toReturn.statusQuery);
     }
 
     const linkValueFormatter = getlinkValueFormatter(
@@ -831,7 +840,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     if (wm) {
       setNodes(
         wm.nodes.map((d, i) => {
-          return generateDrawnNode(d, i, wm);
+          return generateDrawnNode(d, i, wm, interpolate);
         })
       );
     }
@@ -2223,7 +2232,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           <defs>
             {wm.settings.panel.grid.enabled && (
               <pattern
-                id="smallGrid"
+                id={svgId('smallGrid')}
                 width={wm.settings.panel.grid.size}
                 height={wm.settings.panel.grid.size}
                 patternUnits="userSpaceOnUse"
@@ -2263,7 +2272,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 return (
                   <React.Fragment key={d.id}>
                     <linearGradient
-                      id={`grad-a-${d.id}`}
+                      id={svgId(`grad-a-${d.id}`)}
                       x1={d.lineStartA.x}
                       y1={d.lineStartA.y}
                       x2={d.lineStartZ.x}
@@ -2273,7 +2282,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       {renderStops('a')}
                     </linearGradient>
                     <linearGradient
-                      id={`grad-z-${d.id}`}
+                      id={svgId(`grad-z-${d.id}`)}
                       x1={d.lineStartA.x}
                       y1={d.lineStartA.y}
                       x2={d.lineStartZ.x}
@@ -2341,7 +2350,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   }
                   width={wm.settings.panel.panelSize.width * Math.pow(1.2, renderedZoomScale) * 4}
                   height={wm.settings.panel.panelSize.height * Math.pow(1.2, renderedZoomScale) * 4}
-                  fill="url(#smallGrid)"
+                  fill={`url(#${svgId('smallGrid')})`}
                 />
               </>
             ) : (
@@ -2391,7 +2400,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         d.isDown
                           ? d.statusDownColor || '#d32f2f'
                           : wm.settings.link.gradientColor
-                            ? `url(#grad-a-${d.id})`
+                            ? `url(#${svgId(`grad-a-${d.id}`)})`
                             : getSideColor(d.sides.A)
                       }
                       strokeDasharray={d.isDown ? '8 4' : undefined}
@@ -2447,7 +2456,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                             d.isDown
                               ? d.statusDownColor || '#d32f2f'
                               : wm.settings.link.gradientColor
-                                ? `url(#grad-a-${d.id})`
+                                ? `url(#${svgId(`grad-a-${d.id}`)})`
                                 : getSideColor(d.sides.A)
                           }
                           onMouseMove={(e) => {
@@ -2469,7 +2478,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                                 d.isDown
                                   ? d.statusDownColor || '#d32f2f'
                                   : wm.settings.link.gradientColor
-                                    ? `url(#grad-z-${d.id})`
+                                    ? `url(#${svgId(`grad-z-${d.id}`)})`
                                     : getSideColor(d.sides.Z)
                               }
                               strokeDasharray={d.isDown ? '8 4' : undefined}
@@ -2510,7 +2519,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                                 d.isDown
                                   ? d.statusDownColor || '#d32f2f'
                                   : wm.settings.link.gradientColor
-                                    ? `url(#grad-z-${d.id})`
+                                    ? `url(#${svgId(`grad-z-${d.id}`)})`
                                     : getSideColor(d.sides.Z)
                               }
                               onMouseMove={(e) => {
