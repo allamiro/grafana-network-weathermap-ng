@@ -49,8 +49,9 @@ jobs:
           fi
           # Anything that changes the built plugin, not just the E2E suite (#227):
           # source, build config, dependencies (lockfile, patches/, vendor/),
-          # the suite itself and this workflow.
-          if git diff --name-only "$BASE...$HEAD" | grep -qE '^(src/|\.config/|package\.json$|package-lock\.json$|patches/|vendor/|tsconfig\.json$|tests/|playwright\.config\.ts$|\.github/workflows/e2e\.yml$)'; then
+          # the suite itself and this workflow. --no-renames: a file moved out
+          # of src/ lists its old path too.
+          if git -c core.quotePath=false diff --no-renames --name-only "$BASE...$HEAD" | grep -qE '^(src/|\.config/|package\.json$|package-lock\.json$|patches/|vendor/|tsconfig\.json$|tests/|playwright\.config\.ts$|\.github/workflows/e2e\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
