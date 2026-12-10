@@ -1211,6 +1211,50 @@ export function sanitizeUrl(raw: string | undefined | null): string {
   return isSafeUrl(trimmed) ? trimmed : '';
 }
 
+// Color shapes accepted where a saved color is written into an Emotion `css`
+// rule. None of them can contain `;`, `{`, `}`, quotes or a comment, so a saved
+// value can never close the rule and style the rest of the page.
+const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const CSS_FUNCTION_COLOR = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([\w\s.,%/+-]*\)$/i;
+// CSS color keywords (red, transparent, currentColor) and Grafana palette
+// names (dark-red). A word that is not a color stays ignored by the browser,
+// exactly as before.
+const CSS_COLOR_KEYWORD = /^[a-z]+(?:-[a-z]+)*$/i;
+
+/**
+ * A saved color that is safe to put in a `css` template: the value itself when
+ * it is a hex, rgb()/hsl()-style or named color, otherwise `fallback`.
+ */
+export function safeCssColor(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') {
+    return fallback;
+  }
+  const trimmed = value.trim();
+  if (CSS_HEX_COLOR.test(trimmed) || CSS_FUNCTION_COLOR.test(trimmed) || CSS_COLOR_KEYWORD.test(trimmed)) {
+    return value;
+  }
+  return fallback;
+}
+
+// A plain number with an optional `px`. Written so that no two parts can match
+// the same digits: a long digit run must not make the check backtrack.
+const CSS_NUMBER = /^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?(?:px)?\s*$/i;
+
+/**
+ * A saved size or position that is safe to put in a `css` template: a finite
+ * number (a numeric string, with or without `px`, is read as its number),
+ * otherwise `fallback`.
+ */
+export function safeCssNumber(value: unknown, fallback: number): number {
+  if (typeof value === 'number') {
+    return finiteOrFallback(value, fallback);
+  }
+  if (typeof value === 'string' && CSS_NUMBER.test(value)) {
+    return finiteOrFallback(parseFloat(value), fallback);
+  }
+  return fallback;
+}
+
 /**
  * Insert a VIA (intermediate waypoint) into a link by the connection-node
  * mechanism: the link A<->B is split into A<->C and C<->B, where C is a new
