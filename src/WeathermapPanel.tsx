@@ -1843,16 +1843,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   })();
 
   if (wm) {
+    const reducedMotion =
+      (wm.settings.animation?.respectReducedMotion ?? true) &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     // Whether traffic-flow particles/down-markers are actually being painted
     // this render — the same gates the particle layer applies below. The
     // built-in legend keys off this so it never advertises "moving dots" while
     // animation is paused (reduced motion, edit mode, or timeline scrubbing).
     const animationActive = (() => {
       const anim = wm.settings.animation;
-      const reducedMotion =
-        (anim?.respectReducedMotion ?? true) &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const paused =
         reducedMotion || ((anim?.pauseInEditMode ?? true) && isEditMode) || (useTimeline && effectiveScrub !== null);
       if (paused) {
@@ -2446,9 +2447,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       }}
                       style={{
                         ...(d.sides.A.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}),
-                        ...(d.isDown && d.statusBlink
+                        ...(!reducedMotion && d.isDown && d.statusBlink
                           ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
-                          : wm.settings.link.flowAnimation?.enabled
+                          : !reducedMotion && wm.settings.link.flowAnimation?.enabled
                             ? {
                                 strokeDasharray: '10 5',
                                 animation: `${linkFlowForwardAnimation} ${wm.settings.link.flowAnimation.speed}s linear infinite`,
@@ -2524,9 +2525,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                               }}
                               style={{
                                 ...(d.sides.Z.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}),
-                                ...(d.isDown && d.statusBlink
+                                ...(!reducedMotion && d.isDown && d.statusBlink
                                   ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
-                                  : wm.settings.link.flowAnimation?.enabled
+                                  : !reducedMotion && wm.settings.link.flowAnimation?.enabled
                                     ? {
                                         strokeDasharray: '10 5',
                                         animation: `${linkFlowForwardAnimation} ${wm.settings.link.flowAnimation.speed}s linear infinite`,

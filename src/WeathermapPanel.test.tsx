@@ -1317,6 +1317,47 @@ const animationSetup = (
   return testProps;
 };
 
+describe('legacy animations respect reduced motion', () => {
+  const originalMatchMedia = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+  });
+
+  test.each([
+    ['blink', true, undefined, false],
+    ['flow', true, undefined, false],
+    ['blink', true, true, false],
+    ['flow', true, true, false],
+    ['blink', true, false, true],
+    ['flow', true, false, true],
+    ['blink', false, undefined, true],
+    ['flow', false, undefined, true],
+  ] as const)('%s: reduced motion %s, respect %s, animated %s', (kind, matches, respectReducedMotion, animated) => {
+    window.matchMedia = jest.fn().mockReturnValue({ matches });
+    // Legacy animation has its own switch; the particle master switch stays off.
+    const testProps = animationSetup({ enabled: false, respectReducedMotion });
+    const wm = testProps.options.weathermap;
+    if (kind === 'blink') {
+      wm.links[0].statusQuery = 'missing status';
+      wm.links[0].statusBlink = true;
+    } else {
+      wm.settings.link.flowAnimation = { enabled: true, speed: 2 };
+    }
+    render(<WeathermapPanel {...testProps} />);
+
+    const lines = screen.getByTestId('link').querySelectorAll('polyline');
+    expect(lines).toHaveLength(2);
+    lines.forEach((line) => {
+      expect(Boolean(line.style.animation)).toBe(animated);
+      if (kind === 'blink') {
+        // Motion preferences never remove the static down indication.
+        expect(line.getAttribute('stroke-dasharray')).toBe('8 4');
+      }
+    });
+    expect(screen.queryAllByTestId('link-anim-dot')).toHaveLength(0);
+  });
+});
+
 test('animation is fully off by default (#264)', () => {
   render(<WeathermapPanel {...animationSetup()} />);
   expect(screen.queryAllByTestId('link-anim-dot')).toHaveLength(0);
