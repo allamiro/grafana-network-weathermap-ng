@@ -1,6 +1,6 @@
-import React, { memo } from 'react';
-import { DataFrame, Field, FieldType, PanelData, TimeRange } from '@grafana/data';
-import { LegendDisplayMode, TimeSeries, TooltipDisplayMode, TooltipPlugin } from '@grafana/ui';
+import React, { memo, useMemo } from 'react';
+import { DataFrame, Field, FieldType, GrafanaTheme2, PanelData, ThemeContext, TimeRange } from '@grafana/data';
+import { LegendDisplayMode, TimeSeries, TooltipDisplayMode, TooltipPlugin, useTheme2 } from '@grafana/ui';
 import { TooltipOptions } from '../types';
 import { formatValueText, getTimeField, getUnitFormatter, getValueSeries } from '../utils';
 
@@ -22,6 +22,14 @@ const getlinkGraphFormatter =
   (v: any): string =>
     formatValueText(getUnitFormatter(fmt_id)(v));
 
+// Grafana draws the axis labels in the theme's text colour, but the graph sits
+// on the tooltip's own background (black by default): in the light theme the
+// labels were dark grey on black and the time axis looked empty (#492). The
+// time axis has no colour option (tweakAxis only reaches value axes), so the
+// chart gets a copy of the theme whose text colour is the tooltip's.
+const withAxisTextColor = (theme: GrafanaTheme2, textColor: string | undefined): GrafanaTheme2 =>
+  textColor ? { ...theme, colors: { ...theme.colors, text: { ...theme.colors.text, primary: textColor } } } : theme;
+
 // Cursor position belongs to the tooltip wrapper. Keep the chart's inputs
 // independent of it so pointer movement cannot rebuild Grafana's plot (#365).
 export const LinkTooltipGraph = memo(function LinkTooltipGraph({
@@ -36,6 +44,9 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
   inboundLabel,
   outboundLabel,
 }: Props) {
+  const theme = useTheme2();
+  // Memoised: <TimeSeries> rebuilds its plot whenever its theme changes.
+  const chartTheme = useMemo(() => withAxisTextColor(theme, settings.textColor), [theme, settings.textColor]);
   // Depend on the data snapshot, too: a refresh can reuse its series array.
   const { series } = data;
   // Tooltip graph series: one slim frame (time + value field) per value series
@@ -90,7 +101,8 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
   }
 
   return (
-    <React.Fragment>
+    // The legend row below uses only inline colours, so it is unaffected.
+    <ThemeContext.Provider value={chartTheme}>
       <TimeSeries
         width={250}
         height={100}
@@ -143,19 +155,23 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
             return opts;
           }
           opts.formatValue = getlinkGraphFormatter(units);
+          if (settings.textColor) {
+            opts.color = settings.textColor;
+          }
           return opts;
         }}
       >
         {(config, alignedDataFrame) => {
           return (
-            <>
+            // Grafana's hover readout keeps the dashboard theme.
+            <ThemeContext.Provider value={theme}>
               <TooltipPlugin
                 config={config}
                 data={alignedDataFrame}
                 mode={TooltipDisplayMode.Multi}
                 timeZone={timeZone}
               />
-            </>
+            </ThemeContext.Provider>
           );
         }}
       </TimeSeries>
@@ -187,6 +203,6 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
           {outboundLabel}
         </div>
       </div>
-    </React.Fragment>
+    </ThemeContext.Provider>
   );
 });
