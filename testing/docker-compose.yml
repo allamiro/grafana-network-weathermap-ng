@@ -7,18 +7,18 @@ services:
         # Zabbix datasource app for the multi-datasource demo (#256).
         GF_INSTALL_PLUGINS: alexanderzobnin-zabbix-app
     ports:
-      - 3101:3000
+      - 127.0.0.1:3101:3000
     volumes:
       - ../dist:/var/lib/grafana-plugins/tamirsuliman-weathermap-panel
     environment:
       - GF_APP_MODE=development
       - GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS=tamirsuliman-weathermap-panel
   prometheus:
-    image: prom/prometheus
+    image: prom/prometheus:v3.16.0
     volumes:
       - ./exporter/prometheus.yml:/etc/prometheus/prometheus.yml
     ports:
-      - 9090:9090
+      - 127.0.0.1:9090:9090
   exporter:
     build:
       context: exporter
@@ -26,14 +26,14 @@ services:
     ports:
       # Published so the browser can load the background images served by the
       # exporter (floor-plan and world-map demo dashboards).
-      - 8080:8080
+      - 127.0.0.1:8080:8080
   # Multi-datasource demos (#253): the same simulated metrics flow into
   # InfluxDB and Elasticsearch via the bridge, so the per-datasource
   # dashboards render the identical map from identical numbers.
   influxdb:
     image: influxdb:2.7
     ports:
-      - 8086:8086
+      - 127.0.0.1:8086:8086
     environment:
       - DOCKER_INFLUXDB_INIT_MODE=setup
       - DOCKER_INFLUXDB_INIT_USERNAME=wm
@@ -44,7 +44,7 @@ services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
     ports:
-      - 9200:9200
+      - 127.0.0.1:9200:9200
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
@@ -59,23 +59,23 @@ services:
       - POSTGRES_PASSWORD=zabbix
       - POSTGRES_DB=zabbix
   zabbix-server:
-    image: zabbix/zabbix-server-pgsql:alpine-7.0-latest
+    image: zabbix/zabbix-server-pgsql:alpine-7.0.32
     depends_on:
       - zabbix-db
     ports:
-      - 10051:10051
+      - 127.0.0.1:10051:10051
     environment:
       - DB_SERVER_HOST=zabbix-db
       - POSTGRES_USER=zabbix
       - POSTGRES_PASSWORD=zabbix
       - POSTGRES_DB=zabbix
   zabbix-web:
-    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.0-latest
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.0.32
     depends_on:
       - zabbix-server
     ports:
       # 8080 belongs to the exporter; Zabbix UI/API on 8081.
-      - 8081:8080
+      - 127.0.0.1:8081:8080
     environment:
       - DB_SERVER_HOST=zabbix-db
       - POSTGRES_USER=zabbix
@@ -93,7 +93,7 @@ services:
   postgres-wm:
     image: postgres:16-alpine
     ports:
-      - 5432:5432
+      - 127.0.0.1:5432:5432
     environment:
       - POSTGRES_USER=wm
       - POSTGRES_PASSWORD=wm
@@ -101,7 +101,7 @@ services:
   mysql-wm:
     image: mysql:8.0
     ports:
-      - 3306:3306
+      - 127.0.0.1:3306:3306
     # InnoDB native AIO is unsupported on some overlayfs/host kernels; disable
     # it and keep the buffer pool small for the demo.
     command:
@@ -118,7 +118,7 @@ services:
   graphite:
     image: graphiteapp/graphite-statsd:1.1.10-5
     ports:
-      - 8180:80
+      - 127.0.0.1:8180:80
     # Carbon registers each new series' tags with graphite-web (port 8080 in
     # the container). If the bridge writes before graphite-web is up, that
     # registration fails and carbon only retries after 100 more updates, so the
