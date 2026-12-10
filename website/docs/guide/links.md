@@ -161,7 +161,7 @@ Give a link a **Status Query** so it can render as *down*:
 - When the status value is `0` or absent, the link uses a configurable **down color** and a **dashed** stroke.
 - Optional **blink** animation draws attention to down links.
 - While down, status rendering overrides gradient/flow-animation.
-- When [traffic animation](animation.md#down-links) is enabled for the link, a down status also replaces the moving dots with static **✕ badges** and labels both sides **DOWN**.
+- Both sides are labelled **DOWN** instead of a stale throughput, and three static **✕ badges** mark the link, with or without [traffic animation](animation.md#down-links). On an animated link they take the place of the moving dots.
 
 ---
 

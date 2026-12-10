@@ -132,8 +132,8 @@ Give a link a [**Status Query**](links.md#link-status-up-down). When it resolves
 - traffic cannot flow, so the dots are replaced by **three static ✕ badges** along the link (neutral disc + down-colored ring + contrast glyph — deliberately distinct from the red end of the utilization ramp),
 - both side labels read **DOWN** instead of a stale throughput number (the hover tooltip still shows the real series and its history so you can see the moment of collapse).
 
-!!! note "The DOWN treatment is part of animation"
-    The static ✕ markers **and** the DOWN labels only apply to links that participate in animation (panel switch on, or per-link *Enabled*). A map that never enables animation keeps its existing down-link rendering (dashed line + last value) unchanged.
+!!! note "The down state doesn't need animation"
+    The dashed line, the ✕ badges and the DOWN labels are static, so a link with a Status Query shows them whether animation is on or off. Animation only adds the moving dots on links that are up. The ✕ badges are left out in edit mode, and, on a link with animation on, while animation is paused (reduced motion, timeline scrubbing); DOWN still shows.
 
 ### Legend
 

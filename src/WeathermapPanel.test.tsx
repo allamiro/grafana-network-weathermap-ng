@@ -1374,7 +1374,7 @@ test('a down link shows static ✕ markers instead of dots when animation is on 
   markers.forEach((m) => expect(m.querySelector('animateMotion')).toBeNull());
 });
 
-test('down markers only appear when animation is enabled for the link (#273)', () => {
+test('down markers are static and also appear without animation', () => {
   const testProps = animationSetup(); // no animation block at all
   const weathermap = testProps.options.weathermap;
   weathermap.links[0].statusQuery = 'link status';
@@ -1389,7 +1389,10 @@ test('down markers only appear when animation is enabled for the link (#273)', (
   );
 
   render(<WeathermapPanel {...testProps} />);
-  expect(screen.queryAllByTestId('link-down-marker')).toHaveLength(0);
+  // The down state no longer depends on animation: the same three static
+  // markers, and no moving dots.
+  expect(screen.getAllByTestId('link-down-marker')).toHaveLength(3);
+  expect(screen.queryAllByTestId('link-anim-dot')).toHaveLength(0);
 });
 
 test('animation legend renders only while animation is active (#273)', () => {
@@ -1438,12 +1441,11 @@ test('a down link labels both sides DOWN instead of stale throughput (#273)', ()
   expect(screen.getAllByText('DOWN')).toHaveLength(2);
 });
 
-test('a down link WITHOUT animation keeps its throughput label (no DOWN relabel) (#273)', () => {
-  // Regression guard: the DOWN relabel is part of the opt-in animation
-  // treatment. A map that never enables animation (no settings.animation
-  // block, no per-link override) must render down links exactly as before —
-  // the last resolved value, not "DOWN". Existing status-query users upgrade
-  // with zero visible change.
+test('a down link WITHOUT animation is also labelled DOWN', () => {
+  // The DOWN relabel used to be part of the opt-in animation treatment
+  // (#273), so a map with animation off showed a dashed down-color line with
+  // the last stale throughput on it. A status query that reports down now
+  // reads DOWN with or without animation.
   const testProps = animationSetup(); // no animation anywhere
   const weathermap = testProps.options.weathermap;
   weathermap.links[0].statusQuery = 'link status';
@@ -1459,14 +1461,13 @@ test('a down link WITHOUT animation keeps its throughput label (no DOWN relabel)
 
   render(<WeathermapPanel {...testProps} />);
 
-  // No DOWN relabel, and the A-side throughput value is still shown.
-  expect(screen.queryAllByText('DOWN')).toHaveLength(0);
-  expect(screen.getAllByText(/50 b\/s/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText('DOWN')).toHaveLength(2);
+  expect(screen.queryAllByText(/50 b\/s/)).toHaveLength(0);
 });
 
-test('per-link disabled keeps the throughput label even when the panel switch is on (#273)', () => {
-  // The per-link 'disabled' override opts a link out of the whole animation
-  // treatment, including the DOWN relabel.
+test('per-link disabled still labels a down link DOWN when the panel switch is on', () => {
+  // The per-link 'disabled' override turns off this link's animation only;
+  // its down state is static and stays.
   const testProps = animationSetup({ enabled: true }, 'disabled');
   const weathermap = testProps.options.weathermap;
   weathermap.links[0].statusQuery = 'link status';
@@ -1482,8 +1483,9 @@ test('per-link disabled keeps the throughput label even when the panel switch is
 
   render(<WeathermapPanel {...testProps} />);
 
-  expect(screen.queryAllByText('DOWN')).toHaveLength(0);
-  expect(screen.getAllByText(/50 b\/s/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText('DOWN')).toHaveLength(2);
+  expect(screen.getAllByTestId('link-down-marker')).toHaveLength(3);
+  expect(screen.queryAllByTestId('link-anim-dot')).toHaveLength(0);
 });
 
 test('hovering a down link still shows the real data in the tooltip (#273)', () => {
