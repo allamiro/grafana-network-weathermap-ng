@@ -37,6 +37,8 @@ import {
   sampleAtTime,
   sanitizeUrl,
   sanitizeImageSource,
+  safeCssColor,
+  safeCssNumber,
   formatBytes,
   BG_IMAGE_MAX_BYTES,
   BG_IMAGE_WARN_BYTES,
@@ -287,6 +289,97 @@ describe('sanitizeUrl', () => {
   });
 });
 
+describe('safeCssColor: saved colors before they reach a css rule', () => {
+  test.each([
+    '#fff',
+    '#FFFA',
+    '#73BF69',
+    '#73bf6980',
+    'rgb(0, 0, 0)',
+    'rgba(87, 148, 242, 0.5)',
+    'rgb(0 0 0 / 50%)',
+    'hsl(120, 50%, 40%)',
+    'hsla(120deg 50% 40% / 0.3)',
+    'red',
+    'RebeccaPurple',
+    'transparent',
+    'currentColor',
+    'dark-red',
+    'semi-dark-green',
+    'super-light-blue',
+  ])('keeps the valid color %s unchanged', (color) => {
+    expect(safeCssColor(color, 'FALLBACK')).toBe(color);
+  });
+
+  test.each([
+    'red; } body { display: none } .x {',
+    'red;background:url(https://example.com/x)',
+    'red } body { display: none',
+    'red !important',
+    'red /* comment',
+    'rgb(0, 0, 0); } body { display: none } .x {',
+    'rgb(var(--x))',
+    'url(https://example.com/x)',
+    'expression(alert(1))',
+    '#12345',
+    '#ggg',
+    '"red"',
+    'red\\;',
+    'red, blue',
+    '',
+    '   ',
+  ])('replaces the unsafe or invalid value %j with the fallback', (value) => {
+    expect(safeCssColor(value, 'FALLBACK')).toBe('FALLBACK');
+  });
+
+  test.each([undefined, null, 42, {}, ['red']])('replaces the non-string %p with the fallback', (value) => {
+    expect(safeCssColor(value, 'FALLBACK')).toBe('FALLBACK');
+  });
+});
+
+describe('safeCssNumber: saved sizes and positions before they reach a css rule', () => {
+  test.each([
+    [9, 9],
+    [0, 0],
+    [-5, -5],
+    [12.5, 12.5],
+    ['12', 12],
+    [' 12 ', 12],
+    ['12px', 12],
+    ['5.', 5],
+    ['.5', 0.5],
+    ['1e3', 1000],
+    ['1.5e1', 15],
+  ])('reads %p as %p', (value, expected) => {
+    expect(safeCssNumber(value, 99)).toBe(expected);
+  });
+
+  test.each([
+    '12; } body { display: none } .x {',
+    '12px; color: red',
+    '12em',
+    '50%',
+    'twelve',
+    '',
+    '  ',
+    NaN,
+    Infinity,
+    undefined,
+    null,
+    true,
+    {},
+  ])('replaces %p with the fallback', (value) => {
+    expect(safeCssNumber(value, 99)).toBe(99);
+  });
+
+  test('rejects a very long digit run quickly (no regex backtracking)', () => {
+    const value = '1'.repeat(50_000) + 'x';
+    const start = performance.now();
+    expect(safeCssNumber(value, 99)).toBe(99);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+});
+
 describe('aggregateFieldValues', () => {
   const vals = [10, 20, 30, 40, 100];
 
@@ -326,15 +419,14 @@ describe('aggregateFieldValues', () => {
 
   // #370: tooltip extra metrics keep every finite reading. Throughput callers
   // omit the flag and still clamp negatives. Zero is a real measurement.
-  test.each([-100, -67.5, -1, -0.01, 0, 0.01, 1, 67.5, 100])(
-    'preserveNegative keeps finite sample %s',
-    (sample) => {
-      expect(aggregateFieldValues([sample], 'last', { preserveNegative: true })).toBe(sample);
-    }
-  );
+  test.each([-100, -67.5, -1, -0.01, 0, 0.01, 1, 67.5, 100])('preserveNegative keeps finite sample %s', (sample) => {
+    expect(aggregateFieldValues([sample], 'last', { preserveNegative: true })).toBe(sample);
+  });
 
   test('preserveNegative skips null, NaN, and infinities', () => {
-    expect(aggregateFieldValues([null, undefined, NaN, Infinity, -Infinity, -7], 'last', { preserveNegative: true })).toBe(-7);
+    expect(
+      aggregateFieldValues([null, undefined, NaN, Infinity, -Infinity, -7], 'last', { preserveNegative: true })
+    ).toBe(-7);
     expect(aggregateFieldValues([Infinity, -Infinity, NaN], 'last', { preserveNegative: true })).toBeUndefined();
     expect(aggregateFieldValues([Infinity], 'last')).toBe(0);
     expect(aggregateFieldValues([-51], 'last')).toBe(0);
@@ -724,8 +816,8 @@ describe('traffic-flow animation mapping (#273)', () => {
 });
 
 describe('resolveLinkChain (#179)', () => {
-  const node = (id: string, isConnection = false) => ({ id, isConnection } as never);
-  const link = (id: string, a: unknown, z: unknown) => ({ id, nodes: [a, z] } as never);
+  const node = (id: string, isConnection = false) => ({ id, isConnection }) as never;
+  const link = (id: string, a: unknown, z: unknown) => ({ id, nodes: [a, z] }) as never;
 
   it('walks a VIA chain in both directions from a middle segment', () => {
     const a = node('a');

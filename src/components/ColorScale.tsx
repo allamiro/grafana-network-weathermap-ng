@@ -3,7 +3,7 @@ import { GrafanaTheme2 } from '@grafana/data';
 import { css, cx } from '@emotion/css';
 import React from 'react';
 import { Threshold, WeathermapSettings } from 'types';
-import { getUnitFormatter, sortThresholds } from 'utils';
+import { getUnitFormatter, safeCssColor, safeCssNumber, sortThresholds } from 'utils';
 
 // Format an absolute threshold value for the legend. With a scale unit set,
 // route the raw number through the panel's unit formatter so it inherits the
@@ -44,7 +44,8 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
 
     if (isValueMode || thresholds.length === 0) {
       thresholds.forEach((_, i) => {
-        scaleHeights[i] = Math.max(settings.scale.size.height / Math.max(thresholds.length, 1), minBandHeight).toString() + 'px';
+        scaleHeights[i] =
+          Math.max(settings.scale.size.height / Math.max(thresholds.length, 1), minBandHeight).toString() + 'px';
       });
     } else {
       const maxThreshold = thresholds[thresholds.length - 1]?.percent ?? 100;
@@ -63,25 +64,30 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
     // Explicit font color wins (#278); otherwise keep the automatic contrast
     // against the panel background color (best effort — it cannot see
     // background images or the map content underneath).
-    const fontColor =
-      settings.scale.fontColor ||
-      theme.colors.getContrastText(
-        settings.panel.backgroundColor.startsWith('image')
-          ? settings.panel.backgroundColor.split('|', 3)[1]
-          : settings.panel.backgroundColor
-      );
+    const contrastColor = theme.colors.getContrastText(
+      settings.panel.backgroundColor.startsWith('image')
+        ? settings.panel.backgroundColor.split('|', 3)[1]
+        : settings.panel.backgroundColor
+    );
+    // Saved values below are checked before they are written into the scale's
+    // rules, so a hand-edited value cannot close a rule and style the rest of
+    // the page. Valid values pass through unchanged.
+    const fontColor = settings.scale.fontColor ? safeCssColor(settings.scale.fontColor, contrastColor) : contrastColor;
+    const titleSize = safeCssNumber(settings.scale.fontSizing.title, 16);
+    const thresholdSize = safeCssNumber(settings.scale.fontSizing.threshold, 12);
+    const boxWidth = safeCssNumber(settings.scale.size.width, 50);
     return (
       <div
         data-testid="color-scale"
         className={cx(
           styles.colorScaleContainer,
           css`
-            top: ${settings.scale.position.y}%;
-            left: ${settings.scale.position.x}%;
+            top: ${safeCssNumber(settings.scale.position.y, 0)}%;
+            left: ${safeCssNumber(settings.scale.position.x, 0)}%;
           `,
           settings.scale.backgroundColor
             ? css`
-                background: ${settings.scale.backgroundColor};
+                background: ${safeCssColor(settings.scale.backgroundColor, 'transparent')};
                 border: 1px solid ${theme.colors.border.weak};
                 border-radius: ${theme.shape.radius.default};
               `
@@ -92,7 +98,7 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
           className={cx(
             styles.colorBoxTitle,
             css`
-              font-size: ${settings.scale.fontSizing.title}px;
+              font-size: ${titleSize}px;
               color: ${fontColor};
             `
           )}
@@ -135,9 +141,9 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
                 className={cx(
                   styles.colorBox,
                   css`
-                    background: ${threshold.color};
+                    background: ${safeCssColor(threshold.color, 'transparent')};
                     height: ${scaleHeights[i]};
-                    width: ${settings.scale.size.width}px;
+                    width: ${boxWidth}px;
                   `
                 )}
               ></span>
@@ -145,7 +151,7 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
                 className={cx(
                   styles.colorLabel,
                   css`
-                    font-size: ${settings.scale.fontSizing.threshold}px;
+                    font-size: ${thresholdSize}px;
                     color: ${fontColor};
                   `
                 )}

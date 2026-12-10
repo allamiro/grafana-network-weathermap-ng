@@ -44,6 +44,8 @@ import {
   LabelPlacement,
   sanitizeUrl,
   sanitizeImageSource,
+  safeCssColor,
+  safeCssNumber,
   isLayerVisible,
   aggregateFieldValues,
   getTimeField,
@@ -1837,6 +1839,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       line-height: ${theme.typography.bodySmall.lineHeight};
     `;
 
+    // Saved tooltip settings are checked before they are written into the
+    // tooltip rules below, so a hand-edited value cannot close the rule and
+    // style the rest of the page. Valid values pass through unchanged.
+    const tooltipBackground = safeCssColor(wm.settings.tooltip.backgroundColor, theme.colors.background.canvas);
+    const tooltipTextColor = safeCssColor(wm.settings.tooltip.textColor, 'white');
+    const tooltipFontSize = safeCssNumber(wm.settings.tooltip.fontSize, 9);
+    const hoveredLinkBorder = hoveredLink
+      ? safeCssColor(getSideColor(hoveredLink.link.sides[hoveredLink.side]), theme.colors.border.medium)
+      : '';
+
     return (
       <div
         ref={wrapperRef}
@@ -1895,15 +1907,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             className={css`
               position: absolute;
               pointer-events: none;
-              background-color: ${wm.settings.tooltip.backgroundColor};
-              color: ${wm.settings.tooltip.textColor} !important;
-              font-size: ${wm.settings.tooltip.fontSize} !important;
+              background-color: ${tooltipBackground};
+              color: ${tooltipTextColor} !important;
+              font-size: ${tooltipFontSize} !important;
               z-index: ${theme.zIndex.portal};
               display: flex;
               flex-direction: column;
-              padding: ${wm.settings.tooltip.fontSize}px;
+              padding: ${tooltipFontSize}px;
               border-radius: ${theme.shape.radius.default};
-              border: 1px solid ${getSideColor(hoveredLink.link.sides[hoveredLink.side])};
+              border: 1px solid ${hoveredLinkBorder};
             `}
           >
             <div
@@ -2006,13 +2018,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             className={css`
               position: absolute;
               pointer-events: none;
-              background-color: ${wm.settings.tooltip.backgroundColor};
-              color: ${wm.settings.tooltip.textColor} !important;
-              font-size: ${wm.settings.tooltip.fontSize} !important;
+              background-color: ${tooltipBackground};
+              color: ${tooltipTextColor} !important;
+              font-size: ${tooltipFontSize} !important;
               z-index: ${theme.zIndex.portal};
               display: flex;
               flex-direction: column;
-              padding: ${wm.settings.tooltip.fontSize}px;
+              padding: ${tooltipFontSize}px;
               border-radius: ${theme.shape.radius.default};
               border: 1px solid ${theme.colors.border.medium};
             `}
@@ -2111,8 +2123,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           <div
             className={css`
               position: absolute;
-              top: ${wm.settings.statusLegend.position.y}%;
-              left: ${wm.settings.statusLegend.position.x}%;
+              top: ${safeCssNumber(wm.settings.statusLegend.position.y, 1)}%;
+              left: ${safeCssNumber(wm.settings.statusLegend.position.x, 1)}%;
               /* Local stacking above the map SVG only — not an overlay layer,
                  so no theme.zIndex token applies. */
               z-index: 2;
