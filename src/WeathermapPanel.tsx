@@ -28,6 +28,7 @@ import { css, cx, keyframes } from '@emotion/css';
 import { Button, Slider, useStyles2, useTheme2 } from '@grafana/ui';
 import { getTemplateSrv, locationService } from '@grafana/runtime';
 import {
+  MAP_FONT_FAMILY,
   measureText,
   finitePosition,
   getSolidFromAlphaColor,
@@ -2212,7 +2213,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           }`}
           shapeRendering="crispEdges"
           textRendering="geometricPrecision"
-          fontFamily="sans-serif"
+          fontFamily={MAP_FONT_FAMILY}
           ref={setSvgRef}
           onMouseDown={(e) => {
             e.preventDefault();
@@ -3248,7 +3249,7 @@ const getStyles = (theme: GrafanaTheme2) => {
     wrapper: css`
       position: relative;
       font-size: ${theme.typography.pxToRem(10)};
-      font-family: sans-serif;
+      font-family: ${MAP_FONT_FAMILY};
     `,
     nodeText: css`
       -webkit-touch-callout: none;
