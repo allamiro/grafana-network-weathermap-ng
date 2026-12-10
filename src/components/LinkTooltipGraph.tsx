@@ -1,6 +1,25 @@
 import React, { memo, useMemo } from 'react';
-import { DataFrame, Field, FieldType, GrafanaTheme2, PanelData, ThemeContext, TimeRange } from '@grafana/data';
-import { LegendDisplayMode, TimeSeries, TooltipDisplayMode, TooltipPlugin, useTheme2 } from '@grafana/ui';
+import {
+  DataFrame,
+  dateTimeFormat,
+  Field,
+  FieldType,
+  GrafanaTheme2,
+  PanelData,
+  systemDateFormats,
+  ThemeContext,
+  TimeRange,
+} from '@grafana/data';
+import {
+  LegendDisplayMode,
+  measureText,
+  TimeSeries,
+  TooltipDisplayMode,
+  TooltipPlugin,
+  UPLOT_AXIS_FONT_SIZE,
+  UPlotConfigBuilder,
+  useTheme2,
+} from '@grafana/ui';
 import { TooltipOptions } from '../types';
 import { formatValueText, getTimeField, getUnitFormatter, getValueSeries } from '../utils';
 
@@ -29,6 +48,62 @@ const getlinkGraphFormatter =
 // chart gets a copy of the theme whose text colour is the tooltip's.
 const withAxisTextColor = (theme: GrafanaTheme2, textColor: string | undefined): GrafanaTheme2 =>
   textColor ? { ...theme, colors: { ...theme.colors, text: { ...theme.colors.text, primary: textColor } } } : theme;
+
+// Grafana's time axis adds the time of day only when ticks are a day or less
+// apart, and the tooltip graph is too narrow for that on longer ranges, so they
+// showed dates only (#492). Over a day, every tick gets date and time, ticks are
+// spaced for that wider label, and a tick whose label would run off the canvas
+// is dropped. A day or less keeps Grafana's own labels. The time axis takes no
+// tweakAxis, so this wraps the uPlot config Grafana's builder produces.
+type PlotAxis = NonNullable<ReturnType<UPlotConfigBuilder['getConfig']>['axes']>[number];
+const DAY_MS = 24 * 60 * 60 * 1000;
+const X_TICK_VALUE_GAP = 18; // Grafana's gap between time axis labels
+const withDateTimeTicks = (axis: PlotAxis, timeZone: string): PlotAxis => {
+  const { values, space, filter } = axis;
+  if (typeof values !== 'function' || typeof space !== 'function') {
+    return axis;
+  }
+  const label = (v: number) => dateTimeFormat(v, { format: systemDateFormats.interval.hour, timeZone });
+  const labelWidth = (v: number) => measureText(label(v), UPLOT_AXIS_FONT_SIZE).width;
+  const overADay = (min = 0, max = 0) => max - min > DAY_MS;
+  return {
+    ...axis,
+    space: (u, axisIdx, min, max, plotDim) =>
+      overADay(min, max) ? labelWidth(max) + X_TICK_VALUE_GAP : space(u, axisIdx, min, max, plotDim),
+    filter: (u, splits, ...rest) => {
+      const kept = filter ? filter(u, splits, ...rest) : splits;
+      if (!overADay(u.scales.x.min, u.scales.x.max)) {
+        return kept;
+      }
+      const plotLeft = u.bbox.left / devicePixelRatio;
+      return kept.map((v) => {
+        if (v == null) {
+          return null;
+        }
+        const x = plotLeft + u.valToPos(v, 'x');
+        const half = labelWidth(v) / 2;
+        return x - half < 0 || x + half > u.width ? null : v;
+      });
+    },
+    values: (u, splits, ...rest) =>
+      overADay(u.scales.x.min, u.scales.x.max)
+        ? splits.map((v) => (v == null ? '' : label(v)))
+        : values(u, splits, ...rest),
+  };
+};
+const patchedBuilders = new WeakSet<UPlotConfigBuilder>();
+const addDateTimeTicks = (builder: UPlotConfigBuilder, timeZone: string) => {
+  if (patchedBuilders.has(builder)) {
+    return;
+  }
+  patchedBuilders.add(builder);
+  const getConfig = builder.getConfig.bind(builder);
+  builder.getConfig = () => {
+    const config = getConfig();
+    config.axes = config.axes?.map((axis) => (axis.scale === 'x' ? withDateTimeTicks(axis, timeZone) : axis));
+    return config;
+  };
+};
 
 // Cursor position belongs to the tooltip wrapper. Keep the chart's inputs
 // independent of it so pointer movement cannot rebuild Grafana's plot (#365).
@@ -162,6 +237,8 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
         }}
       >
         {(config, alignedDataFrame) => {
+          // Runs before Grafana mounts the plot, and again for each new builder.
+          addDateTimeTicks(config, timeZone);
           return (
             // Grafana's hover readout keeps the dashboard theme.
             <ThemeContext.Provider value={theme}>
