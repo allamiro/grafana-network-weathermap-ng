@@ -180,7 +180,8 @@ describe('clicking the map', () => {
     expect(onOptionsChange).not.toHaveBeenCalled();
   });
 
-  test('a Shift+drag pan still persists the new offset once', () => {
+  test('a Shift+drag pan in edit mode still persists the new offset once', () => {
+    enterEditMode();
     const { container, onOptionsChange } = renderPanel(handleVersionedStateUpdates(getData(theme), theme));
     fireEvent.mouseDown(mapSvg(container));
     fireEvent(

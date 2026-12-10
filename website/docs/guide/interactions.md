@@ -63,11 +63,13 @@ Use [Tooltip settings](panel-options.md#tooltip-settings) to customize fonts, te
 | **Add a VIA** | **Double-click** a link | **Double-click** a link | Edit mode |
 | **Move a VIA** | Drag the VIA | Drag the VIA | Edit mode |
 | **Delete a VIA** | **Right-click** the VIA | **Right-click** (or Ctrl-click) the VIA | Edit mode |
-| **Pan the map** | **Ctrl**+drag, **Shift**+drag, or middle-mouse drag | **⌘ Cmd**+drag or **Shift**+drag | Both |
-| **Zoom** | Scroll (edit mode); **Shift**+scroll (view mode) | Scroll (edit mode); **Shift**+scroll (view mode) | Both |
+| **Pan the map** | **Ctrl**+drag, **Shift**+drag, or middle-mouse drag | **⌘ Cmd**+drag or **Shift**+drag | Both (saved only in edit mode) |
+| **Zoom** | Scroll (edit mode); **Shift**+scroll (view mode) | Scroll (edit mode); **Shift**+scroll (view mode) | Both (saved only in edit mode) |
 | **Zoom & pan in view mode** | Plain scroll / plain drag, when **View Mode Zoom & Pan** is enabled (Panel Options → Interaction & Labels); double-click resets | Same | View mode |
 
 Dragging snaps to the grid when one is enabled (Panel Options → **Grid**), and a drag keeps tracking even if the cursor leaves the panel — release anywhere to commit it.
+
+Pan and zoom in **edit mode** set the map's default view, which is saved with the dashboard. In **view mode** they move the map for you only: nothing is written to the dashboard, and the map goes back to the saved view when the dashboard reloads or an editor saves a new one.
 
 !!! tip "macOS"
     **View Mode Zoom & Pan** is off by default because plain scrolling over the
@@ -86,7 +88,7 @@ Dragging snaps to the grid when one is enabled (Panel Options → **Grid**), and
 2. **Save** the dashboard.
 3. Back in **view mode** (not editing), over the panel: **mouse wheel = zoom**, **left-drag = pan**, **double-click = reset** to the saved view.
 
-Each viewer's zoom/pan is local to their browser and is never written back to the dashboard. With the toggle **off**, viewers still zoom with **Shift**+wheel and pan with **Shift**/**Ctrl**/**⌘**-drag, and plain scrolling passes through to the dashboard page.
+Each viewer's zoom/pan is local to their browser and is never written back to the dashboard. With the toggle **off**, viewers still zoom with **Shift**+wheel and pan with **Shift**/**Ctrl**/**⌘**-drag, also only for themselves, and plain scrolling passes through to the dashboard page.
 
 ---
 

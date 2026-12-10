@@ -131,12 +131,21 @@ describe('wheel zoom (#45, #50)', () => {
     expect(options.weathermap.settings.panel.zoomScale).toBe(0);
   });
 
-  test('view mode Shift+wheel persists a new zoomScale', () => {
+  test('edit mode Shift+wheel persists a new zoomScale', () => {
+    enterEditMode();
     const { container, onOptionsChange, options } = renderFrozen(currentMap());
     fireEvent.wheel(container.querySelector('svg[id^="nw-"]')!, { deltaY: -100, shiftKey: true });
 
     const persisted = persistedOnce(onOptionsChange, options.weathermap);
     expect(persisted.settings.panel.zoomScale).toBe(-1);
+    expect(options.weathermap.settings.panel.zoomScale).toBe(0);
+  });
+
+  test('view mode Shift+wheel zooms for the viewer only and writes nothing', () => {
+    const { container, onOptionsChange, options } = renderFrozen(currentMap());
+    fireEvent.wheel(container.querySelector('svg[id^="nw-"]')!, { deltaY: -100, shiftKey: true });
+
+    expect(onOptionsChange).not.toHaveBeenCalled();
     expect(options.weathermap.settings.panel.zoomScale).toBe(0);
   });
 });

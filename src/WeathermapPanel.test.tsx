@@ -1188,18 +1188,20 @@ test('duplicate display names resolve deterministically to the first frame (#204
 // Deep-freeze makes any in-place write throw, and the persisted payload must
 // be a new object carrying the change.
 test('pan persistence delivers a new object without mutating options (#225)', () => {
+  // Pan is saved in edit mode only; view mode keeps it local.
+  getSearchSpy = jest.spyOn(locationService, 'getSearch').mockReturnValue(new URLSearchParams('editPanel=1'));
   const weathermap = handleVersionedStateUpdates(getData(theme), theme);
   deepFreeze(weathermap);
   const spy = jest.fn();
   const testProps = { ...mPanelProps, options: { weathermap }, onOptionsChange: spy };
 
   const { container } = render(<WeathermapPanel {...testProps} />);
-  fireEvent.mouseDown(container.querySelector('#nw-testing')!);
+  fireEvent.mouseDown(container.querySelector('#nw-testing_')!);
   fireEvent(
-    container.querySelector('#nw-testing')!,
+    container.querySelector('#nw-testing_')!,
     new MouseMoveEvent({ movementX: 25, movementY: 10, buttons: 4, bubbles: true })
   );
-  fireEvent.mouseUp(container.querySelector('#nw-testing')!);
+  fireEvent.mouseUp(container.querySelector('#nw-testing_')!);
 
   expect(spy).toHaveBeenCalled();
   const persisted = spy.mock.calls[spy.mock.calls.length - 1][0].weathermap;

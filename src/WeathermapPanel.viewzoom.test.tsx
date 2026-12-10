@@ -46,11 +46,11 @@ describe('view-mode zoom & pan (#306)', () => {
     expect(onOptionsChange).not.toHaveBeenCalled();
   });
 
-  test('legacy Shift+wheel still zooms via the options path when the opt-in is off', () => {
-    const { svg, onOptionsChange } = renderPanel();
+  test('without the opt-in, Shift+wheel zooms locally and never writes the panel options', () => {
+    const { svg, onOptionsChange, savedWidth } = renderPanel();
     fireEvent.wheel(svg, { deltaY: 100, shiftKey: true });
-    expect(onOptionsChange).toHaveBeenCalledTimes(1);
-    expect(onOptionsChange.mock.calls[0][0].weathermap.settings.panel.zoomScale).toBe(1);
+    expect(viewBoxWidth(svg)).toBeCloseTo(savedWidth * 1.2, 6);
+    expect(onOptionsChange).not.toHaveBeenCalled();
   });
 
   test('with the opt-in, wheel zooms locally and never writes the panel options', () => {

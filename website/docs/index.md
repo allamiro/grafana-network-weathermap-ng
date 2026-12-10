@@ -186,7 +186,7 @@ By default, the panel will start completely blank, looking something like this:
     - `Scroll` to zoom.
     - `Ctrl + Click` to select/deselect multiple nodes before dragging.
     - `Double Click` to deselect all nodes.
-- Outside of editing mode (including read-only users):
+- Outside of editing mode (including read-only users), for you only (never saved):
     - `Shift + Scroll` to zoom.
     - `Shift + Drag` to move the map.
 - Hover over links to see tooltip information.

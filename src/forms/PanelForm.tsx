@@ -832,9 +832,9 @@ export const PanelForm = ({ value, onChange }: Props) => {
           label="View Mode Zoom & Pan"
           className={styles.inlineField}
           tooltip={
-            'Let dashboard viewers zoom with the mouse wheel and pan by dragging, without opening the editor. ' +
-            'The zoom stays local to each viewer (never saved into the panel); double-click resets to the saved view. ' +
-            'When off, viewers can still zoom with Shift+wheel and pan with Shift+drag.'
+            'Let viewers zoom with the mouse wheel and pan by dragging; double-click resets. ' +
+            'When off, viewers zoom with Shift+wheel and pan with Shift+drag. ' +
+            'Either way, a viewer’s zoom and pan are never saved.'
           }
         >
           <InlineSwitch
