@@ -9,11 +9,9 @@ import {
   calculateRectX,
   calculateRectY,
   calculateTextY,
-  getTimeField,
-  getValueSeries,
   sanitizeUrl,
-  sampleAtTime,
   isLayerVisible,
+  nodeStatus,
 } from '../utils';
 import { css } from '@emotion/css';
 import { useStyles2 } from '@grafana/ui';
@@ -67,55 +65,9 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
   const rectHeight = useMemo(() => calculateRectangleAutoHeight(node, wm), [node, wm]);
   const textY = useMemo(() => calculateTextY(node), [node]);
 
-  let nodeStatusColor: string | null = null;
-  if (node.statusQuery) {
-    const matches: Array<number | null | undefined> = [];
-    for (const frame of data.series) {
-      // A transient empty or valueless frame (fresh exporter, scrape gap,
-      // regex matching nothing) must not take down the whole panel (#178) —
-      // series resolution throws for frames without a value field. Wide
-      // frames carry one bindable series per value field (#260).
-      try {
-        for (const { name, field } of getValueSeries(frame, data.series)) {
-          if (name !== node.statusQuery) {
-            continue;
-          }
-          // Timeline scrubbing (#201): while scrubbing, node status replays
-          // the raw value at the selected time (step-hold like link values,
-          // but without their throughput negative-clamp — negative status
-          // values are legitimate mapping inputs and must resolve like live
-          // mode). Live mode keeps reading the most recent datapoint.
-          if (scrubTimeMs !== null && scrubTimeMs !== undefined) {
-            matches.push(
-              sampleAtTime(
-                getTimeField(frame)?.values as Array<number | null | undefined>,
-                field.values as Array<number | null | undefined>,
-                scrubTimeMs
-              )
-            );
-          } else {
-            matches.push(field.values[field.values.length - 1]);
-          }
-        }
-      } catch (e) {
-        continue;
-      }
-    }
-
-    // A null sample (no data at that instant) is treated as missing.
-    const rawValue = matches.length > 0 ? matches[0] ?? undefined : undefined;
-
-    if (rawValue === undefined) {
-      nodeStatusColor = node.colors.statusDown;
-    } else if (node.statusValueMappings && node.statusValueMappings.length > 0) {
-      // Threshold matching: apply the highest threshold whose value <= rawValue
-      const sorted = [...node.statusValueMappings].sort((a, b) => a.value - b.value);
-      const match = sorted.filter((m) => m.value <= rawValue).pop();
-      nodeStatusColor = match ? match.color : null;
-    } else {
-      nodeStatusColor = rawValue < 1 ? node.colors.statusDown : null;
-    }
-  }
+  // Status color (and, for a11y, the status itself) comes from one rule in
+  // utils, so the drawn color and the node's accessible name always agree.
+  const nodeStatusColor = nodeStatus(node, data.series, scrubTimeMs).color;
 
   const colorTarget = node.nodeStatusColorTarget ?? 'border';
   const statusFill =
@@ -170,13 +122,13 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
               nodeIsSelected
                 ? getSolidFromAlphaColor(node.colors.font, wm.settings.panel.backgroundColor)
                 : node.isConnection
-                ? disabled
-                  ? 'transparent'
-                  : getSolidFromAlphaColor(node.colors.background, wm.settings.panel.backgroundColor)
-                : getSolidFromAlphaColor(
-                    statusStroke !== null ? statusStroke : node.colors.border,
-                    wm.settings.panel.backgroundColor
-                  )
+                  ? disabled
+                    ? 'transparent'
+                    : getSolidFromAlphaColor(node.colors.background, wm.settings.panel.backgroundColor)
+                  : getSolidFromAlphaColor(
+                      statusStroke !== null ? statusStroke : node.colors.border,
+                      wm.settings.panel.backgroundColor
+                    )
             }
             strokeWidth={node.isConnection ? 2 : 4}
             rx={6}
