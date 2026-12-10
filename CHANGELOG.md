@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.7.1](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.7.1) (2026-12-10)
+
+Hardening and correctness fixes for larger installations: saved colours and sizes can no longer inject CSS, times follow the dashboard's time zone, repeated panels keep their own variables and colours, and a map saved by a newer plugin version is never converted back to an older format. No dashboard migration or new setting is needed. Existing maps render the same, apart from the fixes described below.
+
+### Security
+
+* **Saved colours and sizes are checked before they reach the panel's CSS** ([PR #500](https://github.com/allamiro/grafana-network-weathermap-ng/pull/500)). Tooltip, legend, colour-scale and threshold colours, sizes and positions were written into the panel's style rules as saved. A dashboard editor could save a value that restyled the whole Grafana page or loaded external resources for every viewer; no script could run. Each of these 16 settings is now accepted only if it is a plain colour (hex, `rgb()`/`hsl()`, a colour name or a Grafana palette name) or a plain number, and otherwise falls back to its default. Valid saved values render exactly as before. Exploiting it required dashboard edit rights.
+
+### Fixed
+
+* **Repeated and duplicated panels keep their own variables and colours** ([PR #503](https://github.com/allamiro/grafana-network-weathermap-ng/pull/503)). A panel repeated per variable value (for example one per site) resolved node and link variables against the dashboard's global value, so every repeat showed the same names and `n/a`. Two panels with the same link ids also shared their gradients and grid pattern, so a duplicated panel could draw its links in the other panel's colours. Variables now resolve through each panel's own values, and each panel's SVG ids are unique.
+* **Times follow the dashboard's time zone** ([PR #501](https://github.com/allamiro/grafana-network-weathermap-ng/pull/501)). The link tooltip graph, the timeline label and the corner timestamp used the browser's time zone, so on a dashboard set to UTC (or any other zone) they disagreed with Grafana's own panels. They now use the dashboard's time zone. Dashboards set to the browser's time zone look the same as before.
+* **A map saved by a newer plugin version is no longer converted back** ([PR #504](https://github.com/allamiro/grafana-network-weathermap-ng/pull/504)). Opening a dashboard whose map was saved by a newer release of the plugin converted it to this release's format and queued that change for saving, losing settings this release doesn't know. Such a map is now left exactly as saved: it renders, nothing is written back, and edit mode shows a notice that the map was saved by a newer version. A plain click on the map in view mode also no longer writes the panel's options.
+* **The link tooltip graph's axis labels are readable** ([#492](https://github.com/allamiro/grafana-network-weathermap-ng/issues/492), [PR #497](https://github.com/allamiro/grafana-network-weathermap-ng/pull/497)). The time and value labels were drawn in the dashboard theme's text colour on the tooltip's own background, so on the light theme they were dark gray on black and nearly invisible. Both axes now use the tooltip's text colour. Ranges of a day or less show hours; longer ranges show dates.
+* **New maps get readable tooltip text on the light theme** ([PR #502](https://github.com/allamiro/grafana-network-weathermap-ng/pull/502)). A new map's tooltip text defaulted to white, which on the light theme sat on a near-white tooltip. New maps now get the theme's readable text colour; saved maps keep their colours. The tooltip's saved font size is now also emitted with its `px` unit.
+* **✕ badges on parallel down links no longer land on each other** ([PR #495](https://github.com/allamiro/grafana-network-weathermap-ng/pull/495)). When several links between the same two nodes were down, their ✕ badges could sit on top of one another. Each link now keeps all three badges clear of the other links' badges; well-separated links keep their exact positions.
+
+### Tests
+
+* **Render-control tests** ([PR #496](https://github.com/allamiro/grafana-network-weathermap-ng/pull/496)) pin how existing maps draw today (colours, labels, connection-node links, gradients, the timeline) ahead of per-link colour profiles ([#469](https://github.com/allamiro/grafana-network-weathermap-ng/issues/469)).
+
+### Documentation
+
+* **DWDM transport ring demo and use case** ([#468](https://github.com/allamiro/grafana-network-weathermap-ng/issues/468), [PR #498](https://github.com/allamiro/grafana-network-weathermap-ng/pull/498)). A new demo, *DWDM Demo — Transport ring (span loss, OSNR, LOS)*: six ROADMs with in-line amplifiers, receive power in dBm on every fiber, a span that degrades slowly in one direction and a fiber cut every hour, with span loss, OSNR, pre-FEC BER and Q-factor in the tooltips. Use case 16 in the guide walks through it.
+
+### Chores
+
+* **CI skips the test and API jobs on docs-only pull requests** ([PR #493](https://github.com/allamiro/grafana-network-weathermap-ng/pull/493)).
+* **Local agent worktrees are kept out of ESLint and Jest** ([PR #499](https://github.com/allamiro/grafana-network-weathermap-ng/pull/499)).
+
 ## [1.7.0](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.7.0) (2026-12-09)
 
 Busy maps can now hide whole kinds of label with one switch, and the ✕ badges on a down link no longer cover its DOWN labels. No dashboard migration is needed: the new layer switches default to on, so existing maps look the same until someone turns one off.
