@@ -254,7 +254,10 @@ test('versioned state updates backfill settings missing from pre-v14 options (#1
   // Theme-derived colors are undefined under the stub test theme, so assert
   // on the theme-independent defaults.
   expect(migrated.settings.tooltip.fontSize).toBe(9);
-  expect(migrated.settings.tooltip.textColor).toBe('white');
+  // A missing tooltip text colour is no longer backfilled with 'white': the
+  // panel works it out from the tooltip background when it draws, and the
+  // migrated map that is written back stays without one.
+  expect(migrated.settings.tooltip.textColor).toBeUndefined();
   expect(migrated.settings.scale.size.width).toBe(50);
   expect(migrated.settings.scale.position.x).toBe(0);
   // Pre-existing settings survive the merge.
