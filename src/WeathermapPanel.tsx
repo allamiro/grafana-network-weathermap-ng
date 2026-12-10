@@ -1861,6 +1861,34 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       return (anim?.enabled ?? false) || wm.links.some((l) => l.animation === 'enabled');
     })();
 
+    // The corner timestamp. With the timeline bar shown it is drawn inside the
+    // bar and lifted just above it, so the bar never covers it whatever the
+    // bar's height; without the bar it sits in the corner as before. Inside
+    // the bar it is a span: absolutely positioned, so the tag changes nothing
+    // on screen, and it stays apart from the slider's own div.
+    const cornerTimestamp = (aboveTimeline: boolean) => {
+      const Tag = aboveTimeline ? 'span' : 'div';
+      return (
+        <Tag
+          className={cx(
+            styles.timeText,
+            aboveTimeline && styles.timeTextAboveTimeline,
+            css`
+              color: ${theme.colors.getContrastText(
+                wm.settings.panel.backgroundColor.startsWith('image')
+                  ? wm.settings.panel.backgroundColor.split('|', 3)[1]
+                  : wm.settings.panel.backgroundColor
+              )};
+            `
+          )}
+        >
+          {/* Same text as the time range's own toString(), but in the dashboard's
+              time zone rather than whichever zone the range was parsed in. */}
+          {wm.settings.panel.showTimestamp ? dateTimeForTimeZone(timeZone, timeRange.to.valueOf()).toString() : ''}
+        </Tag>
+      );
+    };
+
     // One row of the animation legend: a swatch followed by its description.
     const legendRowClass = css`
       display: flex;
@@ -3161,22 +3189,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             </g>
           </g>
         </svg>
-        <div
-          className={cx(
-            styles.timeText,
-            css`
-              color: ${theme.colors.getContrastText(
-                wm.settings.panel.backgroundColor.startsWith('image')
-                  ? wm.settings.panel.backgroundColor.split('|', 3)[1]
-                  : wm.settings.panel.backgroundColor
-              )};
-            `
-          )}
-        >
-          {/* Same text as the time range's own toString(), but in the dashboard's
-              time zone rather than whichever zone the range was parsed in. */}
-          {wm.settings.panel.showTimestamp ? dateTimeForTimeZone(timeZone, timeRange.to.valueOf()).toString() : ''}
-        </div>
+        {(!timelineEnabled || !(timeToMs > timeFromMs)) && cornerTimestamp(false)}
         {timelineEnabled &&
           (() => {
             const fromMs = timeFromMs;
@@ -3231,6 +3244,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 <Button variant="secondary" size="sm" disabled={!useTimeline} onClick={() => setScrubTime(null)}>
                   Live
                 </Button>
+                {cornerTimestamp(true)}
               </div>
             );
           })()}
@@ -3266,6 +3280,10 @@ const getStyles = (theme: GrafanaTheme2) => {
       color: black;
       padding: ${theme.spacing(0.625, 1.25)};
       font-size: ${theme.typography.bodySmall.fontSize};
+    `,
+    // Inside the timeline bar: sit on top of the bar instead of under it.
+    timeTextAboveTimeline: css`
+      bottom: 100%;
     `,
     noSelect: css`
       -webkit-user-select: none;
