@@ -1,5 +1,12 @@
 import React from 'react';
-import { FieldType, getDefaultRelativeTimeRange, getTimeZone, LoadingState, PanelProps, toDataFrame } from '@grafana/data';
+import {
+  FieldType,
+  getDefaultRelativeTimeRange,
+  getTimeZone,
+  LoadingState,
+  PanelProps,
+  toDataFrame,
+} from '@grafana/data';
 import { locationService } from '@grafana/runtime';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { WeathermapPanel } from 'WeathermapPanel';
@@ -301,9 +308,7 @@ test('Renders negative tooltip extra metrics without clamping throughput', () =>
   const testProps = { ...mPanelProps };
   const weathermap = handleVersionedStateUpdates(getData(theme), theme);
   weathermap.links[0].sides.A.query = 'rssi';
-  weathermap.links[0].tooltipMetrics = [
-    { label: 'RSSI', queryA: 'rssi', queryZ: 'rssi-z', units: 'dbm' },
-  ];
+  weathermap.links[0].tooltipMetrics = [{ label: 'RSSI', queryA: 'rssi', queryZ: 'rssi-z', units: 'dbm' }];
   weathermap.nodes[0].tooltipMetrics = [{ label: 'RSSI', query: 'rssi', units: 'dbm' }];
   testProps.options = { weathermap };
   testProps.data = {
@@ -880,17 +885,14 @@ describe('renders empty or missing weathermap without throwing (#198)', () => {
 
   // #224: a CURRENT-version map with missing nested settings must also repair
   // through migration instead of crashing on direct dereferences.
-  test.each(['panel', 'tooltip', 'scale', 'link'])(
-    'current-version weathermap missing settings.%s renders',
-    (key) => {
-      const wm = handleVersionedStateUpdates(getData(theme), theme) as unknown as {
-        settings: Record<string, unknown>;
-      };
-      delete wm.settings[key];
-      const { container } = renderWith(wm);
-      expect(container.querySelector('#nw-testing')).toBeInTheDocument();
-    }
-  );
+  test.each(['panel', 'tooltip', 'scale', 'link'])('current-version weathermap missing settings.%s renders', (key) => {
+    const wm = handleVersionedStateUpdates(getData(theme), theme) as unknown as {
+      settings: Record<string, unknown>;
+    };
+    delete wm.settings[key];
+    const { container } = renderWith(wm);
+    expect(container.querySelector('#nw-testing')).toBeInTheDocument();
+  });
 });
 
 // #199: the panel must not call onOptionsChange during the render phase and
@@ -1174,8 +1176,12 @@ test('duplicate display names resolve deterministically to the first frame (#204
 
   const { container } = render(<WeathermapPanel {...testProps} />);
 
-  expect(container.textContent).toContain('53');
-  expect(container.textContent).not.toContain('97');
+  // Only the map's own text: the corner timestamp below it renders this
+  // fixture's time range end (epoch 0) as "Thu Jan 01 1970 ...", which
+  // contains "97" too.
+  const map = container.querySelector('svg')!;
+  expect(map.textContent).toContain('53');
+  expect(map.textContent).not.toContain('97');
 });
 
 // #225: interaction persistence must not mutate the rendered options object.
@@ -1274,7 +1280,12 @@ test('a node with padding far above the old 50 cap renders correctly (#279)', ()
 // Traffic-flow animation (#264/#273): opt-in at every level, dots derived
 // from the already-resolved link values.
 const animationSetup = (
-  animation?: { enabled: boolean; respectReducedMotion?: boolean; maxAnimatedLinks?: number; pauseInEditMode?: boolean },
+  animation?: {
+    enabled: boolean;
+    respectReducedMotion?: boolean;
+    maxAnimatedLinks?: number;
+    pauseInEditMode?: boolean;
+  },
   linkOverride?: 'inherit' | 'enabled' | 'disabled'
 ) => {
   let testProps = { ...mPanelProps };
@@ -1566,10 +1577,14 @@ describe.each([false, true])('extra metric missing values (scrubbing=%s)', (scru
       const times = samples.map((_, i) => (i === 2 && samples.length === 3 ? 2_000_000 : 1_000_000 + i * 100_000));
       props.data = {
         ...props.data,
-        series: [toDataFrame({ fields: [
-          { name: 'Time', type: FieldType.time, values: times },
-          { name: 'Value', type: FieldType.number, values: samples, config: { displayNameFromDS: 'reading' } },
-        ] })],
+        series: [
+          toDataFrame({
+            fields: [
+              { name: 'Time', type: FieldType.time, values: times },
+              { name: 'Value', type: FieldType.number, values: samples, config: { displayNameFromDS: 'reading' } },
+            ],
+          }),
+        ],
       };
       props.onOptionsChange = jest.fn();
       render(<WeathermapPanel {...props} />);
