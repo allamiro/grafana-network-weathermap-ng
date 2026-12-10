@@ -32,8 +32,48 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  # Pull requests that only touch docs or the demo stack skip the build.
+  # That means files under website/ and testing/ (the docker-compose demo,
+  # which no unit test, build or API check reads), Markdown outside src/
+  # (CHANGELOG.md ships in the plugin zip, so it counts as code) and the issue
+  # templates. Anything else, or an empty diff, runs the full job. Pushes and
+  # manual runs always run.
+  # Required checks must still report, so the jobs below are skipped by an
+  # `if:` (reported as passed), not by a paths filter (never reported). If this
+  # job fails, its output is empty and the checks run anyway.
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          code=true
+          if [ "$EVENT" = "pull_request" ]; then
+            code=false
+            while IFS= read -r f; do
+              case "$f" in
+                src/* | CHANGELOG.md) code=true ;;
+                website/* | testing/* | .github/ISSUE_TEMPLATE/* | *.md) ;;
+                *) code=true ;;
+              esac
+            done <<< "$(git diff --name-only "$BASE...$HEAD")"
+          fi
+          echo "code=$code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   test:
     name: Test
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

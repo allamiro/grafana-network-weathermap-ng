@@ -16,11 +16,51 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  # Pull requests that only touch docs or the demo stack skip the build.
+  # That means files under website/ and testing/ (the docker-compose demo,
+  # which no unit test, build or API check reads), Markdown outside src/
+  # (CHANGELOG.md ships in the plugin zip, so it counts as code) and the issue
+  # templates. Anything else, or an empty diff, runs the full job. Pushes and
+  # manual runs always run.
+  # Required checks must still report, so the jobs below are skipped by an
+  # `if:` (reported as passed), not by a paths filter (never reported). If this
+  # job fails, its output is empty and the checks run anyway.
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          code=true
+          if [ "$EVENT" = "pull_request" ]; then
+            code=false
+            while IFS= read -r f; do
+              case "$f" in
+                src/* | CHANGELOG.md) code=true ;;
+                website/* | testing/* | .github/ISSUE_TEMPLATE/* | *.md) ;;
+                *) code=true ;;
+              esac
+            done <<< "$(git diff --name-only "$BASE...$HEAD")"
+          fi
+          echo "code=$code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   # Job 1: ADVISORY — checks against the newest (possibly unsupported)
   # Grafana SDK so upcoming breakage is visible early without blocking merges
   # (fail-if-incompatible: 'no' below is deliberate).
   compatibility-latest:
     name: Check Grafana API compatibility (latest)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     permissions:
       pull-requests: write
       contents: read
@@ -63,27 +103,40 @@ jobs:
   # Either step exiting non-zero fails the leg and gates the PR.
   compatibility-matrix:
     name: Grafana ${{ matrix.grafana-version }} API check
+    # A matrix job skipped as a whole reports one unexpanded name, so the
+    # required per-version checks would never arrive. The job always runs
+    # and its steps skip on docs-only pull requests instead.
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         grafana-version: ['11.0.0', '12.0.0', '13.1.0']
     steps:
+      - name: Docs-only change
+        if: needs.changes.outputs.code == 'false'
+        run: echo "Only docs or the demo stack changed; skipping the SDK check."
+
       - uses: actions/checkout@v7
+        if: needs.changes.outputs.code != 'false'
 
       - uses: actions/setup-node@v7
+        if: needs.changes.outputs.code != 'false'
         with:
           node-version: '22'
           cache: 'npm'
 
       # Plain npm ci matches test/release; the lockfile resolves cleanly.
       - name: Install dependencies
+        if: needs.changes.outputs.code != 'false'
         run: npm ci
 
       # --legacy-peer-deps is required HERE (and only here): overlaying a
       # different @grafana/* major on top of the locked tree creates real
       # peer conflicts that are intentional for this check.
       - name: Overlay Grafana ${{ matrix.grafana-version }} SDK packages
+        if: needs.changes.outputs.code != 'false'
         run: |
           npm install --no-save --legacy-peer-deps \
             @grafana/data@${{ matrix.grafana-version }} \
@@ -96,6 +149,7 @@ jobs:
       # (implicit-any noise on 11.0.0); they are type-checked on the default
       # install by `npm run typecheck` in the Test workflow.
       - name: Type-check plugin against Grafana ${{ matrix.grafana-version }} SDK
+        if: needs.changes.outputs.code != 'false'
         run: |
           for p in data ui runtime; do
             echo "@grafana/$p $(node -p "require('@grafana/$p/package.json').version")"
@@ -109,6 +163,7 @@ jobs:
           npx tsc --noEmit -p tsconfig.sdk-check.json
 
       - name: Check API compatibility (levitate)
+        if: needs.changes.outputs.code != 'false'
         run: |
           npx --yes @grafana/levitate@latest is-compatible \
             --path src/module.ts \
