@@ -14,7 +14,7 @@ import {
   nodeStatus,
 } from '../utils';
 import { css } from '@emotion/css';
-import { useStyles2 } from '@grafana/ui';
+import { useStyles2, useTheme2 } from '@grafana/ui';
 import { DragHandler, useNodeDrag } from './useNodeDrag';
 import { PanelData } from '@grafana/data';
 
@@ -53,6 +53,7 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
     scrubTimeMs,
   } = props;
   const styles = useStyles2(getStyles);
+  const theme = useTheme2();
 
   // Dragging is a small local hook rather than react-draggable, whose
   // propTypes/defaultProps the Grafana plugin validator flags for React 19.
@@ -67,7 +68,8 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
 
   // Status color (and, for a11y, the status itself) comes from one rule in
   // utils, so the drawn color and the node's accessible name always agree.
-  const nodeStatusColor = nodeStatus(node, data.series, scrubTimeMs).color;
+  const status = nodeStatus(node, data.series, scrubTimeMs);
+  const nodeStatusColor = status.color;
 
   const colorTarget = node.nodeStatusColorTarget ?? 'border';
   const statusFill =
@@ -77,6 +79,47 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
 
   // Check if this node is selected for dragging
   let nodeIsSelected = selectedNodes.find((n) => n.index === node.index);
+
+  // A down node says so by shape as well as color: a ✕ badge at the top-right
+  // corner of its box (its icon, when it draws no box), in the link down
+  // badges' style. Sized from the node's font, and centered half a radius in
+  // from the corner, so it overhangs the box by half a radius only and keeps
+  // clear of nearby link labels.
+  const hasBox = node.label !== '' || Boolean(node.nodeIcon?.drawInside);
+  const hasIcon = Boolean(node.nodeIcon && sanitizeUrl(node.nodeIcon.src) !== '');
+  const badgeBox = hasBox
+    ? { right: rectX + rectWidth, top: rectY }
+    : hasIcon
+      ? { right: node.nodeIcon!.size.width / 2, top: calculateIconY(node, wm) }
+      : null;
+  const badgeR = Math.max(5, (node.fontSize ?? wm.settings.fontSizing.node) * 0.5);
+  const downBadge =
+    status.state === 'down' && !node.isConnection && badgeBox ? (
+      // Screen readers get "down" from the node's name (MapA11yLayer).
+      <g data-testid="node-down-badge">
+        <circle
+          cx={badgeBox.right - badgeR / 2}
+          cy={badgeBox.top + badgeR / 2}
+          r={badgeR}
+          fill={theme.colors.background.primary}
+          stroke={getSolidFromAlphaColor(node.colors.statusDown, wm.settings.panel.backgroundColor)}
+          strokeWidth={1.5}
+        />
+        <text
+          x={badgeBox.right - badgeR / 2}
+          y={badgeBox.top + badgeR / 2}
+          textAnchor="middle"
+          dominantBaseline="central"
+          alignmentBaseline="central"
+          fontSize={`${badgeR * 1.2}px`}
+          fontWeight="bold"
+          fill={theme.colors.text.primary}
+          className={styles.nodeText}
+        >
+          ✕
+        </text>
+      </g>
+    ) : null;
 
   return (
     <g
@@ -165,6 +208,7 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
       ) : (
         ''
       )}
+      {downBadge}
     </g>
   );
 };
