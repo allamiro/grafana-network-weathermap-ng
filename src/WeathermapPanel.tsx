@@ -1774,6 +1774,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return label && label.trim() !== '' ? label : fallback;
   };
 
+  const tooltipCapacitySides = (link: DrawnLink, hoveredSide: 'A' | 'Z') =>
+    (signedValues ? [] : ([hoveredSide === 'A' ? 'Z' : 'A', hoveredSide] as const)).filter(
+      (side) => link.sides[side].bandwidth > 0
+    );
+
   // Navigate to a user-provided dashboard link only if it passes URL validation.
   // Values may have been produced by template-variable substitution at runtime,
   // so they are re-sanitized here before ever reaching window.open.
@@ -1966,18 +1971,28 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               {sideDirectionLabel(hoveredLink.link, hoveredLink.side, 'Outbound')}:{' '}
               {hoveredLink.link.sides[hoveredLink.side === 'A' ? 'A' : 'Z'].currentValueText}
             </div>
-            <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
-              Bandwidth - {sideDirectionLabel(hoveredLink.link, hoveredLink.side === 'A' ? 'Z' : 'A', 'Inbound')}:{' '}
-              {hoveredLink.link.sides[hoveredLink.side === 'A' ? 'Z' : 'A'].currentBandwidthText},{' '}
-              {sideDirectionLabel(hoveredLink.link, hoveredLink.side, 'Outbound')}:{' '}
-              {hoveredLink.link.sides[hoveredLink.side === 'A' ? 'A' : 'Z'].currentBandwidthText}
-            </div>
-            <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
-              Throughput (%) - {sideDirectionLabel(hoveredLink.link, hoveredLink.side === 'A' ? 'Z' : 'A', 'Inbound')}:{' '}
-              {hoveredLink.link.sides[hoveredLink.side === 'A' ? 'Z' : 'A'].currentPercentageText},{' '}
-              {sideDirectionLabel(hoveredLink.link, hoveredLink.side, 'Outbound')}:{' '}
-              {hoveredLink.link.sides[hoveredLink.side === 'A' ? 'A' : 'Z'].currentPercentageText}
-            </div>
+            {tooltipCapacitySides(hoveredLink.link, hoveredLink.side).length > 0 && (
+              <>
+                <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                  Bandwidth -{' '}
+                  {tooltipCapacitySides(hoveredLink.link, hoveredLink.side)
+                    .map(
+                      (side) =>
+                        `${sideDirectionLabel(hoveredLink.link, side, side === hoveredLink.side ? 'Outbound' : 'Inbound')}: ${hoveredLink.link.sides[side].currentBandwidthText}`
+                    )
+                    .join(', ')}
+                </div>
+                <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                  Throughput (%) -{' '}
+                  {tooltipCapacitySides(hoveredLink.link, hoveredLink.side)
+                    .map(
+                      (side) =>
+                        `${sideDirectionLabel(hoveredLink.link, side, side === hoveredLink.side ? 'Outbound' : 'Inbound')}: ${hoveredLink.link.sides[side].currentPercentageText}`
+                    )
+                    .join(', ')}
+                </div>
+              </>
+            )}
             {hoveredLink.link.tooltipMetrics && hoveredLink.link.tooltipMetrics.length > 0 && (
               <div
                 style={{ borderTop: `1px solid ${theme.colors.border.medium}`, marginTop: '4px', paddingTop: '4px' }}
