@@ -209,6 +209,18 @@ export const withGrafanaSubPath = (link: string): string => {
   return GRAFANA_ROUTES.has(firstSegment) ? locationUtil.assureBaseUrl(path) : link;
 };
 
+// Broken saved VIA chains can be visited during both rendering and hover.
+// Keep one diagnostic per node and direction for this page, including panel
+// remounts: a node missing both its input and output reports each once.
+const warnedConnectionNodes = new Set<string>();
+const warnMissingConnection = (node: DrawnNode, direction: 'input' | 'output') => {
+  const key = `${node.id}:${direction}`;
+  if (!warnedConnectionNodes.has(key)) {
+    warnedConnectionNodes.add(key);
+    console.warn(`Connection node "${node.label}" missing ${direction} connection.`);
+  }
+};
+
 /**
  * Weathermap panel component.
  */
@@ -1113,7 +1125,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       if (prevLinks.length === 1) {
         d = withSideData(d, 'A', prevLinks[0].sides.A);
       } else {
-        console.warn(`Connection node "${d.source.label}" missing input connection.`);
+        warnMissingConnection(d.source, 'input');
       }
     }
 
@@ -1133,7 +1145,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       if (forwardLinks.length === 1) {
         d = withSideData(d, 'Z', forwardLinks[0].sides.Z);
       } else {
-        console.warn(`Connection node "${d.target.label}" missing output connection.`);
+        warnMissingConnection(d.target, 'output');
       }
     }
 
@@ -1197,7 +1209,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       if (prevLinks.length === 1) {
         return withSideData(d, 'A', prevLinks[0].sides.A);
       }
-      console.warn(`Connection node "${d.source.label}" missing input connection.`);
+      warnMissingConnection(d.source, 'input');
     }
     return d;
   });

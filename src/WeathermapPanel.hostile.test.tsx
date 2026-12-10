@@ -44,7 +44,7 @@ const renderPanel = (
     eventBus: {},
     onOptionsChange,
   } as unknown as PanelProps<SimpleOptions>;
-  render(<WeathermapPanel {...props} />);
+  return { ...render(<WeathermapPanel {...props} />), props };
 };
 
 const expectRendered = () => expect(screen.getAllByTestId('link').length).toBeGreaterThan(0);
@@ -489,5 +489,139 @@ describe('partial saved links on a current-version map (#392)', () => {
       )
     );
     expect(sizeOfNodeA()).toEqual(expected);
+  });
+});
+
+describe('broken connection diagnostics', () => {
+  test.each(['input', 'output'] as const)(
+    'warns once per node id for missing %s across renders, hovers and remounts',
+    (direction) => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const mutate = (wm: Weathermap) => {
+        const node = wm.nodes[direction === 'input' ? 0 : 1];
+        node.isConnection = true;
+        node.id = `warning-once-${direction}`;
+        node.label = `Broken ${direction}`;
+      };
+      try {
+        const { rerender, unmount, props } = renderPanel([], mutate);
+        for (let i = 0; i < 5; i++) {
+          rerender(<WeathermapPanel {...props} renderCounter={i + 2} />);
+          const line = screen.getAllByTestId('link')[0].querySelector('polyline')!;
+          expect(line).not.toBeNull();
+          fireEvent.mouseMove(line, { clientX: 100 + i, clientY: 150 });
+          expect(screen.getByTestId('weathermap-link-tooltip')).toBeInTheDocument();
+          fireEvent.mouseLeave(line);
+        }
+        unmount();
+        renderPanel([], mutate);
+        // The page-level cache survives a panel remount too.
+        const warnings = warn.mock.calls.filter(([message]) => String(message).includes(`Broken ${direction}`));
+        expect(warnings).toEqual([[`Connection node "Broken ${direction}" missing ${direction} connection.`]]);
+      } finally {
+        warn.mockRestore();
+      }
+    }
+  );
+
+  test('different node ids with the same label each get a diagnostic', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (const id of ['warning-distinct-a', 'warning-distinct-b']) {
+        const { unmount } = renderPanel([], (wm) => {
+          wm.nodes[0].id = id;
+          wm.nodes[0].label = 'Same broken label';
+          wm.nodes[0].isConnection = true;
+        });
+        unmount();
+      }
+      expect(warn.mock.calls.filter(([message]) => String(message).includes('Same broken label'))).toHaveLength(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test('a node missing both its input and its output reports each once', () => {
+    // Two links into the VIA and two out of it: neither direction resolves to a
+    // single chain. Rendering reports the missing input; hovering a link into
+    // the VIA reports the missing output, which a per-node key used to swallow.
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      renderPanel([], (wm) => {
+        const via = {
+          ...structuredClone(wm.nodes[0]),
+          id: 'warning-both-via',
+          label: 'Both broken VIA',
+          isConnection: true,
+          position: [300, 300] as [number, number],
+        };
+        const original = wm.links[0];
+        const link = (
+          id: string,
+          from: Weathermap['nodes'][number],
+          to: Weathermap['nodes'][number]
+        ): Weathermap['links'][number] => ({
+          ...structuredClone(original),
+          id,
+          nodes: [from, to],
+        });
+        wm.nodes.push(via);
+        wm.links = [
+          link('warning-both-in-a', wm.nodes[0], via),
+          link('warning-both-in-b', wm.nodes[1], via),
+          link('warning-both-out-a', via, wm.nodes[0]),
+          link('warning-both-out-b', via, wm.nodes[1]),
+        ];
+      });
+      for (const group of screen.getAllByTestId('link')) {
+        const line = group.querySelector('polyline')!;
+        fireEvent.mouseMove(line, { clientX: 100, clientY: 150 });
+        fireEvent.mouseLeave(line);
+      }
+      const warnings = warn.mock.calls.filter(([message]) => String(message).includes('Both broken VIA'));
+      expect(warnings).toEqual([
+        ['Connection node "Both broken VIA" missing input connection.'],
+        ['Connection node "Both broken VIA" missing output connection.'],
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test('a valid connection chain does not warn', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      renderPanel([], (wm) => {
+        const via = {
+          ...structuredClone(wm.nodes[0]),
+          id: 'warning-valid-via',
+          label: 'Valid VIA',
+          isConnection: true,
+          position: [300, 300] as [number, number],
+        };
+        const original = wm.links[0];
+        const first: Weathermap['links'][number] = {
+          ...structuredClone(original),
+          id: 'warning-valid-first',
+          nodes: [wm.nodes[0], via],
+        };
+        const second: Weathermap['links'][number] = {
+          ...structuredClone(original),
+          id: 'warning-valid-second',
+          nodes: [via, wm.nodes[1]],
+        };
+        wm.nodes.push(via);
+        wm.links = [first, second];
+      });
+      expect(screen.getAllByTestId('link')).toHaveLength(2);
+      for (const group of screen.getAllByTestId('link')) {
+        const line = group.querySelector('polyline')!;
+        fireEvent.mouseMove(line, { clientX: 100, clientY: 150 });
+        fireEvent.mouseLeave(line);
+      }
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
