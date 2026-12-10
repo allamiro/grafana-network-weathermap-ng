@@ -164,18 +164,18 @@ describe('valid saved values render unchanged (S1 control)', () => {
       w.scale = [{ percent: 0, color: '#73BF69' }];
     });
     const link = hoverLink();
-    expect(link.className).toMatchInlineSnapshot(`"css-1namuik"`);
+    expect(link.className).toMatchInlineSnapshot(`"css-1eqgja"`);
     expect(rulesFor(link)).toMatchInlineSnapshot(`
       [
-        ".css-1namuik {position: absolute; pointer-events: none; background-color: rgba(0, 0, 0, 0.8); color: #E0E0E0 !important; font-size: 11 !important; z-index: 1061; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; padding: 11px; border-radius: 2px; border: 1px solid #000000;}",
+        ".css-1eqgja {position: absolute; pointer-events: none; background-color: rgba(0, 0, 0, 0.8); color: #E0E0E0 !important; font-size: 11px !important; z-index: 1061; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; padding: 11px; border-radius: 2px; border: 1px solid #000000;}",
       ]
     `);
     fireEvent.mouseLeave(screen.getAllByTestId('link')[0].querySelector('polyline')!);
     const node = hoverNode(wm);
-    expect(node.className).toMatchInlineSnapshot(`"css-1crz1z5"`);
+    expect(node.className).toMatchInlineSnapshot(`"css-ddzclb"`);
     expect(rulesFor(node)).toMatchInlineSnapshot(`
       [
-        ".css-1crz1z5 {position: absolute; pointer-events: none; background-color: rgba(0, 0, 0, 0.8); color: #E0E0E0 !important; font-size: 11 !important; z-index: 1061; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; padding: 11px; border-radius: 2px; border: 1px solid rgba(204, 204, 220, 0.2);}",
+        ".css-ddzclb {position: absolute; pointer-events: none; background-color: rgba(0, 0, 0, 0.8); color: #E0E0E0 !important; font-size: 11px !important; z-index: 1061; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; padding: 11px; border-radius: 2px; border: 1px solid rgba(204, 204, 220, 0.2);}",
       ]
     `);
   });
