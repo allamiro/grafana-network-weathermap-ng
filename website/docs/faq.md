@@ -120,3 +120,4 @@ New to the plugin? See the **[Tutorial → Getting Started](guide/getting-starte
 ---
 
 Other problems? [Open a new issue](https://github.com/allamiro/grafana-network-weathermap-ng/issues) on GitHub.
+
