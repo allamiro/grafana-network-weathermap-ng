@@ -241,14 +241,19 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Check for editing-related feature set
   const isEditMode = locationService.getSearch().has('editPanel');
 
-  // Opt-in view-mode zoom & pan (#306): the viewer's zoom lives in LOCAL
-  // state — it must never be written into the saved panel options (viewers
-  // may not even have edit rights, and one viewer's zoom is not dashboard
-  // content). Rendering uses saved zoomScale + this local delta.
+  // A viewer's zoom and pan live in LOCAL state: they are never written into
+  // the saved panel options (viewers may not even have edit rights, and one
+  // viewer's view is not dashboard content). This holds for every view-mode
+  // gesture: the opt-in plain wheel and drag (#306), and Shift+wheel and
+  // Shift/Ctrl/Cmd/middle-button drag. Only edit mode saves them, which is how
+  // an editor sets the default view. Rendering uses saved zoomScale + this
+  // local delta, and the pan offset state below; both go back to the saved
+  // view when it changes.
   const viewZoomPanEnabled = wm ? (wm.settings.panel.viewZoomPan ?? false) : false;
   const viewInteractions = viewZoomPanEnabled && !isEditMode;
   const [viewZoomDelta, setViewZoomDelta] = useState(0);
-  const renderedZoomScale = (wm ? wm.settings.panel.zoomScale : 0) + viewZoomDelta;
+  const savedZoomScale = wm ? wm.settings.panel.zoomScale : 0;
+  const renderedZoomScale = savedZoomScale + viewZoomDelta;
 
   const [draggedNode, setDraggedNode] = useState(null as unknown as DrawnNode);
   const [selectedNodes, setSelectedNodes] = useState([] as DrawnNode[]);
@@ -893,10 +898,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         setViewZoomDelta((prev) => prev + delta);
         return;
       }
-      // Legacy gate: without the opt-in, view mode zooms only via Shift+wheel.
-      if (!e.shiftKey) {
-        return;
+      // Without the opt-in, view mode zooms only via Shift+wheel, and only
+      // for this viewer: it never writes the dashboard.
+      if (e.shiftKey) {
+        setViewZoomDelta((prev) => prev + delta);
       }
+      return;
     }
 
     onOptionsChange({
@@ -961,13 +968,27 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Resync the pan offset when the saved options change externally (dashboard
   // reload, editor edit, another session saving). Without this the local state
   // keeps the offset from mount forever. Skipped mid-drag so an incoming
-  // update cannot yank the map out from under the user; the drag's own
-  // mouse-up persists the final offset back into the options.
+  // update cannot yank the map out from under the user; in edit mode the
+  // drag's own mouse-up persists the final offset back into the options.
+  // A viewer's local zoom and pan go back to the saved view whenever the saved
+  // offset or zoom changes, and when the panel switches between view and edit
+  // mode, so an editor always starts from the saved view.
   const savedOffsetX = wm ? wm.settings.panel.offset.x : 0;
   const savedOffsetY = wm ? wm.settings.panel.offset.y : 0;
-  const [offsetSyncedTo, setOffsetSyncedTo] = useState({ x: savedOffsetX, y: savedOffsetY });
-  if (offsetSyncedTo.x !== savedOffsetX || offsetSyncedTo.y !== savedOffsetY) {
-    setOffsetSyncedTo({ x: savedOffsetX, y: savedOffsetY });
+  const [offsetSyncedTo, setOffsetSyncedTo] = useState({
+    x: savedOffsetX,
+    y: savedOffsetY,
+    zoom: savedZoomScale,
+    isEditMode,
+  });
+  if (
+    offsetSyncedTo.x !== savedOffsetX ||
+    offsetSyncedTo.y !== savedOffsetY ||
+    offsetSyncedTo.zoom !== savedZoomScale ||
+    offsetSyncedTo.isEditMode !== isEditMode
+  ) {
+    setOffsetSyncedTo({ x: savedOffsetX, y: savedOffsetY, zoom: savedZoomScale, isEditMode });
+    setViewZoomDelta(0);
     if (!isDragging) {
       setOffset((prev) =>
         prev.x === savedOffsetX && prev.y === savedOffsetY ? prev : { x: savedOffsetX, y: savedOffsetY }
@@ -2304,8 +2325,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             setDragging(false);
             const start = gestureStartOffset.current;
             gestureStartOffset.current = null;
-            if (viewInteractions) {
-              // Viewer-local pan (#306): stays in the offset state only.
+            if (!isEditMode) {
+              // A viewer's pan stays in the offset state only: view mode never
+              // writes the dashboard (#306, and Shift/Ctrl/Cmd/middle drag).
               return;
             }
             if (!start || (start.x === offset.x && start.y === offset.y)) {
