@@ -35,6 +35,7 @@ import {
   OpticalIcons,
 } from './iconOptions';
 import { finiteOrFallback, getDataFrameName, sanitizeUrl } from 'utils';
+import { isValueMappingMode, VALUE_DISPLAY_MODES, valueDisplayModeLabel } from '../valueDisplayModes';
 
 interface Settings {
   placeholder: string;
@@ -46,7 +47,13 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   const [lockAspectRatio, setLockAspectRatio] = useState(false);
-
+  const valueDisplayModeOptions = (nodeStatus = false) => [
+    {
+      label: `Panel default (${valueDisplayModeLabel(nodeStatus ? 'last' : value.settings.link.valueMappingMode)})`,
+      value: 'panel-default',
+    },
+    ...VALUE_DISPLAY_MODES,
+  ];
 
   const handleChange = (e: React.FormEvent<HTMLInputElement>, i: number) => {
     // Immutable update (#225): clone the touched node so onChange delivers a
@@ -614,6 +621,29 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                       ></Select>
                     </InlineField>
                   </InlineFieldRow>
+                  <InlineField
+                    grow
+                    label="Status Value Display Mode"
+                    tooltip="Override how the status query is resolved over the time range. Panel default keeps the existing Last behavior."
+                  >
+                    <Select
+                      aria-label="Status Value Display Mode"
+                      options={valueDisplayModeOptions(true)}
+                      value={
+                        isValueMappingMode(node.statusValueMappingMode) ? node.statusValueMappingMode : 'panel-default'
+                      }
+                      onChange={(v) => {
+                        const weathermap = structuredClone(value);
+                        if (isValueMappingMode(v.value)) {
+                          weathermap.nodes[i].statusValueMappingMode = v.value;
+                        } else {
+                          delete weathermap.nodes[i].statusValueMappingMode;
+                        }
+                        onChange(weathermap);
+                      }}
+                      menuShouldPortal
+                    />
+                  </InlineField>
                   <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
                     StatusDown Color:
                     <ColorPicker
@@ -744,6 +774,25 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                           options={dataWithIds.map((d) => ({ value: d, label: d }))}
                           placeholder={'Select query'}
                           isClearable
+                          menuShouldPortal
+                        />
+                      </InlineField>
+                      <InlineField grow label={`Metric ${mi + 1} Value Display Mode`} style={{ width: '100%' }}>
+                        <Select
+                          aria-label={`Metric ${mi + 1} Value Display Mode`}
+                          options={valueDisplayModeOptions()}
+                          value={
+                            isValueMappingMode(metric.valueMappingMode) ? metric.valueMappingMode : 'panel-default'
+                          }
+                          onChange={(v) => {
+                            const weathermap = structuredClone(value);
+                            if (isValueMappingMode(v.value)) {
+                              weathermap.nodes[i].tooltipMetrics![mi].valueMappingMode = v.value;
+                            } else {
+                              delete weathermap.nodes[i].tooltipMetrics![mi].valueMappingMode;
+                            }
+                            onChange(weathermap);
+                          }}
                           menuShouldPortal
                         />
                       </InlineField>

@@ -15,6 +15,7 @@ import {
 } from '@grafana/ui';
 import { GrafanaTheme2, StandardEditorProps } from '@grafana/data';
 import { Weathermap, ValueMappingMode, LayerVisibility } from 'types';
+import { VALUE_DISPLAY_MODES } from 'valueDisplayModes';
 import { v4 as uuidv4 } from 'uuid';
 import { FormDivider } from './FormDivider';
 import { css } from '@emotion/css';
@@ -448,17 +449,12 @@ export const PanelForm = ({ value, onChange }: Props) => {
           grow
           label={'Value Display Mode'}
           tooltip={
-            'How each metric value is resolved across the selected dashboard time range: the most recent point, or an aggregate (average, minimum, maximum, or 95th percentile) over the whole range.'
+            'How each metric value is resolved across the selected dashboard time range: the most recent point, or an aggregate (average, minimum, maximum, or 95th percentile) over the whole range. ' +
+            'A link’s tooltip metrics and status query can each override it in the link editor.'
           }
         >
           <Select
-            options={[
-              { label: 'Last', value: 'last', description: 'Use the most recent data point' },
-              { label: 'Average', value: 'avg', description: 'Mean of all data points in the time range' },
-              { label: 'Min', value: 'min', description: 'Smallest value in the time range' },
-              { label: 'Max', value: 'max', description: 'Largest value in the time range' },
-              { label: '95th Percentile', value: 'p95', description: '95th percentile over the time range' },
-            ]}
+            options={VALUE_DISPLAY_MODES}
             value={value.settings.link.valueMappingMode ?? 'last'}
             onChange={(selected) => {
               let wm = structuredClone(value);

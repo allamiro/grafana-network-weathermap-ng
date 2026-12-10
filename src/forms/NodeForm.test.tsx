@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { DataFrame, FieldType, StandardEditorProps, toDataFrame } from '@grafana/data';
 import { NodeForm } from './NodeForm';
 import { Anchor, Weathermap } from 'types';
@@ -581,5 +581,33 @@ test('every NodeForm control delivers new state without mutating props.value', a
     'button "Advanced"',
     'button "Colors"',
   ]);
-  expect(changed).toHaveLength(45);
+  // Two new override selects, one for status and one for the fixture metric.
+  expect(changed).toHaveLength(47);
 }, 30000);
+
+test('node metric and status Value Display Mode overrides save independently and clear to default', async () => {
+  const spy = jest.fn();
+  const initial = getData(theme);
+  initial.settings.link.valueMappingMode = 'min';
+  initial.nodes[0].tooltipMetrics = [{ label: 'Loss', query: 'loss' }];
+  render(<Harness initial={initial} onChangeSpy={spy} />);
+  await openStatusSection();
+  fireEvent.click(screen.getByText('Tooltip'));
+  expect(spy).not.toHaveBeenCalled();
+  const pickMode = async (label: string, option: string | RegExp) => {
+    fireEvent.keyDown(screen.getByLabelText(label), { key: 'ArrowDown' });
+    const menu = await screen.findByLabelText('Select options menu');
+    fireEvent.click(within(menu).getByText(option));
+  };
+  const latest = (): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
+  await pickMode('Metric 1 Value Display Mode', 'Max');
+  expect(latest().nodes[0].tooltipMetrics![0].valueMappingMode).toBe('max');
+  expect(latest().nodes[0]).not.toHaveProperty('statusValueMappingMode');
+  await pickMode('Status Value Display Mode', 'Min');
+  expect(latest().nodes[0].statusValueMappingMode).toBe('min');
+  expect(latest().nodes[0].tooltipMetrics![0].valueMappingMode).toBe('max');
+  await pickMode('Metric 1 Value Display Mode', /^Panel default/);
+  expect(latest().nodes[0].tooltipMetrics![0]).not.toHaveProperty('valueMappingMode');
+  await pickMode('Status Value Display Mode', /^Panel default/);
+  expect(latest().nodes[0]).not.toHaveProperty('statusValueMappingMode');
+});

@@ -16,7 +16,8 @@ import {
 } from '@grafana/ui';
 import { SelectableValue, StandardEditorProps } from '@grafana/data';
 import { v4 as uuidv4 } from 'uuid';
-import { Weathermap, Node, Link, Anchor, LinkSide, LinkTooltipMetric } from 'types';
+import { Weathermap, Node, Link, Anchor, LinkSide, LinkTooltipMetric, ValueMappingMode } from 'types';
+import { VALUE_DISPLAY_MODES, isValueMappingMode, valueDisplayModeLabel } from 'valueDisplayModes';
 import { FormDivider } from './FormDivider';
 import { buildQueryOptions, finiteOrFallback, parseOptionalFiniteNumber, sanitizeUrl, sanitizeWaypoints } from 'utils';
 
@@ -25,6 +26,11 @@ interface Settings {
 }
 
 interface Props extends StandardEditorProps<Weathermap, Settings> {}
+
+// The "no override" choice of a Value Display Mode select.
+const PANEL_DEFAULT = 'panel-default';
+const overrideFrom = (v: SelectableValue<string> | null): ValueMappingMode | undefined =>
+  v && isValueMappingMode(v.value) ? v.value : undefined;
 
 export const LinkForm = (props: Props) => {
   const { value, onChange, context } = props;
@@ -215,6 +221,21 @@ export const LinkForm = (props: Props) => {
 
   const dataWithIds = buildQueryOptions(context.data);
 
+  // Per-metric Value Display Mode overrides: "Panel default" (no saved field)
+  // or one of the panel option's own modes. The default names the mode it
+  // currently resolves to.
+  const panelMode = value.settings.link.valueMappingMode;
+  const valueDisplayModeOptions: Array<SelectableValue<string>> = [
+    {
+      label: `Panel default (${valueDisplayModeLabel(panelMode)})`,
+      value: PANEL_DEFAULT,
+      description: 'Follow Panel Options → Value Display Mode',
+    },
+    ...VALUE_DISPLAY_MODES,
+  ];
+  const valueDisplayModeTooltip = (what: string) =>
+    `How ${what} is resolved over the dashboard time range. Panel default follows Panel Options → Value Display Mode.`;
+
   return (
     <React.Fragment>
       <h6
@@ -363,8 +384,7 @@ export const LinkForm = (props: Props) => {
                             value={side.portLabel ?? ''}
                             onChange={(e) => {
                               let weathermap: Weathermap = structuredClone(value);
-                              weathermap.links[i].sides[sName].portLabel =
-                                e.currentTarget.value || undefined;
+                              weathermap.links[i].sides[sName].portLabel = e.currentTarget.value || undefined;
                               onChange(weathermap);
                             }}
                             placeholder={'e.g. ge-0/0/1'}
@@ -377,7 +397,9 @@ export const LinkForm = (props: Props) => {
                           grow
                           label={`${sName} Port Label Offset %`}
                           style={{ width: '100%' }}
-                          tooltip={'Slide the port label along the link axis. 0 keeps the default position; positive moves it toward the midpoint, negative toward the node.'}
+                          tooltip={
+                            'Slide the port label along the link axis. 0 keeps the default position; positive moves it toward the midpoint, negative toward the node.'
+                          }
                         >
                           <Slider
                             min={-50}
@@ -394,7 +416,9 @@ export const LinkForm = (props: Props) => {
                           grow
                           label={`${sName} Port Label Distance`}
                           style={{ width: '100%' }}
-                          tooltip={'Move the port label perpendicular to the link line. 0 keeps the default distance; positive moves it further from the line, negative closer or across. Handy when a label overlaps the node icon.'}
+                          tooltip={
+                            'Move the port label perpendicular to the link line. 0 keeps the default distance; positive moves it further from the line, negative closer or across. Handy when a label overlaps the node icon.'
+                          }
                         >
                           <Slider
                             min={-30}
@@ -412,8 +436,7 @@ export const LinkForm = (props: Props) => {
                             value={side.directionLabel ?? ''}
                             onChange={(e) => {
                               let weathermap: Weathermap = structuredClone(value);
-                              weathermap.links[i].sides[sName].directionLabel =
-                                e.currentTarget.value || undefined;
+                              weathermap.links[i].sides[sName].directionLabel = e.currentTarget.value || undefined;
                               onChange(weathermap);
                             }}
                             placeholder={sName === 'A' ? 'e.g. Outbound' : 'e.g. Inbound'}
@@ -624,7 +647,9 @@ export const LinkForm = (props: Props) => {
                 grow
                 label={'Arrow Meeting Point (%)'}
                 className={styles.inlineField}
-                tooltip={'Where along the A→Z line the two directional arrows meet. 50% is the midpoint (default); lower values move the junction toward the A side, higher toward the Z side.'}
+                tooltip={
+                  'Where along the A→Z line the two directional arrows meet. 50% is the midpoint (default); lower values move the junction toward the A side, higher toward the Z side.'
+                }
               >
                 <Slider
                   min={5}
@@ -728,6 +753,29 @@ export const LinkForm = (props: Props) => {
                   menuShouldPortal
                 />
               </InlineField>
+              <InlineField
+                grow
+                label="Status Value Display Mode"
+                tooltip={valueDisplayModeTooltip('the status query')}
+                style={{ width: '100%' }}
+              >
+                <Select
+                  aria-label="Status Value Display Mode"
+                  options={valueDisplayModeOptions}
+                  value={isValueMappingMode(link.statusValueMappingMode) ? link.statusValueMappingMode : PANEL_DEFAULT}
+                  onChange={(v) => {
+                    let weathermap: Weathermap = structuredClone(value);
+                    const mode = overrideFrom(v);
+                    if (mode) {
+                      weathermap.links[i].statusValueMappingMode = mode;
+                    } else {
+                      delete weathermap.links[i].statusValueMappingMode;
+                    }
+                    onChange(weathermap);
+                  }}
+                  menuShouldPortal
+                />
+              </InlineField>
               <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
                 Down Color:
                 <ColorPicker
@@ -803,6 +851,29 @@ export const LinkForm = (props: Props) => {
                         onChange(wm);
                       }}
                       value={metric.units}
+                    />
+                  </InlineField>
+                  <InlineField
+                    grow
+                    label={`Metric ${mi + 1} Value Display Mode`}
+                    tooltip={valueDisplayModeTooltip('this metric')}
+                    style={{ width: '100%' }}
+                  >
+                    <Select
+                      aria-label={`Metric ${mi + 1} Value Display Mode`}
+                      options={valueDisplayModeOptions}
+                      value={isValueMappingMode(metric.valueMappingMode) ? metric.valueMappingMode : PANEL_DEFAULT}
+                      onChange={(v) => {
+                        let wm = structuredClone(value);
+                        const mode = overrideFrom(v);
+                        if (mode) {
+                          wm.links[i].tooltipMetrics![mi].valueMappingMode = mode;
+                        } else {
+                          delete wm.links[i].tooltipMetrics![mi].valueMappingMode;
+                        }
+                        onChange(wm);
+                      }}
+                      menuShouldPortal
                     />
                   </InlineField>
                   <InlineFieldRow>

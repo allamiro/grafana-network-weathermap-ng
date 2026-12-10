@@ -98,6 +98,7 @@ export interface NodeStatusValueMapping {
 }
 
 export interface NodeTooltipMetric {
+  valueMappingMode?: ValueMappingMode;
   label: string;
   query?: string;
   units?: string;
@@ -137,6 +138,7 @@ export interface Node {
   useIconBoundaryForLinks?: boolean;
   isConnection: boolean;
   statusQuery?: string;
+  statusValueMappingMode?: ValueMappingMode;
   statusValueMappings?: NodeStatusValueMapping[];
   nodeStatusColorTarget?: 'border' | 'background' | 'both';
   // Per-node font overrides (#179): structural labels can stay small/muted
@@ -175,6 +177,10 @@ export interface LinkTooltipMetric {
   queryA?: string;
   queryZ?: string;
   units?: string;
+  // Value Display Mode for this metric only. Absent (the default) follows the
+  // panel's settings.link.valueMappingMode. For metrics whose worst reading is
+  // the other end of the range, such as span loss next to receive power.
+  valueMappingMode?: ValueMappingMode;
 }
 
 export interface Link {
@@ -200,6 +206,8 @@ export interface Link {
   arrowMeetPercent?: number;
   tooltipMetrics?: LinkTooltipMetric[];
   statusQuery?: string;
+  // Value Display Mode for the status query only; absent follows the panel's.
+  statusValueMappingMode?: ValueMappingMode;
   statusDownColor?: string;
   statusBlink?: boolean;
   // Render only the A->Z direction (#179): one full-length line, one arrow at

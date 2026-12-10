@@ -22,6 +22,7 @@ import {
   Weathermap,
 } from 'types';
 import { v4 as uuidv4 } from 'uuid';
+import { isValueMappingMode } from 'valueDisplayModes';
 
 export const CURRENT_VERSION = 14;
 
@@ -512,7 +513,7 @@ export interface NodeStatus {
 }
 
 export function nodeStatus(
-  node: Pick<DrawnNode, 'statusQuery' | 'statusValueMappings' | 'colors'>,
+  node: Pick<DrawnNode, 'statusQuery' | 'statusValueMappings' | 'statusValueMappingMode' | 'colors'>,
   series: DataFrame[],
   scrubTimeMs?: number | null
 ): NodeStatus {
@@ -543,6 +544,9 @@ export function nodeStatus(
               scrubTimeMs
             )
           );
+        } else if (isValueMappingMode(node.statusValueMappingMode)) {
+          // A per-node Value Display Mode override; absent keeps the last sample.
+          matches.push(aggregateFieldValues(field.values, node.statusValueMappingMode, { preserveNegative: true }));
         } else {
           matches.push(field.values[field.values.length - 1]);
         }
