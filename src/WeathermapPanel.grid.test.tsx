@@ -43,7 +43,8 @@ const renderPanel = (mutate?: (wm: Weathermap) => void) => {
 const withGuides = (wm: Weathermap) => {
   wm.settings.panel.grid = { enabled: true, size: 20, guidesEnabled: true };
 };
-const guideRects = (c: HTMLElement) => c.querySelectorAll('rect[fill="url(#smallGrid)"]').length;
+// The pattern id carries a per-panel prefix (repeated or duplicated panels).
+const guideRects = (c: HTMLElement) => c.querySelectorAll('rect[fill^="url(#"][fill$="-smallGrid)"]').length;
 
 describe('grid guides (#347)', () => {
   test('are drawn in edit mode', () => {

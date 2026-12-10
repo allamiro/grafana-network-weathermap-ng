@@ -127,7 +127,7 @@ describe('signed link values (#461)', () => {
 
     wm.settings.link.gradientColor = true;
     const gradient = render(<WeathermapPanel {...baseProps(wm)} />).container;
-    const stops = Array.from(gradient.querySelectorAll(`#grad-a-${wm.links[0].id} stop`)).map((s) =>
+    const stops = Array.from(gradient.querySelectorAll(`[id$="-grad-a-${wm.links[0].id}"] stop`)).map((s) =>
       s.getAttribute('stop-color')
     );
     expect(stops[0]).toBe(GREEN);
