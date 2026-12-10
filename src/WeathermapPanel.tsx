@@ -106,6 +106,13 @@ const linkBlinkAnimation = keyframes`
   50% { opacity: 0.15; }
 `;
 
+// Whether a link takes part in traffic animation (#264/#273): the panel
+// switch, or the link's own override.
+function animationEligible(wm: Weathermap, link: Pick<Link, 'animation'>): boolean {
+  const override = link.animation ?? 'inherit';
+  return (wm.settings.animation?.enabled ?? false) ? override !== 'disabled' : override === 'enabled';
+}
+
 // Calculate node position, width, etc.
 function generateDrawnNode(d: Node, i: number, wm: Weathermap, interpolate: (s: string) => string): DrawnNode {
   let toReturn: DrawnNode = { ...d } as DrawnNode;
@@ -769,14 +776,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // A down link cannot carry traffic, so a throughput/utilization number is
     // meaningless (and usually just the last stale counter). Label both sides
     // DOWN instead — the tooltip still exposes the raw values for debugging.
-    // Scoped to the animation feature (#273): this is part of the animated
-    // down-link treatment (static ✕ markers + DOWN labels), so it only applies
-    // when animation is eligible for this link. Maps that never opt into
-    // animation keep the pre-existing last-value/percentage label unchanged.
-    const animGlobalOn = wm.settings.animation?.enabled ?? false;
-    const animOverride = d.animation ?? 'inherit';
-    const animEligible = animGlobalOn ? animOverride !== 'disabled' : animOverride === 'enabled';
-    if (toReturn.isDown && animEligible) {
+    // Only a configured status query sets isDown, so maps without one keep
+    // their value labels. Shown with or without traffic animation: the down
+    // state is static (DOWN labels, dashed line, ✕ badges); only the dots and
+    // the optional blink move.
+    if (toReturn.isDown) {
       toReturn.sides.A.currentText = 'DOWN';
       toReturn.sides.Z.currentText = 'DOWN';
     }
@@ -1388,6 +1392,47 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       placedBadges.boxes.push({ x1: at.x - half.hw, y1: at.y - half.hh, x2: at.x + half.hw, y2: at.y + half.hh })
     );
     return spots;
+  };
+
+  // A down link's static ✕ badges (#273), at the spots downMarkerSpots picks.
+  // Badge styling (not a plain red glyph): the utilization scale also ends in
+  // red, so a red ✕ read as "95-100%". A neutral disc with a down-colored ring
+  // and a theme-contrast ✕ stays unambiguous next to any line color.
+  const downBadges = (d: DrawnLink, key: string) => {
+    const downColor = d.statusDownColor || '#d32f2f';
+    const badgeR = Math.max(6, d.stroke);
+    return (
+      <g key={key} pointerEvents="none">
+        {downMarkerSpots(d, badgeR).map(({ t, at: mPos }) => {
+          const mx = mPos.x;
+          const my = mPos.y;
+          return (
+            <g key={t} data-testid="link-down-marker">
+              <circle
+                cx={mx}
+                cy={my}
+                r={badgeR}
+                fill={theme.colors.background.primary}
+                stroke={downColor}
+                strokeWidth={1.5}
+              />
+              <text
+                x={mx}
+                y={my}
+                textAnchor="middle"
+                dominantBaseline="central"
+                alignmentBaseline="central"
+                fontSize={`${badgeR * 1.2}px`}
+                fontWeight="bold"
+                fill={theme.colors.text.primary}
+              >
+                ✕
+              </text>
+            </g>
+          );
+        })}
+      </g>
+    );
   };
 
   // Where each port label is drawn before #480's move: its point on the link,
@@ -2753,56 +2798,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 if (!animationActive) {
                   return null;
                 }
-                const globalOn = anim?.enabled ?? false;
                 const animated = resolvedLinks
-                  .filter((d) => {
-                    const override = d.animation ?? 'inherit';
-                    return globalOn ? override !== 'disabled' : override === 'enabled';
-                  })
+                  .filter((d) => animationEligible(wm, d))
                   .slice(0, Math.max(0, anim?.maxAnimatedLinks ?? 100));
                 return animated.map((d) => {
                   // Down link (#273): traffic cannot flow, so instead of dots
                   // the link gets static ✕ markers in its down color — never
                   // animated, on both halves plus the middle.
                   if (d.isDown) {
-                    // Badge styling (not a plain red glyph): the utilization
-                    // scale also ends in red, so a red ✕ read as "95-100%".
-                    // A neutral disc with a down-colored ring and a
-                    // theme-contrast ✕ stays unambiguous next to any line color.
-                    const downColor = d.statusDownColor || '#d32f2f';
-                    const badgeR = Math.max(6, d.stroke);
-                    return (
-                      <g key={`${d.id}-anim-down`} pointerEvents="none">
-                        {downMarkerSpots(d, badgeR).map(({ t, at: mPos }) => {
-                          const mx = mPos.x;
-                          const my = mPos.y;
-                          return (
-                            <g key={t} data-testid="link-down-marker">
-                              <circle
-                                cx={mx}
-                                cy={my}
-                                r={badgeR}
-                                fill={theme.colors.background.primary}
-                                stroke={downColor}
-                                strokeWidth={1.5}
-                              />
-                              <text
-                                x={mx}
-                                y={my}
-                                textAnchor="middle"
-                                dominantBaseline="central"
-                                alignmentBaseline="central"
-                                fontSize={`${badgeR * 1.2}px`}
-                                fontWeight="bold"
-                                fill={theme.colors.text.primary}
-                              >
-                                ✕
-                              </text>
-                            </g>
-                          );
-                        })}
-                      </g>
-                    );
+                    return downBadges(d, `${d.id}-anim-down`);
                   }
                   // Dots travel the full drawn path (#332): the straight chord
                   // for ordinary links, the polyline for waypointed ones.
@@ -2862,6 +2866,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   });
                 });
               })()}
+              {/*
+                Static down state for links without traffic animation: the
+                same ✕ badges, drawn after the animated ones so those keep
+                their spots. Edit mode leaves them out, as it does for animated
+                links while animation pauses there, so labels and nodes stay
+                easy to grab.
+              */}
+              {!isEditMode &&
+                resolvedLinks
+                  .filter((d) => d.isDown && d.nodes[0].id !== d.nodes[1].id && !animationEligible(wm, d))
+                  .map((d) => downBadges(d, `${d.id}-static-down`))}
             </g>
             <g>
               {/*
