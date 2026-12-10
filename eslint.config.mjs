@@ -27,6 +27,10 @@ export default [
       'website/docs/javascripts/',
       'scripts/',
       'vendor/',
+      // Agent tooling: skills and local agent worktrees (.claude/worktrees/
+      // holds whole checkouts of the repo, which would be linted twice).
+      '.claude/',
+      '.agents/',
     ],
   },
   // eslint-plugin-react 7.37.5 (its newest release) still calls context.getFilename(),
