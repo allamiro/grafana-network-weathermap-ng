@@ -27,6 +27,7 @@ import {
   finitePosition,
   getSolidFromAlphaColor,
   handleVersionedStateUpdates,
+  isNewerSchema,
   isSafeUrl,
   measureText,
   nearestMultiple,
@@ -136,6 +137,47 @@ describe('needsMigration (#224)', () => {
     expect(needsMigration(wm as never)).toBe(true);
     wm.version = 3;
     expect(needsMigration(wm as never)).toBe(true);
+  });
+
+  // A map saved by a newer release must not be migrated down to this one.
+  test('false for a complete map saved by a newer version', () => {
+    const wm = migrated();
+    wm.version = CURRENT_VERSION + 1;
+    expect(needsMigration(wm)).toBe(false);
+    expect(isNewerSchema(wm)).toBe(true);
+  });
+
+  test('true for a newer-version map with incomplete settings, which keeps its version', () => {
+    const wm = migrated() as unknown as { version: number; settings: Record<string, unknown>; extra?: unknown };
+    wm.version = CURRENT_VERSION + 1;
+    wm.extra = { fromTheFuture: true };
+    delete wm.settings.tooltip;
+    expect(needsMigration(wm as never)).toBe(true);
+
+    const repaired = handleVersionedStateUpdates(wm as never, theme) as unknown as typeof wm;
+    expect(repaired.version).toBe(CURRENT_VERSION + 1);
+    expect(repaired.settings.tooltip).toBeDefined();
+    expect(repaired.extra).toEqual({ fromTheFuture: true });
+  });
+
+  test('true for non-numeric versions', () => {
+    const wm = migrated() as unknown as Record<string, unknown>;
+    wm.version = String(CURRENT_VERSION);
+    expect(needsMigration(wm as never)).toBe(true);
+    expect(isNewerSchema(wm as never)).toBe(false);
+    wm.version = Infinity;
+    expect(needsMigration(wm as never)).toBe(true);
+    // Not "newer": an infinite version migrates to the current one, as before.
+    expect(isNewerSchema(wm as never)).toBe(false);
+    expect(handleVersionedStateUpdates(wm as never, theme).version).toBe(CURRENT_VERSION);
+  });
+
+  test('isNewerSchema is false for current, older and missing versions', () => {
+    const wm = migrated();
+    expect(isNewerSchema(wm)).toBe(false);
+    wm.version = 3;
+    expect(isNewerSchema(wm)).toBe(false);
+    expect(isNewerSchema(undefined)).toBe(false);
   });
 
   test.each(['panel', 'tooltip', 'scale', 'link', 'fontSizing'])(

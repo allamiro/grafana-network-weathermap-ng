@@ -106,9 +106,8 @@ describe('view-mode zoom & pan (#306)', () => {
     svg.dispatchEvent(move);
 
     expect(group.getAttribute('transform')).toBe(before);
-    // Legacy mouse-up persists the (unchanged) offset — allowed, unchanged
-    // behavior; the assertion above is what matters for the gate.
+    // Nothing moved, so mouse-up has nothing to persist.
     fireEvent.mouseUp(svg);
-    expect(onOptionsChange).toHaveBeenCalled();
+    expect(onOptionsChange).not.toHaveBeenCalled();
   });
 });

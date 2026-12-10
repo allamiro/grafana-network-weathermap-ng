@@ -556,17 +556,28 @@ export function parseOptionalFiniteNumber(raw: string): number | undefined {
 }
 
 /**
+ * Whether a saved weathermap was written by a newer plugin release than this
+ * one (a rollback, or a mixed fleet sharing dashboards). Such a map is shown
+ * as saved and never migrated down or saved back: its version marker and any
+ * settings this release doesn't know must survive.
+ */
+export function isNewerSchema(wm: Weathermap | undefined | null): boolean {
+  return typeof wm?.version === 'number' && Number.isFinite(wm.version) && wm.version > CURRENT_VERSION;
+}
+
+/**
  * Whether a saved weathermap needs the defaults deep-merge before render.
- * True for old/missing schema versions AND for current-version maps whose
+ * True for old/missing schema versions AND for current-or-newer maps whose
  * nested settings are incomplete (hand-edited or provisioned JSON) — render
- * code dereferences these shapes directly, so a malformed current-version
- * map must repair through the same migration path (#224).
+ * code dereferences these shapes directly, so a malformed map must repair
+ * through the same migration path (#224). A complete map saved by a newer
+ * release needs nothing.
  */
 export function needsMigration(wm: Weathermap | undefined | null): boolean {
   if (!wm) {
     return false;
   }
-  if (!wm.version || wm.version !== CURRENT_VERSION) {
+  if (typeof wm.version !== 'number' || !Number.isFinite(wm.version) || wm.version < CURRENT_VERSION) {
     return true;
   }
   const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
@@ -681,7 +692,8 @@ export function handleVersionedStateUpdates(wm: Weathermap, theme: GrafanaTheme2
   // Work on a shallow copy: this runs during render (panel and editor), so
   // the incoming saved options object must never be mutated.
   const migrated: Weathermap = { ...wm };
-  migrated.version = CURRENT_VERSION;
+  // Never lower the version marker of a map saved by a newer release.
+  migrated.version = isNewerSchema(wm) ? wm.version : CURRENT_VERSION;
   migrated.nodes = (wm.nodes ?? []).map((n) => merge(generateBasicNode('Node A', [200, 300], theme), n));
   migrated.links = (wm.links ?? []).map((l) => merge(generateBasicLink(), l));
   if (!(migrated.scale instanceof Array)) {

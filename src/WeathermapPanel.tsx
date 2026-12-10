@@ -35,6 +35,8 @@ import {
   calculateRectangleAutoWidth,
   calculateRectangleAutoHeight,
   needsMigration,
+  isNewerSchema,
+  CURRENT_VERSION,
   getValueSeries,
   formatValueText,
   isDrawableLink,
@@ -204,9 +206,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // alias look safe).
   const dataComplete =
     data.state === LoadingState.Done && !data.error && (data.errors === undefined || data.errors.length === 0);
+  // A map saved by a newer plugin release is shown as saved: no migration
+  // write-back and no legacy rebind, so this older release can't downgrade it.
+  const newerSchema = isNewerSchema(options.weathermap);
   const reboundWm = useMemo(
-    () => (savedWm && dataComplete && data.series.length > 0 ? rebindLegacyQueryNames(savedWm, data.series) : null),
-    [savedWm, dataComplete, data]
+    () =>
+      savedWm && !newerSchema && dataComplete && data.series.length > 0
+        ? rebindLegacyQueryNames(savedWm, data.series)
+        : null,
+    [savedWm, newerSchema, dataComplete, data]
   );
   const wm = (reboundWm ?? savedWm) as Weathermap;
 
@@ -215,7 +223,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // component renders). The render above already uses the migrated copy, so
   // nothing is visually stale while the write is pending. Once it lands,
   // options.weathermap.version === CURRENT_VERSION and this effect goes quiet.
-  const needsMigrationPersist = Boolean(options.weathermap && needsMigration(options.weathermap));
+  const needsMigrationPersist = Boolean(options.weathermap && needsMigration(options.weathermap) && !newerSchema);
   useEffect(() => {
     if (needsMigrationPersist || reboundWm) {
       onOptionsChange({ weathermap: wm });
@@ -935,6 +943,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   });
 
   const [isDragging, setDragging] = useState(false);
+  // The offset when the current pointer gesture started. Mouse-up persists the
+  // offset only if the gesture actually moved the map: a plain click must not
+  // write the panel options (it would also save back a locally repaired map).
+  const gestureStartOffset = useRef<{ x: number; y: number } | null>(null);
 
   const aspectX = wm ? wm.settings.panel.panelSize.width / width2 : 1;
   const aspectY = wm ? wm.settings.panel.panelSize.height / height2 : 1;
@@ -1798,6 +1810,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         message: `Background image failed to load: ${bgSafeSrc.startsWith('data:') ? 'embedded image is not valid' : bgSafeSrc}`,
       };
     }
+    // A map saved by a newer plugin release: tell the editor, who is the one
+    // who could save it. Viewers just see the map. Ranks below the background
+    // errors above, which the editor can fix right now.
+    if (isEditMode && newerSchema) {
+      return {
+        level: 'info',
+        message: `This map was saved by a newer version of the plugin (map version ${options.weathermap.version}). This release supports map version ${CURRENT_VERSION}, so it won't save changes to the map's format. Update the plugin to edit it safely.`,
+      };
+    }
     // Only warn about missing data when the map actually expects some — i.e. at
     // least one node or link has a query configured. A topology-only map is fine.
     const expectsData = Boolean(
@@ -2195,6 +2216,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           ref={setSvgRef}
           onMouseDown={(e) => {
             e.preventDefault();
+            gestureStartOffset.current = offset;
             setDragging(true);
           }}
           onMouseMove={(e) => {
@@ -2207,8 +2229,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           }}
           onMouseUp={() => {
             setDragging(false);
+            const start = gestureStartOffset.current;
+            gestureStartOffset.current = null;
             if (viewInteractions) {
               // Viewer-local pan (#306): stays in the offset state only.
+              return;
+            }
+            if (!start || (start.x === offset.x && start.y === offset.y)) {
+              // No pan happened in this gesture: nothing to persist.
               return;
             }
             // Persist through a clone: mutating wm in place hands the same
