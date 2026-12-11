@@ -10,6 +10,9 @@ interface Settings {}
 
 interface Props extends StandardEditorProps<Weathermap, Settings> {}
 
+// FileSaver.js waits 40 s for the same reason.
+export const REVOKE_DOWNLOAD_URL_AFTER_MS = 40_000;
+
 export const ExportForm = ({ value, onChange }: Props) => {
   const styles = useStyles2(getStyles);
 
@@ -43,16 +46,17 @@ export const ExportForm = ({ value, onChange }: Props) => {
     }
 
     // The file holds the drawing only: the map's role and name, and any
-    // keyboard focus markup, are for the live panel.
-    const drawing = svg.cloneNode(true) as SVGSVGElement;
-    stripMapA11y(drawing);
-    let data = drawing.outerHTML || '';
+    // keyboard focus markup, are for the live panel. Icons are inlined on this
+    // clone too, so the live map is never touched.
+    const clone = svg.cloneNode(true) as SVGSVGElement;
+    stripMapA11y(clone);
+    const inlined = new Map<string, string | undefined>();
     const preface = '<?xml version="1.0" standalone="no"?>\r\n';
 
     // Inline each icon as a data URL so the exported SVG is self-contained.
     // A failed fetch (offline icon host, CORS) keeps the original href and
     // must not abort the whole export.
-    const icons = svg.getElementsByTagName('image');
+    const icons = clone.getElementsByTagName('image');
     for (let i = 0; i < icons.length; i++) {
       // href may live on the SVG animated property or a plain (xlink:)href
       // attribute depending on how the image was authored.
@@ -67,24 +71,54 @@ export const ExportForm = ({ value, onChange }: Props) => {
       try {
         // Resolves relative, root-relative, and absolute URLs correctly
         // (the old origin + '/' + href concatenation broke absolute URLs).
-        const iconURL = new URL(href, window.location.origin);
-        const iconData = await fetch(iconURL.toString());
-        if (!iconData.ok) {
-          continue;
+        // Resolve against the document base, as the browser does when it draws
+        // the icon: under a Grafana sub-path, <base href="/grafana/"> makes the
+        // built-in relative icon paths (public/plugins/...) live there.
+        const iconURL = new URL(href, document.baseURI).toString();
+        if (!inlined.has(iconURL)) {
+          // Cache failures too: one unavailable icon should not be requested
+          // again for every node that uses it.
+          inlined.set(iconURL, undefined);
+          const response = await fetch(iconURL);
+          if (response.ok) {
+            const blob = await response.blob();
+            const dataURL = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result));
+              reader.onerror = () => reject(reader.error);
+              reader.readAsDataURL(blob);
+            });
+            inlined.set(iconURL, dataURL);
+          }
         }
-        const iconString = await iconData.text();
-        const base64String = 'data:image/svg+xml;base64,' + window.btoa(iconString);
-        data = data.replace(href, base64String);
+        const dataURL = inlined.get(iconURL);
+        if (dataURL) {
+          // Change attributes on the clone, never labels or the live map.
+          if (icons[i].hasAttribute('href')) {
+            icons[i].setAttribute('href', dataURL);
+          }
+          if (icons[i].hasAttributeNS('http://www.w3.org/1999/xlink', 'href')) {
+            icons[i].setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', dataURL);
+          }
+        }
       } catch (e) {
         // Keep the original href for this icon and continue with the rest.
         continue;
       }
     }
 
+    const data = new XMLSerializer().serializeToString(clone);
     const svgBlob = new Blob([preface, data], { type: 'image/svg+xml;charset=utf-8' });
     const svgUrl = URL.createObjectURL(svgBlob);
 
-    generateDownloadLink(svgUrl, `network-weathermap-${new Date().toISOString()}.svg`);
+    try {
+      generateDownloadLink(svgUrl, `network-weathermap-${new Date().toISOString()}.svg`);
+    } finally {
+      // Release the backing Blob only once the browser has surely read it. A
+      // download can start after the click handler returns (or in the new tab
+      // the anchor targets), so a 0 ms revoke could cancel it.
+      setTimeout(() => URL.revokeObjectURL(svgUrl), REVOKE_DOWNLOAD_URL_AFTER_MS);
+    }
   };
 
   const handleJSONExport = () => {
