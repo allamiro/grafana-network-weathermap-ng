@@ -17,8 +17,7 @@ pids
 lib-cov
 
 # Coverage directory used by tools like istanbul
-coverage/lcov*
-coverage/junit*
+coverage/
 
 # Compiled binary addons (https://nodejs.org/api/addons.html)
 dist/
@@ -43,3 +42,7 @@ grafana-weathermap-*.zip
 playwright/.auth/
 playwright-report/
 test-results/
+
+# Python bytecode
+__pycache__/
+*.py[cod]

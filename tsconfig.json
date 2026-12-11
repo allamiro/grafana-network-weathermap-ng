@@ -1,6 +1,7 @@
 {
   "extends": "./.config/tsconfig.json",
   "compilerOptions": {
+    "strict": true,
     // TypeScript 6 deprecates baseUrl, which the scaffolded .config/tsconfig.json
     // sets; it keeps working until TypeScript 7 (ignored in dependabot.yml).
     "ignoreDeprecations": "6.0",

@@ -2,6 +2,7 @@
 // test never exercises, so they are checked as files.
 import fs from 'fs';
 import path from 'path';
+import { parse } from 'yaml';
 import pluginJson from './plugin.json';
 
 const repoRoot = path.join(__dirname, '..');
@@ -71,4 +72,32 @@ test('plugin code does not query the global document', () => {
       });
   }
   expect(offenders).toEqual([]);
+});
+
+// Keep development tooling out of the declared runtime surface and production
+// SBOM. The lockfile root must agree with the manifest used by npm ci.
+test.each(['postcss', 'prettier'])('%s is development tooling only', (name) => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+  const lock = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package-lock.json'), 'utf8'));
+  for (const pkg of [manifest, lock.packages['']]) {
+    expect(pkg.dependencies).not.toHaveProperty(name);
+    expect(pkg.devDependencies[name]).toBe(manifest.devDependencies[name]);
+    expect(pkg.devDependencies[name]).toBeDefined();
+  }
+});
+
+test('only the docs deploy job can write Pages or request an identity token', () => {
+  type Permissions = Record<string, string>;
+  const workflow = parse(fs.readFileSync(path.join(repoRoot, '.github/workflows/docs.yml'), 'utf8')) as {
+    permissions: Permissions;
+    jobs: Record<string, { permissions?: Permissions }>;
+  };
+  expect(workflow.jobs.build).toBeDefined();
+  for (const permission of ['pages', 'id-token']) {
+    expect(workflow.permissions[permission]).not.toBe('write');
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      const effective = job.permissions ?? workflow.permissions;
+      expect(effective[permission]).toBe(name === 'deploy' ? 'write' : undefined);
+    }
+  }
 });
