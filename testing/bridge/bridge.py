@@ -12,6 +12,15 @@ and writes identical values to:
 
 One source of truth -> every datasource in sync, so the per-datasource demo
 dashboards render the same map from the same numbers.
+
+The optical demos' series (#468) go to a sink of their own in every backend,
+tagged with their scenario, so the WAN dashboards' "every series" queries
+read exactly what they did before:
+  - InfluxDB      measurement "wm_optical", tags "scenario" and "series"
+  - Elasticsearch index wm-optical (@timestamp, scenario, series, value)
+  - Zabbix        one host per scenario: wm-pon, wm-dwdm
+  - PostgreSQL / MySQL table wm_optical (time, scenario, series, value)
+  - Graphite      wm_optical;scenario=<scenario>;series=<name>
 """
 import json
 import os
@@ -60,6 +69,25 @@ SERIES = {
     "wm_bandwidth_data": lambda l: f"BW {l.get('link','')} {l.get('type','')}".rstrip(),
 }
 
+# Optical demo families (#468): metric family -> (scenario, display-name
+# formula). The formulas mirror the legendFormat strings of the scenario's
+# Prometheus dashboards; the FTTx and optical-levels demos share "pon".
+OPTICAL = {
+    "wm_pon_bps": ("pon", lambda l: f"{l.get('link','')} {l.get('direction','')}"),
+    "wm_pon_link_status": ("pon", lambda l: f"LINK {l.get('link','')}"),
+    "wm_pon_rx_dbm": ("pon", lambda l: f"RX {l.get('onu','')}"),
+    "wm_pon_onu_status": ("pon", lambda l: f"STATUS {l.get('onu','')}"),
+    "wm_dwdm_tx_dbm": ("dwdm", lambda l: f"TX {l.get('span','')} {l.get('direction','')}"),
+    "wm_dwdm_rx_dbm": ("dwdm", lambda l: f"RX {l.get('span','')} {l.get('direction','')}"),
+    "wm_dwdm_span_loss_db": ("dwdm", lambda l: f"LOSS {l.get('span','')} {l.get('direction','')}"),
+    "wm_dwdm_osnr_db": ("dwdm", lambda l: f"OSNR {l.get('span','')} {l.get('direction','')}"),
+    "wm_dwdm_prefec_ber": ("dwdm", lambda l: f"BER {l.get('span','')} {l.get('direction','')}"),
+    "wm_dwdm_q_db": ("dwdm", lambda l: f"Q {l.get('span','')} {l.get('direction','')}"),
+    "wm_dwdm_span_status": ("dwdm", lambda l: f"LOS {l.get('span','')}"),
+}
+OPTICAL_MEASUREMENT = "wm_optical"  # InfluxDB measurement, SQL table, Graphite name
+OPTICAL_INDEX = "wm-optical"  # Elasticsearch index
+
 
 def esc_tag(v: str) -> str:
     return v.replace("\\", "\\\\").replace(",", "\\,").replace(" ", "\\ ").replace("=", "\\=")
@@ -72,9 +100,11 @@ def post(url: str, data: bytes, headers: dict) -> int:
 
 
 def scrape():
+    """Return (WAN samples [(series, value)], optical samples [(scenario, series, value)])."""
     with urllib.request.urlopen(EXPORTER, timeout=10) as r:
         text = r.read().decode()
     out = []
+    optical = []
     for line in text.splitlines():
         if line.startswith("#"):
             continue
@@ -82,11 +112,14 @@ def scrape():
         if not m:
             continue
         name, labelstr, value = m.groups()
-        if name not in SERIES:
-            continue
-        labels = dict(LABEL.findall(labelstr))
-        out.append((SERIES[name](labels), float(value)))
-    return out
+        if name in SERIES:
+            labels = dict(LABEL.findall(labelstr))
+            out.append((SERIES[name](labels), float(value)))
+        elif name in OPTICAL:
+            scenario, formula = OPTICAL[name]
+            labels = dict(LABEL.findall(labelstr))
+            optical.append((scenario, formula(labels), float(value)))
+    return out, optical
 
 
 
@@ -113,39 +146,45 @@ def zbx_api(method, params, token=None):
     return out["result"]
 
 
-def zbx_seed(series_names):
+def zbx_seed(series_names, host=ZABBIX_HOST):
     """Idempotently create hostgroup/host/trapper items; return series->key map."""
     token = zbx_api("user.login", {"username": "Admin", "password": "zabbix"})
     groups = zbx_api("hostgroup.get", {"filter": {"name": ["WM"]}}, token)
     gid = groups[0]["groupid"] if groups else zbx_api("hostgroup.create", {"name": "WM"}, token)["groupids"][0]
-    hosts = zbx_api("host.get", {"filter": {"host": [ZABBIX_HOST]}}, token)
+    hosts = zbx_api("host.get", {"filter": {"host": [host]}}, token)
     hid = hosts[0]["hostid"] if hosts else zbx_api(
-        "host.create", {"host": ZABBIX_HOST, "groups": [{"groupid": gid}]}, token
+        "host.create", {"host": host, "groups": [{"groupid": gid}]}, token
     )["hostids"][0]
 
     existing = {
         i["name"]: i["key_"]
         for i in zbx_api("item.get", {"hostids": hid, "output": ["name", "key_"]}, token)
     }
+    used = set(existing.values())
     keys = {}
     to_create = []
     for n, name in enumerate(sorted(series_names)):
         if name in existing:
             keys[name] = existing[name]
             continue
+        # A series that appears later (one absent at the first seed, e.g. a
+        # DWDM reading during loss of signal) must not take a key in use.
+        while f"wm.metric[{n:03d}]" in used:
+            n += 1000
         key = f"wm.metric[{n:03d}]"
+        used.add(key)
         keys[name] = key
         # type 2 = trapper, value_type 0 = float
         to_create.append({"name": name, "key_": key, "hostid": hid, "type": 2, "value_type": 0})
     if to_create:
         zbx_api("item.create", to_create, token)
-        print(f"zabbix: created {len(to_create)} trapper items", flush=True)
+        print(f"zabbix: created {len(to_create)} trapper items on {host}", flush=True)
     return keys
 
 
-def zbx_send(keys, samples):
+def zbx_send(keys, samples, host=ZABBIX_HOST):
     data = [
-        {"host": ZABBIX_HOST, "key": keys[name], "value": str(value)}
+        {"host": host, "key": keys[name], "value": str(value)}
         for name, value in samples
         if name in keys
     ]
@@ -161,6 +200,9 @@ def zbx_send(keys, samples):
 
 
 ZBX_KEYS = None  # populated once the API is reachable
+# The optical scenarios' hosts (wm-pon, wm-dwdm), seeded again whenever a
+# series shows up that has no item yet.
+ZBX_OPTICAL_KEYS = {}
 
 
 # ---------------------------------------------------------------------------
@@ -194,7 +236,7 @@ def _reset_my():
     _my_conn = None
 
 
-def pg_write(samples, now):
+def pg_write(samples, optical, now):
     global _pg_conn
     import pg8000.native
     if _pg_conn is None:
@@ -206,13 +248,25 @@ def pg_write(samples, now):
             "(time timestamptz NOT NULL, series text NOT NULL, value double precision)"
         )
         _pg_conn.run("CREATE INDEX IF NOT EXISTS wm_metrics_time_series ON wm_metrics (time, series)")
+        _pg_conn.run(
+            f"CREATE TABLE IF NOT EXISTS {OPTICAL_MEASUREMENT} "
+            "(time timestamptz NOT NULL, scenario text NOT NULL, series text NOT NULL, value double precision)"
+        )
+        _pg_conn.run(f"CREATE INDEX IF NOT EXISTS {OPTICAL_MEASUREMENT}_scenario_time "
+                     f"ON {OPTICAL_MEASUREMENT} (scenario, time)")
+        # The retention DELETE filters on time alone.
+        _pg_conn.run(f"CREATE INDEX IF NOT EXISTS {OPTICAL_MEASUREMENT}_time ON {OPTICAL_MEASUREMENT} (time)")
     for s, v in samples:
         _pg_conn.run("INSERT INTO wm_metrics (time, series, value) VALUES (:t, :s, :v)", t=now, s=s, v=v)
-    _pg_conn.run("DELETE FROM wm_metrics WHERE time < :cut",
-                 cut=now - datetime.timedelta(minutes=SQL_RETENTION_MIN))
+    for sc, s, v in optical:
+        _pg_conn.run(f"INSERT INTO {OPTICAL_MEASUREMENT} (time, scenario, series, value) VALUES (:t, :c, :s, :v)",
+                     t=now, c=sc, s=s, v=v)
+    cut = now - datetime.timedelta(minutes=SQL_RETENTION_MIN)
+    _pg_conn.run("DELETE FROM wm_metrics WHERE time < :cut", cut=cut)
+    _pg_conn.run(f"DELETE FROM {OPTICAL_MEASUREMENT} WHERE time < :cut", cut=cut)
 
 
-def my_write(samples, now):
+def my_write(samples, optical, now):
     global _my_conn
     import pymysql
     if _my_conn is None or not _my_conn.open:
@@ -226,13 +280,25 @@ def my_write(samples, now):
                 "(time DATETIME(3) NOT NULL, series VARCHAR(255) NOT NULL, value DOUBLE, "
                 "INDEX wm_time_series (time, series))"
             )
+            cur.execute(
+                f"CREATE TABLE IF NOT EXISTS {OPTICAL_MEASUREMENT} "
+                "(time DATETIME(3) NOT NULL, scenario VARCHAR(32) NOT NULL, series VARCHAR(255) NOT NULL, "
+                # (time) serves the retention DELETE, which filters on time alone.
+                "value DOUBLE, INDEX wm_optical_scenario_time (scenario, time), INDEX wm_optical_time (time))"
+            )
+    cut = now - datetime.timedelta(minutes=SQL_RETENTION_MIN)
     with _my_conn.cursor() as cur:
         cur.executemany(
             "INSERT INTO wm_metrics (time, series, value) VALUES (%s, %s, %s)",
             [(now, s, v) for s, v in samples],
         )
-        cur.execute("DELETE FROM wm_metrics WHERE time < %s",
-                    (now - datetime.timedelta(minutes=SQL_RETENTION_MIN),))
+        if optical:
+            cur.executemany(
+                f"INSERT INTO {OPTICAL_MEASUREMENT} (time, scenario, series, value) VALUES (%s, %s, %s, %s)",
+                [(now, sc, s, v) for sc, s, v in optical],
+            )
+        cur.execute("DELETE FROM wm_metrics WHERE time < %s", (cut,))
+        cur.execute(f"DELETE FROM {OPTICAL_MEASUREMENT} WHERE time < %s", (cut,))
 
 
 # ---------------------------------------------------------------------------
@@ -248,9 +314,12 @@ GRAPHITE_PORT = int(os.environ.get("GRAPHITE_PORT", "2003"))
 GRAPHITE_SPACE = "__"
 
 
-def graphite_write(samples, ts):
+def graphite_write(samples, optical, ts):
     lines = "".join(
         f"wm;series={s.replace(' ', GRAPHITE_SPACE)} {v} {ts}\n" for s, v in samples
+    ) + "".join(
+        f"{OPTICAL_MEASUREMENT};scenario={sc};series={s.replace(' ', GRAPHITE_SPACE)} {v} {ts}\n"
+        for sc, s, v in optical
     )
     with socket.create_connection((GRAPHITE_HOST, GRAPHITE_PORT), timeout=10) as sock:
         sock.sendall(lines.encode())
@@ -260,7 +329,7 @@ def main():
     print(f"bridge: {EXPORTER} -> {INFLUX} + {ES} + zabbix + postgres + mysql + graphite every {INTERVAL}s", flush=True)
     while True:
         try:
-            samples = scrape()
+            samples, optical = scrape()
         except Exception as e:  # exporter not up yet — nothing to forward
             print(f"scrape error (will retry): {e}", flush=True)
             time.sleep(INTERVAL)
@@ -274,7 +343,11 @@ def main():
         # not create a data gap in the other.
         try:
             lines = "\n".join(
-                f"wm,series={esc_tag(s)} value={v} {ts_ns}" for s, v in samples
+                [f"wm,series={esc_tag(s)} value={v} {ts_ns}" for s, v in samples]
+                + [
+                    f"{OPTICAL_MEASUREMENT},scenario={esc_tag(sc)},series={esc_tag(s)} value={v} {ts_ns}"
+                    for sc, s, v in optical
+                ]
             )
             post(
                 f"{INFLUX}/api/v2/write?org=wm&bucket=wm&precision=ns",
@@ -290,6 +363,10 @@ def main():
                 json.dumps({"index": {"_index": "wm-metrics"}}) + "\n"
                 + json.dumps({"@timestamp": now_iso, "series": s, "value": v}) + "\n"
                 for s, v in samples
+            ) + "".join(
+                json.dumps({"index": {"_index": OPTICAL_INDEX}}) + "\n"
+                + json.dumps({"@timestamp": now_iso, "scenario": sc, "series": s, "value": v}) + "\n"
+                for sc, s, v in optical
             )
             post(f"{ES}/_bulk", bulk.encode(), {"Content-Type": "application/x-ndjson"})
             ok.append("es")
@@ -301,32 +378,41 @@ def main():
             if ZBX_KEYS is None:
                 ZBX_KEYS = zbx_seed([name for name, _ in samples])
             zbx_send(ZBX_KEYS, samples)
+            by_host = {}
+            for sc, s, v in optical:
+                by_host.setdefault(f"wm-{sc}", []).append((s, v))
+            for host, host_samples in by_host.items():
+                keys = ZBX_OPTICAL_KEYS.get(host)
+                if keys is None or any(name not in keys for name, _ in host_samples):
+                    seeded = zbx_seed([name for name, _ in host_samples], host)
+                    keys = ZBX_OPTICAL_KEYS[host] = {**(keys or {}), **seeded}
+                zbx_send(keys, host_samples, host)
             ok.append("zabbix")
         except Exception as e:
             print(f"zabbix write error (will retry): {e}", flush=True)
 
         sql_now = datetime.datetime.now(datetime.timezone.utc)
         try:
-            pg_write(samples, sql_now)
+            pg_write(samples, optical, sql_now)
             ok.append("postgres")
         except Exception as e:
             _reset_pg()
             print(f"postgres write error (will retry): {e}", flush=True)
 
         try:
-            my_write(samples, sql_now.replace(tzinfo=None))
+            my_write(samples, optical, sql_now.replace(tzinfo=None))
             ok.append("mysql")
         except Exception as e:
             _reset_my()
             print(f"mysql write error (will retry): {e}", flush=True)
 
         try:
-            graphite_write(samples, int(ts_ns // 1_000_000_000))
+            graphite_write(samples, optical, int(ts_ns // 1_000_000_000))
             ok.append("graphite")
         except Exception as e:
             print(f"graphite write error (will retry): {e}", flush=True)
 
-        print(f"forwarded {len(samples)} samples -> {'+'.join(ok) or 'none'}", flush=True)
+        print(f"forwarded {len(samples)} + {len(optical)} optical samples -> {'+'.join(ok) or 'none'}", flush=True)
         time.sleep(INTERVAL)
 
 
