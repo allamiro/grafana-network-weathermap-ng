@@ -1,4 +1,5 @@
 import {
+  colorManipulator,
   DataFrame,
   Field,
   FieldType,
@@ -17,6 +18,8 @@ import {
   Link,
   Node,
   Position,
+  ResolvedScale,
+  ScaleProfile,
   Threshold,
   ValueMappingMode,
   Weathermap,
@@ -493,6 +496,183 @@ export function handleFileUploadErrors(files: FileList | null): void {
  */
 export function isLayerVisible(wm: Weathermap | undefined | null, layer: keyof LayerVisibility): boolean {
   return wm?.settings?.layers?.[layer] !== false;
+}
+
+/**
+ * The color scales of a map (#469): the default scale, read from today's
+ * panel-wide fields exactly as the panel has always read them, and each
+ * extra scale profile by id. The one place the "absent means today" rule for
+ * scales lives, so the links, the legend and the editor cannot disagree.
+ *
+ * - The default keeps the saved threshold order unless Signed Values is on
+ *   (#461), so existing maps resolve colors exactly as before.
+ * - A profile always sorts its thresholds: it has no saved behavior to keep.
+ * - Saved options are hand-editable: a non-array `scaleProfiles`, entries
+ *   that aren't objects, and entries without a non-empty string id are
+ *   ignored. On duplicate ids the first one wins, as for duplicate series
+ *   names (#204).
+ */
+export interface MapScales {
+  fallback: ResolvedScale;
+  byId: Map<string, ResolvedScale>;
+}
+
+export function resolveScales(wm: Weathermap | undefined | null): MapScales {
+  const signed = wm?.settings?.link?.signedValues === true;
+  const fallback: ResolvedScale = {
+    key: undefined,
+    thresholds: signed ? sortThresholds(wm?.scale) : (wm?.scale ?? []),
+    mode: wm?.settings?.colorScaleMode === 'value' ? 'value' : 'percent',
+    unit: wm?.settings?.scale?.scaleUnit,
+    signed,
+    title: wm?.settings?.scale?.title ?? '',
+    showLegend: true,
+  };
+  const byId = new Map<string, ResolvedScale>();
+  savedScaleProfiles(wm).forEach((p) => {
+    const name = typeof p.name === 'string' ? p.name : '';
+    const legend: Partial<NonNullable<ScaleProfile['legend']>> =
+      p.legend && typeof p.legend === 'object' ? p.legend : {};
+    byId.set(p.id, {
+      key: p.id,
+      thresholds: sortThresholds(p.thresholds),
+      mode: p.mode === 'value' ? 'value' : 'percent',
+      unit: typeof p.unit === 'string' && p.unit !== '' ? p.unit : undefined,
+      signed: p.signedValues === true,
+      title: typeof legend.title === 'string' && legend.title.trim() !== '' ? legend.title : name,
+      showLegend: legend.show !== false,
+    });
+  });
+  return { fallback, byId };
+}
+
+/**
+ * The saved scale profiles a map can use (#469), in saved order: entries
+ * that are objects with a non-empty string id, the first of each id. Other
+ * fields are as saved; read them defensively (resolveScales does).
+ */
+export function savedScaleProfiles(wm: Pick<Weathermap, 'scaleProfiles'> | undefined | null): ScaleProfile[] {
+  const profiles: unknown = wm?.scaleProfiles;
+  if (!Array.isArray(profiles)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  return profiles.filter((p: Partial<ScaleProfile> | null | undefined): p is ScaleProfile => {
+    if (!p || typeof p !== 'object' || typeof p.id !== 'string' || p.id === '' || seen.has(p.id)) {
+      return false;
+    }
+    seen.add(p.id);
+    return true;
+  });
+}
+
+/**
+ * The scale a link uses (#469): its profile, or the default when it has none
+ * or names a profile that doesn't exist.
+ */
+export function scaleForLink(scales: MapScales, link: Pick<Link, 'scaleProfile'> | undefined | null): ResolvedScale {
+  const id: unknown = link?.scaleProfile;
+  return (typeof id === 'string' && scales.byId.get(id)) || scales.fallback;
+}
+
+/**
+ * A color made opaque over a base color (#469): a color with alpha below 1
+ * (`#00000000`, `rgba(…, 0.5)`, `transparent`) is blended over `base`, so a
+ * backing drawn in it really hides what is under it. Opaque colors, and
+ * anything that doesn't read as a color with alpha, pass through unchanged
+ * (callers validate colors first, e.g. with safeCssColor).
+ */
+export function opaqueOver(color: string, base: string): string {
+  try {
+    const [r, g, b, a = 1] = colorManipulator.decomposeColor(colorManipulator.asRgbString(color)).values;
+    if (a >= 1) {
+      return color;
+    }
+    const [br, bg, bb] = colorManipulator.decomposeColor(colorManipulator.asRgbString(base)).values;
+    const mix = (f: number, k: number) => Math.round(k + (f - k) * Math.max(0, a));
+    return `rgb(${mix(r, br)}, ${mix(g, bg)}, ${mix(b, bb)})`;
+  } catch {
+    return base;
+  }
+}
+
+/**
+ * Fits the stack of legend blocks into its panel (#469). Run on the DOM after
+ * each commit, with no React state, so it never costs a second render.
+ *
+ * - The stack ends `gap` px above the panel bottom, or above any bottom
+ *   overlay it would cover or be covered by (the timeline bar, the animation
+ *   legend, and the `overlays` passed in, such as the corner timestamp) when
+ *   that overlay is under it horizontally.
+ * - It ends `gap` px before the right edge.
+ * - When the legend position leaves less room than its first block, the
+ *   stack moves up (and left) far enough to show that block in full, never
+ *   past the panel's top or left edge.
+ *
+ * A panel with no size (no layout yet, or jsdom) is left alone.
+ */
+export function fitLegendStack(
+  stack: HTMLElement,
+  panel: HTMLElement,
+  topPercent: number,
+  leftPercent: number,
+  gap: number,
+  overlays: Array<Element | null | undefined> = []
+): void {
+  const box = panel.getBoundingClientRect();
+  if (!box.width || !box.height) {
+    return;
+  }
+  const topPx = (box.height * Math.min(100, Math.max(0, topPercent))) / 100;
+  const leftPx = (box.width * Math.min(100, Math.max(0, leftPercent))) / 100;
+  const first = stack.firstElementChild as HTMLElement | null;
+  const minHeight = first?.offsetHeight ?? 0;
+  const minWidth = first?.offsetWidth ?? 0;
+  // Horizontal first: which overlays are under the stack depends on where
+  // it ends up.
+  const roomWidth = box.width - leftPx - gap;
+  const shiftX = roomWidth < minWidth ? Math.min(leftPx, minWidth - roomWidth) : 0;
+  const stackLeft = box.left + leftPx - shiftX;
+  const stackRight = stackLeft + Math.max(stack.offsetWidth, minWidth);
+  let reserve = 0;
+  [
+    ...Array.from(panel.querySelectorAll('[data-testid="weathermap-timeline"], [data-testid="animation-legend"]')),
+    ...overlays,
+  ].forEach((overlay) => {
+    const o = overlay?.getBoundingClientRect();
+    if (o && o.width > 0 && o.height > 0 && o.right > stackLeft && o.left < stackRight) {
+      reserve = Math.max(reserve, box.bottom - o.top);
+    }
+  });
+  const roomHeight = box.height - topPx - reserve - gap;
+  const shiftY = roomHeight < minHeight ? Math.min(topPx, minHeight - roomHeight) : 0;
+  stack.style.maxHeight = `${Math.max(0, roomHeight + shiftY)}px`;
+  stack.style.maxWidth = `${Math.max(0, roomWidth + shiftX)}px`;
+  stack.style.transform = shiftX || shiftY ? `translate(${-shiftX}px, ${-shiftY}px)` : '';
+}
+
+/**
+ * The unit a scale lends to links without Link Units of their own (#469):
+ * a value-mode profile's Scale Unit. The default scale and percent-mode
+ * profiles lend none, so links on them keep today's unit chain.
+ */
+export function profileLinkUnit(scale: ResolvedScale): string | undefined {
+  return scale.key !== undefined && scale.mode === 'value' ? scale.unit : undefined;
+}
+
+/**
+ * The unit a link's values are written in, everywhere they are written:
+ * value labels, tooltip rows and the tooltip graph (#469). Link Units, else
+ * the unit its profile lends, else the panel's Default Link Units, else bps.
+ * For a link on the default scale this is exactly the chain used before
+ * profiles.
+ */
+export function linkUnits(
+  link: Pick<Link, 'units' | 'scaleProfile'> | undefined | null,
+  scales: MapScales,
+  defaultUnits: string | undefined
+): string {
+  return link?.units || profileLinkUnit(scaleForLink(scales, link)) || defaultUnits || 'bps';
 }
 
 /**
@@ -993,6 +1173,20 @@ const UNSCALED_UNITS = new Map<string, ValueFormatter>([['dBm', toFixedUnit('dBm
  * this: link labels, tooltip metrics, the legend and the tooltip graph axis.
  */
 export const getUnitFormatter = (unit: string): ValueFormatter => UNSCALED_UNITS.get(unit) ?? getValueFormat(unit);
+
+/**
+ * A unit's display symbol, as the panel writes it after a value: '°C' for
+ * 'celsius', 'dBm', 'b/s' for 'bps', '%' for 'percent' (#469). Falls back to
+ * the unit id when the formatter gives no symbol.
+ */
+export const unitSymbol = (unit: string): string => {
+  try {
+    const v = getUnitFormatter(unit)(1);
+    return `${v.prefix ?? ''}${v.suffix ?? ''}`.trim() || unit;
+  } catch {
+    return unit;
+  }
+};
 
 /**
  * Join a Grafana FormattedValue into display text. Grafana leaves prefix and

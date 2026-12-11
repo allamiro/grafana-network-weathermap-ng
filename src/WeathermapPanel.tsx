@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useState, useRef, useMemo } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useState, useRef, useMemo } from 'react';
 import {
   dateTimeForTimeZone,
   dateTimeFormat,
@@ -23,7 +23,7 @@ import {
   HoveredLink,
   HoveredNode,
   NodeTooltipMetric,
-  Threshold,
+  ResolvedScale,
   ValueMappingMode,
 } from 'types';
 import { isValueMappingMode } from 'valueDisplayModes';
@@ -78,7 +78,11 @@ import {
   translatePoint,
   translatePath,
   pathGradientStops,
-  sortThresholds,
+  resolveScales,
+  scaleForLink,
+  linkUnits,
+  opaqueOver,
+  fitLegendStack,
   getUnitFormatter,
   nodeDrawnBoxes,
   clearOfBoxes,
@@ -186,6 +190,10 @@ const normalizeWeathermap = (raw: Weathermap | undefined | null): Weathermap | u
 // sub-path: a root-relative link to another app on the same host (say
 // /netbox/dcim/devices/1 next to Grafana at /grafana) must keep opening there,
 // as it always has.
+// Room kept between the stack of legend blocks and the panel's edges, and
+// above the bottom overlays (#469).
+const LEGEND_GAP = 8;
+
 const GRAFANA_ROUTES = new Set([
   'a',
   'admin',
@@ -422,26 +430,25 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const effectiveScrub = scrubTime === null ? null : Math.min(timeToMs, Math.max(timeFromMs, scrubTime));
   const useTimeline = timelineEnabled && effectiveScrub !== null;
 
-  // Signed link values (#461): optical levels (dBm) and other non-throughput
-  // readings keep their sign and their "no data" state. Off (absent) = the
-  // throughput behavior every existing map was saved with.
-  const signedValues = wm?.settings?.link?.signedValues === true;
-  // The lookup below assigns the LAST threshold at or under the value, which
-  // assumes ascending order. Signed maps sort a copy so a hand-edited scale
-  // with negative stops still resolves; other maps keep the saved order, so
-  // their rendering is exactly as before.
-  const savedScale = wm?.scale;
-  const scaleThresholds = useMemo(
-    () => (signedValues ? sortThresholds(savedScale) : (savedScale ?? [])),
-    [signedValues, savedScale]
-  );
+  // The map's color scales (#469): the default scale, read from the
+  // panel-wide fields exactly as before, and any scale profiles. Each link
+  // resolves its scale once, in generateDrawnLink, and its sides keep a
+  // reference to it.
+  //
+  // Signed values (#461): optical levels (dBm) and other non-throughput
+  // readings keep their sign and their "no data" state. The lookup below
+  // assigns the LAST threshold at or under the value, which assumes ascending
+  // order: a signed default scale and every profile are sorted, and an
+  // unsigned default keeps its saved order, so existing maps render exactly
+  // as before.
+  const scales = useMemo(() => resolveScales(wm), [wm]);
 
-  function getScaleColor(current: number, max: number) {
+  function getScaleColor(current: number, max: number, scale: ResolvedScale) {
     const defaultColor = getSolidFromAlphaColor(wm.settings.link.stroke.color, wm.settings.panel.backgroundColor);
     let assignedColor = defaultColor;
 
-    if (wm.settings.colorScaleMode === 'value') {
-      scaleThresholds.forEach((threshold: Threshold) => {
+    if (scale.mode === 'value') {
+      scale.thresholds.forEach((threshold) => {
         if (threshold.percent <= current) {
           assignedColor = threshold.color;
         }
@@ -451,7 +458,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         return defaultColor;
       }
       const percent = (current / max) * 100;
-      scaleThresholds.forEach((threshold: Threshold) => {
+      scale.thresholds.forEach((threshold) => {
         if (threshold.percent <= percent) {
           assignedColor = threshold.color;
         }
@@ -461,14 +468,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return assignedColor;
   }
 
-  // Color of one direction of a link. On signed maps a side with no reading
-  // (missing series, all-null data, no sample yet at the scrubbed time) keeps
-  // the plain link color, so it never looks like a real reading of 0 (#461).
+  // Color of one direction of a link, from the scale its value was read
+  // with. On a signed scale a side with no reading (missing series, all-null
+  // data, no sample yet at the scrubbed time) keeps the plain link color, so
+  // it never looks like a real reading of 0 (#461).
   function getSideColor(side: DrawnLinkSide) {
-    if (signedValues && !side.hasValue) {
+    const scale = side.scale ?? scales.fallback;
+    if (scale.signed && !side.hasValue) {
       return getSolidFromAlphaColor(wm.settings.link.stroke.color, wm.settings.panel.backgroundColor);
     }
-    return getScaleColor(side.currentValue, side.bandwidth);
+    return getScaleColor(side.currentValue, side.bandwidth, scale);
   }
 
   function getLinkStroke(currentValue: number, bandwidth: number, fixedStroke: number): number {
@@ -693,10 +702,19 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       toReturn.statusQuery = interpolate(toReturn.statusQuery);
     }
 
-    const linkValueFormatter = getlinkValueFormatter(
-      d.units ? d.units : wm.settings.link.defaultUnits ? wm.settings.link.defaultUnits : 'bps'
-    );
+    // The link's color scale (#469): its profile, or the default.
+    const scale = scaleForLink(scales, d);
+    // A link on a value-mode profile without Link Units of its own reads in
+    // the profile's Scale Unit (an optical profile in dBm). Links on the
+    // default scale keep today's chain: Link Units, Default Link Units, bps.
+    // The tooltip rows and graph use the same rule (linkUnits).
+    const linkValueFormatter = getlinkValueFormatter(linkUnits(d, scales, wm.settings.link.defaultUnits));
     const linkDecimals = wm.settings.link.linkDecimals;
+    const signedValues = scale.signed;
+    // A value-mode profile's link shows its value even with "Toggle all as
+    // Percentage" on: a percentage of an optical level means nothing, and no
+    // saved map has a profile yet. The default scale keeps today's rule.
+    const valueOnly = scale.key !== undefined && scale.mode === 'value';
 
     // Set the link's source and target node. A link referencing a node that no
     // longer exists (hand-edited JSON, partial provisioning) is skipped by the
@@ -717,6 +735,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         toReturn.sides[side].bandwidth = bwValue !== undefined ? bwValue : 0;
       }
 
+      toReturn.sides[side].scale = scale;
       // Set the display value to zero, just in case nothing exists
       toReturn.sides[side].currentValue = 0;
       toReturn.sides[side].hasValue = false;
@@ -754,7 +773,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       // stays a plain "n/a" (#461) rather than the "n/a%" placeholder.
       if (signedValues && !toReturn.sides[side].hasValue) {
         toReturn.sides[side].currentText = 'n/a';
-      } else if (toReturn.showThroughputPercentage || wm.settings.link.showAllWithPercentage) {
+      } else if (!valueOnly && (toReturn.showThroughputPercentage || wm.settings.link.showAllWithPercentage)) {
         toReturn.sides[side].currentText = toReturn.sides[side].currentPercentageText;
       } else {
         toReturn.sides[side].currentText = toReturn.sides[side].currentValueText;
@@ -1248,6 +1267,58 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     setRenderedLayersKey(layersKey);
     setHoveredLink(null as unknown as HoveredLink);
   }
+
+  // Legend blocks for the scale profiles drawn links use (#469), in profile
+  // order. Empty on every map without profiles in use.
+  const profilesInUse = new Set(links.map((l) => scaleForLink(scales, l).key));
+  const profileLegends = Array.from(scales.byId.values()).filter((sc) => sc.showLegend && profilesInUse.has(sc.key));
+  // The default scale's block shows while a drawn link uses it, and on any
+  // map whose links use no profile (links or not), exactly as before. When
+  // every link is on a profile, its thresholds color nothing, so it would only
+  // contradict the blocks that do (#588).
+  const showDefaultLegend = profilesInUse.size === 0 || profilesInUse.has(undefined);
+  const legendTop = safeCssNumber(wm?.settings?.scale?.position?.y, 0);
+  const legendLeft = safeCssNumber(wm?.settings?.scale?.position?.x, 0);
+  // The stack's backing: the panel background color, so links and labels
+  // under the legend don't cross its text. An image background keeps its
+  // color part.
+  // A transparent or half-transparent panel color is blended over the theme
+  // background, so the backing really hides what is under it.
+  const panelBackground = wm?.settings?.panel?.backgroundColor ?? '';
+  const legendBacking = opaqueOver(
+    safeCssColor(
+      panelBackground.startsWith('image') ? panelBackground.split('|', 3)[1] : panelBackground,
+      theme.colors.background.primary
+    ),
+    theme.colors.background.primary
+  );
+  // The stack is fitted into the panel and its bottom fade (data-more-below,
+  // a cue that overlay scrollbars don't give) is set on the DOM after each
+  // commit and on scroll, never through React state: a state update here
+  // would render the whole panel twice for every hover, drag or pan.
+  const legendStackRef = useRef<HTMLDivElement>(null);
+  // The corner timestamp, one of the overlays the stack keeps clear of.
+  const timestampRef = useRef<HTMLElement | null>(null);
+  // Each edge fades while blocks are hidden past it: the bottom until the
+  // stack is scrolled to its end, the top once it is scrolled at all.
+  const markLegendFade = useCallback(() => {
+    const el = legendStackRef.current;
+    if (!el) {
+      return;
+    }
+    const mark = (name: string, on: boolean) => (on ? el.setAttribute(name, 'true') : el.removeAttribute(name));
+    mark('data-more-above', el.scrollTop > 1);
+    mark('data-more-below', el.scrollHeight - el.clientHeight - el.scrollTop > 1);
+  }, []);
+  useLayoutEffect(() => {
+    const stack = legendStackRef.current;
+    const panel = wrapperRef.current;
+    if (!stack || !panel) {
+      return;
+    }
+    fitLegendStack(stack, panel, legendTop, legendLeft, LEGEND_GAP, [timestampRef.current]);
+    markLegendFade();
+  });
 
   // VIA-chain data collection for rendering (#201): a segment leaving a
   // connection node displays the incoming link's A-side data. Resolved once
@@ -1980,9 +2051,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return label && label.trim() !== '' ? label : fallback;
   };
 
+  // A signed reading (#461) has no capacity, so its side lists no Bandwidth
+  // or Throughput row. Signed comes from the side's own scale (#469).
   const tooltipCapacitySides = (link: DrawnLink, hoveredSide: 'A' | 'Z') =>
-    (signedValues ? [] : ([hoveredSide === 'A' ? 'Z' : 'A', hoveredSide] as const)).filter(
-      (side) => link.sides[side].bandwidth > 0
+    ([hoveredSide === 'A' ? 'Z' : 'A', hoveredSide] as const).filter(
+      (side) => !(link.sides[side].scale ?? scales.fallback).signed && link.sides[side].bandwidth > 0
     );
 
   // Navigate to a user-provided dashboard link only if it passes URL validation.
@@ -2165,6 +2238,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       const Tag = aboveTimeline ? 'span' : 'div';
       return (
         <Tag
+          ref={timestampRef as React.Ref<HTMLDivElement & HTMLSpanElement>}
           className={cx(
             styles.timeText,
             aboveTimeline && styles.timeTextAboveTimeline,
@@ -2326,13 +2400,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 style={{ borderTop: `1px solid ${theme.colors.border.medium}`, marginTop: '4px', paddingTop: '4px' }}
               >
                 {hoveredLink.link.tooltipMetrics.map((metric: LinkTooltipMetric, idx: number) => {
+                  // A metric without units of its own is written in the
+                  // link's units, profile-aware (#469).
                   const fmt = getlinkValueFormatter(
-                    metric.units ||
-                      (hoveredLink.link.units
-                        ? hoveredLink.link.units
-                        : wm.settings.link.defaultUnits
-                          ? wm.settings.link.defaultUnits
-                          : 'bps')
+                    metric.units || linkUnits(hoveredLink.link, scales, wm.settings.link.defaultUnits)
                   );
                   const linkDecimals = wm.settings.link.linkDecimals;
                   const inboundVal = metric.queryA
@@ -2374,7 +2445,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               timeZone={timeZone}
               settings={tooltipSettings}
               bandwidth={hoveredLink.link.sides[hoveredLink.side].bandwidth}
-              units={hoveredLink.link.units || wm.settings.link.defaultUnits || 'bps'}
+              units={linkUnits(hoveredLink.link, scales, wm.settings.link.defaultUnits)}
               inboundLabel={sideDirectionLabel(hoveredLink.link, 'Z', 'Inbound')}
               outboundLabel={sideDirectionLabel(hoveredLink.link, 'A', 'Outbound')}
             />
@@ -2437,7 +2508,72 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ) : (
           ''
         )}
-        <ColorScale thresholds={wm.scale} settings={wm.settings} />
+        {profileLegends.length === 0 ? (
+          showDefaultLegend && <ColorScale thresholds={wm.scale} settings={wm.settings} />
+        ) : (
+          // Scale profiles in use (#469): their blocks stack below the default
+          // block (while a link uses it), in one column at the default block's
+          // position. The stack stays inside the panel and scrolls when it
+          // doesn't fit. Maps without profiles in use render the default
+          // block alone, exactly as before.
+          <div
+            ref={legendStackRef}
+            onScroll={markLegendFade}
+            data-testid="color-scale-stack"
+            className={css`
+              background: ${legendBacking};
+              border-radius: ${theme.shape.radius.default};
+              /* A thin scrollbar in theme colors, not the native one. */
+              scrollbar-width: thin;
+              scrollbar-color: ${theme.colors.border.strong} transparent;
+              &::-webkit-scrollbar {
+                width: ${theme.spacing(0.75)};
+              }
+              &::-webkit-scrollbar-thumb {
+                background: ${theme.colors.border.strong};
+                border-radius: ${theme.shape.radius.default};
+              }
+              /* Soft edges: each one fades only while blocks are hidden past it. */
+              --nwm-legend-fade-top: 0px;
+              --nwm-legend-fade-bottom: 0px;
+              &[data-more-above='true'] {
+                --nwm-legend-fade-top: ${theme.spacing(3)};
+              }
+              &[data-more-below='true'] {
+                --nwm-legend-fade-bottom: ${theme.spacing(3)};
+              }
+              &[data-more-above='true'],
+              &[data-more-below='true'] {
+                mask-image: linear-gradient(
+                  to bottom,
+                  transparent 0,
+                  black var(--nwm-legend-fade-top),
+                  black calc(100% - var(--nwm-legend-fade-bottom)),
+                  transparent 100%
+                );
+              }
+              position: relative;
+              top: ${legendTop}%;
+              left: ${legendLeft}%;
+              /* Fallbacks until fitLegendStack measures the panel. */
+              max-height: calc(${Math.max(0, 100 - legendTop)}% - ${LEGEND_GAP}px);
+              max-width: calc(${Math.max(0, 100 - legendLeft)}% - ${LEGEND_GAP}px);
+              overflow: auto;
+              /* Local stacking above the map SVG, like the default block. */
+              z-index: 2;
+              display: flex;
+              flex-direction: column;
+              align-items: flex-start;
+              gap: ${theme.spacing(1)};
+              width: fit-content;
+            `}
+          >
+            {showDefaultLegend && <ColorScale thresholds={wm.scale} settings={wm.settings} stacked />}
+            {profileLegends.map((scale) => (
+              <ColorScale key={scale.key} thresholds={scale.thresholds} settings={wm.settings} scale={scale} stacked />
+            ))}
+          </div>
+        )}
         {/*
           Built-in animation legend (#273): explains the animation glyphs and
           renders ONLY while animation is active on this panel, so maps
@@ -3127,7 +3263,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   // Dots travel the full drawn path (#332): the straight chord
                   // for ordinary links, the polyline for waypointed ones.
                   const fullPath = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
-                  const dirs: Array<{ key: string; path: Position[]; value: number; bandwidth: number }> = [
+                  const dirs: Array<{ key: 'A' | 'Z'; path: Position[]; value: number; bandwidth: number }> = [
                     {
                       key: 'A',
                       path: fullPath,
@@ -3158,7 +3294,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       return null;
                     }
                     const dur = length / speed;
-                    const color = getScaleColor(dir.value, dir.bandwidth);
+                    const color = getScaleColor(dir.value, dir.bandwidth, d.sides[dir.key].scale ?? scales.fallback);
                     return (
                       <g key={`${d.id}-anim-${dir.key}`} pointerEvents="none">
                         {Array.from({ length: dotCount }, (_, dotIndex) => (

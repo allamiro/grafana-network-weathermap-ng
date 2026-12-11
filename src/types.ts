@@ -225,6 +225,11 @@ export interface Link {
   // linkOffset is applied at render time (see chordNormalOffset), so changing
   // the offset never rewrites saved waypoint coordinates.
   waypoints?: Position[];
+  // The color scale this link uses (#469): the id of one of the map's
+  // scaleProfiles. Absent, or an id that matches no profile (deleted, or a
+  // hand-edited map), means the default scale: the panel-wide scale, Color
+  // Scale Mode, scale unit and Signed Values, exactly as before profiles.
+  scaleProfile?: string;
   // Rounded corner radius in px for waypoint bends (#336). Each bend is
   // replaced by a flattened quadratic curve of this radius (clamped to half
   // of each adjacent segment). Unset/0 = sharp corners, exactly as before —
@@ -257,6 +262,11 @@ export interface DrawnLinkSide extends LinkSide {
   currentBandwidthText: string;
   currentValueText: string;
   currentPercentageText: string;
+  // The color scale this side's value was read and is colored with (#469).
+  // Render only, never saved. Kept on the side rather than the link because a
+  // segment leaving a VIA shows the incoming link's A side, and the color
+  // must follow the scale that value was read with.
+  scale?: ResolvedScale;
 }
 export interface DrawnLink extends Link {
   sides: {
@@ -424,12 +434,52 @@ export interface TrafficPanelSettings {
   scaleUnit?: string;
 }
 
+// A named color scale for links that are not traffic, or that need their own
+// thresholds (#469): optical receive power in dBm next to traffic, LR and ZR
+// optics, PON classes. A link picks one with Link.scaleProfile. The default
+// scale (panel-wide `scale`, `settings.colorScaleMode`,
+// `settings.scale.scaleUnit`, `settings.link.signedValues`) is not stored
+// here; scaleProfiles holds only the extra ones.
+export interface ScaleProfile {
+  // Generated, never shown. Links refer to the profile by it.
+  id: string;
+  // Shown in the editor and the link's Color scale dropdown.
+  name: string;
+  // Absent = 'percent', the same default as settings.colorScaleMode.
+  mode?: 'percent' | 'value';
+  // Same shape as Weathermap.scale: `percent` holds the value in value mode.
+  // Always applied low to high, whatever order they are saved in.
+  thresholds: Threshold[];
+  // Grafana unit id for the legend labels in value mode, like scaleUnit.
+  unit?: string;
+  // Like settings.link.signedValues, for the links on this profile.
+  signedValues?: boolean;
+  // title absent = the profile name; show absent = shown while a link uses it.
+  legend?: { title?: string; show?: boolean };
+}
+
+// A color scale as the panel applies it (#469): the default one or a
+// profile, read once per options change. Render only, never saved.
+export interface ResolvedScale {
+  // The profile id; undefined for the default scale.
+  key: string | undefined;
+  thresholds: Threshold[];
+  mode: 'percent' | 'value';
+  unit?: string;
+  signed: boolean;
+  title: string;
+  showLegend: boolean;
+}
+
 export interface Weathermap {
   version: number;
   id: string;
   nodes: Node[];
   links: Link[];
   scale: Threshold[];
+  // Extra color scales (#469). Absent or empty = every link uses the default
+  // scale, as on every map saved before profiles.
+  scaleProfiles?: ScaleProfile[];
   settings: WeathermapSettings;
 }
 

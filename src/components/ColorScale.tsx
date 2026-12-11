@@ -2,7 +2,7 @@ import { useStyles2, useTheme2 } from '@grafana/ui';
 import { GrafanaTheme2 } from '@grafana/data';
 import { css, cx } from '@emotion/css';
 import React from 'react';
-import { Threshold, WeathermapSettings } from 'types';
+import { ResolvedScale, Threshold, WeathermapSettings } from 'types';
 import { getUnitFormatter, safeCssColor, safeCssNumber, sortThresholds } from 'utils';
 
 // Format an absolute threshold value for the legend. With a scale unit set,
@@ -21,16 +21,27 @@ const formatScaleValue = (value: number, unit?: string): string => {
 interface ColorScaleProps {
   thresholds: Threshold[];
   settings: WeathermapSettings;
+  // A scale profile's block (#469): its own thresholds (already sorted),
+  // mode, unit, signed switch and title. Position, size, fonts and colors
+  // still come from settings.scale. Absent = the default block, read from
+  // settings exactly as before.
+  scale?: ResolvedScale;
+  // Placed in the stack of legend blocks (#469), which carries the
+  // position and keeps the legend inside the panel.
+  stacked?: boolean;
 }
 
 // TODO: Fix auto-updating to scale that happens before we've had onBlur called on the ColorForm.
 const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
-  const { settings } = props;
+  const { settings, scale } = props;
   // Signed-value maps (#461) list the bands low to high, the order the link
   // colors are resolved in, even when the saved scale is not sorted. Other
-  // maps keep the saved order, exactly as before.
-  const signedValues = settings.link?.signedValues === true;
-  const thresholds = signedValues ? sortThresholds(props.thresholds) : props.thresholds;
+  // maps keep the saved order, exactly as before. A profile's thresholds come
+  // sorted already.
+  const signedValues = scale ? scale.signed : settings.link?.signedValues === true;
+  const thresholds = scale ? scale.thresholds : signedValues ? sortThresholds(props.thresholds) : props.thresholds;
+  const isValueMode = scale ? scale.mode === 'value' : settings.colorScaleMode === 'value';
+  const unit = scale ? scale.unit : settings.scale?.scaleUnit;
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
 
@@ -40,9 +51,14 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
   if (settings.scale) {
     // Double check scale existence, since sometimes it doesn't before we get here.
     const minBandHeight = (settings.scale.fontSizing?.threshold ?? 12) + 4;
-    const isValueMode = settings.colorScaleMode === 'value';
 
-    if (isValueMode || thresholds.length === 0) {
+    if (scale) {
+      // A profile's block is compact (#469): every band at the minimum
+      // height, so a stack of profiles stays short and covers less map.
+      thresholds.forEach((_, i) => {
+        scaleHeights[i] = minBandHeight.toString() + 'px';
+      });
+    } else if (isValueMode || thresholds.length === 0) {
       thresholds.forEach((_, i) => {
         scaleHeights[i] =
           Math.max(settings.scale.size.height / Math.max(thresholds.length, 1), minBandHeight).toString() + 'px';
@@ -91,7 +107,17 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
                 border: 1px solid ${theme.colors.border.weak};
                 border-radius: ${theme.shape.radius.default};
               `
-            : css``
+            : css``,
+          // In the stack of legend blocks (#469) the stack carries the
+          // position, and a block keeps its size when the stack scrolls.
+          // Added last, and only then, so a lone default block's class (and
+          // its hash) is exactly as before.
+          props.stacked &&
+            css`
+              top: 0;
+              left: 0;
+              flex-shrink: 0;
+            `
         )}
       >
         <div
@@ -100,26 +126,28 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
             css`
               font-size: ${titleSize}px;
               color: ${fontColor};
-            `
+            `,
+            // A profile's title is user text of any length: one line, cut
+            // with an ellipsis, the full text on hover (#469). The default
+            // block's title is unchanged.
+            scale && styles.profileTitle
           )}
+          title={scale ? scale.title : undefined}
         >
-          {settings.scale.title}
+          {scale ? scale.title : settings.scale.title}
         </div>
         {thresholds.map((threshold, i) => {
-          const isValueMode = settings.colorScaleMode === 'value';
           let label: string;
           if (isValueMode && signedValues) {
             // "-41 dBm to -36 dBm" rather than "-41 dBm – -36 dBm": an en dash
             // next to a minus sign reads as a subtraction (#461). The top band
             // is open-ended, so it reads "≥ 0 dBm".
-            const unit = settings.scale.scaleUnit;
             const current = formatScaleValue(threshold.percent, unit);
             label =
               thresholds[i + 1] === undefined
                 ? '≥ ' + current
                 : current + ' to ' + formatScaleValue(thresholds[i + 1].percent, unit);
           } else if (isValueMode) {
-            const unit = settings.scale.scaleUnit;
             const current = formatScaleValue(threshold.percent, unit);
             label =
               thresholds[i + 1] === undefined
@@ -190,6 +218,12 @@ const getStyles = (theme: GrafanaTheme2) => {
     colorBoxTitle: css`
       font-weight: bold;
       padding: ${theme.spacing(0.625, 0)};
+    `,
+    profileTitle: css`
+      max-width: 14em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     `,
     colorScaleItem: css`
       display: flex;

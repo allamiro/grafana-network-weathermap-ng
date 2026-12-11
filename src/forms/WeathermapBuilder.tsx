@@ -3,6 +3,7 @@ import { StandardEditorProps } from '@grafana/data';
 import { Anchor, Weathermap } from 'types';
 import { NodeForm } from './NodeForm';
 import { LinkForm } from './LinkForm';
+import { ScaleProfilesForm } from './ScaleProfilesForm';
 import { ColorForm } from './ColorForm';
 import { PanelForm } from './PanelForm';
 import { v4 as uuidv4 } from 'uuid';
@@ -141,6 +142,7 @@ export const WeathermapBuilder = (props: Props) => {
       <NodeForm {...props} value={wm}></NodeForm>
       <LinkForm {...props} value={wm}></LinkForm>
       <ColorForm {...props} value={wm}></ColorForm>
+      <ScaleProfilesForm {...props} value={wm}></ScaleProfilesForm>
       <PanelForm {...props} value={wm}></PanelForm>
     </React.Fragment>
   );

@@ -49,6 +49,7 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 | - Anchor Point | `Anchor` |
 | - Dashboard Link | `string` | URL which clicking on this link will take you to |
 | **Options:** |
+| - Color Scale | `Scale profile` | The color scale this link uses: Default (panel scale), or one of the map's scale profiles. Shown once the map has a profile |
 | - Units | `Unit` | The units for this link's throughput and bandwidth queries, defaults to `bits/sec (IEC)` |
 | - Show Throughput as Percentage | `boolean` | Whether or not to show the throughput labels as percentages of bandwidth |
 | **Stroke and Arrow** |
@@ -170,6 +171,7 @@ values the renderer necessarily writes into a saved dashboard.
 | `nodes`    | Node[]             | Node objects described below; defaults to `[]` during normalization.                                    |
 | `links`    | Link[]             | Link objects described below; defaults to `[]`.                                                         |
 | `scale`    | Threshold[]        | Color stops; defaults to `[]`. Each entry has `percent` (number) and `color` (CSS color string).        |
+| `scaleProfiles?` | ScaleProfile[] | Extra named color scales that links can use; absent or empty means every link uses the default scale. See below. |
 | `settings` | WeathermapSettings | The panel, link, tooltip, legend and display settings below.                                            |
 
 A `Position` is `{ "x": number, "y": number }`. An `AreaSize` is
@@ -229,7 +231,7 @@ The `Icon` object has these saved fields:
 | `id`                       | string                   | Unique link ID; generated UUID for a new link.                                                                                                                                                   |
 | `nodes`                    | [Node, Node]             | Endpoint node objects, first A/source then Z/target. Exported JSON includes node objects, not just ID strings. The renderer matches their `id` against `nodes[]`; missing endpoints are skipped. |
 | `sides`                    | object                   | Required `A` and `Z` LinkSide objects, described below.                                                                                                                                          |
-| `units`                    | string, omitted if unset | Overrides `settings.link.defaultUnits`; final fallback `bps`. Values and bandwidth must be in the same base unit.                                                                                |
+| `units`                    | string, omitted if unset | Overrides `settings.link.defaultUnits`; final fallback `bps`. On a link whose scale profile is in `value` mode, the profile's `unit` comes before `defaultUnits`. Values and bandwidth must be in the same base unit. |
 | `arrows`                   | ArrowOptions             | Numeric `width` (`8`), `height` (`10`) and `offset` (`2`), in map coordinates. Offset separates arrow tips.                                                                                      |
 | `stroke`                   | number                   | Fixed stroke width, default `8`; dynamic stroke can override it.                                                                                                                                 |
 | `showThroughputPercentage` | boolean                  | Show this link's value labels as utilization percentages; default `false`.                                                                                                                       |
@@ -243,6 +245,7 @@ The `Icon` object has these saved fields:
 | `animation?`               | string                   | `inherit` (default), `enabled` or `disabled`; overrides the panel's traffic-particle switch for this link.                                                                                       |
 | `waypoints?`               | Position[]               | Ordered bends from A to Z; absent/empty gives a straight link. Store unshifted `{x,y}` coordinates: `linkOffset` is applied only when drawing.                                                   |
 | `cornerRadius?`            | number                   | Waypoint bend radius, default `0` (sharp). Clamped per bend to half each adjacent segment; irrelevant without waypoints.                                                                         |
+| `scaleProfile?`            | string                   | The `id` of one of the map's `scaleProfiles`. Absent, or an id that matches no profile, means the default scale. |
 
 Each `sides.A` / `sides.Z` object is a `LinkSide`:
 
@@ -310,6 +313,48 @@ Keep threshold stops in ascending order. Throughput maps use the last saved stop
 at or below the reading; signed maps sort a copy before lookup. Do not rename
 `percent` to `value` in JSON. For example, an absolute stop is
 `{ "percent": -28, "color": "#ff9830" }`.
+
+#### Scale profiles: `scaleProfiles[]`
+
+The default scale is not stored in this list: it is the top-level `scale`,
+`settings.colorScaleMode`, `settings.scale.scaleUnit` and
+`settings.link.signedValues` above. `scaleProfiles` holds only the extra
+scales, and a link uses one by setting `scaleProfile` to its `id`.
+
+| Field            | Type        | Meaning / default                                                                                                      |
+| ---------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `id`             | string      | Unique, non-empty profile ID; the editor generates a UUID. Links refer to it. On duplicate ids the first entry wins.   |
+| `name`           | string      | Shown in the editor and the link's Color Scale select.                                                                 |
+| `mode?`          | string      | `percent` (default) or `value`, as `settings.colorScaleMode`.                                                          |
+| `thresholds`     | Threshold[] | Color stops, same shape as top-level `scale`. Always applied low to high, whatever order they are saved in.            |
+| `unit?`          | string      | Grafana unit ID for the profile's legend labels in `value` mode, as `settings.scale.scaleUnit`, and for the value labels of its links that have no `units` of their own. |
+| `signedValues?`  | boolean     | As `settings.link.signedValues`, for the links on this profile; default `false`.                                       |
+| `legend?`        | object      | `title?` (string; absent or blank uses `name`) and `show?` (boolean; `false` hides the profile's legend block).        |
+
+An optical receive-power profile:
+
+```json
+{
+  "id": "6f1c2b9e-0d4a-4c1e-9b7a-2f3d5e8a1c40",
+  "name": "Optical Rx",
+  "mode": "value",
+  "unit": "dBm",
+  "signedValues": true,
+  "thresholds": [
+    { "percent": -100, "color": "#F2495C" },
+    { "percent": -41, "color": "#FF9830" },
+    { "percent": -36, "color": "#73BF69" },
+    { "percent": 0, "color": "#B877D9" }
+  ],
+  "legend": { "title": "Rx power" }
+}
+```
+
+Entries that are not objects or have no string `id` are ignored, and a link
+whose `scaleProfile` names no profile uses the default scale. Adding profiles
+doesn't change the schema `version`. The editor saves only the profiles it can
+use, so the first change in **Scale Profiles** drops ignored entries (including
+later entries with a duplicate `id`) from the saved list.
 
 #### Traffic animation: `settings.animation`
 
@@ -435,6 +480,6 @@ Drawn geometry and readings are runtime state, not provisioning fields:
 `DrawnLink`'s `source`, `target`, `lineStartA/Z`, `lineEndA/Z`, `arrowCenterA/Z`,
 `arrowPolygonA/Z`, `isDown`, `pathPoints`, `pathPointsA/Z`, `pathOffset`; and
 `DrawnLinkSide`'s `currentValue`, `hasValue`, `currentText`, `currentBandwidthText`,
-`currentValueText`, `currentPercentageText`. Hover coordinates, frame IDs, tooltip
+`currentValueText`, `currentPercentageText`, `scale`. Hover coordinates, frame IDs, tooltip
 visibility and timeline scrub position are also not part of the saved model.
 Do not copy them into the map or use them to bind a query.
