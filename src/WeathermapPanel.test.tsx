@@ -897,8 +897,12 @@ describe('renders empty or missing weathermap without throwing (#198)', () => {
 
 // #199: the panel must not call onOptionsChange during the render phase and
 // must not mutate the saved options object; migrated options are persisted
-// from an effect after commit.
+// from an effect after commit, in the panel editor (#575).
 describe('migration persistence is a commit-phase effect (#199)', () => {
+  beforeEach(() => {
+    getSearchSpy = jest.spyOn(locationService, 'getSearch').mockReturnValue(new URLSearchParams('editPanel=1'));
+  });
+
   test('old-version options persist migrated weathermap without mutating input', () => {
     const legacy = JSON.parse(JSON.stringify(getData(theme)));
     delete legacy.version;
@@ -1836,6 +1840,7 @@ describe('interaction and persistence regressions (audit)', () => {
   // is repaired for render; the repair must also be persisted. A version-only
   // check ("version !== CURRENT_VERSION") never writes it back.
   test('#224 persists the repair of an incomplete current-version map', () => {
+    editMode();
     const wm = handleVersionedStateUpdates(getData(theme), theme);
     delete (wm.settings as unknown as Record<string, unknown>).panel;
     const onOptionsChange = jest.fn();
@@ -1956,7 +1961,9 @@ describe('interaction and persistence regressions (audit)', () => {
         { name: 'bps', values: [777, 777], config: { displayNameFromDS: 'Throughput A' } },
       ],
     });
+    // In the panel editor, where the rebind is written (#575).
     const renderLegacy = (state: LoadingState, extra: Record<string, unknown> = {}) => {
+      editMode();
       const weathermap = handleVersionedStateUpdates(getData(theme), theme);
       weathermap.links[0].sides.A.query = 'Interface A';
       const onOptionsChange = jest.fn();

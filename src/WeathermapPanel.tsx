@@ -309,21 +309,25 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     [savedTooltip, theme]
   );
 
+  // Check for editing-related feature set
+  const isEditMode = locationService.getSearch().has('editPanel');
+
   // Persist the migrated options only after commit: calling onOptionsChange
   // during render is illegal in React (it updates the panel wrapper while this
   // component renders). The render above already uses the migrated copy, so
   // nothing is visually stale while the write is pending. Once it lands,
   // options.weathermap.version === CURRENT_VERSION and this effect goes quiet.
+  // Only in the panel editor (#575): a write from a dashboard someone is only
+  // viewing changes the dashboard, and Grafana's pre-Scenes dashboards (11.0)
+  // then ask an Editor to save changes they never made, on every visit. Viewed,
+  // the map is drawn from the migrated copy and its saved form is left alone.
   const needsMigrationPersist = Boolean(options.weathermap && needsMigration(options.weathermap) && !newerSchema);
   useEffect(() => {
-    if (needsMigrationPersist || reboundWm) {
+    if (isEditMode && (needsMigrationPersist || reboundWm)) {
       onOptionsChange({ weathermap: wm });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsMigrationPersist, reboundWm, wm]);
-
-  // Check for editing-related feature set
-  const isEditMode = locationService.getSearch().has('editPanel');
+  }, [isEditMode, needsMigrationPersist, reboundWm, wm]);
 
   // A viewer's zoom and pan live in LOCAL state: they are never written into
   // the saved panel options (viewers may not even have edit rights, and one
