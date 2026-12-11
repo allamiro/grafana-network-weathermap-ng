@@ -3,7 +3,7 @@ import { GrafanaTheme2 } from '@grafana/data';
 import { css, cx } from '@emotion/css';
 import React from 'react';
 import { Threshold, WeathermapSettings } from 'types';
-import { getUnitFormatter, safeCssColor, safeCssNumber, sortThresholds } from 'utils';
+import { contrastTextOn, getUnitFormatter, safeCssColor, safeCssNumber, sortThresholds } from 'utils';
 
 // Format an absolute threshold value for the legend. With a scale unit set,
 // route the raw number through the panel's unit formatter so it inherits the
@@ -64,11 +64,7 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
     // Explicit font color wins (#278); otherwise keep the automatic contrast
     // against the panel background color (best effort — it cannot see
     // background images or the map content underneath).
-    const contrastColor = theme.colors.getContrastText(
-      settings.panel.backgroundColor.startsWith('image')
-        ? settings.panel.backgroundColor.split('|', 3)[1]
-        : settings.panel.backgroundColor
-    );
+    const contrastColor = contrastTextOn(settings.panel.backgroundColor, theme);
     // Saved values below are checked before they are written into the scale's
     // rules, so a hand-edited value cannot close a rule and style the rest of
     // the page. Valid values pass through unchanged.

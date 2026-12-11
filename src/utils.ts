@@ -1,4 +1,5 @@
 import {
+  colorManipulator,
   DataFrame,
   Field,
   FieldType,
@@ -29,10 +30,22 @@ export const CURRENT_VERSION = 14;
 let colorsCalculatedCache: { [colors: string]: string } = {};
 
 /**
- * Creates a solid color from an translucent foreground.
+ * The colour a saved colour is drawn in over the panel background.
+ *
+ * Only an rgb()/rgba() colour with an alpha is flattened, as it always was:
+ * blended over the panel background into a solid rgb(). Every other saved
+ * colour is drawn exactly as saved, including 8-digit hex (the colour picker's
+ * translucent colours), named colours and `transparent`, and the browser
+ * blends it over whatever is really behind it, lines included.
+ *
+ * A background that is not opaque (transparent, #00000000, rgba(…, 0.5)) or
+ * not a colour at all has no solid colour to blend over: blending over its rgb
+ * alone drew translucent colours dark (#615) and made rgb(NaN, …) (#574). The
+ * colour is then drawn as saved too, so the browser blends it over what shows
+ * through the panel.
  * @param fg foreground color
  * @param bg background color
- * @returns calculated solid color
+ * @returns the colour to draw
  */
 export function getSolidFromAlphaColor(fg: string, bg: string): string {
   if (bg.startsWith('image')) {
@@ -48,9 +61,9 @@ export function getSolidFromAlphaColor(fg: string, bg: string): string {
     return fg;
   }
 
-  let bgColor = parseColor(bg.toUpperCase());
-  if (bgColor.length < 4) {
-    bgColor.push(1.0);
+  let bgColor = readColor(bg);
+  if (bgColor.length < 3 || (bgColor.length > 3 && bgColor[3] < 1)) {
+    return fg;
   }
 
   let finalColor = [
@@ -64,26 +77,127 @@ export function getSolidFromAlphaColor(fg: string, bg: string): string {
 }
 
 /**
- * Parses a given color into a useable rgb array.
- * @param input rgb or hex css string
+ * Parses the colours this plugin has always read, exactly as it read them:
+ * #rgb and #rrggbb hex, and rgb()/rgba() with comma-separated numbers, as
+ * [r, g, b] or [r, g, b, a]. Anything else gives [] instead of throwing or
+ * reading as NaN (#574); readColor reads every other colour.
+ * @param input an upper-cased rgb or hex css string
  * @returns color as rgb array
  */
-function parseColor(input: string) {
+function parseColor(input: string): number[] {
+  let values: number[];
   if (input.substring(0, 1) === '#') {
     let collen = (input.length - 1) / 3;
     let factors = [17, 1, 0.062272];
     let fact = factors[collen - 1];
-    return [
+    values = [
       Math.round(parseInt(input.substring(1, 1 + collen), 16) * fact),
       Math.round(parseInt(input.substring(1 + collen, 1 + 2 * collen), 16) * fact),
       Math.round(parseInt(input.substring(1 + 2 * collen), 16) * fact),
     ];
   } else {
-    return input
-      .split('(')[1]
+    const inner = input.split('(')[1];
+    if (inner === undefined) {
+      return [];
+    }
+    values = inner
       .split(')')[0]
       .split(',')
       .map((x) => +x);
+  }
+  return values.every(Number.isFinite) ? values : [];
+}
+
+/**
+ * Any saved colour as [r, g, b] or [r, g, b, a] (#574): the colours parseColor
+ * reads, 4 and 8-digit hex with their alpha, and every other CSS colour the
+ * browser reads (named colours, `transparent`, hsl(), space-separated rgb()).
+ * [] for anything that is not a colour.
+ */
+function readColor(input: string): number[] {
+  const parsed = parseColor(input.toUpperCase());
+  if (parsed.length >= 3) {
+    return parsed;
+  }
+  const hex = /^#([0-9a-f]{4}|[0-9a-f]{8})$/i.exec(input.trim())?.[1];
+  if (hex !== undefined) {
+    const size = hex.length / 4;
+    const max = size === 1 ? 15 : 255;
+    const [r, g, b, a] = [0, 1, 2, 3].map((i) => parseInt(hex.substring(i * size, (i + 1) * size), 16));
+    return [r * (255 / max), g * (255 / max), b * (255 / max), a / max];
+  }
+  const canonical = normalizeColor(input);
+  return canonical === undefined ? [] : parseColor(canonical.toUpperCase());
+}
+
+/**
+ * A saved colour as the browser reads it (#574), in a form both this plugin's
+ * colour maths and Grafana's colour helpers accept: `#rrggbb` for an opaque
+ * colour, `rgba(r, g, b, a)` for a translucent one. Named colours,
+ * `transparent`, hsl() and 3, 4 or 8-digit hex all count. Undefined for
+ * anything that is not a colour, including non-strings.
+ *
+ * Uses a canvas fillStyle round trip: the canvas ignores a value it can't
+ * parse and keeps its last fillStyle, so the value is set over two different
+ * colours, and a real colour reads back the same both times. A colour the
+ * canvas keeps in a newer syntax (oklch(), color()) is undefined here; the
+ * tooltip reads those off a pixel itself (resolveTooltipTextColor).
+ */
+export function normalizeColor(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.trim() === '') {
+    return undefined;
+  }
+  // CSS colours are case-insensitive: read them in lower case.
+  const css = value.trim().toLowerCase();
+  const ctx = getCanvasContext();
+  const previous = ctx.fillStyle;
+  try {
+    const readOver = (start: string) => {
+      ctx.fillStyle = start;
+      ctx.fillStyle = css;
+      return String(ctx.fillStyle);
+    };
+    const read = readOver('#010203');
+    if (read !== readOver('#040506')) {
+      return undefined;
+    }
+    // A colour in a newer syntax that the canvas keeps as written (oklch(),
+    // color()) is left alone: neither this plugin nor Grafana's helpers read it.
+    return /^(?:#[0-9a-f]{6}|rgba?\()/i.test(read) ? read : undefined;
+  } finally {
+    ctx.fillStyle = previous;
+  }
+}
+
+/**
+ * The text colour that reads on a saved panel background (#574): Grafana's
+ * contrast text for it. Grafana's helper reads a translucent background over
+ * the panel colour (background.primary), which the map sits on. A colour
+ * Grafana's own parser reads is handed over as saved, exactly as before, so
+ * its text colour is unchanged to the last rounding step (Grafana rounds an
+ * 8-digit hex alpha to 3 decimals). Any other colour (named colours, which
+ * Grafana rejects, `transparent`, space-separated rgb()) is handed over
+ * normalized, and one that is not a colour at all counts as the panel colour.
+ * An image background uses its colour part.
+ */
+export function contrastTextOn(background: unknown, theme: GrafanaTheme2): string {
+  const raw =
+    typeof background === 'string' && background.startsWith('image') ? background.split('|', 3)[1] : background;
+  return theme.colors.getContrastText(readByGrafana(raw) ?? normalizeColor(raw) ?? theme.colors.background.primary);
+}
+
+// A saved colour as saved, when Grafana's own colour parser reads it to
+// finite numbers; undefined when it throws on it or reads NaN.
+function readByGrafana(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  try {
+    const { values } = colorManipulator.decomposeColor(value);
+    const channels: unknown[] = Array.from(values);
+    return channels.length >= 3 && channels.every((v) => Number.isFinite(Number(v))) ? value : undefined;
+  } catch {
+    return undefined;
   }
 }
 

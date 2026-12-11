@@ -34,6 +34,7 @@ import {
   MAP_FONT_FAMILY,
   measureText,
   finitePosition,
+  contrastTextOn,
   getSolidFromAlphaColor,
   nearestMultiple,
   calculateRectangleAutoWidth,
@@ -2169,11 +2170,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             styles.timeText,
             aboveTimeline && styles.timeTextAboveTimeline,
             css`
-              color: ${theme.colors.getContrastText(
-                wm.settings.panel.backgroundColor.startsWith('image')
-                  ? wm.settings.panel.backgroundColor.split('|', 3)[1]
-                  : wm.settings.panel.backgroundColor
-              )};
+              color: ${contrastTextOn(wm.settings.panel.backgroundColor, theme)};
             `
           )}
         >
