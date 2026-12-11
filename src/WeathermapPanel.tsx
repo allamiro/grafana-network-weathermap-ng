@@ -165,6 +165,11 @@ function generateDrawnNode(d: Node, i: number, wm: Weathermap, interpolate: (s: 
   return toReturn;
 }
 
+// Every node of the map, drawn.
+function generateDrawnNodes(wm: Weathermap | undefined, interpolate: (s: string) => string): DrawnNode[] {
+  return wm ? wm.nodes.map((d, i) => generateDrawnNode(d, i, wm, interpolate)) : [];
+}
+
 // Format link values as the proper prefix of bits
 const getlinkValueFormatter = (fmt_id: string) => getUnitFormatter(fmt_id);
 
@@ -502,13 +507,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return { p1: v1, p2: v2 };
   }
 
-  const [nodesState, setNodes] = useState(
-    wm
-      ? wm.nodes.map((d, i) => {
-          return generateDrawnNode(d, i, wm, interpolate);
-        })
-      : []
-  );
+  // The initial drawn nodes are built lazily, on the mount render only.
+  // Passed as a value, the argument was evaluated on every render, so each
+  // render (each mouse move of a drag) generated every node again and threw
+  // the result away (#553).
+  const [nodesState, setNodes] = useState(() => generateDrawnNodes(wm, interpolate));
   // The drawn nodes and links this render draws. They are the state, except
   // in the render that rebuilds them (below), which draws what it just built.
   let nodes = nodesState;
@@ -516,7 +519,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // To be used to calculate how many links we've drawn
   let tempNodes = nodes.slice();
 
-  const [linksState, setLinks] = useState(wm ? generateDrawnLinks(wm.links, new Map(), new Map()) : []);
+  // The drawn links start empty: the mount render always builds them below
+  // (linksBuiltFrom starts null), with the resolved values. An initial value
+  // built here was evaluated, and thrown away, on every render (#553).
+  const [linksState, setLinks] = useState<DrawnLink[]>([]);
   let links = linksState;
 
   // Calculate aspect-ratio corrected drag positions
@@ -894,8 +900,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // an unknown one, it is the map lookup above; so it is while the timeline is
   // scrubbed, because a scrubbed value is the sample at that time in every
   // mode.
+  const linkValueMappingMode = wm?.settings?.link?.valueMappingMode;
   const { dataFrameMap, signedFrameMap, valueWithMode } = useMemo(() => {
-    const mode = wm?.settings?.link?.valueMappingMode;
+    const mode = linkValueMappingMode;
     const values = new Map<string, number>();
     const rawValues = new Map<string, number | undefined>();
     const signedLinkValues = new Map<string, number | undefined>();
@@ -957,7 +964,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         : aggregateFieldValues(series, override);
     };
     return { dataFrameMap: values, rawFrameMap: rawValues, signedFrameMap: signedLinkValues, valueWithMode };
-  }, [data, wm?.settings?.link?.valueMappingMode, useTimeline, effectiveScrub]);
+  }, [data, linkValueMappingMode, useTimeline, effectiveScrub]);
 
   // Rebuild the drawn nodes when the options or data change. Done while
   // rendering (React's pattern for state that follows props), not in an
@@ -974,9 +981,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   if (nodesBuiltFrom.options !== options || nodesBuiltFrom.data !== data) {
     setNodesBuiltFrom({ options, data });
     if (wm) {
-      nodes = wm.nodes.map((d, i) => {
-        return generateDrawnNode(d, i, wm, interpolate);
-      });
+      nodes = generateDrawnNodes(wm, interpolate);
       setNodes(nodes);
     }
   }
