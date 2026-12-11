@@ -1162,7 +1162,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   };
 
   // Opens the link tooltip at a point in client coordinates: the cursor on
-  // hover, the link itself on keyboard focus.
+  // hover, the link itself on keyboard focus. On a link through VIA nodes the
+  // tooltip shows the whole chain: the A data and the start node come from its
+  // first link, the Z data and the end node from its last, so the header names
+  // the chain's real ends, not a hidden VIA (#627).
   const openLinkTooltip = (d: DrawnLink, side: 'A' | 'Z', clientX: number, clientY: number) => {
     if (tempNodes[d.source.index].isConnection) {
       // If this link is coming from a connection, we want
@@ -1178,7 +1181,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
       // Check there is only one connection (otherwise this doesn't work)
       if (prevLinks.length === 1) {
-        d = withSideData(d, 'A', prevLinks[0].sides.A);
+        d = { ...withSideData(d, 'A', prevLinks[0].sides.A), source: prevLinks[0].source };
       } else {
         warnMissingConnection(d.source, 'input');
       }
@@ -1198,7 +1201,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
       // Check there is only one connection (otherwise this doesn't work)
       if (forwardLinks.length === 1) {
-        d = withSideData(d, 'Z', forwardLinks[0].sides.Z);
+        d = { ...withSideData(d, 'Z', forwardLinks[0].sides.Z), target: forwardLinks[0].target };
       } else {
         warnMissingConnection(d.target, 'output');
       }
