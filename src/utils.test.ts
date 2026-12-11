@@ -13,6 +13,7 @@ import {
   formatValueText,
   getDataFrameName,
   getValueField,
+  hasValueField,
   clampUtilization,
   utilizationToSpeed,
   utilizationToDotCount,
@@ -728,6 +729,45 @@ describe('datasource frame shapes resolve (#253)', () => {
     expect(getValueField(frame).name).toBe('value');
     expect(getDataFrameName(frame, [frame])).toBe('core-a<->core-b/1 tx');
     expect(aggregateFieldValues(getValueField(frame).values, undefined)).toBe(42);
+  });
+});
+
+// #622: callers skip frames hasValueField rejects instead of logging the error
+// getValueField throws for them, so the two must agree on every shape.
+describe('hasValueField agrees with getValueField', () => {
+  const shapes: Array<[string, Parameters<typeof toDataFrame>[0]]> = [
+    ['no fields (a Prometheus query that matched nothing)', { fields: [] }],
+    ['a time column alone', { fields: [{ name: 'Time', type: FieldType.time, values: [1] }] }],
+    ['a string column alone', { fields: [{ name: 'host', type: FieldType.string, values: ['a'] }] }],
+    ['one value field and no time column', { fields: [{ name: 'up', type: FieldType.number, values: [1] }] }],
+    [
+      'time and value',
+      {
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1] },
+          { name: 'Value', type: FieldType.number, values: [1] },
+        ],
+      },
+    ],
+    [
+      'two untyped fields',
+      {
+        fields: [
+          { name: 'Time', values: [1] },
+          { name: 'Value', values: ['1'] },
+        ],
+      },
+    ],
+  ];
+  test.each(shapes)('%s', (_, shape) => {
+    const frame = toDataFrame(shape);
+    let readable = true;
+    try {
+      getValueField(frame);
+    } catch {
+      readable = false;
+    }
+    expect(hasValueField(frame)).toBe(readable);
   });
 });
 

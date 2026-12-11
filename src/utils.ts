@@ -1002,6 +1002,32 @@ export const getUnitFormatter = (unit: string): ValueFormatter => UNSCALED_UNITS
  */
 export const formatValueText = (v: FormattedValue): string => `${v.prefix ?? ''}${v.text} ${v.suffix ?? ''}`.trim();
 
+/**
+ * Whether a frame has a series to read: false for a query that matched
+ * nothing, which Prometheus returns as a frame with no fields, and for a time
+ * column alone. Neither is an error, so callers skip them quietly (#622);
+ * getValueField and getValueSeries throw for exactly these frames.
+ */
+export const hasValueField = (frame: DataFrame): boolean =>
+  frame.fields.length >= 2 || frame.fields.some((f) => f.type === FieldType.number);
+
+// A frame that can't be read for another reason is reported once per query and
+// error for this page, as broken connection nodes are (#512): the editors build
+// their query options on every render, and repeating the warning buries real
+// errors (#622).
+const reportedFrames = new Set<string>();
+export const warnUnreadableFrame = (frame: DataFrame, e: unknown) => {
+  const query = frame.refId ?? frame.name ?? '';
+  const key = `${query}: ${e instanceof Error ? e.message : String(e)}`;
+  if (!reportedFrames.has(key)) {
+    reportedFrames.add(key);
+    console.warn(
+      `Network Weathermap: Error while attempting to access query data${query ? ` (query ${query})` : ''}.`,
+      e
+    );
+  }
+};
+
 export const getDataFrameName = (frame: DataFrame, allFrames: DataFrame[]): string => {
   return getFieldDisplayName(getValueField(frame), frame, allFrames);
 };
@@ -1050,7 +1076,7 @@ export const buildQueryOptions = (frames: DataFrame[]): QueryOption[] => {
         entries.push({ value: name, concise });
       }
     } catch (e) {
-      console.warn('Network Weathermap: Error while attempting to access query data.', e);
+      warnUnreadableFrame(d, e);
     }
   }
 

@@ -34,7 +34,7 @@ import {
   OpticalIcons,
 } from './iconOptions';
 import { EditorSlider } from './EditorSlider';
-import { finiteOrFallback, getDataFrameName, sanitizeUrl } from 'utils';
+import { finiteOrFallback, getDataFrameName, hasValueField, sanitizeUrl, warnUnreadableFrame } from 'utils';
 import { isValueMappingMode, VALUE_DISPLAY_MODES, valueDisplayModeLabel } from '../valueDisplayModes';
 
 interface Settings {
@@ -341,11 +341,16 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
   });
 
   let dataWithIds: string[] = [];
-  context.data.forEach((d, i) => {
+  context.data.forEach((d) => {
+    // A query that matched nothing has no series to bind. That isn't an error,
+    // and this runs on every render: skipped quietly (#622).
+    if (!hasValueField(d)) {
+      return;
+    }
     try {
       dataWithIds.push(getDataFrameName(d, context.data));
     } catch (e) {
-      console.warn('Network Weathermap: Error while attempting to access query data.', e);
+      warnUnreadableFrame(d, e);
     }
   });
 
@@ -402,7 +407,13 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                     name={'Y'}
                   />
                 </InlineField>
-                <InlineField grow label={'Z-Index'} tooltip={'Paint order — higher values sit on top of lower ones. Leave blank for the default (creation) order.'}>
+                <InlineField
+                  grow
+                  label={'Z-Index'}
+                  tooltip={
+                    'Paint order — higher values sit on top of lower ones. Leave blank for the default (creation) order.'
+                  }
+                >
                   <Input
                     value={node.zIndex ?? ''}
                     onChange={(e) => handleChange(e, i)}
@@ -662,11 +673,13 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                       // input ids on every render, breaking label/input pairing
                       // and duplicating ids across groups (#162).
                       id={`nwm-status-color-target-${node.id}`}
-                      options={[
-                        { label: 'Border', value: 'border' },
-                        { label: 'Background', value: 'background' },
-                        { label: 'Both', value: 'both' },
-                      ] as Array<{ label: string; value: 'border' | 'background' | 'both' }>}
+                      options={
+                        [
+                          { label: 'Border', value: 'border' },
+                          { label: 'Background', value: 'background' },
+                          { label: 'Both', value: 'both' },
+                        ] as Array<{ label: string; value: 'border' | 'background' | 'both' }>
+                      }
                       value={node.nodeStatusColorTarget ?? 'border'}
                       onChange={(v) => {
                         // Clone instead of mutating props.value so the editor
@@ -680,7 +693,8 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </div>
                   <p style={{ margin: '8px 0 4px', fontSize: '12px', fontWeight: 600 }}>Threshold Mappings</p>
                   <p style={{ margin: '0 0 6px', fontSize: '11px', opacity: 0.7 }}>
-                    When metric value ≥ threshold, apply that color. The highest matching threshold wins. Overrides the default &lt;1 = down rule.
+                    When metric value ≥ threshold, apply that color. The highest matching threshold wins. Overrides the
+                    default &lt;1 = down rule.
                   </p>
                   {(node.statusValueMappings || []).map((mapping, mi) => (
                     <InlineFieldRow key={mi} className={styles.inlineRow}>
