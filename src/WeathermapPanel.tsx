@@ -90,6 +90,7 @@ import MapNode from './components/MapNode';
 import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
 import ColorScale from 'components/ColorScale';
 import { LinkTooltipGraph } from './components/LinkTooltipGraph';
+import { useTouchZoomPan } from './components/useTouchZoomPan';
 import { A11yHandlers, isA11yLinkStart, LinkFocusRing, linkChainFrom, MapA11yLayer } from './components/MapA11yLayer';
 import { mapLabel } from './a11y';
 
@@ -1134,6 +1135,60 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       });
     }
   };
+
+  // Back to the saved view: double-click, or a double tap.
+  const resetViewerView = () => {
+    setViewZoomDelta(0);
+    setOffset({ x: savedOffsetX, y: savedOffsetY });
+  };
+
+  // Touch pan and pinch zoom for viewers, with View Mode Zoom & Pan on
+  // (#573). With it off nothing is bound, so a touch scrolls the page as
+  // before. The view the gesture has built so far is kept here rather than
+  // read from state, which may not have rendered between two touchmoves.
+  const touchView = useRef<{ offset: { x: number; y: number }; zoomDelta: number } | null>(null);
+  useTouchZoomPan({
+    ref: svgElRef,
+    enabled: viewInteractions,
+    onStep: ({ from, to, scale }) => {
+      const svg = svgElRef.current;
+      if (!svg) {
+        return;
+      }
+      if (!touchView.current) {
+        // A tooltip opened by a tap would be left behind as the map moves.
+        setHoveredLink(null as unknown as HoveredLink);
+        setHoveredNode(null as unknown as HoveredNode);
+      }
+      const start = touchView.current ?? { offset, zoomDelta: viewZoomDelta };
+      // Zoom levels are powers of 1.2, as with the wheel: spreading the
+      // fingers 1.2 times as far apart is one wheel step in.
+      const zoomDelta = start.zoomDelta - Math.log(scale) / Math.log(1.2);
+      // Map units per screen pixel before and after this step, as the mouse
+      // drag uses them.
+      const before = Math.pow(1.2, savedZoomScale + start.zoomDelta) * aspectMultiplier;
+      const after = Math.pow(1.2, savedZoomScale + zoomDelta) * aspectMultiplier;
+      // The map is drawn centred in the svg, so measure from its centre: the
+      // map point that was under the fingers at `from` ends up under `to`.
+      const r = svg.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const next = {
+        offset: {
+          x: start.offset.x + (to.x - cx) * after - (from.x - cx) * before,
+          y: start.offset.y + (to.y - cy) * after - (from.y - cy) * before,
+        },
+        zoomDelta,
+      };
+      touchView.current = next;
+      setOffset(next.offset);
+      setViewZoomDelta(next.zoomDelta);
+    },
+    onEnd: () => {
+      touchView.current = null;
+    },
+    onDoubleTap: resetViewerView,
+  });
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [hoveredLink, setHoveredLink] = useState(null as unknown as HoveredLink);
@@ -2539,6 +2594,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             position: 'absolute',
             top: 0,
             left: 0,
+            // With View Mode Zoom & Pan on, the map owns touch panning and
+            // zooming (#573); off, the page scrolls past it as before.
+            touchAction: viewInteractions ? 'none' : undefined,
             backgroundImage:
               wm.settings.panel.backgroundImage && !wm.settings.panel.backgroundImage.attachToCanvas && bgSafeSrc
                 ? `url(${bgSafeSrc})`
@@ -2609,8 +2667,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             setSelectedNodes([]);
             if (viewInteractions) {
               // Double-click resets the viewer-local zoom/pan to the saved view.
-              setViewZoomDelta(0);
-              setOffset({ x: savedOffsetX, y: savedOffsetY });
+              resetViewerView();
             }
           }}
         >

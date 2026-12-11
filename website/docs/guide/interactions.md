@@ -65,7 +65,8 @@ Use [Tooltip settings](panel-options.md#tooltip-settings) to customize fonts, te
 | **Delete a VIA** | **Right-click** the VIA | **Right-click** (or Ctrl-click) the VIA | Edit mode |
 | **Pan the map** | **Ctrl**+drag, **Shift**+drag, or middle-mouse drag | **⌘ Cmd**+drag or **Shift**+drag | Both (saved only in edit mode) |
 | **Zoom** | Scroll (edit mode); **Shift**+scroll (view mode) | Scroll (edit mode); **Shift**+scroll (view mode) | Both (saved only in edit mode) |
-| **Zoom & pan in view mode** | Plain scroll / plain drag, when **View Mode Zoom & Pan** is enabled (Panel Options → Interaction & Labels); double-click resets | Same | View mode |
+| **Zoom & pan in view mode** | Plain scroll / plain drag, when **View Mode Zoom & Pan** is enabled (Panel Options → Interaction & Labels); double-click resets | Same; a trackpad pinch also zooms, in Safari too | View mode |
+| **Zoom & pan on a touch screen** | One-finger drag pans, two-finger pinch zooms, double-tap resets, when **View Mode Zoom & Pan** is enabled | Same | View mode |
 
 Dragging snaps to the grid when one is enabled (Panel Options → **Grid**), and a drag keeps tracking even if the cursor leaves the panel — release anywhere to commit it.
 
@@ -86,9 +87,11 @@ Pan and zoom in **edit mode** set the map's default view, which is saved with th
     ![The View Mode Zoom & Pan toggle under Interaction & Labels](../img/getting-started/view-mode-zoom-option.png)
 
 2. **Save** the dashboard.
-3. Back in **view mode** (not editing), over the panel: **mouse wheel = zoom**, **left-drag = pan**, **double-click = reset** to the saved view.
+3. Back in **view mode** (not editing), over the panel: **mouse wheel = zoom**, **left-drag = pan**, **double-click = reset** to the saved view. On a phone or tablet: **one-finger drag = pan**, **pinch = zoom** around your fingers, **double-tap = reset**.
 
-Each viewer's zoom/pan is local to their browser and is never written back to the dashboard. With the toggle **off**, viewers still zoom with **Shift**+wheel and pan with **Shift**/**Ctrl**/**⌘**-drag, also only for themselves, and plain scrolling passes through to the dashboard page.
+Each viewer's zoom/pan is local to their browser and is never written back to the dashboard. With the toggle **off**, viewers still zoom with **Shift**+wheel and pan with **Shift**/**Ctrl**/**⌘**-drag, also only for themselves, and plain scrolling passes through to the dashboard page. On a touch screen, a drag or pinch over the map then scrolls or zooms the page, as it does over the rest of the dashboard.
+
+With the toggle **on**, a drag that starts on the map pans the map rather than scrolling the page. On a phone, scroll the dashboard from outside the map, for example from the panel's title bar.
 
 ---
 

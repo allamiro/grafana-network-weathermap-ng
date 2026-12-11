@@ -830,6 +830,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           className={styles.inlineField}
           tooltip={
             'Let viewers zoom with the mouse wheel and pan by dragging; double-click resets. ' +
+            'On a touch screen, drag with one finger to pan, pinch to zoom, and double-tap to reset. ' +
             'When off, viewers zoom with Shift+wheel and pan with Shift+drag. ' +
             'Either way, a viewer’s zoom and pan are never saved.'
           }
