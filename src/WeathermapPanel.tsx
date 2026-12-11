@@ -53,6 +53,7 @@ import {
   sanitizeImageSource,
   safeCssColor,
   safeCssNumber,
+  timeRangeEndsNow,
   isLayerVisible,
   aggregateFieldValues,
   getTimeField,
@@ -3522,6 +3523,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             // The readable timestamp is shown in the label to the left.
             const STEPS = 500;
             const span = toMs - fromMs;
+            // Live only when the range runs up to now (#619). A range that
+            // ended in the past shows its latest values, which aren't live.
+            // "Now" is when the data was requested. Without a request time an
+            // absolute range is judged at its own end, so it reads as live,
+            // as before.
+            const endsNow = timeRangeEndsNow(timeRange, data.request?.startTime ?? toMs);
             const position = Math.round(((current - fromMs) / span) * STEPS);
             return (
               <div
@@ -3547,7 +3554,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     min-width: ${theme.spacing(16)};
                   `}
                 >
-                  {useTimeline ? dateTimeFormat(current, { timeZone }) : 'Live (latest)'}
+                  {useTimeline ? dateTimeFormat(current, { timeZone }) : endsNow ? 'Live (latest)' : 'Latest in range'}
                 </span>
                 <div style={{ flex: '1 1 auto' }}>
                   <Slider
@@ -3559,7 +3566,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   />
                 </div>
                 <Button variant="secondary" size="sm" disabled={!useTimeline} onClick={() => setScrubTime(null)}>
-                  Live
+                  {endsNow ? 'Live' : 'Latest'}
                 </Button>
                 {cornerTimestamp(true)}
               </div>

@@ -215,6 +215,7 @@ Enable **Timeline Slider** to add a scrubber at the bottom of the panel. Drag it
 
 - A **timestamp label** shows the selected time.
 - The **Live** button returns to the latest/aggregate value.
+- When the time range ended in the past (an absolute range, or one like `now-2h` to `now-1h`), nothing on the map is live: at rest the label reads **Latest in range**, and the button is called **Latest**.
 - Off by default; enabling it changes nothing until you scrub.
 
 Perfect for **incident retrospectives** (replay an outage), **trend analysis**, and comparing **peak vs. baseline** periods.

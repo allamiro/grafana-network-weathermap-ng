@@ -1,5 +1,7 @@
 import {
   DataFrame,
+  dateMath,
+  dateTime,
   Field,
   FieldType,
   FormattedValue,
@@ -957,6 +959,24 @@ export function sampleAtTime(
     }
   }
   return undefined;
+}
+
+/**
+ * Whether a time range runs up to the present (#619), so the timeline may
+ * call its latest values live. `nowMs` is the present: the panel passes the
+ * time its data was requested. A relative end that is not before now counts
+ * ("now", "now/d", "now+1h"); "now-1h", or an absolute end before now, does
+ * not, and neither does a relative end that can't be read. Without a raw end
+ * the end time itself decides. A "now" end resolves to a moment that has
+ * already passed by the time it is checked, so the raw end is read first.
+ */
+export function timeRangeEndsNow(range: { to: { valueOf(): number }; raw?: { to?: unknown } }, nowMs: number): boolean {
+  const rawTo = range.raw?.to;
+  if (typeof rawTo === 'string' && rawTo.trim().startsWith('now')) {
+    const end = dateMath.parseDateMath(rawTo.trim().slice(3), dateTime(nowMs), true);
+    return end !== undefined && end.valueOf() >= nowMs;
+  }
+  return range.to.valueOf() >= nowMs;
 }
 
 /**

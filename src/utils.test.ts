@@ -1,4 +1,4 @@
-import { FieldType, getValueFormat, toDataFrame } from '@grafana/data';
+import { dateTime, FieldType, getValueFormat, toDataFrame } from '@grafana/data';
 import { defaultNodes, getData, legacyWeathermap, theme } from 'testData';
 import { DrawnNode, Threshold, Weathermap } from 'types';
 import {
@@ -36,6 +36,7 @@ import {
   getTimeField,
   removeVia,
   sampleAtTime,
+  timeRangeEndsNow,
   sanitizeUrl,
   sanitizeImageSource,
   safeCssColor,
@@ -859,6 +860,43 @@ describe('timeline helpers (valueAtTime / getTimeField)', () => {
       ],
     };
     expect(getTimeField(frame)).toBeUndefined();
+  });
+});
+
+describe('timeRangeEndsNow: is the timeline live? (#619)', () => {
+  // A fixed "now", so the cases don't depend on when the suite runs.
+  const NOW = Date.UTC(2026, 5, 15, 12, 0, 0);
+  const HOUR = 3_600_000;
+  // The resolved end of a "now" range is when the query ran: already a
+  // little in the past by the time the panel draws.
+  const queried = NOW - 5_000;
+
+  test.each([
+    ['now', true, queried],
+    [' now ', true, queried],
+    ['now/d', true, Date.UTC(2026, 5, 15, 23, 59, 59)],
+    ['now+1h', true, NOW + HOUR],
+    ['now-1h', false, NOW - HOUR],
+    ['now-1d/d', false, NOW - 24 * HOUR],
+    ['now-', false, NOW],
+  ])('a relative end of %j is live: %s', (to, live, toMs) => {
+    expect(timeRangeEndsNow({ to: dateTime(toMs), raw: { to } }, NOW)).toBe(live);
+  });
+
+  test('an absolute end decides by its time', () => {
+    const range = (toMs: number) => ({ to: dateTime(toMs), raw: { to: dateTime(toMs) } });
+    expect(timeRangeEndsNow(range(NOW - HOUR), NOW)).toBe(false);
+    expect(timeRangeEndsNow(range(NOW + HOUR), NOW)).toBe(true);
+    expect(timeRangeEndsNow(range(NOW), NOW)).toBe(true);
+  });
+
+  test('an absolute end written as text decides by its time too', () => {
+    expect(timeRangeEndsNow({ to: dateTime(NOW - HOUR), raw: { to: '2026-06-15 11:00:00' } }, NOW)).toBe(false);
+  });
+
+  test('without a raw end, the end time decides', () => {
+    expect(timeRangeEndsNow({ to: { valueOf: () => 2_000_000 } }, NOW)).toBe(false);
+    expect(timeRangeEndsNow({ to: { valueOf: () => NOW + 1 } }, NOW)).toBe(true);
   });
 });
 

@@ -123,7 +123,7 @@ Open **Panel options → Export**:
 
 ## Timeline scrubbing
 
-If the [Timeline Slider](panel-options.md#timeline-slider) is enabled, drag the slider at the bottom of the panel to move through history; press **Live** to return to the latest state.
+If the [Timeline Slider](panel-options.md#timeline-slider) is enabled, drag the slider at the bottom of the panel to move through history; press **Live** to return to the latest state. For a time range that ended in the past, the button reads **Latest** and the label *Latest in range*.
 
 The *WAN Demo — Incident Replay* dashboard from the [testing stack](https://github.com/allamiro/grafana-network-weathermap-ng/tree/main/testing#readme) shows the difference. **Live** — the slider label reads *Live (latest)* and the map shows current values; everything here is healthy:
 
