@@ -102,6 +102,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) Abs
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,300)"
         >
           <rect
@@ -130,6 +131,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) Abs
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,300)"
         >
           <rect
@@ -397,6 +399,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a b
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(232.2723110639504,224.92802882596638)"
         >
           <rect
@@ -425,6 +428,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a b
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(325.4705816036627,256.603034174611)"
         >
           <rect
@@ -1003,6 +1007,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,293.5)"
         >
           <rect
@@ -1057,6 +1062,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,293.5)"
         >
           <rect
@@ -1359,6 +1365,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,293.5)"
         >
           <rect
@@ -1413,6 +1420,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,293.5)"
         >
           <rect
@@ -1706,6 +1714,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,293.5)"
         >
           <rect
@@ -1760,6 +1769,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,293.5)"
         >
           <rect
@@ -2210,6 +2220,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) per
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,293.5)"
         >
           <rect
@@ -2264,6 +2275,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) per
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,293.5)"
         >
           <rect
@@ -3187,6 +3199,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,293.5)"
         >
           <rect
@@ -3241,6 +3254,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,293.5)"
         >
           <rect
@@ -3685,6 +3699,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,293.5)"
         >
           <rect
@@ -3739,6 +3754,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,293.5)"
         >
           <rect
@@ -3976,6 +3992,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,300)"
         >
           <rect
@@ -4004,6 +4021,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,300)"
         >
           <rect
@@ -4259,6 +4277,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,293.5)"
         >
           <rect
@@ -4313,6 +4332,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,293.5)"
         >
           <rect

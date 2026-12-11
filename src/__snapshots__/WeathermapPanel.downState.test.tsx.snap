@@ -76,6 +76,7 @@ exports[`unchanged animation off, status up: value labels, solid line, no badges
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,300)"
         >
           <rect
@@ -104,6 +105,7 @@ exports[`unchanged animation off, status up: value labels, solid line, no badges
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,300)"
         >
           <rect
@@ -301,6 +303,7 @@ exports[`unchanged animation on, status down, blinking: renders exactly as befor
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,300)"
         >
           <rect
@@ -329,6 +332,7 @@ exports[`unchanged animation on, status down, blinking: renders exactly as befor
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,300)"
         >
           <rect
@@ -603,6 +607,7 @@ exports[`unchanged animation on, status down: renders exactly as before 1`] = `
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,300)"
         >
           <rect
@@ -631,6 +636,7 @@ exports[`unchanged animation on, status down: renders exactly as before 1`] = `
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,300)"
         >
           <rect
@@ -903,6 +909,7 @@ exports[`unchanged animation on, status up: renders exactly as before 1`] = `
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,300)"
         >
           <rect
@@ -931,6 +938,7 @@ exports[`unchanged animation on, status up: renders exactly as before 1`] = `
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,300)"
         >
           <rect
@@ -1242,6 +1250,7 @@ exports[`unchanged no status query: value labels, solid line, no badges 1`] = `
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(259.05,300)"
         >
           <rect
@@ -1270,6 +1279,7 @@ exports[`unchanged no status query: value labels, solid line, no badges 1`] = `
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
+          style="cursor: pointer;"
           transform="translate(340.95,300)"
         >
           <rect

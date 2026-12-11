@@ -2941,6 +2941,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       handleLinkHover(d, 'A', e);
                     }}
                     onMouseOut={handleLinkHoverLoss}
+                    // The label sits on the line and takes its clicks, so it
+                    // opens the side's drill-down as the line does (#567).
+                    onClick={() => {
+                      if (!isEditMode && d.sides.A.dashboardLink.length > 0) {
+                        openDashboardLink(d.sides.A.dashboardLink);
+                      }
+                    }}
+                    style={!isEditMode && d.sides.A.dashboardLink.length > 0 ? { cursor: 'pointer' } : undefined}
                     onDoubleClick={(e) => handleAddVia(d.id, e)}
                     onContextMenu={(e) => handleAddWaypointAt(d, e)}
                     key={i}
@@ -3000,6 +3008,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       handleLinkHover(d, 'Z', e);
                     }}
                     onMouseOut={handleLinkHoverLoss}
+                    // The label sits on the line and takes its clicks, so it
+                    // opens the side's drill-down as the line does (#567).
+                    onClick={() => {
+                      if (!isEditMode && d.sides.Z.dashboardLink.length > 0) {
+                        openDashboardLink(d.sides.Z.dashboardLink);
+                      }
+                    }}
+                    style={!isEditMode && d.sides.Z.dashboardLink.length > 0 ? { cursor: 'pointer' } : undefined}
                     onDoubleClick={(e) => handleAddVia(d.id, e)}
                     onContextMenu={(e) => handleAddWaypointAt(d, e)}
                     key={i}
