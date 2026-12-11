@@ -994,6 +994,15 @@ describe('buildQueryOptions (#49, #191)', () => {
     expect(buildQueryOptions([solo, frame('A', 'ok-series')]).map((o) => o.value)).toEqual(['ok-series']);
   });
 
+  // Node status reads every frame (nodeStatus), so the node editor's pickers
+  // ask for them and keep offering a one-field frame (#614).
+  test('single-field frames are offered when asked for', () => {
+    const solo = toDataFrame({ refId: 'S', fields: [{ name: 'Solo', type: FieldType.number, values: [1] }] });
+    expect(buildQueryOptions([solo, frame('A', 'ok-series')], { singleFieldFrames: true }).map((o) => o.value)).toEqual(
+      ['Solo', 'ok-series']
+    );
+  });
+
   test('one query returning many series keeps every label distinguishable (#191)', () => {
     // Simulates a single Prometheus rate() query: same refId, same "Value"
     // field, distinct label sets in the display name.

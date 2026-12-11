@@ -1030,12 +1030,21 @@ const QUERY_LABEL_MAX_VERBATIM = 60;
  *  - One query returning many series gave every frame the same "A: Value"
  *    concise label (#191), so when concise labels collide the full display
  *    name (with its distinguishing label set) is used instead.
+ *
+ * Frames with fewer than two fields are left out: links and node tooltip
+ * metrics read their values from the panel's value map, which skips them
+ * (#42, #46). Node status reads every frame (nodeStatus), a Reduce
+ * transformation's single field included, so the node editor passes
+ * `singleFieldFrames` to keep offering those.
  */
-export const buildQueryOptions = (frames: DataFrame[]): QueryOption[] => {
+export const buildQueryOptions = (
+  frames: DataFrame[],
+  options: { singleFieldFrames?: boolean } = {}
+): QueryOption[] => {
   const seenNames = new Set<string>();
   const entries: Array<{ value: string; concise: string }> = [];
   for (const d of frames) {
-    if (d.fields.length < 2) {
+    if (d.fields.length < 2 && !options.singleFieldFrames) {
       continue;
     }
     try {
