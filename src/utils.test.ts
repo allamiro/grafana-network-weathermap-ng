@@ -417,11 +417,26 @@ describe('safeCssNumber: saved sizes and positions before they reach a css rule'
     expect(safeCssNumber(value, 99)).toBe(99);
   });
 
+  // A pattern whose parts can match the same digits backtracks: on n digits
+  // followed by a non-digit it takes about n * n / 2 steps. Two such
+  // regressions, overlapping digit runs (\d*\.?\d*) and a pattern without its
+  // ^ anchor, take 4.9 s and 6.8 s on this run (measured on a fast laptop),
+  // where the linear pattern takes 0.2 ms. The 1 s limit sits far from both,
+  // and the fastest of three tries counts, so one pause of a loaded machine
+  // can't fail the test (#628), as it could with one try against 100 ms.
   test('rejects a very long digit run quickly (no regex backtracking)', () => {
     const value = '1'.repeat(50_000) + 'x';
-    const start = performance.now();
-    expect(safeCssNumber(value, 99)).toBe(99);
-    expect(performance.now() - start).toBeLessThan(100);
+    const LIMIT_MS = 1000;
+    const timed = () => {
+      const start = performance.now();
+      expect(safeCssNumber(value, 99)).toBe(99);
+      return performance.now() - start;
+    };
+    let fastest = timed();
+    for (let tries = 1; tries < 3 && fastest >= LIMIT_MS; tries++) {
+      fastest = Math.min(fastest, timed());
+    }
+    expect(fastest).toBeLessThan(LIMIT_MS);
   });
 });
 
