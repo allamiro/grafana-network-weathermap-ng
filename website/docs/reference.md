@@ -319,7 +319,7 @@ at or below the reading; signed maps sort a copy before lookup. Do not rename
 | `respectReducedMotion?` | boolean | Respect the OS reduced-motion preference for traffic animation; default `true`.       |
 | `maxAnimatedLinks?`     | number  | Cap concurrently animated links, default `100`; `0` allows none.                      |
 | `pauseInEditMode?`      | boolean | Pause traffic animation while editing; default `true`.                                |
-| `showLegend?`           | boolean | Show the built-in animation legend while traffic animation is active; default `true`. |
+| `showLegend?`           | boolean | Show the built-in animation legend on a panel with traffic animation on; while animation is paused it keeps only the ✕ row; default `true`. |
 
 Timeline scrubbing pauses traffic particles. These settings do not save live
 particle positions, the current OS preference or timeline selection. See

@@ -2142,19 +2142,30 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    // Whether traffic-flow particles/down-markers are actually being painted
-    // this render — the same gates the particle layer applies below. The
-    // built-in legend keys off this so it never advertises "moving dots" while
-    // animation is paused (reduced motion, edit mode, or timeline scrubbing).
-    const animationActive = (() => {
-      const anim = wm.settings.animation;
-      const paused =
-        reducedMotion || ((anim?.pauseInEditMode ?? true) && isEditMode) || (useTimeline && effectiveScrub !== null);
-      if (paused) {
-        return false;
-      }
-      return (anim?.enabled ?? false) || wm.links.some((l) => l.animation === 'enabled');
-    })();
+    // Whether traffic-flow particles are actually being painted this render —
+    // the same gates the particle layer applies below. The built-in legend
+    // keys off this so it never advertises "moving dots" while animation is
+    // paused (reduced motion, edit mode, or timeline scrubbing).
+    // `l?.`: a saved map can hold a null link (#581); skip it rather than
+    // crash the panel.
+    const animationConfigured =
+      (wm.settings.animation?.enabled ?? false) || wm.links.some((l) => l?.animation === 'enabled');
+    const animationActive =
+      animationConfigured &&
+      !reducedMotion &&
+      !((wm.settings.animation?.pauseInEditMode ?? true) && isEditMode) &&
+      !(useTimeline && effectiveScrub !== null);
+    // The links the particle layer animates: the eligible ones, up to the
+    // cap, while animation runs. It also draws their ✕ badges when they are
+    // down. Every other down link gets the same badges, static: one with
+    // animation off, and one whose animation is paused for reduced motion or
+    // the timeline, or is over the cap, so a link never loses its down mark
+    // because it is not moving.
+    const animatedLinks = animationActive
+      ? resolvedLinks
+          .filter((d) => animationEligible(wm, d))
+          .slice(0, Math.max(0, wm.settings.animation?.maxAnimatedLinks ?? 100))
+      : [];
 
     // The corner timestamp. With the timeline bar shown it is drawn inside the
     // bar and lifted just above it, so the bar never covers it whatever the
@@ -2440,11 +2451,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         <ColorScale thresholds={wm.scale} settings={wm.settings} />
         {/*
           Built-in animation legend (#273): explains the animation glyphs and
-          renders ONLY while animation is active on this panel, so maps
-          without animation never show it (and it cannot be confused with the
-          utilization scale).
+          renders ONLY on a panel with animation turned on, so maps without
+          animation never show it (and it cannot be confused with the
+          utilization scale). The moving-dots row shows only while dots are
+          drawn. In view mode, with animation paused for reduced motion or the
+          timeline, the legend stays, static, for the ✕ badges still drawn;
+          in edit mode, which draws no static badges, it shows only while
+          animation runs, as before.
         */}
-        {(wm.settings.animation?.showLegend ?? true) && animationActive ? (
+        {(wm.settings.animation?.showLegend ?? true) && (animationActive || (animationConfigured && !isEditMode)) ? (
           <div
             className={css`
               position: absolute;
@@ -2463,18 +2478,20 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             `}
             data-testid="animation-legend"
           >
-            <div className={legendRowClass}>
-              <span
-                className={css`
-                  width: ${theme.spacing(1)};
-                  height: ${theme.spacing(1)};
-                  border-radius: ${theme.shape.radius.circle};
-                  background-color: ${theme.colors.success.main};
-                  display: inline-block;
-                `}
-              ></span>
-              moving dots — live traffic (speed &amp; density follow utilization)
-            </div>
+            {animationActive && (
+              <div className={legendRowClass}>
+                <span
+                  className={css`
+                    width: ${theme.spacing(1)};
+                    height: ${theme.spacing(1)};
+                    border-radius: ${theme.shape.radius.circle};
+                    background-color: ${theme.colors.success.main};
+                    display: inline-block;
+                  `}
+                ></span>
+                moving dots — live traffic (speed &amp; density follow utilization)
+              </div>
+            )}
             <div className={legendRowClass}>
               <span
                 className={css`
@@ -3107,17 +3124,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 React re-renders and no requestAnimationFrame.
               */}
               {(() => {
-                const anim = wm.settings.animation;
-                // Same gate the legend uses (reduced motion, edit mode,
-                // timeline scrub) — keep the two in lockstep so the legend
-                // never advertises motion that isn't painted.
+                // Same gate the legend's moving-dots row uses (reduced
+                // motion, edit mode, timeline scrub) — keep the two in
+                // lockstep so the legend never advertises motion that isn't
+                // painted.
                 if (!animationActive) {
                   return null;
                 }
-                const animated = resolvedLinks
-                  .filter((d) => animationEligible(wm, d))
-                  .slice(0, Math.max(0, anim?.maxAnimatedLinks ?? 100));
-                return animated.map((d) => {
+                return animatedLinks.map((d) => {
                   // Down link (#273): traffic cannot flow, so instead of dots
                   // the link gets static ✕ markers in its down color — never
                   // animated, on both halves plus the middle.
@@ -3183,15 +3197,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 });
               })()}
               {/*
-                Static down state for links without traffic animation: the
-                same ✕ badges, drawn after the animated ones so those keep
-                their spots. Edit mode leaves them out, as it does for animated
+                Static down state for every down link the particle layer does
+                not animate (animation off, paused, or over the cap): the same
+                ✕ badges, drawn after the animated ones so those keep their
+                spots. Edit mode leaves them out, as it does for animated
                 links while animation pauses there, so labels and nodes stay
                 easy to grab.
               */}
               {!isEditMode &&
                 resolvedLinks
-                  .filter((d) => d.isDown && d.nodes[0].id !== d.nodes[1].id && !animationEligible(wm, d))
+                  .filter((d) => d.isDown && d.nodes[0].id !== d.nodes[1].id && !animatedLinks.includes(d))
                   .map((d) => downBadges(d, `${d.id}-static-down`))}
             </g>
             <g>

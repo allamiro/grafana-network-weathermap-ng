@@ -69,7 +69,7 @@ Open **Panel options → Animation**:
 | **Enable Traffic Animation** | Off | Master switch. Off = nothing animates. |
 | **Respect Reduced Motion** | On | AND-gated with the viewer's OS *prefers-reduced-motion*. When the OS asks for reduced motion, dots don't move. |
 | **Pause In Edit Mode** | On | Stops animation while you're editing the panel, so it doesn't distract while you place nodes. |
-| **Show Animation Legend** | On | Shows the built-in legend (moving dot = live traffic, ✕ = down). Rendered only while animation is active. |
+| **Show Animation Legend** | On | Shows the built-in legend (moving dot = live traffic, ✕ = down) on a panel with animation on. While animation is paused for reduced motion or the timeline, it shows only the ✕ row. |
 | **Max Animated Links** | 100 | Hard cap on how many links animate at once, protecting large maps. |
 
 ### 2. (Optional) override per link
@@ -133,11 +133,11 @@ Give a link a [**Status Query**](links.md#link-status-up-down). When it resolves
 - both side labels read **DOWN** instead of a stale throughput number (the hover tooltip still shows the real series and its history so you can see the moment of collapse).
 
 !!! note "The down state doesn't need animation"
-    The dashed line, the ✕ badges and the DOWN labels are static, so a link with a Status Query shows them whether animation is on or off. Animation only adds the moving dots on links that are up. The ✕ badges are left out in edit mode, and, on a link with animation on, while animation is paused (reduced motion, timeline scrubbing); DOWN still shows.
+    The dashed line, the ✕ badges and the DOWN labels are static, so a link with a Status Query shows them whether animation is on or off. Animation only adds the moving dots on links that are up. Pausing animation (reduced motion, timeline scrubbing, or a link over **Max Animated Links**) stops only the dots: the ✕ badges stay, static. They are left out only in edit mode, where DOWN still shows.
 
 ### Legend
 
-While animation is active, a small built-in legend explains the glyphs. It renders **only** when animation is on for the panel (or a link overrides to *Enabled*), never on a non-animated map, and it can be hidden with **Show Animation Legend**.
+A small built-in legend explains the glyphs. It renders **only** when animation is on for the panel (or a link overrides to *Enabled*), never on a non-animated map, and it can be hidden with **Show Animation Legend**. Its moving-dots row shows only while dots move: when animation is paused for reduced motion or the timeline, the legend keeps just the ✕ row, since the ✕ badges are still drawn. In edit mode it shows only while animation runs there.
 
 ---
 

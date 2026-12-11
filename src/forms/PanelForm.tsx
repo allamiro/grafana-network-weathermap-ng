@@ -1272,7 +1272,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           grow
           label="Show Animation Legend"
           className={styles.inlineField}
-          tooltip="Legend explaining the animation glyphs. Only rendered while animation is active on this panel."
+          tooltip="Legend explaining the animation glyphs, on a panel with animation on. While animation is paused for reduced motion or the timeline, it shows only the ✕ row."
         >
           <InlineSwitch
             value={value.settings.animation?.showLegend ?? true}

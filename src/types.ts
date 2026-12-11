@@ -373,8 +373,9 @@ export interface WeathermapSettings {
     // Pause all animation while the panel is being edited. Default true.
     pauseInEditMode?: boolean;
     // Show the built-in legend explaining the animation glyphs (moving dot =
-    // live traffic, ✕ = down). Rendered only while animation is active, so a
-    // panel without animation never shows it. Default true.
+    // live traffic, ✕ = down). Rendered only on a panel with animation on, so
+    // a panel without animation never shows it; while animation is paused it
+    // keeps only the ✕ row. Default true.
     showLegend?: boolean;
   };
   fontSizing: {
