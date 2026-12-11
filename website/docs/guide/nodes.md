@@ -67,7 +67,9 @@ Open the node's **Status** section:
 3. **Color Target** — apply the status color to the **Border**, **Background**, or **Both**.
 4. **Threshold Mappings** — add `value ≥ threshold → color` rules. The **highest matching threshold wins**. This overrides the default "value < 1 = down" rule and lets you color by CPU utilization, temperature, availability score, etc.
 
-**Status Value Display Mode** can override the status query with Last, Average, Min, Max, or 95th Percentile. Panel default preserves the existing Last-sample behavior; selecting it removes the saved override. During timeline scrubbing, status uses the selected sample instead.
+**Status Value Display Mode** can override the status query with Last, Average, Min, Max, or 95th Percentile. Panel default reads the last sample (see below); selecting it removes the saved override. During timeline scrubbing, status uses the selected sample instead.
+
+**Which sample is read:** without an override, status uses the last sample in the time range that is not empty. An empty bucket at the end of the range is skipped rather than read as down: Elasticsearch date histograms often end with a bucket that is still filling, and Graphite with a null for the interval not yet written. A series with only empty buckets in the range is down, and so is a status query that returns no series. One consequence: a device that stops reporting keeps showing its last value until that sample leaves the time range, as links already do.
 
 **Example — CPU heat:** `0 → green`, `60 → yellow`, `85 → red`, Color Target = *Background*.
 

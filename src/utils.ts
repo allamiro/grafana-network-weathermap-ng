@@ -498,8 +498,9 @@ export function isLayerVisible(wm: Weathermap | undefined | null, layer: keyof L
 /**
  * What a node's status query reports, as MapNode draws it:
  * - 'none': no status query, so the node shows no status;
- * - 'down': no sample, or (without value mappings) a value below 1. The node
- *   takes its statusDown color;
+ * - 'down': no sample in the window (empty buckets don't count), or
+ *   (without value mappings) a value below 1. The node takes its statusDown
+ *   color;
  * - 'up': (without value mappings) a value of 1 or more. No color change;
  * - 'mapped': a value matched against the node's value mappings; `color` is
  *   the mapping's color, or null when no mapping applies.
@@ -510,6 +511,30 @@ export interface NodeStatus {
   state: 'none' | 'down' | 'up' | 'mapped';
   value?: number;
   color: string | null;
+}
+
+/**
+ * A live node status sample (#539): the last sample in the window that is not
+ * an empty bucket. Elasticsearch date histograms and Graphite often end the
+ * window with an empty bucket (null), and reading the raw last sample took
+ * that for no data, so the node read DOWN. Only empty buckets are skipped:
+ * null, undefined and the empty string. Every other sample, a NaN, Infinity,
+ * text, a blank string or a boolean included, is returned as it is, so nodeStatus
+ * compares and names it exactly as it always has. A series with nothing but
+ * empty buckets has no sample (undefined).
+ */
+function lastStatusSample(values: ArrayLike<unknown> | null | undefined): unknown {
+  if (!values) {
+    return undefined;
+  }
+  for (let i = values.length - 1; i >= 0; i--) {
+    const v = values[i];
+    if (v === null || v === undefined || v === '') {
+      continue;
+    }
+    return v;
+  }
+  return undefined;
 }
 
 export function nodeStatus(
@@ -535,7 +560,7 @@ export function nodeStatus(
         // the raw value at the selected time (step-hold like link values,
         // but without their throughput negative-clamp — negative status
         // values are legitimate mapping inputs and must resolve like live
-        // mode). Live mode keeps reading the most recent datapoint.
+        // mode).
         if (scrubTimeMs !== null && scrubTimeMs !== undefined) {
           matches.push(
             sampleAtTime(
@@ -545,10 +570,12 @@ export function nodeStatus(
             )
           );
         } else if (isValueMappingMode(node.statusValueMappingMode)) {
-          // A per-node Value Display Mode override; absent keeps the last sample.
+          // A per-node Value Display Mode override.
           matches.push(aggregateFieldValues(field.values, node.statusValueMappingMode, { preserveNegative: true }));
         } else {
-          matches.push(field.values[field.values.length - 1]);
+          // Live mode: the last sample in the window that is not an empty
+          // bucket, as it is.
+          matches.push(lastStatusSample(field.values) as number | null | undefined);
         }
       }
     } catch (e) {
