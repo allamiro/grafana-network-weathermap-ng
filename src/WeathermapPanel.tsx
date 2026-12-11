@@ -93,6 +93,7 @@ import {
 import MapNode from './components/MapNode';
 import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
 import ColorScale from 'components/ColorScale';
+import { shiftStyle, useBottomOverlayShifts } from 'bottomOverlays';
 import { LinkTooltipGraph } from './components/LinkTooltipGraph';
 import { A11yHandlers, isA11yLinkStart, LinkFocusRing, linkChainFrom, MapA11yLayer } from './components/MapA11yLayer';
 import { mapLabel } from './a11y';
@@ -1309,6 +1310,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     fitLegendStack(stack, panel, legendTop, legendLeft, LEGEND_GAP, [timestampRef.current]);
     markLegendFade();
   });
+  // The animation legend and the timestamp move clear of the legends, the
+  // timeline bar and the data notice when they would cover them, and only
+  // then (#544). Declared after the stack is fitted, so it measures the stack
+  // where it ends up.
+  const overlayShifts = useBottomOverlayShifts(wrapperRef, timestampRef, theme.spacing.gridSize / 2);
 
   // VIA-chain data collection for rendering (#201): a segment leaving a
   // connection node displays the incoming link's A-side data. Resolved once
@@ -2229,6 +2235,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       return (
         <Tag
           ref={timestampRef as React.Ref<HTMLDivElement & HTMLSpanElement>}
+          style={shiftStyle(overlayShifts.timestamp)}
           className={cx(
             styles.timeText,
             aboveTimeline && styles.timeTextAboveTimeline,
@@ -2562,6 +2569,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               color: ${theme.colors.text.primary};
             `}
             data-testid="animation-legend"
+            style={shiftStyle(overlayShifts.animationLegend)}
           >
             <div className={legendRowClass}>
               <span
