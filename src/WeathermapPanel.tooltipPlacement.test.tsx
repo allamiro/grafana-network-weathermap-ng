@@ -112,3 +112,32 @@ describe('hover tooltips stay inside the panel (#572)', () => {
     expect(tip.style.transform).toBe('translate(0%, -100%) translate(0px, 250px)');
   });
 });
+
+// #631: an absolutely positioned box takes its width from the room between
+// `left` and the panel's right edge, and the flip (a transform) doesn't change
+// layout. Near the right edge a tooltip wrapped into a narrow column, and the
+// clamp above then kept that narrow width. The box is sized by its content
+// instead, never wider than the panel. jsdom has no layout, so this checks the
+// two properties that decide it; tests/tooltip.spec.ts measures the real width.
+describe('a tooltip is as wide as its content wherever it opens (#631)', () => {
+  test.each([
+    ['in the middle of the panel', 300],
+    ['near the right edge', 590],
+  ])('the link tooltip %s', (_where, clientX) => {
+    const tip = linkTooltipAt(clientX, 50);
+    expect(tip.style.width).toBe('max-content');
+    expect(tip.style.maxWidth).toBe('600px');
+  });
+
+  test('the node tooltip too', () => {
+    const props = panelProps();
+    render(<WeathermapPanel {...props} />);
+    fireEvent.mouseMove(screen.getByText(props.options.weathermap.nodes[0].label!).closest('g')!, {
+      clientX: 590,
+      clientY: 50,
+    });
+    const tip = screen.getByTestId('weathermap-node-tooltip');
+    expect(tip.style.width).toBe('max-content');
+    expect(tip.style.maxWidth).toBe('600px');
+  });
+});

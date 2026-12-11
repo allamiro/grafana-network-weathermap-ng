@@ -1,6 +1,7 @@
 import { test, expect } from '@grafana/plugin-e2e';
 import { Locator, Page } from '@playwright/test';
 import dashboard from './fixtures/tooltip-dashboard.json';
+import widthDashboard from './fixtures/tooltip-width-dashboard';
 
 // Link and node tooltips on real Grafana (#375, #377, #380).
 //
@@ -78,5 +79,53 @@ test.describe('Tooltips', () => {
     await expect(tooltip).toBeVisible();
     await expect(tooltip).toContainText('Status: 1');
     await expect(tooltip).not.toContainText('undefined');
+  });
+});
+
+// #631: an absolutely positioned box is only as wide as the room between its
+// `left` and the panel's right edge, and the left flip is a transform, which
+// doesn't change layout. Hovered near the panel's right edge, the link tooltip
+// wrapped into a narrow column. Its width must not depend on where it opens,
+// so it is measured with the panel wide (the link mid-panel, plenty of room)
+// and narrow (the link's right end close to the panel's right edge), on a
+// fixture whose rows are wider than the tooltip's graph.
+test.describe('Tooltip width', () => {
+  // A point `fraction` of the way along the first link's hit area, in page px.
+  const pointOnLink = (page: Page, fraction: number) =>
+    firstLink(page).evaluate((el, f) => {
+      const shape = el as unknown as SVGGeometryElement;
+      const p = shape.getPointAtLength(shape.getTotalLength() * f);
+      const m = shape.getScreenCTM()!;
+      return { x: p.x * m.a + p.y * m.c + m.e, y: p.x * m.b + p.y * m.d + m.f };
+    }, fraction);
+
+  const tooltipBoxAt = async (page: Page, fraction: number) => {
+    await expect(page.locator('svg[id^="nw-"]')).toBeVisible({ timeout: 20000 });
+    await hoverAway(page);
+    const { x, y } = await pointOnLink(page, fraction);
+    await page.mouse.move(x, y);
+    const tooltip = page.getByTestId('weathermap-link-tooltip');
+    await expect(tooltip.locator('canvas').first()).toBeVisible();
+    return { cursorX: x, box: (await tooltip.boundingBox())! };
+  };
+
+  test("a tooltip near the panel's right edge is as wide as one with room to spare (#631)", async ({
+    page,
+    gotoDashboardPage,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await gotoDashboardPage({ uid: widthDashboard.uid });
+    const roomy = (await tooltipBoxAt(page, 0.5)).box;
+
+    await page.setViewportSize({ width: 600, height: 900 });
+    await gotoDashboardPage({ uid: widthDashboard.uid });
+    const { cursorX, box: nearEdge } = await tooltipBoxAt(page, 0.95);
+    const panel = (await page.getByTestId('weathermap-link-tooltip').locator('xpath=..').boundingBox())!;
+    // The tooltip opens 14 px right of the cursor. The room from there to the
+    // panel's right edge is less than the tooltip's width, so this is the hover
+    // that used to wrap.
+    expect(panel.x + panel.width - (cursorX + 14)).toBeLessThan(roomy.width);
+    expect(Math.abs(nearEdge.width - roomy.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(nearEdge.height - roomy.height)).toBeLessThanOrEqual(1);
   });
 });

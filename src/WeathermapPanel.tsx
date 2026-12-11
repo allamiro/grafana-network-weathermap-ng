@@ -2024,9 +2024,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       setNodeTooltipSize(measure(nodeTooltipRef.current));
     }
   }, [hoveredLink, hoveredNode, data, wm?.settings?.tooltip]);
+  // Sized by its content, never wider than the panel (#631). Left to itself,
+  // an absolutely positioned box is only as wide as the room between `left`
+  // and the panel's right edge, and the flip is a transform, which doesn't
+  // change layout, so near the right edge the tooltip wrapped into a narrow
+  // column. Where the room is enough this is the width it always had.
   const tooltipStyle = (mouseX: number, mouseY: number, size: { width: number; height: number }) => ({
     top: mouseY - 10,
     left: mouseX + 14,
+    width: 'max-content',
+    maxWidth: width2,
     transform: tooltipTransform(
       mouseX,
       mouseY,
