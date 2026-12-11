@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { InlineFieldRow, Button, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2, StandardEditorProps } from '@grafana/data';
 import { Weathermap } from 'types';
@@ -16,20 +16,18 @@ export const REVOKE_DOWNLOAD_URL_AFTER_MS = 40_000;
 export const ExportForm = ({ value, onChange }: Props) => {
   const styles = useStyles2(getStyles);
 
-  // The download anchor is part of this component's own JSX (below) and is
-  // driven through a ref. It used to be created, appended to document.body,
-  // clicked and removed imperatively — that reaches outside the component's
-  // subtree and mutates the document behind React's back, so an unmount or an
-  // exception between append and remove would strand the node in the DOM.
-  const downloadRef = useRef<HTMLAnchorElement>(null);
-
+  // Downloads go through an anchor that is never put in the document.
+  // Browsers follow a click on a detached anchor (FileSaver.js relies on it),
+  // so nothing is appended to document.body behind React's back, where an
+  // unmount or an exception could strand it. And the editor holds no link
+  // without a destination: a hidden <a> with no href sat in the options pane
+  // until an export filled it in.
   const generateDownloadLink = (href: string, download: string) => {
-    const anchor = downloadRef.current;
-    if (!anchor) {
-      return;
-    }
+    const anchor = document.createElement('a');
     anchor.href = href;
     anchor.download = download;
+    anchor.target = '_blank';
+    anchor.rel = 'noreferrer';
     anchor.click();
   };
 
@@ -128,22 +126,14 @@ export const ExportForm = ({ value, onChange }: Props) => {
 
   if (value) {
     return (
-      <React.Fragment>
-        <InlineFieldRow>
-          <Button onClick={handleSVGExport} className={styles.exportButton}>
-            Export SVG
-          </Button>
-          <Button onClick={handleJSONExport} className={styles.exportJSONButton}>
-            Export JSON
-          </Button>
-        </InlineFieldRow>
-        {/*
-          Hidden, but rendered and owned by React. href/download are set on it
-          immediately before the programmatic click; a display:none anchor still
-          activates via HTMLElement.click().
-        */}
-        <a ref={downloadRef} className={styles.downloadAnchor} target="_blank" rel="noreferrer" aria-hidden="true" />
-      </React.Fragment>
+      <InlineFieldRow>
+        <Button onClick={handleSVGExport} className={styles.exportButton}>
+          Export SVG
+        </Button>
+        <Button onClick={handleJSONExport} className={styles.exportJSONButton}>
+          Export JSON
+        </Button>
+      </InlineFieldRow>
     );
   } else {
     return <React.Fragment />;
@@ -158,9 +148,6 @@ const getStyles = (theme: GrafanaTheme2) => {
     `,
     exportJSONButton: css`
       margin: ${theme.spacing(1)} 0;
-    `,
-    downloadAnchor: css`
-      display: none;
     `,
   };
 };

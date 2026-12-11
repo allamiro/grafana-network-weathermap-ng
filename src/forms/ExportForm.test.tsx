@@ -48,28 +48,55 @@ test('SVG export does not crash when the SVG element is missing', async () => {
   }
 });
 
-test('the download anchor is owned by React and no stray node is left in the document', async () => {
-  const value = getData(theme);
-  const props = { value, onChange: jest.fn() } as unknown as StandardEditorProps<Weathermap>;
-  const { container, unmount } = render(<ExportForm {...props} />);
+// The editor held a hidden <a> with no href until an export filled it in: a
+// link with no destination, which assistive technology still finds in the
+// options pane. Downloads now go through an anchor that is never put in the
+// document, so there is nothing to strand there either (it was once appended
+// to document.body and removed again, behind React's back).
+describe('the download link', () => {
+  const clicked: HTMLAnchorElement[] = [];
+  beforeEach(() => {
+    clicked.length = 0;
+    jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this);
+    });
+  });
+  afterEach(() => jest.restoreAllMocks());
 
-  // The anchor is part of the component's own subtree rather than something
-  // appended to document.body behind React's back.
-  const anchors = container.querySelectorAll('a');
-  expect(anchors).toHaveLength(1);
+  test('the Export options hold the two buttons and no link without a destination', () => {
+    const value = getData(theme);
+    const props = { value, onChange: jest.fn() } as unknown as StandardEditorProps<Weathermap>;
+    const { container } = render(<ExportForm {...props} />);
 
-  const anchorCountBefore = document.querySelectorAll('a').length;
-  fireEvent.click(screen.getByText('Export JSON'));
-  await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Export SVG', 'Export JSON']);
+    // An <a> without href has no link role, so a role query cannot see it.
+    expect(container.querySelectorAll('a:not([href])')).toHaveLength(0);
+    expect(container.querySelectorAll('a')).toHaveLength(0);
+  });
 
-  // Exporting reuses that one anchor: it neither appends nor leaks a node.
-  expect(document.querySelectorAll('a')).toHaveLength(anchorCountBefore);
-  expect(anchors[0].getAttribute('download')).toContain('network-weathermap-');
+  test('Export JSON downloads through a link with a destination, and leaves no node in the document', () => {
+    const value = getData(theme);
+    const props = { value, onChange: jest.fn() } as unknown as StandardEditorProps<Weathermap>;
+    const { container, unmount } = render(<ExportForm {...props} />);
+    const before = document.body.innerHTML;
 
-  // And unmounting takes the anchor with it, which an imperatively appended
-  // node would not have done.
-  unmount();
-  expect(document.querySelectorAll('a')).toHaveLength(anchorCountBefore - 1);
+    fireEvent.click(screen.getByRole('button', { name: 'Export JSON' }));
+
+    expect(clicked).toHaveLength(1);
+    const [anchor] = clicked;
+    expect(anchor.getAttribute('href')).toMatch(/^data:text\/json;charset=utf-8,/);
+    expect(JSON.parse(decodeURIComponent(anchor.getAttribute('href')!.split(',')[1]))).toEqual(
+      JSON.parse(JSON.stringify(value))
+    );
+    expect(anchor.download).toMatch(/^network-weathermap-.+\.json$/);
+    expect(anchor.target).toBe('_blank');
+    expect(anchor.rel).toBe('noreferrer');
+    // Never put in the document, so nothing is left behind.
+    expect(anchor.isConnected).toBe(false);
+    expect(document.body.innerHTML).toBe(before);
+    expect(container.querySelectorAll('a')).toHaveLength(0);
+    unmount();
+  });
 });
 
 describe('SVG export URL handling (#203)', () => {
