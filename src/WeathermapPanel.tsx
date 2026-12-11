@@ -2,6 +2,7 @@ import React, { useEffect, useId, useLayoutEffect, useState, useRef, useMemo } f
 import {
   dateTimeForTimeZone,
   dateTimeFormat,
+  FieldType,
   getTimeZone,
   GrafanaTheme2,
   LoadingState,
@@ -85,6 +86,7 @@ import {
   labelHitsBoxes,
   LabelHalf,
   Box,
+  toReading,
 } from 'utils';
 import MapNode from './components/MapNode';
 import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
@@ -901,15 +903,32 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // scrubbed, because a scrubbed value is the sample at that time in every
   // mode.
   const linkValueMappingMode = wm?.settings?.link?.valueMappingMode;
-  const { dataFrameMap, signedFrameMap, valueWithMode } = useMemo(() => {
+  const { dataFrameMap, signedFrameMap, valueWithMode, seriesWithData } = useMemo(() => {
     const mode = linkValueMappingMode;
     const values = new Map<string, number>();
     const rawValues = new Map<string, number | undefined>();
     const signedLinkValues = new Map<string, number | undefined>();
     const seriesValues = new Map<string, Array<number | null | undefined>>();
+    // The series that have at least one reading (#569), for the no-data
+    // notice. A reading is what value resolution accepts (toReading): a
+    // finite number, a numeric string or a boolean. A frame with no value
+    // field (Prometheus answers an empty result with one frame with no
+    // fields) or a series of nulls has none.
+    const withData = new Set<string>();
+    const hasReading = (fieldValues: unknown[]) => fieldValues.some((v) => toReading(v) !== undefined);
     const scrubbing = useTimeline && effectiveScrub !== null;
     data.series.forEach((frame) => {
       if (frame.fields.length < 2) {
+        // Node status also reads a frame that holds its value field alone
+        // (nodeStatus), so a reading there is data too. A frame with no
+        // fields, or one non-numeric field, has no series: not an error.
+        if (frame.fields.length === 1 && frame.fields[0].type === FieldType.number) {
+          for (const { name, field } of getValueSeries(frame, data.series)) {
+            if (hasReading(field.values)) {
+              withData.add(name);
+            }
+          }
+        }
         return;
       }
       try {
@@ -942,6 +961,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             rawValues.set(name, rawValue);
             signedLinkValues.set(name, signedValue);
             seriesValues.set(name, fieldValues);
+            if (hasReading(fieldValues)) {
+              withData.add(name);
+            }
           }
         }
       } catch (e) {
@@ -963,8 +985,47 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ? aggregateFieldValues(series, override, { preserveNegative: true })
         : aggregateFieldValues(series, override);
     };
-    return { dataFrameMap: values, rawFrameMap: rawValues, signedFrameMap: signedLinkValues, valueWithMode };
+    return {
+      dataFrameMap: values,
+      rawFrameMap: rawValues,
+      signedFrameMap: signedLinkValues,
+      valueWithMode,
+      seriesWithData: withData,
+    };
   }, [data, linkValueMappingMode, useTimeline, effectiveScrub]);
+
+  // The series the map is bound to, and whether any of them has a reading
+  // (#569), for the no-data notice: link sides, bandwidth and status, link and
+  // node tooltip metrics, and node status, with template variables resolved
+  // as the panel resolves them. Worked out when the map or the data change,
+  // not on every render: hovering renders the panel on each mouse move.
+  const boundSeries = useMemo(() => {
+    const resolve = (s: string): string =>
+      replaceVariables ? replaceVariables(s) : (getTemplateSrv()?.replace(s) ?? s);
+    const bound = new Set<string>();
+    const bind = (name: unknown) => {
+      if (typeof name === 'string' && name !== '') {
+        bound.add(resolve(name));
+      }
+    };
+    wm?.links?.forEach((l) => {
+      // Optional reads: partial saved links (#392) may lack a side.
+      (['A', 'Z'] as const).forEach((side) => {
+        bind(l?.sides?.[side]?.query);
+        bind(l?.sides?.[side]?.bandwidthQuery);
+      });
+      bind(l?.statusQuery);
+      l?.tooltipMetrics?.forEach((m) => {
+        bind(m?.queryA);
+        bind(m?.queryZ);
+      });
+    });
+    wm?.nodes?.forEach((n) => {
+      bind(n?.statusQuery);
+      n?.tooltipMetrics?.forEach((m) => bind(m?.query));
+    });
+    return { expected: bound.size > 0, withData: Array.from(bound).some((name) => seriesWithData.has(name)) };
+  }, [wm, seriesWithData, replaceVariables]);
 
   // Rebuild the drawn nodes when the options or data change. Done while
   // rendering (React's pattern for state that follows props), not in an
@@ -2113,24 +2174,21 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         message: `This map was saved by a newer version of the plugin (map version ${options.weathermap.version}). This release supports map version ${CURRENT_VERSION}, so it won't save changes to the map's format. Update the plugin to edit it safely.`,
       };
     }
-    // Only warn about missing data when the map actually expects some — i.e. at
-    // least one node or link has a query configured. A topology-only map is fine.
-    const expectsData = Boolean(
-      wm?.links?.some(
-        (l) =>
-          // Optional reads: partial saved links (#392) may lack a side.
-          l?.sides?.A?.query ||
-          l?.sides?.Z?.query ||
-          l?.sides?.A?.bandwidthQuery ||
-          l?.sides?.Z?.bandwidthQuery ||
-          l?.statusQuery
-      ) || wm?.nodes?.some((n) => n.statusQuery)
-    );
-    if (expectsData && data.series.length === 0 && data.state !== LoadingState.Loading) {
+    // Only warn about missing data when the map actually expects some: at
+    // least one node or link is bound to a series. A topology-only map is
+    // fine. The notice shows exactly when none of the bound series has a
+    // reading (#569), resolved as the panel resolves them, so one empty query
+    // on an otherwise healthy map never raises it. Kept short: it sits over
+    // the map, on one line on a wide panel. It wraps as every notice does, at
+    // about half the panel's width, which keeps a narrow panel's legend
+    // title clear. What to check is in the FAQ (website/docs/faq.md).
+    if (boundSeries.expected && !boundSeries.withData && data.state !== LoadingState.Loading) {
       return {
         level: 'info',
         message:
-          'No data returned by the panel’s queries. Check the queries, the data source, and the dashboard time range.',
+          seriesWithData.size === 0
+            ? 'No data returned by the panel’s queries.'
+            : 'Data returned, but none for this map’s series.',
       };
     }
     return null;

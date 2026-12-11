@@ -18,6 +18,11 @@ New to the plugin? See the **[Tutorial → Getting Started](guide/getting-starte
 - **Q: My links show `n/a` even though the query is returning data.**
     - Weathermap matches a series by its **display name**. Make sure the name in the dropdown exactly matches what Grafana shows. With Prometheus wildcard queries returning multiple series, each series gets a unique label-qualified name (e.g. `value {instance="host1"}`). Re-open the link editor and re-select the query from the dropdown.
 
+- **Q: The map says *No data returned by the panel’s queries.* or *Data returned, but none for this map’s series.***
+    - The panel shows one of these when none of the series the map is bound to (link sides, bandwidth and status, tooltip metrics, node status) has a reading in the time range. A map with one empty query and others that work doesn't get it.
+    - *No data returned by the panel’s queries.*: no query returned a reading. Check that the queries run in the query editor, that the data source is up, and that the dashboard time range covers data. Prometheus answers a query that matches nothing with an empty result, which counts as no data.
+    - *Data returned, but none for this map’s series.*: the queries work, but the map's bindings name series they don't return, for example after a metric or label was renamed. Re-select them in the link and node editors, as in the question above.
+
 - **Q: How should I pick the A-side and Z-side queries for a link?**
     - **A side = outbound (A→Z)**, **Z side = inbound (Z→A)**. For a link between two devices, use the A device's *bits sent* for the A side, and either the Z device's *bits sent* or the A device's *bits received* for the Z side (both represent Z→A). See [Links](guide/links.md).
 
