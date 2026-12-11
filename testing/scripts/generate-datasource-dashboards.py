@@ -17,6 +17,25 @@ SRC = "grafana/dashboards/wm-wan-utilization.json"
 base = json.load(open(SRC))
 
 
+# Each panel and query names its data source by the uid it is provisioned
+# with (testing/grafana/provisioning/datasources/), with its type. A public
+# dashboard runs its queries on the server from the saved JSON, which can't
+# look a data source up by name (#578).
+DS_TYPES = {
+    "influxdb-wm": "influxdb",
+    "elastic-wm": "elasticsearch",
+    "elastic-wm-optical": "elasticsearch",
+    "zabbix-wm": "alexanderzobnin-zabbix-datasource",
+    "postgres-wm": "grafana-postgresql-datasource",
+    "mysql-wm": "mysql",
+    "graphite-wm": "graphite",
+}
+
+
+def ref(uid):
+    return {"type": DS_TYPES[uid], "uid": uid}
+
+
 def make(uid: str, title: str, ds_uid: str, targets, transformations=None, max_data_points=None):
     d = copy.deepcopy(base)
     d["uid"] = uid
@@ -24,7 +43,7 @@ def make(uid: str, title: str, ds_uid: str, targets, transformations=None, max_d
     for p in d["panels"]:
         if "weathermap" not in p.get("type", ""):
             continue
-        p["datasource"] = {"uid": ds_uid}
+        p["datasource"] = ref(ds_uid)
         p["targets"] = targets
         if transformations:
             p["transformations"] = transformations
@@ -44,7 +63,7 @@ influx = make(
     "wm-wan-influx",
     "WAN Demo — Utilization (InfluxDB)",
     "influxdb-wm",
-    [{"refId": "A", "query": FLUX, "datasource": {"uid": "influxdb-wm"}}],
+    [{"refId": "A", "query": FLUX, "datasource": ref("influxdb-wm")}],
     # With a single label per frame Grafana displays `value <series>` —
     # strip the field-name prefix so the copied weathermap bindings match.
     [{"id": "renameByRegex", "options": {"regex": "^value (.*)$", "renamePattern": "$1"}}],
@@ -59,7 +78,7 @@ elastic = make(
             "refId": "A",
             "query": "*",
             "timeField": "@timestamp",
-            "datasource": {"uid": "elastic-wm"},
+            "datasource": ref("elastic-wm"),
             "metrics": [{"id": "1", "type": "avg", "field": "value"}],
             "bucketAggs": [
                 {
@@ -88,7 +107,7 @@ zabbix = make(
     [
         {
             "refId": "A",
-            "datasource": {"uid": "zabbix-wm"},
+            "datasource": ref("zabbix-wm"),
             "queryType": "0",
             "group": {"filter": "WM"},
             "host": {"filter": "wm-sim"},
@@ -131,7 +150,7 @@ postgres = make(
     "WAN Demo — Utilization (PostgreSQL)",
     "postgres-wm",
     [{"refId": "A", "rawSql": SQL, "format": "time_series",
-      "datasource": {"uid": "postgres-wm"}}],
+      "datasource": ref("postgres-wm")}],
 )
 
 mysql = make(
@@ -139,7 +158,7 @@ mysql = make(
     "WAN Demo — Utilization (MySQL)",
     "mysql-wm",
     [{"refId": "A", "rawSql": SQL_MY, "format": "time_series",
-      "datasource": {"uid": "mysql-wm"}}],
+      "datasource": ref("mysql-wm")}],
 )
 
 # Graphite (#462): the bridge writes tagged series `wm;series=<name>` with each
@@ -153,7 +172,7 @@ graphite = make(
     "WAN Demo — Utilization (Graphite)",
     "graphite-wm",
     [{"refId": "A", "target": GRAPHITE, "textEditor": True,
-      "datasource": {"uid": "graphite-wm"}}],
+      "datasource": ref("graphite-wm")}],
 )
 
 for name, d in (

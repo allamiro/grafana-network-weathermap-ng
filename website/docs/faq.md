@@ -117,6 +117,11 @@ New to the plugin? See the **[Tutorial → Getting Started](guide/getting-starte
     - Yes — the JSON config format is backward-compatible. Use **Export / Import** in the panel editor, or change the panel's `"type"` to `tamirsuliman-weathermap-panel` in the dashboard JSON before importing. Don't switch plugins through the panel-type picker in the UI — Grafana resets the panel options on a UI type switch and the whole map is lost.
     - Link query bindings (A/Z side and bandwidth queries, link and node status queries, and tooltip metrics) are stored by their query display name, which this plugin computes slightly differently than the original in some setups (multiple queries returning a same-named column, table-style results). Since v1.6.7 unambiguous old-style names are re-bound automatically as soon as the panel receives data; if a binding stays empty after import (it can be ambiguous — e.g. two queries whose results are indistinguishable by name), re-select it once in the link editor and re-save. Full walkthrough: [migration guide](guide/migrating.md).
 
+- **Q: Shared as a public dashboard ("Share externally"), my map shows no data.**
+    - A public dashboard runs the panel's queries on the Grafana server, from the saved dashboard JSON, and the server can't look a data source up by its name. A panel saved with `"datasource": "Prometheus"` shows a query error or no data there: every link reads `n/a` and every node is DOWN, though the same map works on the normal dashboard page.
+    - Reference the data source by uid instead. In **Dashboard settings > JSON Model**, replace the name with `{"type": "prometheus", "uid": "<uid>"}` on the panel and on any query that names a data source, then save. The uid is the last part of the data source's address under **Connections > Data sources**.
+    - Queries that use template variables get no data on a public dashboard either: Grafana doesn't support variables there.
+
 ---
 
 Other problems? [Open a new issue](https://github.com/allamiro/grafana-network-weathermap-ng/issues) on GitHub.

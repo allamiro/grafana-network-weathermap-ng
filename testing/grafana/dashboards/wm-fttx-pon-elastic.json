@@ -31,6 +31,7 @@
   "panels": [
     {
       "datasource": {
+        "type": "elasticsearch",
         "uid": "elastic-wm-optical"
       },
       "gridPos": {
@@ -48,6 +49,7 @@
           "query": "scenario:pon",
           "timeField": "@timestamp",
           "datasource": {
+            "type": "elasticsearch",
             "uid": "elastic-wm-optical"
           },
           "metrics": [

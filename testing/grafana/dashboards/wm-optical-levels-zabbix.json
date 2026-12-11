@@ -31,6 +31,7 @@
   "panels": [
     {
       "datasource": {
+        "type": "alexanderzobnin-zabbix-datasource",
         "uid": "zabbix-wm"
       },
       "gridPos": {
@@ -46,6 +47,7 @@
         {
           "refId": "A",
           "datasource": {
+            "type": "alexanderzobnin-zabbix-datasource",
             "uid": "zabbix-wm"
           },
           "queryType": "0",

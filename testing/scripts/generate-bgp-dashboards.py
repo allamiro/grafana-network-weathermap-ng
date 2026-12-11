@@ -22,6 +22,9 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 DASH = os.path.join(HERE, "..", "grafana", "dashboards")
 PROM = "${DS_PROMETHEUS}"
+# The provisioned Prometheus data source
+# (testing/grafana/provisioning/datasources/prometheus.yml).
+PROMETHEUS = {"type": "prometheus", "uid": "prometheus-wm"}
 
 # --- Topology (mirrors the exporter's simBGPSessions) ---------------------- #
 # node -> (x, y, icon, role). The transits sit well away from the edge
@@ -315,16 +318,18 @@ def dashboard(uid, title, panels, tags, desc):
 
 def localize_datasources(obj):
     """Replace ${DS_PROMETHEUS} import placeholders with the provisioned
-    datasource name. Provisioning never substitutes __inputs placeholders
+    datasource's uid. Provisioning never substitutes __inputs placeholders
     (that only happens in the manual import UI), so a provisioned dashboard
     carrying them fails with 'Datasource ${DS_PROMETHEUS} was not found'.
+    The uid, not the name "Prometheus": a public dashboard runs its queries
+    on the server from the saved JSON, which can't look a name up (#578).
     The importable copies in tools/bgp/ keep the placeholders + __inputs."""
     if isinstance(obj, dict):
         ds = obj.get("datasource")
         if isinstance(ds, dict) and "${DS_PROMETHEUS}" in str(ds.get("uid", "")):
-            obj["datasource"] = "Prometheus"
+            obj["datasource"] = dict(PROMETHEUS)
         elif isinstance(ds, str) and "${DS_PROMETHEUS}" in ds:
-            obj["datasource"] = "Prometheus"
+            obj["datasource"] = dict(PROMETHEUS)
         for v in obj.values():
             localize_datasources(v)
     elif isinstance(obj, list):

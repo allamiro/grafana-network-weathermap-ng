@@ -14,14 +14,15 @@ const read = (file: string) => JSON.parse(fs.readFileSync(path.join(dir, file), 
 // Each Prometheus demo and the scenario the bridge tags its series with.
 const SCENARIOS: Record<string, string> = { 'wm-fttx-pon': 'pon', 'wm-optical-levels': 'pon', 'wm-dwdm-ring': 'dwdm' };
 const SOURCES = Object.keys(SCENARIOS);
-// suffix, data source uid, the name the copy's title starts with
-const COPIES: Array<[string, string, string]> = [
-  ['influx', 'influxdb-wm', 'InfluxDB'],
-  ['elastic', 'elastic-wm-optical', 'Elasticsearch'],
-  ['zabbix', 'zabbix-wm', 'Zabbix'],
-  ['postgres', 'postgres-wm', 'PostgreSQL'],
-  ['mysql', 'mysql-wm', 'MySQL'],
-  ['graphite', 'graphite-wm', 'Graphite'],
+// suffix, data source uid, the name the copy's title starts with, the data
+// source's type (referenced by uid and type, #578)
+const COPIES: Array<[string, string, string, string]> = [
+  ['influx', 'influxdb-wm', 'InfluxDB', 'influxdb'],
+  ['elastic', 'elastic-wm-optical', 'Elasticsearch', 'elasticsearch'],
+  ['zabbix', 'zabbix-wm', 'Zabbix', 'alexanderzobnin-zabbix-datasource'],
+  ['postgres', 'postgres-wm', 'PostgreSQL', 'grafana-postgresql-datasource'],
+  ['mysql', 'mysql-wm', 'MySQL', 'mysql'],
+  ['graphite', 'graphite-wm', 'Graphite', 'graphite'],
 ];
 
 // The scenario a copy's query selects, read from each data source's query.
@@ -62,17 +63,17 @@ describe.each(SOURCES)('%s data-source copies', (uid) => {
   const source = read(`${uid}.json`);
   const panel = source.panels[0];
 
-  test.each(COPIES)('%s keeps the map and reads its own data source', (suffix, dsUid, dsName) => {
+  test.each(COPIES)('%s keeps the map and reads its own data source', (suffix, dsUid, dsName, dsType) => {
     const copy = read(`${uid}-${suffix}.json`);
     expect(copy.uid).toBe(`${uid}-${suffix}`);
     // The data source first, so a truncated title still says which one.
     expect(copy.title).toBe(`${dsName} · ${source.title}`);
     expect(copy.tags).toEqual([...source.tags, dsName.toLowerCase()]);
     const copied = copy.panels[0];
-    expect(copied.datasource).toEqual({ uid: dsUid });
+    expect(copied.datasource).toEqual({ type: dsType, uid: dsUid });
     expect(copied.targets.length).toBeGreaterThan(0);
     for (const t of copied.targets) {
-      expect(t.datasource).toEqual({ uid: dsUid });
+      expect(t.datasource).toEqual({ type: dsType, uid: dsUid });
     }
     // Its own scenario's series, not another demo's.
     expect(selectedScenarios(suffix, copied.targets)).toEqual(copied.targets.map(() => SCENARIOS[uid]));

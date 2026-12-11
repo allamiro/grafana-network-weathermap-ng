@@ -1,7 +1,10 @@
 apiVersion: 1
 
 datasources:
+  # A fixed uid: the demo dashboards reference the data source by uid, which
+  # public dashboards need (#578).
   - name: Prometheus
+    uid: prometheus-wm
     type: prometheus
     access: proxy
     url: http://prometheus:9090

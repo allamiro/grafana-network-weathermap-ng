@@ -11,7 +11,10 @@
       "id": 2,
       "type": "stat",
       "title": "Sessions Established",
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 5,
         "w": 8,
@@ -24,7 +27,10 @@
           "expr": "sum(bgp_session_up)",
           "instant": true,
           "legendFormat": "{{node_name}}>{{peer}}/{{afi}}",
-          "datasource": "Prometheus"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          }
         }
       ],
       "options": {
@@ -62,7 +68,10 @@
       "id": 3,
       "type": "stat",
       "title": "Sessions down",
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 5,
         "w": 8,
@@ -75,7 +84,10 @@
           "expr": "count(bgp_session_up) - sum(bgp_session_up)",
           "instant": true,
           "legendFormat": "{{node_name}}>{{peer}}/{{afi}}",
-          "datasource": "Prometheus"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          }
         }
       ],
       "options": {
@@ -117,7 +129,10 @@
       "id": 5,
       "type": "stat",
       "title": "Sessions total",
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 5,
         "w": 8,
@@ -130,7 +145,10 @@
           "expr": "count(bgp_session_up)",
           "instant": true,
           "legendFormat": "{{node_name}}>{{peer}}/{{afi}}",
-          "datasource": "Prometheus"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          }
         }
       ],
       "options": {
@@ -168,7 +186,10 @@
       "id": 1,
       "type": "table",
       "title": "BGP sessions \u2014 status",
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 11,
         "w": 24,
@@ -181,7 +202,10 @@
           "expr": "bgp_session_up",
           "instant": true,
           "format": "table",
-          "datasource": "Prometheus"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          }
         }
       ],
       "transformations": [
@@ -283,7 +307,10 @@
       "id": 4,
       "type": "bargauge",
       "title": "Prefixes received per session",
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 8,
         "w": 24,
@@ -296,7 +323,10 @@
           "expr": "bgp_prefixes_received",
           "instant": true,
           "legendFormat": "{{node_name}}>{{peer}}/{{afi}}",
-          "datasource": "Prometheus"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          }
         }
       ],
       "options": {

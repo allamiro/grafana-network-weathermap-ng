@@ -31,6 +31,7 @@
   "panels": [
     {
       "datasource": {
+        "type": "influxdb",
         "uid": "influxdb-wm"
       },
       "gridPos": {
@@ -47,6 +48,7 @@
           "refId": "A",
           "query": "from(bucket: \"wm\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"wm_optical\" and r.scenario == \"pon\")\n  |> drop(columns: [\"scenario\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)",
           "datasource": {
+            "type": "influxdb",
             "uid": "influxdb-wm"
           }
         }

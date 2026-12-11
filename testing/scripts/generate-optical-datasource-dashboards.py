@@ -37,6 +37,23 @@ SOURCES = [
 
 OVER_TIME = re.compile(r"^\s*(max|min)_over_time\(")
 
+# Each panel and query names its data source by the uid it is provisioned
+# with (testing/grafana/provisioning/datasources/), with its type. A public
+# dashboard runs its queries on the server from the saved JSON, which can't
+# look a data source up by name (#578).
+DS_TYPES = {
+    "influxdb-wm": "influxdb",
+    "elastic-wm-optical": "elasticsearch",
+    "zabbix-wm": "alexanderzobnin-zabbix-datasource",
+    "postgres-wm": "grafana-postgresql-datasource",
+    "mysql-wm": "mysql",
+    "graphite-wm": "graphite",
+}
+
+
+def ref(uid):
+    return {"type": DS_TYPES[uid], "uid": uid}
+
 
 def flux(scenario):
     # Dropping the scenario tag leaves one label per frame, the series, which
@@ -79,7 +96,7 @@ DATASOURCES = [
         "influx",
         "InfluxDB",
         "influxdb-wm",
-        lambda sc: [{"refId": "A", "query": flux(sc), "datasource": {"uid": "influxdb-wm"}}],
+        lambda sc: [{"refId": "A", "query": flux(sc), "datasource": ref("influxdb-wm")}],
         {"transformations": [{"id": "renameByRegex", "options": {"regex": "^value (.*)$", "renamePattern": "$1"}}]},
     ),
     (
@@ -91,7 +108,7 @@ DATASOURCES = [
                 "refId": "A",
                 "query": f"scenario:{sc}",
                 "timeField": "@timestamp",
-                "datasource": {"uid": "elastic-wm-optical"},
+                "datasource": ref("elastic-wm-optical"),
                 "metrics": [{"id": "1", "type": "avg", "field": "value"}],
                 "bucketAggs": [
                     {
@@ -117,7 +134,7 @@ DATASOURCES = [
         lambda sc: [
             {
                 "refId": "A",
-                "datasource": {"uid": "zabbix-wm"},
+                "datasource": ref("zabbix-wm"),
                 "queryType": "0",
                 "group": {"filter": "WM"},
                 "host": {"filter": f"wm-{sc}"},
@@ -140,7 +157,7 @@ DATASOURCES = [
         "PostgreSQL",
         "postgres-wm",
         lambda sc: [
-            {"refId": "A", "rawSql": sql_pg(sc), "format": "time_series", "datasource": {"uid": "postgres-wm"}}
+            {"refId": "A", "rawSql": sql_pg(sc), "format": "time_series", "datasource": ref("postgres-wm")}
         ],
         {},
     ),
@@ -148,7 +165,7 @@ DATASOURCES = [
         "mysql",
         "MySQL",
         "mysql-wm",
-        lambda sc: [{"refId": "A", "rawSql": sql_my(sc), "format": "time_series", "datasource": {"uid": "mysql-wm"}}],
+        lambda sc: [{"refId": "A", "rawSql": sql_my(sc), "format": "time_series", "datasource": ref("mysql-wm")}],
         {},
     ),
     (
@@ -156,7 +173,7 @@ DATASOURCES = [
         "Graphite",
         "graphite-wm",
         lambda sc: [
-            {"refId": "A", "target": graphite(sc), "textEditor": True, "datasource": {"uid": "graphite-wm"}}
+            {"refId": "A", "target": graphite(sc), "textEditor": True, "datasource": ref("graphite-wm")}
         ],
         {},
     ),
@@ -204,7 +221,7 @@ for src, scenario in SOURCES:
             if "weathermap" not in p.get("type", ""):
                 continue
             apply_modes(p["options"]["weathermap"], over_time_modes(p))
-            p["datasource"] = {"uid": ds_uid}
+            p["datasource"] = ref(ds_uid)
             p["targets"] = targets(scenario)
             p.update(copy.deepcopy(extra))
         name = f"{d['uid']}.json"

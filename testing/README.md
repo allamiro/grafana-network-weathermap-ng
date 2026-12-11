@@ -137,6 +137,12 @@ python3 testing/scripts/generate-polyline-offset-demo.py   # polyline waypoints 
 (cd testing && python3 scripts/generate-optical-datasource-dashboards.py)  # per-data-source copies of the optical demos; run after the FTTx, optical-levels and DWDM lines
 ```
 
+Every demo references its data sources by uid and type, for example
+`{"type": "prometheus", "uid": "prometheus-wm"}`, with the uids fixed in
+`grafana/provisioning/datasources/`, never by name: a public dashboard runs its
+queries on the server, which can't look a name up (#578).
+`src/demoDatasourceRefs.test.ts` fails on any dashboard that doesn't.
+
 Run the polyline generators from `testing/` (they read and write paths relative
 to it). Dashboards are baked into the Grafana image, so after regenerating:
 `docker compose --project-directory testing up -d --build grafana`.

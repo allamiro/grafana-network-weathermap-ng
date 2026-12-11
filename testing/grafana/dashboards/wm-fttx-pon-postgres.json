@@ -31,6 +31,7 @@
   "panels": [
     {
       "datasource": {
+        "type": "grafana-postgresql-datasource",
         "uid": "postgres-wm"
       },
       "gridPos": {
@@ -48,6 +49,7 @@
           "rawSql": "SELECT \"time\", value, series AS metric\nFROM wm_optical\nWHERE $__timeFilter(\"time\") AND scenario = 'pon'\nORDER BY \"time\"",
           "format": "time_series",
           "datasource": {
+            "type": "grafana-postgresql-datasource",
             "uid": "postgres-wm"
           }
         }
