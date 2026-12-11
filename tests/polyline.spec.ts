@@ -1,4 +1,4 @@
-import { test, expect } from '@grafana/plugin-e2e';
+import { test, expect } from './support';
 import { Page, Locator } from '@playwright/test';
 
 // E2E for polyline waypoints (#332/#334): canvas creation (right-click),
@@ -7,10 +7,7 @@ import { Page, Locator } from '@playwright/test';
 // The bottom-edge and outside-release cases are the regression tests for the
 // drag-boundary concerns raised during review.
 
-const setupPanel = async (
-  panelEditPage: { setVisualization: (n: string) => Promise<void> },
-  page: Page
-) => {
+const setupPanel = async (panelEditPage: { setVisualization: (n: string) => Promise<void> }, page: Page) => {
   const changeViz = page.getByRole('button', { name: /Change visualization/i });
   const hasButton = await changeViz
     .waitFor({ state: 'visible', timeout: 5000 })
@@ -107,9 +104,9 @@ test.describe('Polyline waypoints', () => {
     // baseline. (Counting points on one half is not sufficient — a bend that
     // falls inside the arrow-junction gap keeps both halves two-point.)
     const halves = panel.locator('g[data-testid="link"] polyline');
-    const all = (await halves.allTextContents(), await Promise.all(
-      Array.from({ length: await halves.count() }, (_, i) => halves.nth(i).getAttribute('points'))
-    ));
+    const all =
+      (await halves.allTextContents(),
+      await Promise.all(Array.from({ length: await halves.count() }, (_, i) => halves.nth(i).getAttribute('points'))));
     const ys = all
       .flatMap((p) => (p ?? '').trim().split(/\s+/))
       .map((pt) => Number(pt.split(',')[1]))
@@ -258,10 +255,7 @@ test.describe('Polyline waypoints', () => {
     });
   });
 
-  test('dragging an offset link is cursor-locked and never creeps by the offset', async ({
-    panelEditPage,
-    page,
-  }) => {
+  test('dragging an offset link is cursor-locked and never creeps by the offset', async ({ panelEditPage, page }) => {
     await setupPanel(panelEditPage, page);
     const panel = panelEditPage.panel.locator;
     const handle = await addWaypointOnCanvas(page, panel);
@@ -316,7 +310,10 @@ test.describe('Polyline waypoints', () => {
     if (await backBtn.isVisible().catch(() => false)) {
       await backBtn.click();
     } else {
-      await page.getByRole('button', { name: /^apply$/i }).first().click();
+      await page
+        .getByRole('button', { name: /^apply$/i })
+        .first()
+        .click();
     }
     // Toolbar naming: "Save dashboard" through 12.x, plain "Save" in the
     // 13.x unified editing experience.
@@ -360,13 +357,17 @@ test.describe('Polyline waypoints', () => {
     const uid: string | undefined = body.uid ?? body.metadata?.name;
     expect(uid, 'the save response names the stored dashboard').toBeTruthy();
 
-    // Reload the saved dashboard by uid and re-enter panel edit. Accept any
-    // "leave page?" prompt: the dashboard is already stored.
-    page.on('dialog', (d) => d.accept().catch(() => {}));
-    await page.goto(`/d/${uid}?editPanel=1`, { waitUntil: 'networkidle' });
-    const panel2 = page.locator('svg[id^="nw-"]');
+    // Reload the saved dashboard by uid in a new tab and re-enter panel edit.
+    // Not page.goto on the editor's tab: after the save, Grafana is still
+    // loading the saved dashboard's route there. Leaving at that moment makes
+    // Firefox and WebKit report a failed chunk load, and Grafana answers it by
+    // reloading the old URL with ?chunkNotFound=true in place of ours (#558;
+    // see support.ts).
+    const reloaded = await page.context().newPage();
+    await reloaded.goto(`/d/${uid}?editPanel=1`, { waitUntil: 'networkidle' });
+    const panel2 = reloaded.locator('svg[id^="nw-"]');
     await expect(panel2).toBeVisible({ timeout: 20000 });
-    const handle2 = page.getByTestId('waypoint-handle').first();
+    const handle2 = reloaded.getByTestId('waypoint-handle').first();
     await expect(handle2).toBeVisible({ timeout: 10000 });
 
     const svg2 = (await panel2.boundingBox())!;

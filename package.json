@@ -7,7 +7,7 @@
     "build": "webpack -c ./.config/webpack/webpack.config.ts --env production",
     "dev": "webpack -w -c ./.config/webpack/webpack.config.ts --env development",
     "e2e": "npx playwright test",
-    "e2e:local": "mkdir -p playwright/.auth && echo '{\"cookies\":[],\"origins\":[]}' > playwright/.auth/admin.json && npx playwright test --project=run-tests --no-deps",
+    "e2e:local": "mkdir -p playwright/.auth && echo '{\"cookies\":[],\"origins\":[]}' > playwright/.auth/admin.json && npx playwright test --project=chromium --project=firefox --project=webkit --no-deps",
     "lint": "eslint --cache .",
     "lint:fix": "npm run lint --fix",
     "release": "bash scripts/release.sh",

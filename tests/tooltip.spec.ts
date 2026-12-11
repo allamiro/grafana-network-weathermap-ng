@@ -1,4 +1,4 @@
-import { test, expect } from '@grafana/plugin-e2e';
+import { test, expect } from './support';
 import { Locator, Page } from '@playwright/test';
 import dashboard from './fixtures/tooltip-dashboard.json';
 

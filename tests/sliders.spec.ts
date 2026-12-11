@@ -1,4 +1,4 @@
-import { test, expect } from '@grafana/plugin-e2e';
+import { test, expect } from './support';
 import { Locator, Page } from '@playwright/test';
 import dashboard from './fixtures/sliders-dashboard.json';
 
@@ -57,6 +57,9 @@ for (const width of [1440, 1728]) {
 
     // tests/global-setup.ts provisions the fixture dashboard once per run.
     test('every slider number box shows its longest value whole (#543)', async ({ gotoPanelEditPage, page }) => {
+      // About 270 browser round trips, eight per slider. Firefox takes about
+      // 1.5 s a slider, so the loop alone ran 52 s of the 60 s budget (#558).
+      test.slow();
       await gotoPanelEditPage({ dashboard: { uid: dashboard.uid }, id: '1' });
       await pick(page, '#nwm-node-picker', /^Node A$/, page.getByRole('button', { name: 'Icon', exact: true }));
       await pick(page, '#nwm-link-picker', /^Node A <> Node B$/, page.getByText('A Side Options', { exact: true }));

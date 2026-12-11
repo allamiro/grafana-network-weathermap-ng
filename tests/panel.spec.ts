@@ -1,4 +1,4 @@
-import { test, expect } from '@grafana/plugin-e2e';
+import { test, expect } from './support';
 import { Page } from '@playwright/test';
 
 // Baseline E2E for the core panel interactions (#38). A fresh panel
@@ -11,10 +11,7 @@ import { Page } from '@playwright/test';
 // "Change visualization" button (which plugin-e2e's selector map misses),
 // while newer versions match plugin-e2e's own setVisualization flow. Try the
 // button briefly, then fall back to the library.
-const setupPanel = async (
-  panelEditPage: { setVisualization: (n: string) => Promise<void> },
-  page: Page
-) => {
+const setupPanel = async (panelEditPage: { setVisualization: (n: string) => Promise<void> }, page: Page) => {
   // Pre-check which picker UI is present instead of catching: a failure
   // inside either path must surface, not silently fall through.
   const changeViz = page.getByRole('button', { name: /Change visualization/i });

@@ -63,13 +63,16 @@ Grafana at `http://localhost:3101` (anonymous admin, login form disabled) with t
 ### Running E2E locally
 
 ```bash
+npx playwright install chromium firefox webkit   # once
 cd testing && docker compose up -d      # Grafana on :3101
-npm run e2e:local                        # seeds anonymous auth, runs the suite
+npm run e2e:local                        # seeds anonymous auth, runs the suite in all three browsers
 # or against any instance with password auth:
 GRAFANA_URL=http://localhost:3000 npm run e2e
+# one browser only:
+GRAFANA_URL=http://localhost:3000 npm run e2e -- --project=webkit
 ```
 
-`PW_CHANNEL=chrome` reuses your system Chrome instead of downloading Playwright's bundled browser. In CI, the E2E workflow runs weekly, on demand, and on PRs touching `src/**`, the build config (`.config/**`), `tsconfig.json`, `package.json`/`package-lock.json`, `patches/**`, `vendor/**`, `tests/**` or the Playwright config.
+The suite runs in Chromium, Firefox and WebKit (Safari's engine), one Playwright project each. `PW_CHANNEL=chrome` reuses your system Chrome for the Chromium project instead of downloading Playwright's bundled browser. In CI, the E2E workflow runs weekly, on demand, and on PRs touching `src/**`, the build config (`.config/**`), `tsconfig.json`, `package.json`/`package-lock.json`, `patches/**`, `vendor/**`, `tests/**` or the Playwright config.
 
 ## Submitting changes
 
