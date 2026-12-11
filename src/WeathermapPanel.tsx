@@ -1084,8 +1084,28 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // write the panel options (it would also save back a locally repaired map).
   const gestureStartOffset = useRef<{ x: number; y: number } | null>(null);
 
+  // The Timeline Slider bar sits on the panel's bottom edge. The map is drawn
+  // in the height above it, so the bar never covers the bottom of the map
+  // (#616). Its height is measured after each render, before paint. Without
+  // the bar it is 0 and the map fills the panel exactly as before.
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const [timelineHeight, setTimelineHeight] = useState(0);
+  // Measures after every render: whether the bar shows, and how tall it is,
+  // depend on the options, the time range and the theme. State is set only
+  // when the height changes, so this settles after one extra render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    // Rounded down, so a fraction of a pixel of the map stays under the bar
+    // rather than leaving a seam between them.
+    const next = timelineRef.current ? Math.floor(timelineRef.current.getBoundingClientRect().height) : 0;
+    if (next !== timelineHeight) {
+      setTimelineHeight(next);
+    }
+  });
+  const mapHeight = Math.max(0, height2 - timelineHeight);
+
   const aspectX = wm ? wm.settings.panel.panelSize.width / width2 : 1;
-  const aspectY = wm ? wm.settings.panel.panelSize.height / height2 : 1;
+  const aspectY = wm ? wm.settings.panel.panelSize.height / mapHeight : 1;
   const aspectMultiplier = Math.max(aspectX, aspectY);
 
   const [offset, setOffset] = useState(wm ? wm.settings.panel.offset : { x: 0, y: 0 });
@@ -2560,7 +2580,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             links.filter((l) => isA11yLinkStart(l, tempNodes)).length
           )}
           width={width2}
-          height={height2}
+          height={mapHeight}
           xmlns="http://www.w3.org/2000/svg"
           xmlnsXlink="http://www.w3.org/1999/xlink"
           viewBox={`0 0 ${wm.settings.panel.panelSize.width * Math.pow(1.2, renderedZoomScale)} ${
@@ -3541,6 +3561,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             const position = Math.round(((current - fromMs) / span) * STEPS);
             return (
               <div
+                ref={timelineRef}
                 data-testid="weathermap-timeline"
                 className={css`
                   position: absolute;
