@@ -5,6 +5,7 @@ import {
   getTimeZone,
   GrafanaTheme2,
   LoadingState,
+  locationUtil,
   PanelProps,
 } from '@grafana/data';
 import {
@@ -166,6 +167,47 @@ const getlinkValueFormatter = (fmt_id: string) => getUnitFormatter(fmt_id);
  */
 const normalizeWeathermap = (raw: Weathermap | undefined | null): Weathermap | undefined =>
   raw ? { ...raw, nodes: raw.nodes ?? [], links: raw.links ?? [], scale: raw.scale ?? [] } : undefined;
+
+// First path segments of Grafana's own pages. Only these get Grafana's
+// sub-path: a root-relative link to another app on the same host (say
+// /netbox/dcim/devices/1 next to Grafana at /grafana) must keep opening there,
+// as it always has.
+const GRAFANA_ROUTES = new Set([
+  'a',
+  'admin',
+  'alerting',
+  'connections',
+  'd',
+  'd-solo',
+  'dashboard',
+  'dashboards',
+  'datasources',
+  'explore',
+  'goto',
+  'library-panels',
+  'org',
+  'playlists',
+  'plugins',
+  'profile',
+  'public-dashboards',
+  'search',
+]);
+
+/**
+ * Resolve a saved drill-down link to a Grafana page against Grafana's
+ * configured sub-path (e.g. /d/site under /grafana becomes /grafana/d/site),
+ * whether saved root-relative or bare. A link that already carries the
+ * sub-path, absolute URLs, query- or fragment-only links and paths to anything
+ * other than a Grafana page are returned unchanged.
+ */
+export const withGrafanaSubPath = (link: string): string => {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(link) || /^[?#]/.test(link) || link.startsWith('//')) {
+    return link;
+  }
+  const path = link.startsWith('/') ? link : `/${link}`;
+  const firstSegment = path.slice(1).split(/[/?#]/, 1)[0];
+  return GRAFANA_ROUTES.has(firstSegment) ? locationUtil.assureBaseUrl(path) : link;
+};
 
 /**
  * Weathermap panel component.
@@ -1882,7 +1924,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const openDashboardLink = (rawLink: string, sameTab = false) => {
     const safeLink = sanitizeUrl(rawLink);
     if (safeLink) {
-      window.open(safeLink, sameTab ? '_self' : '_blank', 'noopener,noreferrer');
+      window.open(withGrafanaSubPath(safeLink), sameTab ? '_self' : '_blank', 'noopener,noreferrer');
     }
   };
 

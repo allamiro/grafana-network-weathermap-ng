@@ -2,7 +2,15 @@
 // (#178 was one instance) or can appear via hand-edited/provisioned
 // dashboards. The panel must render — degraded, never thrown.
 import React from 'react';
-import { getDefaultRelativeTimeRange, getTimeZone, LoadingState, PanelProps, toDataFrame } from '@grafana/data';
+import {
+  getDefaultRelativeTimeRange,
+  getTimeZone,
+  locationUtil,
+  LoadingState,
+  PanelProps,
+  toDataFrame,
+} from '@grafana/data';
+import { config } from '@grafana/runtime';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { WeathermapPanel } from 'WeathermapPanel';
 import { Anchor, SimpleOptions, Weathermap } from 'types';
@@ -244,6 +252,75 @@ describe('malformed links and geometry (#198)', () => {
     for (const [saved] of onOptionsChange.mock.calls) {
       expect((saved as { weathermap: Weathermap }).weathermap.nodes[1].position).toBeNull();
     }
+  });
+});
+
+describe('drill-down URLs under a Grafana sub-path', () => {
+  const initializeLocation = (appSubUrl: string) =>
+    locationUtil.initialize({
+      config: { ...config, appSubUrl },
+      getTimeRangeForUrl: () => ({ from: 'now-6h', to: 'now' }),
+      getVariablesUrlParams: () => ({}),
+    });
+  let open: jest.SpyInstance;
+  beforeEach(() => {
+    initializeLocation('/grafana');
+    open = jest.spyOn(window, 'open').mockImplementation(() => null);
+  });
+  afterEach(() => {
+    initializeLocation(config.appSubUrl);
+    open.mockRestore();
+  });
+
+  test.each([
+    ['/d/site?var-site=nyc#panel-2', '/grafana/d/site?var-site=nyc#panel-2'],
+    ['d/site?var-site=nyc#panel-2', '/grafana/d/site?var-site=nyc#panel-2'],
+    ['/grafana/d/site', '/grafana/d/site'],
+    ['https://external.example/d/site', 'https://external.example/d/site'],
+    ['http://external.example/d/site', 'http://external.example/d/site'],
+    ['#panel-2', '#panel-2'],
+    ['?var-site=nyc', '?var-site=nyc'],
+    ['/explore?left=%7B%7D', '/grafana/explore?left=%7B%7D'],
+    ['/a/some-app/page', '/grafana/a/some-app/page'],
+    ['/d', '/grafana/d'],
+    // Other apps on the same host keep the path they were saved with: a map
+    // linking to NetBox beside Grafana at /grafana must not gain /grafana.
+    ['/netbox/dcim/devices/1', '/netbox/dcim/devices/1'],
+    ['/librenms/device/device=1/', '/librenms/device/device=1/'],
+    ['/dashboards-old/x', '/dashboards-old/x'],
+    ['public/img/x.svg', 'public/img/x.svg'],
+  ])('node URL %s opens %s', (saved, expected) => {
+    renderPanel([], (wm) => {
+      wm.nodes[0].dashboardLink = saved;
+    });
+    fireEvent.click(screen.getByText('Node A').closest('g')!);
+    expect(open).toHaveBeenCalledWith(expected, '_blank', 'noopener,noreferrer');
+  });
+
+  test('link URLs use the same sub-path resolution', () => {
+    renderPanel([], (wm) => {
+      wm.links[0].sides.A.dashboardLink = '/d/link?var-port=1';
+    });
+    fireEvent.click(screen.getAllByTestId('link')[0].querySelector('polyline')!);
+    expect(open).toHaveBeenCalledWith('/grafana/d/link?var-port=1', '_blank', 'noopener,noreferrer');
+  });
+
+  test('same-tab node navigation keeps its target and security options', () => {
+    renderPanel([], (wm) => {
+      wm.nodes[0].dashboardLink = '/d/site';
+      wm.nodes[0].openInSameTab = true;
+    });
+    fireEvent.click(screen.getByText('Node A').closest('g')!);
+    expect(open).toHaveBeenCalledWith('/grafana/d/site', '_self', 'noopener,noreferrer');
+  });
+
+  test('root-hosted Grafana keeps root-relative paths', () => {
+    initializeLocation('');
+    renderPanel([], (wm) => {
+      wm.nodes[0].dashboardLink = '/d/site';
+    });
+    fireEvent.click(screen.getByText('Node A').closest('g')!);
+    expect(open).toHaveBeenCalledWith('/d/site', '_blank', 'noopener,noreferrer');
   });
 });
 

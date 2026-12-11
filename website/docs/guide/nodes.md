@@ -98,3 +98,15 @@ On hover, the node shows its label plus each metric and value. Values follow the
 ## Colors
 
 Each node has **Font**, **Background**, **Border**, and **StatusDown** colors. Use **Apply to All** to copy one node's colors to every node for a consistent theme.
+
+Links to Grafana pages such as `/d/router-details?var-router=$router` (or
+`d/router-details?var-router=$router`) resolve from Grafana's configured base
+URL, including a sub-path such as `/grafana`. You do not need to save that
+sub-path in each link, and an already-prefixed path is not prefixed again.
+This applies to paths starting with a Grafana page: `/d/`, `/d-solo/`,
+`/dashboard/`, `/dashboards`, `/explore`, `/goto/`, `/a/` (app plugins),
+`/alerting`, `/playlists` and the other Grafana sections. Any other path, such
+as `/netbox/dcim/devices/1` for another app on the same host, opens exactly as
+saved. Absolute `https://` and `http://` links stay unchanged. Query-only and
+fragment-only links remain relative to the current page. The same rules apply
+to link-side dashboard links.
