@@ -1961,3 +1961,24 @@ describe('interaction and persistence regressions (audit)', () => {
     });
   });
 });
+
+// UX review: a panel with no saved map yet (added by API or provisioning, or
+// saved before the editor opened) rendered nothing at all, only its title.
+describe('a panel with no map yet', () => {
+  const message = 'No map yet. Edit the panel to add nodes and links.';
+
+  test.each([
+    ['no options at all', {}],
+    ['a null map', { weathermap: null }],
+  ])('with %s it says what to do', (_, options) => {
+    render(<WeathermapPanel {...mPanelProps} options={options as unknown as SimpleOptions} />);
+    expect(screen.getByTestId('weathermap-empty')).toHaveTextContent(message);
+  });
+
+  test('a configured map shows the map, not the message (control)', () => {
+    const weathermap = handleVersionedStateUpdates(getData(theme), theme);
+    render(<WeathermapPanel {...mPanelProps} options={{ weathermap }} onOptionsChange={jest.fn()} />);
+    expect(screen.queryByText(message)).toBeNull();
+    expect(screen.getAllByTestId('link').length).toBeGreaterThan(0);
+  });
+});
