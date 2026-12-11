@@ -6,6 +6,7 @@
 // (the default, and every existing map) follows the panel mode.
 import React from 'react';
 import {
+  DataFrame,
   FieldType,
   getDefaultRelativeTimeRange,
   getTimeZone,
@@ -50,11 +51,11 @@ const mapWith = (panelMode: ValueMappingMode, metric: Partial<LinkTooltipMetric>
   return wm;
 };
 
-const props = (wm: Weathermap) => {
+const props = (wm: Weathermap, frames: DataFrame[] = series()) => {
   const timeRange = getDefaultRelativeTimeRange();
   const p = {
     id: 1,
-    data: { state: LoadingState.Done, series: series(), timeRange },
+    data: { state: LoadingState.Done, series: frames, timeRange },
     timeRange,
     timeZone: getTimeZone(),
     options: { weathermap: wm },
@@ -278,4 +279,60 @@ test.each([
   wm.settings.link.linkDecimals = 2;
   render(<WeathermapPanel {...props(wm)} />);
   expect(metricLine()).toBe(expected);
+});
+
+// #554: the same series from an untyped or legacy source: one frame per
+// series with the readings as strings, and the status as booleans. Without a
+// number-typed field the panel binds each frame's second field. Every Value
+// Display Mode override must read these exactly as it reads the numbers above.
+describe('overrides on legacy frames of numeric strings and booleans (#554)', () => {
+  const times = [1_200_000, 1_600_000, 2_000_000];
+  const frame = (name: string, type: FieldType, values: unknown[]) =>
+    toDataFrame({
+      fields: [
+        { name: 'Time', type: FieldType.time, values: times },
+        { name, type, values },
+      ],
+    });
+  const legacy = () => [
+    frame('rx', FieldType.string, ['-20', '-26', '-22']),
+    frame('loss', FieldType.string, ['18.5', '24.25', '20.75']),
+    frame('q-margin', FieldType.string, ['-1.5', '-4.5', '-3.5']),
+    // Light lost in the middle of the window, back now.
+    frame('los', FieldType.boolean, [true, false, true]),
+    frame('state', FieldType.string, ['1', '0', '1']),
+  ];
+
+  test('a tooltip metric set to Max reads the strings as the numbers', () => {
+    render(<WeathermapPanel {...props(mapWith('min', { valueMappingMode: 'max' }), legacy())} />);
+    const { inbound, outbound } = readings();
+    expect(inbound).toBeCloseTo(24.25, 0);
+    expect(outbound).toBeCloseTo(-1.5, 1);
+  });
+
+  test.each([
+    ['last', false],
+    ['min', true],
+  ] as const)('a link status set to %s on a boolean status: down is %s', (mode, down) => {
+    const wm = mapWith('last');
+    wm.links[0].statusQuery = 'los';
+    wm.links[0].statusValueMappingMode = mode;
+    render(<WeathermapPanel {...props(wm, legacy())} />);
+    expect(isDown()).toBe(down);
+  });
+
+  test.each([
+    ['los', 'max', false],
+    ['los', 'min', true],
+    ['state', 'last', false],
+    ['state', 'max', false],
+    ['state', 'min', true],
+  ] as const)('a node status %s set to %s: down is %s', (query, mode, down) => {
+    const wm = mapWith('last');
+    Object.assign(wm.nodes[0], { statusQuery: query, statusValueMappingMode: mode });
+    wm.nodes[0].colors.statusDown = '#ff0000';
+    render(<WeathermapPanel {...props(wm, legacy())} />);
+    const box = screen.getByText('Node A', { selector: 'text' }).closest('g')!.querySelector('rect')!;
+    expect(box.getAttribute('stroke') === '#ff0000').toBe(down);
+  });
 });
