@@ -24,6 +24,42 @@ Panel-level options apply to the whole weathermap. Open the panel options sideba
 - **Image** — set a background image (floor plan, geographic map, building outline, rack elevation). Choose an **Image Fit** (contain / cover / auto). You can either **link** it by URL or **upload** it to embed it in the dashboard — see [Linked vs embedded](#linked-vs-embedded-background-images) below.
 - **Move With Map** — when enabled, the background image is drawn *inside* the map canvas so it **pans and zooms together** with the nodes and links. When off (default), the image stays fixed like a wallpaper.
 
+### Zones: dashed boxes that group nodes
+
+The dashed boxes in the [FTTx demo](use-cases.md#15-fttx-access-network-pon) that group each access scenario (FTTO, FTTH, FTTB…) aren't a separate map object. They're an SVG **background image** drawn in the map's own coordinates, with **Move With Map** on, so they pan and zoom with the nodes. You can draw zones the same way for sites, buildings, VLANs, racks or customers.
+
+1. **Note the map's size.** In **Panel Options**, read **Viewbox Width (px)** and **Viewbox Height (px)**, for example `1250` × `870`. These are the map's coordinates: every node's position is measured in them.
+2. **Find the nodes each zone should hold.** In the node editor, each node's **X** and **Y** are its centre in those coordinates. A zone around a group of nodes runs from the smallest X and Y minus a margin to the largest X and Y plus a margin. Leave room for the icon and label: about 40–60 px left and right, 40 px above and 50 px below.
+3. **Write the SVG.** Give it the same `viewBox` as the map, one `<rect>` per zone, and a `<text>` label in each box's top-left corner:
+
+    ```xml
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 870">
+      <!-- the zones: no fill, a grey dashed outline, rounded corners -->
+      <g fill="none" stroke="#5a6273" stroke-width="2" stroke-dasharray="8 6">
+        <rect x="40" y="20" width="330" height="220" rx="6"/>
+        <rect x="20" y="505" width="350" height="290" rx="6"/>
+      </g>
+      <!-- the zone names, just inside each box's top-left corner -->
+      <g fill="#9aa3b5" font-family="sans-serif" font-size="16" font-weight="600">
+        <text x="52" y="42">FTTO</text>
+        <text x="32" y="527">FTTH</text>
+      </g>
+    </svg>
+    ```
+
+    * `stroke-dasharray="8 6"` draws dashes. Use `"2 4"` with `stroke-linecap="round"` for dots, or remove it for a solid line.
+    * Leave out a background `<rect>`, so the panel's **Color** still shows behind the zones. The demo's version paints `#111217` itself, because it is always dark.
+    * Pick a stroke and text colour that read on your map background. A mid grey such as `#5a6273` works on dark maps; on a light map, use something like `#8e96a6`.
+4. **Add it to the panel.** Either use **Upload Image**, which embeds it in the dashboard (a zones SVG is a few hundred bytes, so this is usually the best choice), or host the file and paste its URL into **Image Source**. See [Linked vs embedded](#linked-vs-embedded-background-images).
+5. **Set Image Fit = `contain` and turn on Move With Map.** With **Move With Map** on, the image is drawn at the map's origin at the Viewbox size, so a point at `x="40" y="20"` in the SVG sits exactly where a node at X `40`, Y `20` does. When you zoom or pan, the boxes stay under their nodes. With it off, the image is a wallpaper sized to the panel, and the boxes drift away from the nodes as the panel's shape changes.
+6. **Check and adjust.** View the panel, nudge any box that clips a label, and re-upload or replace the file.
+
+Keep in mind:
+
+* **Moving nodes doesn't move the zones.** After you rearrange nodes, update the boxes in the SVG.
+* **Viewbox changes:** if you change **Viewbox Width/Height**, change the SVG's `viewBox` to match.
+* **Worked example:** the FTTx demo's zones are the `servePON` SVG in `testing/exporter/pon.go`.
+
 ### Linked vs embedded background images
 
 There are two ways to give the panel a background, and the trade-off between them is worth understanding before you pick one.
