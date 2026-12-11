@@ -35,6 +35,7 @@ import {
   calculateRectangleAutoWidth,
   calculateRectangleAutoHeight,
   needsMigration,
+  resolveTooltipTextColor,
   isNewerSchema,
   CURRENT_VERSION,
   getValueSeries,
@@ -226,6 +227,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     [savedWm, newerSchema, dataComplete, data]
   );
   const wm = (reboundWm ?? savedWm) as Weathermap;
+  // The tooltip settings the tooltip graph draws with. A map saved without a
+  // tooltip text colour gets one that reads on its tooltip background, in
+  // memory only: wm, which is written back, keeps none. Memoized so the
+  // graph is not drawn again on every mouse move.
+  const savedTooltip = wm?.settings?.tooltip;
+  const tooltipSettings = useMemo(
+    () =>
+      savedTooltip && !savedTooltip.textColor
+        ? { ...savedTooltip, textColor: resolveTooltipTextColor(savedTooltip, theme) }
+        : savedTooltip,
+    [savedTooltip, theme]
+  );
 
   // Persist the migrated options only after commit: calling onOptionsChange
   // during render is illegal in React (it updates the panel wrapper while this
@@ -2072,7 +2085,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // tooltip rules below, so a hand-edited value cannot close the rule and
     // style the rest of the page. Valid values pass through unchanged.
     const tooltipBackground = safeCssColor(wm.settings.tooltip.backgroundColor, theme.colors.background.canvas);
-    const tooltipTextColor = safeCssColor(wm.settings.tooltip.textColor, 'white');
+    const tooltipTextColor = resolveTooltipTextColor(wm.settings.tooltip, theme);
     const tooltipFontSize = safeCssNumber(wm.settings.tooltip.fontSize, 9);
     const hoveredLinkBorder = hoveredLink
       ? safeCssColor(getSideColor(hoveredLink.link.sides[hoveredLink.side]), theme.colors.border.medium)
@@ -2244,7 +2257,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               queryZ={hoveredLink.link.sides.Z.query}
               timeRange={timeRange}
               timeZone={timeZone}
-              settings={wm.settings.tooltip}
+              settings={tooltipSettings}
               bandwidth={hoveredLink.link.sides[hoveredLink.side].bandwidth}
               units={hoveredLink.link.units || wm.settings.link.defaultUnits || 'bps'}
               inboundLabel={sideDirectionLabel(hoveredLink.link, 'Z', 'Inbound')}

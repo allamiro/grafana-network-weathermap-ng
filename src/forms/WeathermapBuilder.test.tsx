@@ -197,7 +197,7 @@ describe('default tooltip colors for a new map (T1)', () => {
   test.each(['light', 'dark'] as const)('text is readable on the background in the %s theme', (mode) => {
     const { textColor, backgroundColor } = newMapIn(mode).settings.tooltip;
     // asHexString also reads named colors such as 'white'.
-    const ratio = colorManipulator.getContrastRatio(colorManipulator.asHexString(textColor), backgroundColor);
+    const ratio = colorManipulator.getContrastRatio(colorManipulator.asHexString(textColor!), backgroundColor);
     expect(ratio).toBeGreaterThanOrEqual(4.5);
   });
 
@@ -205,12 +205,12 @@ describe('default tooltip colors for a new map (T1)', () => {
     const t = createTheme({ colors: { mode: 'light' } });
     const { textColor, backgroundColor } = newMapIn('light').settings.tooltip;
     expect(backgroundColor).toBe(t.colors.background.canvas);
-    expect(colorManipulator.getLuminance(colorManipulator.asHexString(textColor))).toBeLessThan(0.2);
+    expect(colorManipulator.getLuminance(colorManipulator.asHexString(textColor!))).toBeLessThan(0.2);
   });
 
   test('a new map in the dark theme keeps white text (control)', () => {
     const { textColor } = newMapIn('dark').settings.tooltip;
-    expect(colorManipulator.asHexString(textColor).toLowerCase()).toBe('#ffffff');
+    expect(colorManipulator.asHexString(textColor!).toLowerCase()).toBe('#ffffff');
   });
 
   test('a saved map keeps its saved tooltip colors in the light theme (no migration)', () => {

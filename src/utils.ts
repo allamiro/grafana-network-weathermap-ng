@@ -740,7 +740,9 @@ export function handleVersionedStateUpdates(wm: Weathermap, theme: GrafanaTheme2
       },
       tooltip: {
         fontSize: 9,
-        textColor: 'white',
+        // No textColor default: a saved map without one gets a text colour
+        // worked out from its tooltip background on every render
+        // (resolveTooltipTextColor), so migrating never saves one.
         backgroundColor: theme.colors.background.canvas,
         inboundColor: '#00cf00',
         outboundColor: '#fade2a',
@@ -1307,6 +1309,45 @@ const CSS_FUNCTION_COLOR = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([\w\
 // names (dark-red). A word that is not a color stays ignored by the browser,
 // exactly as before.
 const CSS_COLOR_KEYWORD = /^[a-z]+(?:-[a-z]+)*$/i;
+
+/**
+ * The tooltip text colour to draw. A saved colour is kept as saved, and an
+ * invalid one falls back to white, as for any saved colour. A map saved
+ * without one (older maps, hand-written JSON) gets the colour that reads on
+ * its tooltip background: black on the light theme's canvas, white on the
+ * dark theme's. That colour is worked out on every render and never saved.
+ */
+export function resolveTooltipTextColor(
+  tooltip: { textColor?: unknown; backgroundColor?: unknown } | undefined,
+  theme: GrafanaTheme2
+): string {
+  const saved = tooltip?.textColor;
+  if (saved === undefined || saved === null || saved === '') {
+    const fallback = theme.colors.background.canvas;
+    const ctx = getCanvasContext();
+    const previousFill = ctx.fillStyle;
+    // Canvas normalizes CSS names to hex/rgb, which Grafana's contrast helper
+    // accepts. Invalid names retain the canvas colour; transparent fills are
+    // composited over the dashboard canvas before calculating contrast.
+    ctx.fillStyle = fallback;
+    ctx.fillStyle = safeCssColor(tooltip?.backgroundColor, fallback);
+    let background = getSolidFromAlphaColor(String(ctx.fillStyle), fallback);
+    ctx.fillStyle = previousFill;
+    // Modern CSS functions may retain their syntax (and alpha). Read an
+    // opaque sRGB pixel before Grafana 11 calculates their contrast.
+    if (!/^(?:#|rgba?\()/i.test(background)) {
+      const pixel = document.createElement('canvas').getContext('2d')!;
+      pixel.fillStyle = fallback;
+      pixel.fillRect(0, 0, 1, 1);
+      pixel.fillStyle = safeCssColor(tooltip?.backgroundColor, fallback);
+      pixel.fillRect(0, 0, 1, 1);
+      const [r, g, b] = pixel.getImageData(0, 0, 1, 1).data;
+      background = `rgb(${r}, ${g}, ${b})`;
+    }
+    return theme.colors.getContrastText(background);
+  }
+  return safeCssColor(saved, 'white');
+}
 
 /**
  * A saved color that is safe to put in a `css` template: the value itself when

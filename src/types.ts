@@ -50,7 +50,9 @@ export interface LayerVisibility {
 
 export interface TooltipOptions {
   fontSize: number;
-  textColor: string;
+  // Absent on maps saved before the setting existed. The panel then draws the
+  // colour that reads on the tooltip background, without saving it.
+  textColor?: string;
   backgroundColor: string;
   inboundColor: string;
   outboundColor: string;

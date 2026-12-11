@@ -26,6 +26,7 @@ import {
   formatBytes,
   BG_IMAGE_MAX_BYTES,
   BG_IMAGE_WARN_BYTES,
+  resolveTooltipTextColor,
 } from 'utils';
 
 interface Settings {}
@@ -1018,7 +1019,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         <InlineLabel width="auto" style={{ marginBottom: '4px' }}>
           Text Color:
           <ColorPicker
-            color={value.settings.tooltip.textColor}
+            color={value.settings.tooltip.textColor || resolveTooltipTextColor(value.settings.tooltip, theme)}
             onChange={(color) => {
               let options = structuredClone(value);
               options.settings.tooltip.textColor = color;
