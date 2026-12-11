@@ -436,6 +436,49 @@ Many radio MIBs report the modulation as an enumeration (`qpsk(1)`, `qam16(2)`, 
 
 ---
 
+## 23. Hybrid cloud: Direct Connect, VPN and VPCs
+
+**Goal:** one map from the on-prem data centre to the cloud: the Direct Connect and VPN paths into an AWS transit gateway, the VPCs behind it, and the way out to the internet and SaaS. It shows which path carries the traffic, when the VPN fails over to its backup tunnel, when the internet path to AWS degrades, and when a VPC drops off the transit gateway.
+
+![Hybrid cloud demo](../img/use-cases/wm-cloud-hybrid.png)
+
+A transit gateway (TGW) is the cloud side's router: on-prem reaches it over Direct Connect (a private circuit from a colocation facility, through a Direct Connect gateway) and over a site-to-site IPsec VPN across the internet, and every VPC joins it with an attachment. An AWS VPN connection has two tunnels, to two AWS endpoints, each good for up to 1.25 Gb/s. With BGP over both, one tunnel is usually preferred and the other is the backup. Traffic from the VPCs to the internet and to SaaS leaves through an egress VPC: its NAT gateway translates the private addresses and its internet gateway (IGW) sends the traffic out. Azure (ExpressRoute and a virtual WAN hub) and Google Cloud (Interconnect and Cloud Router) map the same way.
+
+1. Icons: `cisco/layer-3-switch` for the on-prem core, `vendors/fortinet-firewall` for the firewall that terminates the VPN, `cisco/router` for the router in the colocation facility, `networking/cloud` for the internet, and from the **Cloud** set `cloud/aws-router` for the TGW, `cloud/aws-cloud` for the VPCs, `cloud/aws-firewall` for the NAT gateway and `cloud/aws-switch` for the IGW, with `networking/web-service` for SaaS. See the [Icon Reference](../icons.md). On-prem on the left, the cloud on the right.
+2. Point every link away from on-prem (**A** = the on-prem end; the TGW for its attachments). **A Side Query** = what A sends, **Z Side Query** = what comes back. **Bandwidth**: `10000000000` for the on-prem links and Direct Connect, `1250000000` per VPN tunnel (AWS's per-tunnel maximum), and `100000000000` for each TGW attachment (its default per Availability Zone, each way). The labels show throughput, colored by utilization, so a tunnel near its 1.25 Gb/s turns red long before the 10G Direct Connect does.
+3. Draw the two VPN tunnels as two links between the firewall and the TGW, with **Link Offset** = `-10` and `10` to put them side by side, and the same two **waypoints** to route both past the internet node: the tunnels run over the internet, and the map shows it. Put the tunnel's name in its **Port Label** (`tun1`, `tun2`) and in its **Direction Label**s (`tun1 (primary) to AWS`). The tooltip's header names only the two nodes, the same for both tunnels, so the direction labels are what tell them apart there. Push the lower tunnel's port label below its line with a negative **Port Label Distance**.
+4. Give every link a **Status Query**: a tunnel's IPsec state, the Direct Connect's BGP state, an attachment's state (`1` = up, `0` = down). With **Enable Traffic Animation** on, a tunnel or attachment that goes down reads **DOWN**, dashed, with ✕ badges. The demo has a second dashboard with animation off, which shows the same down state without moving dots or blinking.
+5. Add **Tooltip Extra Metrics** to the tunnels and the Direct Connect: latency (`ms`), packet loss (`percent`), jitter (`ms`) and the BGP prefixes received from AWS. These are measured on the path, not per direction, so bind only **Metric N Inbound Query**.
+6. Color the internet node by the loss on the path to AWS: its **Status Query** on the loss, with **Threshold Mappings** `0 → green`, `1 → orange` (voice and interactive traffic suffer) and `2.5 → red` (TCP throughput collapses), and **Color Target** = *Border*. Its tooltip shows the loss, latency and jitter. The tunnels' own values don't change color when the path degrades; the node does.
+7. Put each VPC's CIDR in the **Z Port Label** of its attachment (`10.10.0.0/16`), the TGW's no-route drops in its node tooltip, and the NAT gateway's active connections and port allocation errors in its own.
+8. **Value Display Mode** = `Last`, and turn on the **Timeline Slider** to replay a failover.
+
+The Prometheus queries, each with its **Legend** so the link and node fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_cloud_link_bps` | `{{link}} {{direction}}` | A/Z Side Query (`tx` = A to Z, `rx` = Z to A) |
+| `wm_cloud_link_status` | `LINK {{link}}` | Status Query |
+| `wm_cloud_path_latency_ms` | `LAT {{link}}` | Tooltip: Latency (tunnels, Direct Connect); internet node tooltip (`LAT internet`) |
+| `wm_cloud_path_loss_pct` | `LOSS {{link}}` | Tooltip: Packet loss; internet node Status Query and tooltip (`LOSS internet`) |
+| `wm_cloud_path_jitter_ms` | `JITTER {{link}}` | Tooltip: Jitter; internet node tooltip (`JITTER internet`) |
+| `wm_cloud_bgp_prefixes` | `PFX {{link}}` | Tooltip: BGP prefixes from AWS |
+| `wm_cloud_tgw_noroute_drops_pps` | `NOROUTE {{device}}` | TGW node tooltip |
+| `wm_cloud_nat_active_connections` | `CONN {{device}}` | NAT gateway node tooltip |
+| `wm_cloud_nat_port_alloc_errors` | `PORTERR {{device}}` | NAT gateway node tooltip |
+
+In production these come from the firewall and the colocation router over SNMP (interface rates, the tunnel interfaces' state, BGP), from a probe such as `blackbox_exporter` for latency and loss, and from CloudWatch through the CloudWatch data source or `yet-another-cloudwatch-exporter`: `TunnelState`, `TunnelDataIn` and `TunnelDataOut` (AWS/VPN), `ConnectionState` and `ConnectionBpsEgress` (AWS/DX), `BytesIn`, `BytesOut` and `PacketDropCountNoRoute` per attachment (AWS/TransitGateway), and `ActiveConnectionCount` and `ErrorPortAllocation` (AWS/NATGateway). The byte counts (`TunnelDataIn`, `BytesIn` and the rest) are per period: divide the period's sum by its length in seconds and multiply by 8 for bits per second.
+
+**Demo:** *Cloud Demo — Hybrid cloud, Direct Connect, VPN and VPCs*, and the same map with animation off, *Cloud Demo — Hybrid cloud, Direct Connect, VPN and VPCs (static)*. The prod and data VPCs reach on-prem over the 10G Direct Connect (about 9 ms), staging and shared services over the VPN on tunnel 1 (about 25 ms), with tunnel 2 idle apart from BGP keepalives. Every flow follows the compressed day, with a 30-second burst per VPC every 9 minutes. Every hour:
+
+- Minutes 5 to 13: tunnel 1 goes down (dead peer detection). It reads **DOWN**, its latency, loss and jitter stop, and BGP moves its traffic to tunnel 2, whose label jumps from a few kb/s to several hundred Mb/s.
+- Minutes 20 to 32: the internet path to AWS browns out. Loss climbs to about 4.5% and latency from about 24 to 105 ms at minute 26, then recovers. The internet node turns orange, then red, and back. TCP backs off, so the tunnel's throughput sags by up to a third. The Direct Connect is unaffected.
+- Minutes 40 to 46: the data VPC's attachment is deleted and re-created in a change. It reads **DOWN** and its traffic stops. What on-prem still sends to the VPC over Direct Connect is dropped at the TGW, so the TGW's no-route drops climb into the hundreds of thousands of packets a second, and the Direct Connect's traffic drops by the data VPC's share.
+
+The map can't show that a tunnel rides the internet beyond drawing it past the internet node: the brownout colors the node, not the tunnels. Nor does it mark which tunnel is the backup, so the failover shows only as the traffic moving from one tunnel to the other.
+
+---
+
 ## Tips that apply everywhere
 
 - **Template variables** (`$var`, `${var}`) are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries — build one panel that serves many sites.

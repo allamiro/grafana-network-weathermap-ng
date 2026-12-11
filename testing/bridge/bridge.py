@@ -13,12 +13,13 @@ and writes identical values to:
 One source of truth -> every datasource in sync, so the per-datasource demo
 dashboards render the same map from the same numbers.
 
-The optical demos' series (#468) go to a sink of their own in every backend,
-tagged with their scenario, so the WAN dashboards' "every series" queries
-read exactly what they did before:
+The optical demos' series (#468), and the network scenarios' (#557: the
+hybrid cloud), go to a sink of their own in every backend, tagged with their
+scenario, so the WAN dashboards' "every series" queries read exactly what
+they did before:
   - InfluxDB      measurement "wm_optical", tags "scenario" and "series"
   - Elasticsearch index wm-optical (@timestamp, scenario, series, value)
-  - Zabbix        one host per scenario: wm-pon, wm-dwdm
+  - Zabbix        one host per scenario: wm-pon, wm-dwdm, wm-cloud
   - PostgreSQL / MySQL table wm_optical (time, scenario, series, value)
   - Graphite      wm_optical;scenario=<scenario>;series=<name>
 """
@@ -84,6 +85,16 @@ OPTICAL = {
     "wm_dwdm_prefec_ber": ("dwdm", lambda l: f"BER {l.get('span','')} {l.get('direction','')}"),
     "wm_dwdm_q_db": ("dwdm", lambda l: f"Q {l.get('span','')} {l.get('direction','')}"),
     "wm_dwdm_span_status": ("dwdm", lambda l: f"LOS {l.get('span','')}"),
+    # The hybrid cloud (#557) shares the scenario sinks.
+    "wm_cloud_link_bps": ("cloud", lambda l: f"{l.get('link','')} {l.get('direction','')}"),
+    "wm_cloud_link_status": ("cloud", lambda l: f"LINK {l.get('link','')}"),
+    "wm_cloud_path_latency_ms": ("cloud", lambda l: f"LAT {l.get('link','')}"),
+    "wm_cloud_path_loss_pct": ("cloud", lambda l: f"LOSS {l.get('link','')}"),
+    "wm_cloud_path_jitter_ms": ("cloud", lambda l: f"JITTER {l.get('link','')}"),
+    "wm_cloud_bgp_prefixes": ("cloud", lambda l: f"PFX {l.get('link','')}"),
+    "wm_cloud_tgw_noroute_drops_pps": ("cloud", lambda l: f"NOROUTE {l.get('device','')}"),
+    "wm_cloud_nat_active_connections": ("cloud", lambda l: f"CONN {l.get('device','')}"),
+    "wm_cloud_nat_port_alloc_errors": ("cloud", lambda l: f"PORTERR {l.get('device','')}"),
 }
 OPTICAL_MEASUREMENT = "wm_optical"  # InfluxDB measurement, SQL table, Graphite name
 OPTICAL_INDEX = "wm-optical"  # Elasticsearch index

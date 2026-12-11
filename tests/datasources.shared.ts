@@ -7,11 +7,15 @@ import { Page } from '@playwright/test';
 // and generate-optical-datasource-dashboards.py) are named <dashboard>-<suffix>.
 export const SUFFIXES = ['influx', 'elastic', 'zabbix', 'postgres', 'mysql', 'graphite'];
 const OPTICAL = ['wm-fttx-pon', 'wm-optical-levels', 'wm-dwdm-ring'];
+// The network scenarios (#557): an animated map with a copy per data source,
+// and the same map with animation off (<dashboard>-static), on Prometheus.
+const SCENARIOS = ['wm-cloud-hybrid'];
 
 export const DASHBOARDS = [
   'wm-wan-utilization',
   ...SUFFIXES.map((s) => `wm-wan-${s}`),
-  ...OPTICAL.flatMap((d) => [d, ...SUFFIXES.map((s) => `${d}-${s}`)]),
+  ...[...OPTICAL, ...SCENARIOS].flatMap((d) => [d, ...SUFFIXES.map((s) => `${d}-${s}`)]),
+  ...SCENARIOS.map((d) => `${d}-static`),
   'wm-sfp-dom',
 ];
 

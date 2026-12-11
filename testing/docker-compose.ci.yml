@@ -1,12 +1,20 @@
 # Override for the data-source check (.github/workflows/datasources.yml):
 #   docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d --build
 # Carbon creates at most 50 new Graphite series a minute by default, so the
-# stack's ~450 series take about eleven minutes to appear in Graphite. The demo
+# stack's ~500 series take about twelve minutes to appear in Graphite. The demo
 # keeps that default (the Data Sources guide explains it); the check lifts the
 # limit so Graphite is ready as soon as the other backends.
+#
+# With the limit lifted, every series is new in the same few seconds, and
+# carbon registers their tags with graphite-web 100 at a time (TAG_BATCH_SIZE).
+# A batch that takes longer than carbon's 5-second timeout is dropped, and a
+# dropped series is only retried on some later update, which can take a long time:
+# it stays out of seriesByTag() and its links read n/a. Batches of 10 stay
+# inside the timeout: about 1 s each, 3.4 s at worst, on a busy machine where
+# batches of 100 timed out.
 services:
   graphite:
     entrypoint:
       - /bin/sh
       - -c
-      - "sed -i 's/^MAX_CREATES_PER_MINUTE = .*/MAX_CREATES_PER_MINUTE = inf/' /opt/graphite/conf/carbon.conf && exec /entrypoint"
+      - "sed -i -e 's/^MAX_CREATES_PER_MINUTE = .*/MAX_CREATES_PER_MINUTE = inf/' -e 's/^# TAG_BATCH_SIZE = .*/TAG_BATCH_SIZE = 10/' /opt/graphite/conf/carbon.conf && exec /entrypoint"
