@@ -2001,7 +2001,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // added is which link shows a focus ring: one id for the whole panel.
   const linkTooltipId = useId();
   const nodeTooltipId = useId();
-  const [focusRingLinkId, setFocusRingLinkId] = useState<string | null>(null);
+  // The link whose focus ring shows; with a side, only that half's.
+  const [focusRing, setFocusRing] = useState<{ linkId: string; side?: 'A' | 'Z' } | null>(null);
   // The handlers run in events, after commit; refreshing them after each
   // render keeps them reading this render's state without re-rendering the
   // memoized layer, which only ever sees the stable wrappers below.
@@ -2014,7 +2015,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           // Beside the node, as if the cursor were on its right edge.
           openNodeTooltip(target.node, r.right, r.top + r.height / 2);
         } else {
-          openLinkTooltip(target.link, 'A', r.left + r.width / 2, r.top + r.height / 2);
+          openLinkTooltip(target.link, target.side ?? 'A', r.left + r.width / 2, r.top + r.height / 2);
           // The ring is for keyboard focus only (:focus-visible), like the
           // node ring, which CSS draws.
           let keyboard = true;
@@ -2024,13 +2025,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             // A browser without :focus-visible: focus here can only come from
             // the keyboard, since the targets take no pointer events.
           }
-          setFocusRingLinkId(keyboard ? target.link.id : null);
+          setFocusRing(keyboard ? { linkId: target.link.id, side: target.side } : null);
         }
       },
       blur: () => {
         setHoveredLink(null as unknown as HoveredLink);
         setHoveredNode(null as unknown as HoveredNode);
-        setFocusRingLinkId(null);
+        setFocusRing(null);
       },
       escape: () => {
         const open = Boolean(hoveredLink || hoveredNode);
@@ -2047,8 +2048,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           openDashboardLink(node.dashboardLink, node.openInSameTab);
           return true;
         }
-        // A click opens the link of the half it lands on; the keyboard reaches
-        // the link once, so it opens A's link, or Z's when only Z has one.
+        // A click opens the link of the half it lands on. A half that is a
+        // stop of its own opens its side's link; a link reached once opens
+        // A's link, or Z's when only Z has one.
+        if (target.side) {
+          const own = target.link.sides[target.side].dashboardLink;
+          if (!own) {
+            return false;
+          }
+          openDashboardLink(own);
+          return true;
+        }
         const chain = linkChainFrom(target.link, links, tempNodes);
         const href = target.link.sides.A.dashboardLink || chain[chain.length - 1].sides.Z.dashboardLink;
         if (!href) {
@@ -2072,7 +2082,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // The target whose tooltip is open, so that tooltip describes it. Plain
   // strings, so the memoized layer re-renders only when they change.
   const describedKey = hoveredLink
-    ? `link:${hoveredLink.link.id}`
+    ? `link:${hoveredLink.link.id}:${hoveredLink.side}`
     : hoveredNode && hoveredNode.node.tooltipMetrics && hoveredNode.node.tooltipMetrics.length > 0
       ? `node:${hoveredNode.node.id}`
       : null;
@@ -2736,12 +2746,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             )}
           </g>
           <g transform={mapTransform} aria-hidden={isEditMode ? undefined : true}>
-            {!isEditMode && focusRingLinkId
+            {!isEditMode && focusRing
               ? (() => {
                   // Keyboard focus ring of the focused link (and the rest of
-                  // its VIA chain), under the lines so it outlines them.
-                  const chain = resolveLinkChain(wm.links, focusRingLinkId);
-                  const drawn = resolvedLinks.filter((d) => chain.has(d.id));
+                  // its VIA chain), under the lines so it outlines them. A
+                  // half that is a stop of its own rings only that half: Z's
+                  // is drawn on the chain's last segment alone.
+                  const chain = resolveLinkChain(wm.links, focusRing.linkId);
+                  const drawn = resolvedLinks.filter(
+                    (d) => chain.has(d.id) && (focusRing.side !== 'Z' || d.id === focusRing.linkId)
+                  );
                   if (drawn.length === 0) {
                     return null;
                   }
@@ -2753,7 +2767,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   );
                   return (
                     <LinkFocusRing
-                      paths={drawn.map((d) => d.pathPoints ?? [d.lineStartA, d.lineStartZ])}
+                      paths={drawn.map((d) =>
+                        focusRing.side === 'A'
+                          ? (d.pathPointsA ?? [d.lineStartA, d.lineEndA])
+                          : focusRing.side === 'Z'
+                            ? (d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ])
+                            : (d.pathPoints ?? [d.lineStartA, d.lineStartZ])
+                      )}
                       width={width}
                     />
                   );

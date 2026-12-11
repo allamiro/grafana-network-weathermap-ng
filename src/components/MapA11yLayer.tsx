@@ -21,7 +21,11 @@ import { A11Y_ONLY, linkName, nodeName } from '../a11y';
 // layer), so hovering the map, which re-renders the panel on every mouse
 // move, does not re-render it.
 
-export type A11yTarget = { kind: 'node'; node: DrawnNode } | { kind: 'link'; link: DrawnLink };
+export type A11yTarget =
+  | { kind: 'node'; node: DrawnNode }
+  // `side` is set when the link's two halves are stops of their own (see
+  // linkTargets); `link` is then the segment that half is drawn on.
+  | { kind: 'link'; link: DrawnLink; side?: 'A' | 'Z' };
 
 export interface A11yHandlers {
   // Focus landed on a target; `el` is its focus element, for positioning.
@@ -42,8 +46,9 @@ interface Props {
   wm: Weathermap;
   series: DataFrame[];
   scrubTimeMs: number | null;
-  // The target whose tooltip is open ("node:<id>" or "link:<id>") and the
-  // tooltip's element id, so the open tooltip describes its target.
+  // The target whose tooltip is open ("node:<id>", or "link:<id>:A" and
+  // "link:<id>:Z" for the side shown) and the tooltip's element id, so the
+  // open tooltip describes its target.
   describedKey: string | null;
   describedById: string | null;
   handlers: A11yHandlers;
@@ -60,9 +65,12 @@ interface NodeTarget {
 interface LinkTarget {
   key: string;
   link: DrawnLink;
+  side?: 'A' | 'Z';
   name: string;
   isLink: boolean;
   points: string;
+  // The open tooltips that describe this target (describedKey values).
+  describedBy: string[];
 }
 
 // Gap and ring as Grafana draws focus (getFocusStyles): 2px of canvas, then
@@ -143,6 +151,49 @@ const MapA11yLayerInner = ({
         const chain = linkChainFrom(link, links, nodes);
         const end = chain[chain.length - 1];
         const endsAtNode = !nodes[end.target.index]?.isConnection;
+        const twoWay = endsAtNode && !end.singleDirection;
+        const down = chain.some((l) => l.isDown);
+        const aHref = link.sides.A.dashboardLink;
+        const zHref = end.sides.Z.dashboardLink;
+        if (twoWay && aHref && zHref && aHref !== zHref) {
+          // A click opens the drill-down of the half it lands on. When the
+          // halves open different pages, each half is a stop of its own, A's
+          // direction first, so the keyboard reaches both, as the mouse does.
+          return [
+            {
+              key: `link:${link.id}:A`,
+              link,
+              side: 'A',
+              name: linkName({
+                from: link.source.label,
+                to: end.target.label,
+                aText: link.sides.A.currentText,
+                zText: undefined,
+                twoWay: false,
+                down,
+              }),
+              isLink: true,
+              points: toPoints(chain.flatMap((l) => l.pathPointsA ?? [l.lineStartA, l.lineEndA])),
+              describedBy: [`link:${link.id}:A`],
+            },
+            {
+              key: `link:${end.id}:Z`,
+              link: end,
+              side: 'Z',
+              name: linkName({
+                from: end.target.label,
+                to: link.source.label,
+                aText: end.sides.Z.currentText,
+                zText: undefined,
+                twoWay: false,
+                down,
+              }),
+              isLink: true,
+              points: toPoints(end.pathPointsZ ?? [end.lineStartZ, end.lineEndZ]),
+              describedBy: [`link:${end.id}:Z`],
+            },
+          ];
+        }
         return [
           {
             key: `link:${link.id}`,
@@ -152,11 +203,12 @@ const MapA11yLayerInner = ({
               to: end.target.label,
               aText: link.sides.A.currentText,
               zText: end.sides.Z.currentText,
-              twoWay: endsAtNode && !end.singleDirection,
-              down: chain.some((l) => l.isDown),
+              twoWay,
+              down,
             }),
-            isLink: link.sides.A.dashboardLink.length > 0 || end.sides.Z.dashboardLink.length > 0,
+            isLink: aHref.length > 0 || zHref.length > 0,
             points: toPoints(chain.flatMap((l) => l.pathPoints ?? [l.lineStartA, l.lineStartZ])),
+            describedBy: [`link:${link.id}:A`, `link:${link.id}:Z`],
           },
         ];
       }),
@@ -166,7 +218,7 @@ const MapA11yLayerInner = ({
   const targetByKey = useMemo(() => {
     const map = new Map<string, A11yTarget>();
     nodeTargets.forEach((t) => map.set(t.key, { kind: 'node', node: t.node }));
-    linkTargets.forEach((t) => map.set(t.key, { kind: 'link', link: t.link }));
+    linkTargets.forEach((t) => map.set(t.key, { kind: 'link', link: t.link, side: t.side }));
     return map;
   }, [nodeTargets, linkTargets]);
 
@@ -177,7 +229,8 @@ const MapA11yLayerInner = ({
     return found && target ? [target, found] : null;
   };
 
-  const describe = (key: string) => (describedKey === key && describedById ? describedById : undefined);
+  const describe = (keys: string[]) =>
+    describedKey && describedById && keys.includes(describedKey) ? describedById : undefined;
 
   return (
     <g
@@ -217,7 +270,7 @@ const MapA11yLayerInner = ({
           tabIndex={0}
           role={t.isLink ? 'link' : 'img'}
           aria-label={t.name}
-          aria-describedby={describe(t.key)}
+          aria-describedby={describe([t.key])}
           className={styles.nodeTarget}
         >
           <rect
@@ -249,7 +302,7 @@ const MapA11yLayerInner = ({
           tabIndex={0}
           role={t.isLink ? 'link' : 'img'}
           aria-label={t.name}
-          aria-describedby={describe(t.key)}
+          aria-describedby={describe(t.describedBy)}
           className={styles.linkTarget}
           points={t.points}
           fill="none"
