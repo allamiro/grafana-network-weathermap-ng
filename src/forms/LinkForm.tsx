@@ -10,7 +10,6 @@ import {
   InlineSwitch,
   Input,
   Select,
-  Slider,
   useStyles2,
   UnitPicker,
 } from '@grafana/ui';
@@ -18,6 +17,7 @@ import { SelectableValue, StandardEditorProps } from '@grafana/data';
 import { v4 as uuidv4 } from 'uuid';
 import { Weathermap, Node, Link, Anchor, LinkSide, LinkTooltipMetric, ValueMappingMode } from 'types';
 import { VALUE_DISPLAY_MODES, isValueMappingMode, valueDisplayModeLabel } from 'valueDisplayModes';
+import { EditorSlider } from './EditorSlider';
 import { FormDivider } from './FormDivider';
 import { buildQueryOptions, finiteOrFallback, parseOptionalFiniteNumber, sanitizeUrl, sanitizeWaypoints } from 'utils';
 
@@ -345,7 +345,7 @@ export const LinkForm = (props: Props) => {
                           ></Select>
                         </InlineField>
                         <InlineField grow label={`${sName} Label Offset %`} style={{ width: '100%' }}>
-                          <Slider
+                          <EditorSlider
                             min={0}
                             max={100}
                             value={side.labelOffset}
@@ -401,7 +401,7 @@ export const LinkForm = (props: Props) => {
                             'Slide the port label along the link axis. 0 keeps the default position; positive moves it toward the midpoint, negative toward the node.'
                           }
                         >
-                          <Slider
+                          <EditorSlider
                             min={-50}
                             max={50}
                             value={side.portLabelOffset ?? 0}
@@ -420,7 +420,7 @@ export const LinkForm = (props: Props) => {
                             'Move the port label perpendicular to the link line. 0 keeps the default distance; positive moves it further from the line, negative closer or across. Handy when a label overlaps the node icon.'
                           }
                         >
-                          <Slider
+                          <EditorSlider
                             min={-30}
                             max={60}
                             value={side.portLabelDistance ?? 0}
@@ -586,7 +586,7 @@ export const LinkForm = (props: Props) => {
                     'Rounds each waypoint bend with a curve of this radius (px). 0 keeps sharp corners. The radius is clamped so neighboring bends never overlap.'
                   }
                 >
-                  <Slider
+                  <EditorSlider
                     min={0}
                     max={40}
                     step={1}
@@ -651,7 +651,7 @@ export const LinkForm = (props: Props) => {
                   'Where along the A→Z line the two directional arrows meet. 50% is the midpoint (default); lower values move the junction toward the A side, higher toward the Z side.'
                 }
               >
-                <Slider
+                <EditorSlider
                   min={5}
                   max={95}
                   step={1}
@@ -665,7 +665,7 @@ export const LinkForm = (props: Props) => {
               </InlineField>
               <ControlledCollapse label="Stroke and Arrow">
                 <InlineField grow label="Link Stroke Width" className={styles.inlineField}>
-                  <Slider
+                  <EditorSlider
                     min={1}
                     max={30}
                     value={link.stroke}
@@ -682,7 +682,7 @@ export const LinkForm = (props: Props) => {
                 ) : (
                   <React.Fragment>
                     <InlineField grow label="Arrow Width" className={styles.inlineField}>
-                      <Slider
+                      <EditorSlider
                         min={0}
                         max={30}
                         value={link.arrows.width}
@@ -695,7 +695,7 @@ export const LinkForm = (props: Props) => {
                       />
                     </InlineField>
                     <InlineField grow label="Arrow Height" className={styles.inlineField}>
-                      <Slider
+                      <EditorSlider
                         min={0}
                         max={30}
                         value={link.arrows.height}
@@ -708,7 +708,7 @@ export const LinkForm = (props: Props) => {
                       />
                     </InlineField>
                     <InlineField grow label="Arrow Offset" className={styles.inlineField}>
-                      <Slider
+                      <EditorSlider
                         min={0}
                         max={10}
                         value={link.arrows.offset}
