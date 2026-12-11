@@ -890,8 +890,9 @@ export function getTimeField(frame: DataFrame): Field | undefined {
 /**
  * Resolve the value of a series at a specific point in time (timeline slider).
  * Uses a step-hold: returns the value of the most recent sample at or before
- * `timeMs`. Times are assumed ascending. Non-finite samples (null, NaN,
- * Infinity) are skipped (walking backwards to the previous valid one) and
+ * `timeMs`. Times are assumed ascending. Samples that are not readings (null,
+ * NaN, Infinity, text; see toReading) are skipped (walking backwards to the
+ * previous valid one), numeric strings and booleans count as numbers, and
  * negatives are clamped to 0, matching
  * the panel's throughput handling. Returns 0 when there is no usable value.
  */
@@ -906,8 +907,8 @@ export function valueAtTime(
 
 /**
  * Raw step-hold sample at a point in time: same walk as valueAtTime (most
- * recent valid sample at or before timeMs, non-finite samples skipped
- * backwards) but
+ * recent valid sample at or before timeMs, samples that are not readings
+ * skipped backwards; see toReading) but
  * without the throughput-specific negative clamp and 0 default. Used for
  * node status (#201), where negative values are legitimate mapping inputs
  * and "no usable sample" must stay distinguishable from a real 0.
@@ -947,9 +948,11 @@ export function sampleAtTime(
     idx = 0;
   }
 
+  // Samples are read as live values are (#564): numeric strings and booleans
+  // from untyped and legacy frames count as their number (toReading).
   for (let i = idx; i >= 0; i--) {
-    const v = values[i];
-    if (typeof v === 'number' && Number.isFinite(v)) {
+    const v = toReading(values[i]);
+    if (v !== undefined) {
       return v;
     }
   }

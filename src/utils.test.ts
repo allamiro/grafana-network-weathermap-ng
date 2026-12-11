@@ -550,6 +550,41 @@ describe('VIA helpers (addViaToLink / removeVia)', () => {
   });
 });
 
+// #564: the timeline reads samples the way live values do (#554), so numeric
+// strings and booleans from legacy frames count as their numbers, while text,
+// blanks and non-finite values are still skipped backwards.
+describe('sampleAtTime and valueAtTime read numeric strings and booleans (#564)', () => {
+  const times = [1000, 2000, 3000];
+  const legacy = (v: unknown[]) => v as unknown as number[];
+
+  test('numbers are unchanged (control)', () => {
+    expect(sampleAtTime(times, [-3, -7, 5], 2500)).toBe(-7);
+    expect(sampleAtTime(times, [4, null, NaN], 3500)).toBe(4);
+    expect(valueAtTime(times, [-3, -7, 5], 2500)).toBe(0);
+    expect(valueAtTime(times, [4, 9, 2], 2999)).toBe(9);
+  });
+
+  test('numeric strings read as their numbers, signed or clamped', () => {
+    expect(sampleAtTime(times, legacy(['-3', '-7', '5']), 2500)).toBe(-7);
+    expect(sampleAtTime(times, legacy(['-38', '-23', '-20']), 900, { strict: true })).toBeUndefined();
+    expect(sampleAtTime(times, legacy(['-38', '-23', '-20']), 1000, { strict: true })).toBe(-38);
+    expect(valueAtTime(times, legacy(['4', '9', '2']), 2999)).toBe(9);
+    expect(valueAtTime(times, legacy(['-3', '-7', '5']), 2500)).toBe(0);
+  });
+
+  test('booleans read as 1 and 0', () => {
+    expect(sampleAtTime(times, legacy([true, false, true]), 2500)).toBe(0);
+    expect(sampleAtTime(times, legacy([true, false, true]), 3500)).toBe(1);
+    expect(valueAtTime(times, legacy([false, true, false]), 2000)).toBe(1);
+  });
+
+  test('blank and non-numeric strings are skipped backwards, like null', () => {
+    expect(sampleAtTime(times, legacy(['4', '', 'n/a']), 3500)).toBe(4);
+    expect(sampleAtTime(times, legacy(['', ' ', 'down']), 3500)).toBeUndefined();
+    expect(valueAtTime(times, legacy(['', ' ', 'down']), 3500)).toBe(0);
+  });
+});
+
 // #201 follow-up: node status replays raw values — negatives are legitimate
 // status mapping inputs, and "no usable sample" must not collapse into 0.
 describe('sampleAtTime (raw step-hold, no clamping)', () => {
