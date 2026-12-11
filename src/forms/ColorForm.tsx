@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { css } from '@emotion/css';
-import { Button, Input, ColorPicker, Icon, useStyles2, RadioButtonGroup, UnitPicker } from '@grafana/ui';
+import { Button, Input, ColorPicker, IconButton, useStyles2, RadioButtonGroup, UnitPicker } from '@grafana/ui';
 import { GrafanaTheme2, SelectableValue, StandardEditorProps } from '@grafana/data';
 import { finiteOrFallback } from 'utils';
 import { Weathermap } from 'types';
@@ -20,9 +20,7 @@ export const ColorForm = (props: Props) => {
     // Immutable update (#225); blank input reports NaN — keep the previous
     // threshold instead of saving it (#200).
     const scale = value.scale.map((t, ti) =>
-      ti === currentIndex
-        ? { ...t, percent: finiteOrFallback(e.currentTarget.valueAsNumber, t.percent) }
-        : t
+      ti === currentIndex ? { ...t, percent: finiteOrFallback(e.currentTarget.valueAsNumber, t.percent) } : t
     );
     scale.sort((a, b) => a.percent - b.percent);
     onChange({ ...value, scale });
@@ -92,6 +90,12 @@ export const ColorForm = (props: Props) => {
   };
 
   const thresholdLabel = currentMode === 'value' ? 'Value' : '%';
+  // The delete button's name: which scale value it removes, as its box shows
+  // it ("Delete scale value 50%"), or none while the box is blank.
+  const deleteLabel = (percent: number) =>
+    Number.isFinite(percent)
+      ? `Delete scale value ${percent}${currentMode === 'value' ? '' : '%'}`
+      : 'Delete scale value';
 
   return (
     <React.Fragment>
@@ -159,7 +163,13 @@ export const ColorForm = (props: Props) => {
           suffix={
             <>
               <span className={styles.unitSuffix}>{thresholdLabel}</span>
-              <Icon className={styles.trashIcon} name="trash-alt" onClick={() => handleDeletePercent(i)} />
+              {/* A real button, so the keyboard reaches it and a screen
+                  reader names it; a bare <Icon onClick> was neither. */}
+              <IconButton
+                name="trash-alt"
+                aria-label={deleteLabel(editedPercents[i].percent)}
+                onClick={() => handleDeletePercent(i)}
+              />
             </>
           }
         />
@@ -203,13 +213,6 @@ const getStyles = (theme: GrafanaTheme2) => {
       padding: 0 ${theme.spacing(1)};
       &:last-child button {
         border: 1px solid ${theme.colors.border.medium} !important;
-      }
-    `,
-    trashIcon: css`
-      color: ${theme.colors.text.secondary};
-      cursor: pointer;
-      &:hover {
-        color: ${theme.colors.text.primary};
       }
     `,
     item: css`

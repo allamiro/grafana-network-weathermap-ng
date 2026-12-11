@@ -7,22 +7,6 @@ import { getData, theme } from '../testData';
 import { deepFreeze } from '../test/deepFreeze';
 import { richMap, sweepEditor } from '../test/editorSweep';
 
-// The shared react-inlinesvg mock (.config/jest/mocks) drops every prop but
-// src, so the threshold trash <Icon onClick> cannot be clicked in jsdom. Keep
-// the handler and mark the icon, so the sweep below drives it like a button.
-jest.mock('react-inlinesvg', () => {
-  const { createElement } = jest.requireActual('react');
-  return {
-    __esModule: true,
-    default: ({ src, onClick }: { src: string; onClick?: () => void }) =>
-      createElement('svg', {
-        'data-testid': src.replace(/(.+)\/(.+)\.svg$/, '$2'),
-        'data-clickable': onClick ? 'true' : undefined,
-        onClick,
-      }),
-  };
-});
-
 // Stateful harness: the editor only re-renders when onChange delivers a new
 // options object, which is exactly the behavior under test (#162).
 const Harness = ({ initial, onChangeSpy }: { initial: Weathermap; onChangeSpy: jest.Mock }) => {
@@ -178,6 +162,56 @@ test('threshold color change delivers a new weathermap (#233)', async () => {
   expect(spy).toHaveBeenCalledTimes(1);
   expect(spy.mock.calls[0][0]).not.toBe(initial);
   expect(spy.mock.calls[0][0].scale[0].color).toBe('#F2495C');
+});
+
+// Deleting a scale value was a bare 16 px <Icon onClick>: no role, no name,
+// and Tab never reached it. Each is now a button named after the value it
+// deletes.
+describe('the scale value delete buttons', () => {
+  const threeValues = () => {
+    const wm = getData(theme);
+    wm.scale = [
+      { percent: 0, color: '#73BF69' },
+      { percent: 50, color: '#C4162A' },
+      { percent: 80, color: '#F2495C' },
+    ];
+    return wm;
+  };
+  const deleteButtons = () =>
+    screen.getAllByRole('button', { name: /^Delete scale value/ }).map((b) => b.getAttribute('aria-label'));
+
+  test('each scale value has a button named after it, which deletes that value', () => {
+    const spy = jest.fn();
+    render(<Harness initial={threeValues()} onChangeSpy={spy} />);
+    expect(deleteButtons()).toEqual(['Delete scale value 0%', 'Delete scale value 50%', 'Delete scale value 80%']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete scale value 50%' }));
+    expect(spy.mock.calls[0][0].scale.map((t: { percent: number }) => t.percent)).toEqual([0, 80]);
+    expect(deleteButtons()).toEqual(['Delete scale value 0%', 'Delete scale value 80%']);
+  });
+
+  test('they are real buttons, so Tab reaches them and Enter or Space presses them', () => {
+    render(<Harness initial={threeValues()} onChangeSpy={jest.fn()} />);
+    const button = screen.getByRole('button', { name: 'Delete scale value 80%' });
+    expect(button.tagName).toBe('BUTTON');
+    expect(button).toHaveAttribute('type', 'button');
+    expect(button).not.toBeDisabled();
+    button.focus();
+    expect(button).toHaveFocus();
+  });
+
+  test('absolute value mode names the value without a percent sign', () => {
+    const wm = threeValues();
+    wm.settings.colorScaleMode = 'value';
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} />);
+    expect(deleteButtons()).toEqual(['Delete scale value 0', 'Delete scale value 50', 'Delete scale value 80']);
+  });
+
+  test('a blanked value still has a named button', () => {
+    render(<Harness initial={threeValues()} onChangeSpy={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText('Weathermap Threshold 50'), { target: { value: '' } });
+    expect(deleteButtons()).toEqual(['Delete scale value 0%', 'Delete scale value', 'Delete scale value 80%']);
+  });
 });
 
 // Every control in the form, driven once against a deep-frozen value: none may
