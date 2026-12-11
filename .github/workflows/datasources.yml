@@ -1,0 +1,112 @@
+name: Data-source demos
+
+# Brings up the whole demo stack in testing/ (Prometheus, the exporter,
+# InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL, Graphite and the bridge)
+# with Grafana and the built plugin, and checks that every data source's demo
+# dashboards render live values (tests/datasources.live.ts). A regression in
+# how one data source's frames are named or read shows up here even when the
+# others still work.
+#
+# Heavy (seven backends on one runner), so not on every PR: nightly, on demand
+# (Actions tab -> Data-source demos -> Run workflow), and on pull requests that
+# change the demo stack, the code that turns query results into link values,
+# or this check itself. Not a required check.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 3 * * *'
+  pull_request:
+    paths:
+      - 'testing/**'
+      - 'src/utils.ts'
+      - 'src/WeathermapPanel.tsx'
+      - 'src/valueDisplayModes.ts'
+      - 'tests/datasources.*'
+      - '.github/workflows/datasources.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: datasources-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  datasources:
+    name: Data-source demos
+    # Pinned like the E2E workflow: Playwright 1.58 can't install Chromium on
+    # Ubuntu 26.04, which ubuntu-latest moved to.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build plugin
+        run: npm run build
+
+      # docker-compose.ci.yml lifts carbon's limit on new Graphite series, so
+      # Graphite is ready as soon as the other backends (see the file).
+      - name: Start the demo stack
+        working-directory: testing
+        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d --build
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Wait for Grafana
+        run: |
+          for _ in $(seq 1 90); do
+            curl -fs http://127.0.0.1:3101/api/health > /dev/null && exit 0
+            sleep 2
+          done
+          echo "Grafana did not become healthy in time" >&2
+          exit 1
+
+      # Each dashboard polls until its data has arrived, so no fixed wait for
+      # the slower backends here.
+      # Playwright's own globalTimeout (14 min, tests/datasources.config.ts)
+      # ends a failing run first; this step limit is the backstop, so the job
+      # never times out before the log and upload steps below have run.
+      - name: Check every data source's demo dashboards
+        timeout-minutes: 16
+        env:
+          GRAFANA_URL: http://127.0.0.1:3101
+        run: npx playwright test -c tests/datasources.config.ts
+
+      - name: Collect the demo stack's logs
+        if: failure() || cancelled()
+        working-directory: testing
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml ps -a > compose-ps.txt 2>&1 || true
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml logs --no-color --timestamps > compose-logs.txt 2>&1 || true
+
+      - name: Upload the Playwright report and stack logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: datasource-demos-${{ github.run_id }}
+          path: |
+            playwright-report/
+            test-results/
+            testing/compose-ps.txt
+            testing/compose-logs.txt
+          retention-days: 14
+
+      - name: Stop the demo stack
+        if: always()
+        working-directory: testing
+        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml down -v
