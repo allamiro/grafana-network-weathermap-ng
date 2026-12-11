@@ -502,18 +502,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return { p1: v1, p2: v2 };
   }
 
-  const [nodes, setNodes] = useState(
+  const [nodesState, setNodes] = useState(
     wm
       ? wm.nodes.map((d, i) => {
           return generateDrawnNode(d, i, wm, interpolate);
         })
       : []
   );
+  // The drawn nodes and links this render draws. They are the state, except
+  // in the render that rebuilds them (below), which draws what it just built.
+  let nodes = nodesState;
 
   // To be used to calculate how many links we've drawn
   let tempNodes = nodes.slice();
 
-  const [links, setLinks] = useState(wm ? generateDrawnLinks(wm.links, new Map(), new Map()) : []);
+  const [linksState, setLinks] = useState(wm ? generateDrawnLinks(wm.links, new Map(), new Map()) : []);
+  let links = linksState;
 
   // Calculate aspect-ratio corrected drag positions
   function getScaledMousePos(pos: { x: number; y: number }): { x: number; y: number } {
@@ -959,23 +963,30 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // rendering (React's pattern for state that follows props), not in an
   // effect, so no frame is committed with nodes from the previous options.
   // The mount render already built them in useState above.
+  //
+  // This render goes on with the nodes it built, not the state it replaces:
+  // the links below are built from `nodes`, and each drawn link addresses its
+  // ends by index into that list. Links built from the old list and drawn
+  // against the new one (React re-runs the render with the new state) point
+  // one node off after a removed node, and past the end of the list for the
+  // last node, which crashed the panel on Remove Node.
   const [nodesBuiltFrom, setNodesBuiltFrom] = useState({ options, data });
   if (nodesBuiltFrom.options !== options || nodesBuiltFrom.data !== data) {
     setNodesBuiltFrom({ options, data });
     if (wm) {
-      setNodes(
-        wm.nodes.map((d, i) => {
-          return generateDrawnNode(d, i, wm, interpolate);
-        })
-      );
+      nodes = wm.nodes.map((d, i) => {
+        return generateDrawnNode(d, i, wm, interpolate);
+      });
+      setNodes(nodes);
     }
   }
 
   tempNodes = nodes.slice();
 
   // Rebuild the drawn links when the options, data, nodes or resolved values
-  // change, the same way. The mount render built them before any values were
-  // resolved, so the first pass always rebuilds.
+  // change, the same way, and draw them in this render too. The mount render
+  // built them before any values were resolved, so the first pass always
+  // rebuilds.
   const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap };
   const [linksBuiltFrom, setLinksBuiltFrom] = useState<typeof linkInputs | null>(null);
   if (
@@ -984,7 +995,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   ) {
     setLinksBuiltFrom(linkInputs);
     if (wm) {
-      setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode));
+      links = generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode);
+      setLinks(links);
     }
   }
 
