@@ -2,6 +2,82 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.7.2](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.7.2) (2026-12-10)
+
+Keyboard access, a ✕ badge on down nodes, per-metric Value Display Mode overrides, clearer down states and tooltip fixes, plus safer local demos and a dependency inventory for releases. No dashboard migration or new setting is needed. Saved maps keep their settings; the visible changes are described below.
+
+### Features
+
+* **Reach nodes and links from the keyboard** ([PR #509](https://github.com/allamiro/grafana-network-weathermap-ng/pull/509)):
+  * In view mode, Tab visits the nodes in saved order, then the links.
+  * Each one has an accessible name, such as "Core, up" or "Edge to Site, DOWN".
+  * Focus opens its tooltip, Escape dismisses it, and Enter or Space opens its drill-down link.
+  * A focus ring appears only for keyboard navigation. Mouse use and exported SVGs are unchanged.
+* **Down nodes have a shape cue as well as a colour** ([PR #513](https://github.com/allamiro/grafana-network-weathermap-ng/pull/513)). A small ✕ badge at a down node's top-right corner marks it down. Nodes that are up, or have no status query, look exactly as before.
+* **Per-metric Value Display Mode** ([PR #524](https://github.com/allamiro/grafana-network-weathermap-ng/pull/524)):
+  * **Overrides:** a link's or node's tooltip metrics and status query can each override the panel's Value Display Mode with Last, Average, Min, Max or 95th Percentile. Use this when a metric's worst reading is at the other end of the range, such as span loss (worst = Max) on an optical map shown at Min.
+  * **Default:** "Panel default" saves nothing, so existing maps are unchanged. Node status still reads the last sample by default.
+  * **While scrubbing the timeline:** every metric reads the sample at the selected time, whatever its mode.
+
+### Fixed
+
+* **Down links show their down state without traffic animation** ([PR #506](https://github.com/allamiro/grafana-network-weathermap-ng/pull/506)):
+  * A status query reporting down now shows DOWN labels, the dashed line and static ✕ badges even when traffic animation is off.
+  * Blinking is still an animation effect.
+  * Links without a status query are unchanged.
+* **The timeline no longer covers the corner timestamp** ([PR #505](https://github.com/allamiro/grafana-network-weathermap-ng/pull/505)). With the timeline on, the timestamp sits above it. With the timeline off, it doesn't move.
+* **Optical and one-sided links drop meaningless tooltip rows** ([PR #508](https://github.com/allamiro/grafana-network-weathermap-ng/pull/508)):
+  * Signed (dBm) links no longer show "Bandwidth 0 dBm" or "Throughput (%) n/a%".
+  * A link lists Bandwidth and Throughput (%) only for directions that have a bandwidth.
+  * Links with a bandwidth on both sides keep their exact text.
+* **Saved maps with no tooltip text colour get readable text** ([PR #514](https://github.com/allamiro/grafana-network-weathermap-ng/pull/514)):
+  * The text colour is worked out from the tooltip background when the map is drawn, and is never saved.
+  * Named, transparent and modern CSS background colours are handled.
+  * A text colour you saved yourself is kept.
+* **Tooltip graph grid lines follow the tooltip background** ([PR #522](https://github.com/allamiro/grafana-network-weathermap-ng/pull/522)). The grid followed the dashboard theme and could vanish, for example on a dark tooltip on a light dashboard. It is now a subtle stroke that contrasts with the tooltip itself.
+* **Labels are measured in the font they're drawn in** ([PR #521](https://github.com/allamiro/grafana-network-weathermap-ng/pull/521)):
+  * **The cause:** label widths were measured in Roboto, but drawn in sans-serif. Value pills, auto-width node boxes and the spacing between overlapping labels could be sized wrong.
+  * **The fix:** measurement now uses the drawn font family and size.
+  * **On saved maps:** some boxes and labels may shift by a few pixels.
+* **Older blink and flow effects respect reduced motion** ([PR #520](https://github.com/allamiro/grafana-network-weathermap-ng/pull/520)). They now follow the existing **Respect Reduced Motion** option, as the flow particles already did. The down colour and dashed line stay visible.
+* **A viewer's pan and zoom stay local** ([PR #510](https://github.com/allamiro/grafana-network-weathermap-ng/pull/510)). In view mode, panning and zooming no longer write the viewer's position into the dashboard or mark it as changed. Edit mode still saves the default view.
+* **SVG export keeps PNG, JPEG and Unicode icons** ([PR #511](https://github.com/allamiro/grafana-network-weathermap-ng/pull/511)):
+  * **Icon types:** PNG and JPEG icons used to be embedded as if they were SVG text, and Unicode SVGs could fail to embed. Each icon now keeps its real type and bytes.
+  * **Fetching:** each icon URL is fetched once per export.
+  * **Under a Grafana sub-path:** icons now resolve, where before they were left out of the export.
+  * **Background images:** a PNG or JPEG background is now embedded too, so such exports are larger.
+* **A broken VIA chain warns once** ([PR #512](https://github.com/allamiro/grafana-network-weathermap-ng/pull/512)). The console warning now appears once per node and direction instead of on every render and hover.
+* **Drill-down links to Grafana pages work under a Grafana sub-path** ([PR #515](https://github.com/allamiro/grafana-network-weathermap-ng/pull/515)):
+  * **Gets the sub-path:** links to Grafana pages, such as `/d/…`, `/explore` and `/a/…` (app plugins), get the configured sub-path. A link that already includes it isn't changed.
+  * **Opens exactly as saved:**
+    * any other path, such as `/netbox/…` for another app on the same host;
+    * absolute URLs;
+    * query-only and fragment-only links.
+
+### Security
+
+* **Local demo services listen on 127.0.0.1 only** ([PR #517](https://github.com/allamiro/grafana-network-weathermap-ng/pull/517)):
+  * The demo stack's published ports no longer listen on every network interface.
+  * Container-to-container networking and the port numbers are unchanged; Grafana is still on 3101.
+  * The Prometheus and Zabbix images are pinned to fixed versions.
+
+### Tests
+
+* **The accessibility test expects DOWN labels on a down link without animation** ([PR #525](https://github.com/allamiro/grafana-network-weathermap-ng/pull/525)). It had been written before #506 landed.
+
+### Documentation
+
+* **The saved map JSON is documented** ([PR #519](https://github.com/allamiro/grafana-network-weathermap-ng/pull/519)). The reference covers every saved field (version 14), with its defaults, and includes a complete example.
+
+### Chores
+
+* **Releases include a software bill of materials** ([PR #518](https://github.com/allamiro/grafana-network-weathermap-ng/pull/518)):
+  * A CycloneDX inventory generated from the lockfile is attached to each release, next to the signed zip and its checksums.
+  * It is generated last and can't fail a release.
+* **Stale files and tooling are removed** ([PR #516](https://github.com/allamiro/grafana-network-weathermap-ng/pull/516)):
+  * **Removed:** the unused CircleCI config, committed coverage output and the coverage-badge script, and a stray Python bytecode file.
+  * **Permissions:** the docs deploy's token permissions are limited to its deploy job.
+
 ## [1.7.1](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.7.1) (2026-12-10)
 
 Hardening and correctness fixes for larger installations: saved colours and sizes can no longer inject CSS, times follow the dashboard's time zone, repeated panels keep their own variables and colours, and a map saved by a newer plugin version is never converted back to an older format. No dashboard migration or new setting is needed. Existing maps render the same, apart from the fixes described below.
