@@ -10,8 +10,9 @@ The core services, enough for every Prometheus demo dashboard:
 
 The data-source services, for the per-data-source dashboards (see [Data-source dashboards](#data-source-dashboards)):
 
-- **Bridge** — Scrapes the exporter and writes the same samples, under the same series names, to every backend below
+- **Bridge** — Scrapes the exporter and writes the same samples, under the same series names, to every backend below, and serves them itself as a JSON and CSV API for the **Infinity** data source (inside the stack, `http://bridge:8090`)
 - **InfluxDB** 2.7 (`:8086`), **Elasticsearch** 8.14 (`:9200`), **Zabbix** 7.0 (server, web UI on `:8081`, its own PostgreSQL), **PostgreSQL** 16 (`:5432`), **MySQL** 8.0 (`:3306`) and **Graphite** 1.1 (graphite-web on `:8180`)
+- In the optional `extra` profile: **Loki** 3.7 (`:3100`), **VictoriaMetrics** 1.158 (`:8428`, scraping the exporter), **Mimir** 3.2 (`:9009`, fed by a Prometheus agent's remote write) and **InfluxDB 3** Core 3.12 (`:8181`, read with SQL)
 
 ## Prerequisites
 
@@ -27,8 +28,11 @@ npm run build
 ```bash
 cd testing
 docker compose up --build grafana prometheus exporter   # Prometheus dashboards only
-docker compose up --build                               # everything, including every data source
+docker compose up --build                               # every data source except the extra profile's
+docker compose --profile extra up --build               # everything: adds Loki, VictoriaMetrics, Mimir and InfluxDB 3
 ```
+
+Memory, measured on a running stack: about 2.8 GB without the `extra` profile (Elasticsearch alone takes about 1.4 GB). The `extra` profile adds 0.5–0.8 GB in its first hour (InfluxDB 3 60–300 MB, Loki and VictoriaMetrics about 150 MB each, Mimir about 100 MB, the Prometheus agent about 40 MB), so give Docker at least 6 GB for everything.
 
 All published ports bind to `127.0.0.1`, so the anonymous-Admin Grafana and
 unauthenticated demo backends are reachable only from this machine. Container-to-container
@@ -38,9 +42,10 @@ the demo's ports to your network.
 
 Grafana defaults to `12.4.0` in both Compose and standalone Docker builds;
 Prometheus is pinned to `v3.16.0`, both Zabbix images to `alpine-7.0.32`, and
-InfluxDB, Elasticsearch, both PostgreSQL databases, MySQL, Graphite, the
-exporter's and bridge's base images and the Zabbix data source plugin to fixed
-releases too (`src/demoStack.test.ts` checks them). Update fixed tags
+InfluxDB, Elasticsearch, both PostgreSQL databases, MySQL, Graphite, Loki,
+VictoriaMetrics, Mimir, InfluxDB 3, the exporter's and bridge's base images and
+the Zabbix and Infinity data source plugins to fixed releases too
+(`src/demoStack.test.ts` checks them). Update fixed tags
 deliberately when refreshing the demo. `GRAFANA_VERSION` still overrides the
 Grafana version as shown below.
 
@@ -54,6 +59,8 @@ docker compose up -d --no-deps --build bridge
 ```
 
 `--wait` holds until Graphite passes its health check. `--no-deps` skips the bridge's own wait for it, and if the bridge writes before graphite-web is up, some series stay missing from `seriesByTag()` for a long time.
+
+Naming a service of the `extra` profile starts it without `--profile`, for example `docker compose up -d --build grafana prometheus exporter loki`, then the bridge as above.
 
 To test against a specific Grafana version:
 
@@ -104,6 +111,10 @@ The same *WAN Demo — Utilization* map, once per data source. The bridge writes
 | **WAN Demo — Utilization (PostgreSQL)** | PostgreSQL | `SELECT "time", value, series AS metric FROM wm_metrics …` in Time series format |
 | **WAN Demo — Utilization (MySQL)** | MySQL | The same query with backtick identifiers |
 | **WAN Demo — Utilization (Graphite)** | Graphite | `aliasSub(aliasByTags(seriesByTag('name=wm'), 'series'), '__', ' ')` |
+| **WAN Demo — Utilization (Infinity JSON)** / **(Infinity CSV)** | Infinity | The bridge's `/api/v1/history` (or `history.csv`) with `scenario=wan`; typed columns, Time series format, value column titled `Value` |
+| **WAN Demo — Utilization (Loki)** | Loki (`extra`) | `avg_over_time({job="wm-bridge", scenario="wan"} \| logfmt \| unwrap value \| __error__="" [$__auto]) by (series)`, legend `{{series}}` |
+| **WAN Demo — Utilization (VictoriaMetrics)** / **(Mimir)** | Prometheus data source on VictoriaMetrics / Mimir (`extra`) | The Prometheus dashboard's queries, unchanged |
+| **WAN Demo — Utilization (InfluxDB 3 SQL)** | InfluxDB 3 (`extra`) | `SELECT $__dateBin(time) AS time, series, avg(value) AS "Value" FROM wm …` in Time series format; Min interval 5s, Max data points 300 |
 
 They are generated from the Prometheus dashboard by `scripts/generate-datasource-dashboards.py` (run it from `testing/`).
 
@@ -117,13 +128,15 @@ The optical demos have the same six copies: **FTTx Demo — PON access network (
 | PostgreSQL / MySQL | Table `wm_optical(time, scenario, series, value)` | The WAN query on `wm_optical` with `AND scenario = 'dwdm'` |
 | Graphite | `wm_optical;scenario=<scenario>;series=<name>` | `aliasSub(aliasByTags(seriesByTag('name=wm_optical', 'scenario=dwdm'), 'series'), '__', ' ')` |
 
+The data sources added in #556 (Infinity JSON and CSV, Loki, VictoriaMetrics, Mimir and InfluxDB 3) have a copy of the optical levels demo only, with their WAN copy's query on the `pon` scenario (VictoriaMetrics and Mimir keep the Prometheus queries).
+
 They are generated by `scripts/generate-optical-datasource-dashboards.py` (run it from `testing/` after the optical Prometheus generators).
 
 The **Data-source demos** workflow (`.github/workflows/datasources.yml`) starts this whole stack with the built plugin and opens every dashboard above with Playwright (`tests/datasources.live.ts`). It first waits (up to 7 minutes) for each data source's WAN demo to show every value, then gives each dashboard a short poll: it must render, show at least one non-zero value, have no link reading `n/a` (apart from an allow-list of links that are `n/a` on purpose, by name), and have no failing panel query. It runs nightly, on demand, and on pull requests that change `testing/`, the data-handling code or the check itself. To run it locally against your stack:
 
 ```bash
 npm run build
-(cd testing && docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d --build)
+(cd testing && docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile extra up -d --build)
 npx playwright install chromium
 npx playwright test -c tests/datasources.config.ts      # GRAFANA_URL=http://host:port for another Grafana
 ```

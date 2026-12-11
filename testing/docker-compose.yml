@@ -4,8 +4,9 @@ services:
       context: grafana
       args:
         GRAFANA_VERSION: ${GRAFANA_VERSION:-12.4.0}
-        # Zabbix datasource app for the multi-datasource demo (#256).
-        GF_INSTALL_PLUGINS: alexanderzobnin-zabbix-app 6.13.0
+        # Zabbix datasource app for the multi-datasource demo (#256) and the
+        # Infinity data source (#556), which reads the bridge's JSON/CSV API.
+        GF_INSTALL_PLUGINS: alexanderzobnin-zabbix-app 6.13.0,yesoreyeram-infinity-datasource 4.1.9
     ports:
       - 127.0.0.1:3101:3000
     volumes:
@@ -117,6 +118,12 @@ services:
   # (wm;series=<name>) over the plaintext protocol; Grafana reads graphite-web.
   graphite:
     image: graphiteapp/graphite-statsd:1.1.10-5
+    # Tags in Redis, which runs inside the container, instead of graphite-web's
+    # SQLite database. Carbon registers each batch of new series' tags with a
+    # 5 s timeout, and with SQLite a batch of 14 series could take longer: the
+    # registration failed, and those series stayed out of seriesByTag().
+    environment:
+      - REDIS_TAGDB=1
     ports:
       - 127.0.0.1:8180:80
     # Carbon registers each new series' tags with graphite-web (port 8080 in
@@ -128,6 +135,68 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+  # More data sources (#556), in the optional "extra" profile (they add up to
+  # about 1 GB to the stack): docker compose --profile extra up -d --build
+  # Loki: the bridge pushes one log line per sample; the dashboards read them
+  # back with LogQL metric queries.
+  loki:
+    image: grafana/loki:3.7.11
+    profiles: [extra]
+    command: -config.file=/etc/loki/wm.yml
+    volumes:
+      - ./loki/loki.yml:/etc/loki/wm.yml:ro
+    ports:
+      - 127.0.0.1:3100:3100
+  # VictoriaMetrics scrapes the exporter itself; Grafana reads it with the
+  # Prometheus data source.
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.158.0
+    profiles: [extra]
+    command:
+      - -promscrape.config=/etc/victoriametrics/scrape.yml
+      - -retentionPeriod=7d
+    volumes:
+      - ./victoriametrics/scrape.yml:/etc/victoriametrics/scrape.yml:ro
+    ports:
+      - 127.0.0.1:8428:8428
+  # Grafana Mimir in monolithic mode, fed by a Prometheus agent's remote write;
+  # Grafana reads it with the Prometheus data source.
+  mimir:
+    image: grafana/mimir:3.2.7
+    profiles: [extra]
+    command:
+      - -config.file=/etc/mimir/mimir.yml
+      - -target=all
+    volumes:
+      - ./mimir/mimir.yml:/etc/mimir/mimir.yml:ro
+    ports:
+      - 127.0.0.1:9009:9009
+  prometheus-agent:
+    image: prom/prometheus:v3.16.0
+    profiles: [extra]
+    command:
+      - --agent
+      - --config.file=/etc/prometheus/agent.yml
+      - --storage.agent.path=/prometheus
+    volumes:
+      - ./mimir/prometheus-agent.yml:/etc/prometheus/agent.yml:ro
+    depends_on:
+      - mimir
+  # InfluxDB 3 Core: the bridge writes the InfluxDB 2 line protocol to it, and
+  # Grafana's InfluxDB data source reads it with SQL.
+  influxdb3:
+    image: influxdb:3.12.3-core
+    profiles: [extra]
+    command:
+      - influxdb3
+      - serve
+      - --node-id=wm
+      - --object-store=file
+      - --data-dir=/var/lib/influxdb3/data
+      - --without-auth
+      - --disable-telemetry-upload
+    ports:
+      - 127.0.0.1:8181:8181
   bridge:
     build:
       context: bridge

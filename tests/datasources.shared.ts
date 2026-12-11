@@ -5,13 +5,21 @@ import { Page } from '@playwright/test';
 
 // The per-data-source copies (testing/scripts/generate-datasource-dashboards.py
 // and generate-optical-datasource-dashboards.py) are named <dashboard>-<suffix>.
-export const SUFFIXES = ['influx', 'elastic', 'zabbix', 'postgres', 'mysql', 'graphite'];
+// CORE: every demo dashboard has a copy for each of these data sources. A new
+// scenario dashboard's copies use this list, not SUFFIXES.
+export const CORE = ['influx', 'elastic', 'zabbix', 'postgres', 'mysql', 'graphite'];
+// EXTRA: the data sources added in #556 (in the stack's "extra" Compose
+// profile, and Infinity) have copies of the WAN and optical levels demos only.
+const EXTRA = ['infinity', 'infinity-csv', 'loki', 'victoriametrics', 'mimir', 'influxdb3'];
+// Every data source with a demo copy: the WAN copies and the readiness probes.
+export const SUFFIXES = [...CORE, ...EXTRA];
 const OPTICAL = ['wm-fttx-pon', 'wm-optical-levels', 'wm-dwdm-ring'];
+const copiesOf = (d: string) => (d === 'wm-optical-levels' ? SUFFIXES : CORE).map((s) => `${d}-${s}`);
 
 export const DASHBOARDS = [
   'wm-wan-utilization',
   ...SUFFIXES.map((s) => `wm-wan-${s}`),
-  ...OPTICAL.flatMap((d) => [d, ...SUFFIXES.map((s) => `${d}-${s}`)]),
+  ...OPTICAL.flatMap((d) => [d, ...copiesOf(d)]),
   'wm-sfp-dom',
 ];
 

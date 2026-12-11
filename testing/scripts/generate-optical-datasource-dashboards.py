@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Generate the per-datasource copies of the optical demo dashboards (#468):
 FTTx/PON, optical receive power levels and the DWDM ring, each on InfluxDB,
-Elasticsearch, Zabbix, PostgreSQL, MySQL and Graphite.
+Elasticsearch, Zabbix, PostgreSQL, MySQL and Graphite. The data sources added
+in #556 (Infinity JSON and CSV, Loki, VictoriaMetrics, Mimir and InfluxDB 3)
+get a copy of the optical levels demo.
 
 The same trick as the WAN copies (generate-datasource-dashboards.py): the
 bridge writes every optical sample under the display name the Prometheus
@@ -73,20 +75,79 @@ def graphite(scenario):
     return f"aliasSub(aliasByTags(seriesByTag('name=wm_optical', 'scenario={scenario}'), 'series'), '__', ' ')"
 
 
-# suffix, title, datasource uid, targets(scenario), extra panel settings
+def infinity(kind, scenario):
+    # The bridge's controller-style API (#556). Typed columns turn the epoch-ms
+    # number into the time field; the Time series format makes one wide frame
+    # with a `Value` field per series, which Grafana names by its label alone.
+    target = {
+        "refId": "A",
+        "datasource": {"uid": "infinity-wm"},
+        "type": kind,
+        "source": "url",
+        "parser": "backend",
+        "format": "timeseries",
+        "url": "http://bridge:8090/api/v1/history" + (".csv" if kind == "csv" else ""),
+        "url_options": {
+            "method": "GET",
+            "params": [
+                {"key": "scenario", "value": scenario},
+                {"key": "from", "value": "${__from}"},
+                {"key": "to", "value": "${__to}"},
+            ],
+        },
+        "columns": [
+            {"selector": "entry_time", "text": "time", "type": "timestamp_epoch"},
+            {"selector": "series", "text": "series", "type": "string"},
+            {"selector": "value", "text": "Value", "type": "number"},
+        ],
+    }
+    if kind == "json":
+        target["root_selector"] = "data"
+    return [target]
+
+
+def logql(scenario):
+    return (
+        f'avg_over_time({{job="wm-bridge", scenario="{scenario}"}} | logfmt | unwrap value'
+        ' | __error__="" [$__auto]) by (series)'
+    )
+
+
+def sql_influxdb3(scenario):
+    return (
+        'SELECT $__dateBin(time) AS time, series, avg(value) AS "Value"\n'
+        "FROM wm_optical\n"
+        f"WHERE $__timeFilter(time) AND scenario = '{scenario}'\n"
+        "GROUP BY 1, series\n"
+        "ORDER BY 1"
+    )
+
+
+def prometheus_compatible(ds_uid):
+    # VictoriaMetrics and Mimir answer PromQL through Grafana's Prometheus data
+    # source: the copy keeps the Prometheus queries and legends.
+    return lambda sc, panel: [{**t, "datasource": {"uid": ds_uid}} for t in panel["targets"]]
+
+
+# The demos the #556 data sources are copied to.
+OPTICAL_LEVELS = {"wm-optical-levels.json"}
+
+# suffix, title, datasource uid, targets(scenario, source panel), extra panel
+# settings, and the source dashboards to copy (None: every one).
 DATASOURCES = [
     (
         "influx",
         "InfluxDB",
         "influxdb-wm",
-        lambda sc: [{"refId": "A", "query": flux(sc), "datasource": {"uid": "influxdb-wm"}}],
+        lambda sc, panel: [{"refId": "A", "query": flux(sc), "datasource": {"uid": "influxdb-wm"}}],
         {"transformations": [{"id": "renameByRegex", "options": {"regex": "^value (.*)$", "renamePattern": "$1"}}]},
+        None,
     ),
     (
         "elastic",
         "Elasticsearch",
         "elastic-wm-optical",
-        lambda sc: [
+        lambda sc, panel: [
             {
                 "refId": "A",
                 "query": f"scenario:{sc}",
@@ -109,12 +170,13 @@ DATASOURCES = [
         # round step, which can almost double the bucket count: the DWDM ring
         # writes 117 series, and 117 x (2 x 250 + 1) ~= 59k.
         {"maxDataPoints": 250},
+        None,
     ),
     (
         "zabbix",
         "Zabbix",
         "zabbix-wm",
-        lambda sc: [
+        lambda sc, panel: [
             {
                 "refId": "A",
                 "datasource": {"uid": "zabbix-wm"},
@@ -134,31 +196,95 @@ DATASOURCES = [
             }
         ],
         {},
+        None,
     ),
     (
         "postgres",
         "PostgreSQL",
         "postgres-wm",
-        lambda sc: [
+        lambda sc, panel: [
             {"refId": "A", "rawSql": sql_pg(sc), "format": "time_series", "datasource": {"uid": "postgres-wm"}}
         ],
         {},
+        None,
     ),
     (
         "mysql",
         "MySQL",
         "mysql-wm",
-        lambda sc: [{"refId": "A", "rawSql": sql_my(sc), "format": "time_series", "datasource": {"uid": "mysql-wm"}}],
+        lambda sc, panel: [
+            {"refId": "A", "rawSql": sql_my(sc), "format": "time_series", "datasource": {"uid": "mysql-wm"}}
+        ],
         {},
+        None,
     ),
     (
         "graphite",
         "Graphite",
         "graphite-wm",
-        lambda sc: [
+        lambda sc, panel: [
             {"refId": "A", "target": graphite(sc), "textEditor": True, "datasource": {"uid": "graphite-wm"}}
         ],
         {},
+        None,
+    ),
+    # #556: the bridge's JSON and CSV API, read by the Infinity data source.
+    (
+        "infinity",
+        "Infinity JSON",
+        "infinity-wm",
+        lambda sc, panel: infinity("json", sc),
+        {},
+        OPTICAL_LEVELS,
+    ),
+    (
+        "infinity-csv",
+        "Infinity CSV",
+        "infinity-wm",
+        lambda sc, panel: infinity("csv", sc),
+        {},
+        OPTICAL_LEVELS,
+    ),
+    # Loki: the bridge's log lines, turned back into series by a metric query;
+    # the legend names each series, as Prometheus' does.
+    (
+        "loki",
+        "Loki",
+        "loki-wm",
+        lambda sc, panel: [
+            {
+                "refId": "A",
+                "datasource": {"uid": "loki-wm"},
+                "queryType": "range",
+                "expr": logql(sc),
+                "legendFormat": "{{series}}",
+            }
+        ],
+        {},
+        OPTICAL_LEVELS,
+    ),
+    ("victoriametrics", "VictoriaMetrics", "victoria-wm", prometheus_compatible("victoria-wm"), {}, OPTICAL_LEVELS),
+    ("mimir", "Mimir", "mimir-wm", prometheus_compatible("mimir-wm"), {}, OPTICAL_LEVELS),
+    # InfluxDB 3: SQL averaged into $__dateBin intervals. Below a 1 s interval
+    # Grafana writes `interval '0 second'` and the query returns nothing, so the
+    # panel's minimum interval is the bridge's 5 s; Max data points bounds the
+    # rows on long ranges.
+    (
+        "influxdb3",
+        "InfluxDB 3",
+        "influxdb3-wm",
+        lambda sc, panel: [
+            {
+                "refId": "A",
+                "datasource": {"uid": "influxdb3-wm"},
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": True,
+                "rawSql": sql_influxdb3(sc),
+            }
+        ],
+        {"maxDataPoints": 300, "interval": "5s"},
+        OPTICAL_LEVELS,
     ),
 ]
 
@@ -193,19 +319,23 @@ def apply_modes(wm, modes):
 
 for src, scenario in SOURCES:
     base = json.load(open(f"grafana/dashboards/{src}"))
-    for suffix, ds_title, ds_uid, targets, extra in DATASOURCES:
+    for suffix, ds_title, ds_uid, targets, extra, only in DATASOURCES:
+        if only is not None and src not in only:
+            continue
         d = copy.deepcopy(base)
         d["uid"] = f"{base['uid']}-{suffix}"
         # The data source first: the breadcrumb and the dashboard list cut long
         # titles at the end, where a trailing "(InfluxDB)" would disappear.
         d["title"] = f"{ds_title} · {base['title']}"
-        d["tags"] = [*base.get("tags", []), ds_title.lower()]
+        # One tag per data source: both Infinity copies share "infinity".
+        tag = "infinity" if ds_title.startswith("Infinity") else ds_title.lower().replace(" ", "")
+        d["tags"] = [*base.get("tags", []), tag]
         for p in d["panels"]:
             if "weathermap" not in p.get("type", ""):
                 continue
             apply_modes(p["options"]["weathermap"], over_time_modes(p))
             p["datasource"] = {"uid": ds_uid}
-            p["targets"] = targets(scenario)
+            p["targets"] = targets(scenario, p)
             p.update(copy.deepcopy(extra))
         name = f"{d['uid']}.json"
         with open(f"grafana/dashboards/{name}", "w") as f:

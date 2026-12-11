@@ -1,0 +1,8 @@
+# Loki (#556), in the stack's optional "extra" profile.
+apiVersion: 1
+datasources:
+  - name: Loki
+    uid: loki-wm
+    type: loki
+    access: proxy
+    url: http://loki:3100

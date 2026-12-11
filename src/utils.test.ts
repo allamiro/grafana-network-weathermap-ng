@@ -1,4 +1,4 @@
-import { FieldType, getValueFormat, toDataFrame } from '@grafana/data';
+import { DataFrame, FieldType, getValueFormat, toDataFrame } from '@grafana/data';
 import { defaultNodes, getData, legacyWeathermap, theme } from 'testData';
 import { DrawnNode, Threshold, Weathermap } from 'types';
 import {
@@ -728,6 +728,260 @@ describe('datasource frame shapes resolve (#253)', () => {
     expect(getValueField(frame).name).toBe('value');
     expect(getDataFrameName(frame, [frame])).toBe('core-a<->core-b/1 tx');
     expect(aggregateFieldValues(getValueField(frame).values, undefined)).toBe(42);
+  });
+});
+
+// #556: the frames the data sources added to the demo stack return, captured
+// from the live stack (testing/, "extra" profile) for the optical levels demo's
+// queries: the field names, types, labels and display-name config as Grafana
+// sent them, trimmed to two series and three rows. The values are the live
+// ones. Each test resolves the names the way the panel does (getValueSeries per
+// frame, every frame in context) and reads the last value the way a link does.
+describe('frame shapes of the #556 data sources resolve', () => {
+  const names = (frames: DataFrame[]) => frames.flatMap((f) => getValueSeries(f, frames).map((s) => s.name));
+  const lastSigned = (frames: DataFrame[], name: string) => {
+    for (const f of frames) {
+      const hit = getValueSeries(f, frames).find((s) => s.name === name);
+      if (hit) {
+        return aggregateFieldValues(hit.field.values, 'last', { preserveNegative: true });
+      }
+    }
+    return undefined;
+  };
+
+  // Infinity, JSON or CSV, backend parser, Time series format, with typed
+  // columns: entry_time (epoch-ms number in the API's JSON, text in its CSV) as
+  // timestamp_epoch, series as string, value as number named "Value". Both
+  // parsers returned this same frame: one wide frame named after the refId,
+  // with one Value field per series, labelled with it.
+  const infinityFrame = () =>
+    toDataFrame({
+      refId: 'A',
+      name: 'A',
+      meta: { type: 'timeseries-wide' },
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1797000380000, 1797000395000, 1797000410000] },
+        {
+          name: 'Value',
+          type: FieldType.number,
+          values: [-21.319948896138293, -21.335074860783273, -21.312994919950928],
+          labels: { series: 'RX CBU' },
+        },
+        {
+          name: 'Value',
+          type: FieldType.number,
+          values: [-11.323630827685989, -11.31426793362296, -11.282905163539594],
+          labels: { series: 'RX CURB' },
+        },
+      ],
+    });
+
+  test('Infinity JSON/CSV time series: each Value field binds by its series label alone', () => {
+    const frame = infinityFrame();
+    // A field named "Value" shows as its label value only, so the copied
+    // Prometheus bindings ("RX CBU") match with no transformation.
+    expect(names([frame])).toEqual(['RX CBU', 'RX CURB']);
+    expect(getTimeField(frame)?.name).toBe('time');
+    // Signed optical readings stay signed (#461).
+    expect(lastSigned([frame], 'RX CBU')).toBeCloseTo(-21.313, 3);
+  });
+
+  test('Infinity with two queries: each frame is named after its query, and every series gets the prefix', () => {
+    // A second Infinity query (refId B) in the same panel: the frame names
+    // differ, so Grafana prefixes every series with its frame name and the
+    // first query's bindings ("RX CBU") stop matching. The guide says so.
+    const second = infinityFrame();
+    second.refId = 'B';
+    second.name = 'B';
+    expect(names([infinityFrame(), second])).toEqual(['A RX CBU', 'A RX CURB', 'B RX CBU', 'B RX CURB']);
+  });
+
+  test('Infinity without column types: the epoch-ms number is the time axis (#364)', () => {
+    // The same JSON API in Table format with no columns: Infinity keeps the
+    // long rows and types entry_time as a plain number. The panel still finds
+    // it as the time axis (first numeric field), as for #364's table frame.
+    const frame = toDataFrame({
+      refId: 'A',
+      name: 'A',
+      meta: { type: 'numeric-long' },
+      fields: [
+        { name: 'entry_time', type: FieldType.number, values: [1797000410000, 1797000410000, 1797000410000] },
+        {
+          name: 'series',
+          type: FieldType.string,
+          values: ['splitter<->sbu tx', 'vip-ont<->vip rx', 'vip-ont<->vip tx'],
+        },
+        { name: 'value', type: FieldType.number, values: [134628591.91831306, 44159000.61480799, 148911992.76023632] },
+      ],
+    });
+    expect(getTimeField(frame)?.name).toBe('entry_time');
+  });
+
+  // Loki, a metric query with a legend: one frame per series, unnamed, with
+  // Time and Value fields; the legend lands in displayNameFromDS.
+  const lokiFrame = (labels: Record<string, string>, values: number[], displayNameFromDS: string) =>
+    toDataFrame({
+      refId: 'A',
+      meta: { type: 'timeseries-multi' },
+      fields: [
+        {
+          name: 'Time',
+          type: FieldType.time,
+          values: [1797000390000, 1797000405000, 1797000420000],
+          config: { interval: 15000 },
+        },
+        {
+          name: 'Value',
+          type: FieldType.number,
+          values,
+          labels,
+          config: { displayNameFromDS },
+        },
+      ],
+    });
+
+  test('Loki metric query: one frame per series, named by the legend', () => {
+    // avg_over_time({job="wm-bridge", scenario="pon"} | logfmt | unwrap value
+    //   | __error__="" [$__auto]) by (series), legend {{series}}
+    const frames = [
+      lokiFrame({ series: 'RX CBU' }, [-21.319948896138293, -21.335074860783273, -21.312994919950928], 'RX CBU'),
+      lokiFrame({ series: 'RX CURB' }, [-11.323630827685989, -11.31426793362296, -11.282905163539594], 'RX CURB'),
+    ];
+    expect(names(frames)).toEqual(['RX CBU', 'RX CURB']);
+    // Unwrapped values arrive as numbers, not the strings of Loki's JSON.
+    expect(frames[0].fields[1].type).toBe(FieldType.number);
+    expect(lastSigned(frames, 'RX CURB')).toBeCloseTo(-11.283, 3);
+  });
+
+  test('Loki without a legend: the display name is the label set', () => {
+    // The same query with the legend left empty: Grafana names each series
+    // {series="RX CBU"}, so bindings made for the legend's names miss.
+    const frames = [
+      lokiFrame(
+        { series: 'RX CBU' },
+        [-21.192721820665074, -21.24980686657167, -21.248659338616857],
+        '{series="RX CBU"}'
+      ),
+    ];
+    expect(names(frames)).toEqual(['{series="RX CBU"}']);
+  });
+
+  test('Loki count_over_time: the same shape, integer counts', () => {
+    // sum by (scenario) (count_over_time({job="wm-bridge"} [$__auto])), legend
+    // "LINES {{scenario}}": two bridge cycles fell into the first window.
+    const frames = [lokiFrame({ scenario: 'dwdm' }, [234, 117, 117], 'LINES dwdm')];
+    expect(names(frames)).toEqual(['LINES dwdm']);
+    expect(aggregateFieldValues(frames[0].fields[1].values, 'last')).toBe(117);
+  });
+
+  // VictoriaMetrics and Mimir through Grafana's Prometheus data source: the
+  // Prometheus shape, the value field named after the metric, the labels on
+  // it, and the legend in displayNameFromDS.
+  const promFrame = (onu: string, values: number[]) =>
+    toDataFrame({
+      refId: 'A',
+      meta: { type: 'timeseries-multi' },
+      fields: [
+        {
+          name: 'Time',
+          type: FieldType.time,
+          values: [1797000390000, 1797000405000, 1797000420000],
+          config: { interval: 15000 },
+        },
+        {
+          name: 'wm_pon_rx_dbm',
+          type: FieldType.number,
+          values,
+          labels: { __name__: 'wm_pon_rx_dbm', instance: 'exporter:8080', job: 'exporter', onu },
+          config: { displayNameFromDS: `RX ${onu}` },
+        },
+      ],
+    });
+
+  test('VictoriaMetrics: the Prometheus shape, values kept to 12 significant digits', () => {
+    // VictoriaMetrics repeats its last scrape at each 15 s step and stores
+    // values to 12 significant digits (Prometheus returned -21.3193855371xxxx).
+    const frames = [
+      promFrame('CBU', [-21.3193855371, -21.3193855371, -21.3193855371]),
+      promFrame('CURB', [-11.324619317486, -11.324619317486, -11.324619317486]),
+    ];
+    expect(names(frames)).toEqual(['RX CBU', 'RX CURB']);
+    expect(lastSigned(frames, 'RX CBU')).toBe(-21.3193855371);
+  });
+
+  test('Mimir: the Prometheus shape, full precision', () => {
+    const frames = [
+      promFrame('CBU', [-21.327496788941115, -21.336457291111326, -21.307181135656208]),
+      promFrame('CURB', [-11.327418697273544, -11.31792332626866, -11.276494127341653]),
+    ];
+    expect(names(frames)).toEqual(['RX CBU', 'RX CURB']);
+    expect(lastSigned(frames, 'RX CURB')).toBe(-11.276494127341653);
+  });
+
+  // InfluxDB 3 SQL in Time series format: Grafana pivots the long rows into
+  // one wide frame, unnamed, with a field per series labelled with it.
+  const influx3Frame = (valueName: string) =>
+    toDataFrame({
+      refId: 'A',
+      meta: { type: 'timeseries-wide' },
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1797000375000, 1797000390000, 1797000405000] },
+        {
+          name: valueName,
+          type: FieldType.number,
+          values: [-21.319948896138293, -21.335074860783273, -21.312994919950928],
+          labels: { series: 'RX CBU' },
+        },
+        {
+          name: valueName,
+          type: FieldType.number,
+          values: [-11.323630827685989, -11.31426793362296, -11.282905163539594],
+          labels: { series: 'RX CURB' },
+        },
+      ],
+    });
+
+  test('InfluxDB 3 SQL: avg(value) AS "Value" binds by the series label alone', () => {
+    // SELECT $__dateBin(time) AS time, series, avg(value) AS "Value" ...
+    //   GROUP BY 1, series ORDER BY 1
+    const frame = influx3Frame('Value');
+    expect(names([frame])).toEqual(['RX CBU', 'RX CURB']);
+    expect(lastSigned([frame], 'RX CBU')).toBeCloseTo(-21.313, 3);
+  });
+
+  test('InfluxDB 3 SQL during the DWDM fiber cut: a reading that stops ends in nulls in the wide frame', () => {
+    // Captured at the start of the cut (minute 20): the exporter stops
+    // publishing span loss while loss of signal (0) carries on. The shared time
+    // axis gives the stopped series trailing nulls, where Prometheus, Loki,
+    // VictoriaMetrics and Mimir end its frame instead. Infinity's wide frame
+    // looked the same. The link value reads the last loss before the cut.
+    const frame = toDataFrame({
+      refId: 'A',
+      meta: { type: 'timeseries-wide' },
+      fields: [
+        {
+          name: 'time',
+          type: FieldType.time,
+          values: [1797002355000, 1797002385000, 1797002400000, 1797002415000, 1797002430000],
+        },
+        { name: 'Value', type: FieldType.number, values: [1, 1, 0, 0, 0], labels: { series: 'LOS roadm-6<->roadm-1' } },
+        {
+          name: 'Value',
+          type: FieldType.number,
+          values: [15.475891012876472, 15.499519591001675, null, null, null],
+          labels: { series: 'LOSS roadm-6<->roadm-1 a-z' },
+        },
+      ],
+    });
+    expect(names([frame])).toEqual(['LOS roadm-6<->roadm-1', 'LOSS roadm-6<->roadm-1 a-z']);
+    expect(lastSigned([frame], 'LOSS roadm-6<->roadm-1 a-z')).toBe(15.499519591001675);
+    expect(lastSigned([frame], 'LOS roadm-6<->roadm-1')).toBe(0);
+  });
+
+  test('InfluxDB 3 SQL: any other value column name prefixes every series', () => {
+    // ... avg(value) AS value: the display names become "value RX CBU", like
+    // single-label Flux frames on InfluxDB 2.
+    expect(names([influx3Frame('value')])).toEqual(['value RX CBU', 'value RX CURB']);
   });
 });
 
