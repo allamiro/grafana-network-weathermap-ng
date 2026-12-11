@@ -1,0 +1,5330 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "graphTooltip": 0,
+  "links": [],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": [
+    "weathermap",
+    "demo",
+    "ix",
+    "bgp",
+    "scenario",
+    "animation",
+    "elasticsearch"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "",
+  "title": "Elasticsearch \u00b7 IX Demo \u2014 Peering edge with route servers, PNIs and transit",
+  "description": "Northwind (AS64500), a regional ISP, at an internet exchange: its core and two border routers, the IX switches and route servers, ten other members at their port speeds, two PNIs and two transit providers. Traffic links are colored by utilization; the four route-server BGP sessions are links labelled with prefixes and colored by max-prefix fullness, with the session state as the link status. One hour is one day. Every hour: GAMEHOST loses its port (minutes 12 to 17); a member leaks a full table through the route servers, Northwind max-prefix tears down all four sessions and its route-server traffic moves to transit (minutes 28 to 34); and at the evening peak METRO-ISP port runs full (minutes 49 to 57).",
+  "uid": "wm-ix-peering-elastic",
+  "version": 1,
+  "panels": [
+    {
+      "datasource": {
+        "uid": "elastic-wm-optical"
+      },
+      "gridPos": {
+        "h": 26,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "title": "IX peering edge: member ports, route-server sessions, PNIs and transit",
+      "type": "tamirsuliman-weathermap-panel",
+      "targets": [
+        {
+          "refId": "A",
+          "query": "scenario:ix",
+          "timeField": "@timestamp",
+          "datasource": {
+            "uid": "elastic-wm-optical"
+          },
+          "metrics": [
+            {
+              "id": "1",
+              "type": "avg",
+              "field": "value"
+            }
+          ],
+          "bucketAggs": [
+            {
+              "id": "2",
+              "type": "terms",
+              "field": "series.keyword",
+              "settings": {
+                "size": "300",
+                "order": "asc",
+                "orderBy": "_term",
+                "min_doc_count": "1"
+              }
+            },
+            {
+              "id": "3",
+              "type": "date_histogram",
+              "field": "@timestamp",
+              "settings": {
+                "interval": "auto"
+              }
+            }
+          ]
+        }
+      ],
+      "options": {
+        "weathermap": {
+          "version": 14,
+          "id": "wm-ix-peering",
+          "nodes": [
+            {
+              "id": "node-transit-a",
+              "position": [
+                105,
+                110
+              ],
+              "label": "TRANSIT-A AS64511",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                "name": "networking/cloud",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-nw-core",
+              "position": [
+                105,
+                420
+              ],
+              "label": "NW-CORE",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/layer-3-switch.svg",
+                "name": "cisco/layer-3-switch",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-transit-b",
+              "position": [
+                105,
+                720
+              ],
+              "label": "TRANSIT-B AS64512",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                "name": "networking/cloud",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-nw-br1",
+              "position": [
+                330,
+                250
+              ],
+              "label": "NW-BR1",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 7,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                "name": "cisco/router",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-nw-br2",
+              "position": [
+                330,
+                600
+              ],
+              "label": "NW-BR2",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 6,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                "name": "cisco/router",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-rs1",
+              "position": [
+                590,
+                370
+              ],
+              "label": "RS1",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 3,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/server.svg",
+                "name": "networking/server",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-rs2",
+              "position": [
+                590,
+                490
+              ],
+              "label": "RS2",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 3,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/server.svg",
+                "name": "networking/server",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-ix-sw-1",
+              "position": [
+                830,
+                250
+              ],
+              "label": "IX-SW-1",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 8,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                "name": "cisco/nexus-7000",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-ix-sw-2",
+              "position": [
+                830,
+                600
+              ],
+              "label": "IX-SW-2",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 8,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                "name": "cisco/nexus-7000",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-streamco",
+              "position": [
+                1150,
+                50
+              ],
+              "label": "STREAMCO AS64501",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 3,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/web-service.svg",
+                "name": "networking/web-service",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-cdn-edge",
+              "position": [
+                1150,
+                130
+              ],
+              "label": "CDN-EDGE AS64502",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/web-cluster.svg",
+                "name": "cisco/web-cluster",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-socialnet",
+              "position": [
+                1150,
+                210
+              ],
+              "label": "SOCIALNET AS64504",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/web-service.svg",
+                "name": "networking/web-service",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-hosting-one",
+              "position": [
+                1150,
+                290
+              ],
+              "label": "HOSTING-ONE AS64510",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/server.svg",
+                "name": "networking/server",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-uni-net",
+              "position": [
+                1150,
+                370
+              ],
+              "label": "UNI-NET AS64508",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/university.svg",
+                "name": "cisco/university",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-metro-isp",
+              "position": [
+                1150,
+                450
+              ],
+              "label": "METRO-ISP AS64506",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                "name": "cisco/router",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-mobile-one",
+              "position": [
+                1150,
+                530
+              ],
+              "label": "MOBILE-ONE AS64507",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/radio-tower.svg",
+                "name": "cisco/radio-tower",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-gamehost",
+              "position": [
+                1150,
+                610
+              ],
+              "label": "GAMEHOST AS64505",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/server.svg",
+                "name": "networking/server",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-anycast-dns",
+              "position": [
+                1150,
+                690
+              ],
+              "label": "ANYCAST-DNS AS64509",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/directory-server.svg",
+                "name": "cisco/directory-server",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-cloudnine",
+              "position": [
+                1150,
+                770
+              ],
+              "label": "CLOUDNINE AS64503",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                "name": "networking/cloud",
+                "size": {
+                  "width": 36,
+                  "height": 36
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            }
+          ],
+          "links": [
+            {
+              "id": "link-nw-core<->nw-br1",
+              "nodes": [
+                {
+                  "id": "node-nw-core",
+                  "position": [
+                    105,
+                    420
+                  ],
+                  "label": "NW-CORE",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/layer-3-switch.svg",
+                    "name": "cisco/layer-3-switch",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-nw-br1",
+                  "position": [
+                    330,
+                    250
+                  ],
+                  "label": "NW-BR1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 7,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 400000000000,
+                  "query": "nw-core<->nw-br1 a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to NW-BR1"
+                },
+                "Z": {
+                  "bandwidth": 400000000000,
+                  "query": "nw-core<->nw-br1 z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to NW-CORE"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK nw-core<->nw-br1",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true
+            },
+            {
+              "id": "link-nw-core<->nw-br2",
+              "nodes": [
+                {
+                  "id": "node-nw-core",
+                  "position": [
+                    105,
+                    420
+                  ],
+                  "label": "NW-CORE",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/layer-3-switch.svg",
+                    "name": "cisco/layer-3-switch",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-nw-br2",
+                  "position": [
+                    330,
+                    600
+                  ],
+                  "label": "NW-BR2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 6,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 400000000000,
+                  "query": "nw-core<->nw-br2 a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to NW-BR2"
+                },
+                "Z": {
+                  "bandwidth": 400000000000,
+                  "query": "nw-core<->nw-br2 z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to NW-CORE"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK nw-core<->nw-br2",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true
+            },
+            {
+              "id": "link-nw-br1<->transit-a",
+              "nodes": [
+                {
+                  "id": "node-nw-br1",
+                  "position": [
+                    330,
+                    250
+                  ],
+                  "label": "NW-BR1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 7,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-transit-a",
+                  "position": [
+                    105,
+                    110
+                  ],
+                  "label": "TRANSIT-A AS64511",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                    "name": "networking/cloud",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br1<->transit-a a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to TRANSIT-A",
+                  "portLabel": "et-0/0/2"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br1<->transit-a z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to NW-BR1"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK nw-br1<->transit-a",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true
+            },
+            {
+              "id": "link-nw-br2<->transit-b",
+              "nodes": [
+                {
+                  "id": "node-nw-br2",
+                  "position": [
+                    330,
+                    600
+                  ],
+                  "label": "NW-BR2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 6,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-transit-b",
+                  "position": [
+                    105,
+                    720
+                  ],
+                  "label": "TRANSIT-B AS64512",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                    "name": "networking/cloud",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br2<->transit-b a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to TRANSIT-B",
+                  "portLabel": "et-0/0/2"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br2<->transit-b z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to NW-BR2"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK nw-br2<->transit-b",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true
+            },
+            {
+              "id": "link-nw-br1<->ix-sw-1",
+              "nodes": [
+                {
+                  "id": "node-nw-br1",
+                  "position": [
+                    330,
+                    250
+                  ],
+                  "label": "NW-BR1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 7,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-ix-sw-1",
+                  "position": [
+                    830,
+                    250
+                  ],
+                  "label": "IX-SW-1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br1<->ix-sw-1 a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-1",
+                  "portLabel": "et-0/0/0"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br1<->ix-sw-1 z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to NW-BR1"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK nw-br1<->ix-sw-1",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Discards",
+                  "queryA": "DISC nw-br1<->ix-sw-1 a-z",
+                  "queryZ": "DISC nw-br1<->ix-sw-1 z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-nw-br2<->ix-sw-2",
+              "nodes": [
+                {
+                  "id": "node-nw-br2",
+                  "position": [
+                    330,
+                    600
+                  ],
+                  "label": "NW-BR2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 6,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-ix-sw-2",
+                  "position": [
+                    830,
+                    600
+                  ],
+                  "label": "IX-SW-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br2<->ix-sw-2 a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-2",
+                  "portLabel": "et-0/0/0"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br2<->ix-sw-2 z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to NW-BR2"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK nw-br2<->ix-sw-2",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Discards",
+                  "queryA": "DISC nw-br2<->ix-sw-2 a-z",
+                  "queryZ": "DISC nw-br2<->ix-sw-2 z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-ix-sw-1<->ix-sw-2",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-1",
+                  "position": [
+                    830,
+                    250
+                  ],
+                  "label": "IX-SW-1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-ix-sw-2",
+                  "position": [
+                    830,
+                    600
+                  ],
+                  "label": "IX-SW-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 400000000000,
+                  "query": "ix-sw-1<->ix-sw-2 a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-2",
+                  "portLabel": "4\u00d7100G"
+                },
+                "Z": {
+                  "bandwidth": 400000000000,
+                  "query": "ix-sw-1<->ix-sw-2 z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-1"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-1<->ix-sw-2",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true
+            },
+            {
+              "id": "link-ix-sw-1<->rs1",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-1",
+                  "position": [
+                    830,
+                    250
+                  ],
+                  "label": "IX-SW-1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-rs1",
+                  "position": [
+                    590,
+                    370
+                  ],
+                  "label": "RS1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/server.svg",
+                    "name": "networking/server",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 10000000000,
+                  "query": "ix-sw-1<->rs1 a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to RS1"
+                },
+                "Z": {
+                  "bandwidth": 10000000000,
+                  "query": "ix-sw-1<->rs1 z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-1"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-1<->rs1",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true
+            },
+            {
+              "id": "link-ix-sw-2<->rs2",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-2",
+                  "position": [
+                    830,
+                    600
+                  ],
+                  "label": "IX-SW-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-rs2",
+                  "position": [
+                    590,
+                    490
+                  ],
+                  "label": "RS2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/server.svg",
+                    "name": "networking/server",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 10000000000,
+                  "query": "ix-sw-2<->rs2 a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to RS2"
+                },
+                "Z": {
+                  "bandwidth": 10000000000,
+                  "query": "ix-sw-2<->rs2 z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-2"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-2<->rs2",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true
+            },
+            {
+              "id": "link-nw-br1<->streamco/1",
+              "nodes": [
+                {
+                  "id": "node-nw-br1",
+                  "position": [
+                    330,
+                    250
+                  ],
+                  "label": "NW-BR1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 7,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-streamco",
+                  "position": [
+                    1150,
+                    50
+                  ],
+                  "label": "STREAMCO AS64501",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/web-service.svg",
+                    "name": "networking/web-service",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br1<->streamco/1 a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to STREAMCO",
+                  "portLabel": "PNI-1",
+                  "portLabelOffset": 5
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br1<->streamco/1 z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to NW-BR1"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK nw-br1<->streamco/1",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "linkOffset": -13,
+              "waypoints": [
+                {
+                  "x": 390,
+                  "y": 22
+                },
+                {
+                  "x": 1060,
+                  "y": 22
+                }
+              ],
+              "cornerRadius": 28
+            },
+            {
+              "id": "link-nw-br1<->streamco/2",
+              "nodes": [
+                {
+                  "id": "node-nw-br1",
+                  "position": [
+                    330,
+                    250
+                  ],
+                  "label": "NW-BR1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 7,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-streamco",
+                  "position": [
+                    1150,
+                    50
+                  ],
+                  "label": "STREAMCO AS64501",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/web-service.svg",
+                    "name": "networking/web-service",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br1<->streamco/2 a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to STREAMCO",
+                  "portLabel": "PNI-2",
+                  "portLabelOffset": 5,
+                  "portLabelDistance": -22
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br1<->streamco/2 z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to NW-BR1"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK nw-br1<->streamco/2",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "linkOffset": 13,
+              "waypoints": [
+                {
+                  "x": 390,
+                  "y": 22
+                },
+                {
+                  "x": 1060,
+                  "y": 22
+                }
+              ],
+              "cornerRadius": 28
+            },
+            {
+              "id": "link-nw-br2<->cloudnine",
+              "nodes": [
+                {
+                  "id": "node-nw-br2",
+                  "position": [
+                    330,
+                    600
+                  ],
+                  "label": "NW-BR2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 6,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-cloudnine",
+                  "position": [
+                    1150,
+                    770
+                  ],
+                  "label": "CLOUDNINE AS64503",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                    "name": "networking/cloud",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br2<->cloudnine a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to CLOUDNINE",
+                  "portLabel": "PNI-3"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "nw-br2<->cloudnine z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to NW-BR2"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK nw-br2<->cloudnine",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "waypoints": [
+                {
+                  "x": 480,
+                  "y": 790
+                },
+                {
+                  "x": 1060,
+                  "y": 790
+                }
+              ],
+              "cornerRadius": 28
+            },
+            {
+              "id": "link-ix-sw-1<->streamco",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-1",
+                  "position": [
+                    830,
+                    250
+                  ],
+                  "label": "IX-SW-1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-streamco",
+                  "position": [
+                    1150,
+                    50
+                  ],
+                  "label": "STREAMCO AS64501",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/web-service.svg",
+                    "name": "networking/web-service",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 400000000000,
+                  "query": "ix-sw-1<->streamco a-z",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to STREAMCO"
+                },
+                "Z": {
+                  "bandwidth": 400000000000,
+                  "query": "ix-sw-1<->streamco z-a",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-1",
+                  "portLabel": "4\u00d7100G",
+                  "portLabelDistance": 4
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-1<->streamco",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Discards",
+                  "queryA": "DISC ix-sw-1<->streamco a-z",
+                  "queryZ": "DISC ix-sw-1<->streamco z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-ix-sw-1<->cdn-edge",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-1",
+                  "position": [
+                    830,
+                    250
+                  ],
+                  "label": "IX-SW-1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-cdn-edge",
+                  "position": [
+                    1150,
+                    130
+                  ],
+                  "label": "CDN-EDGE AS64502",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/web-cluster.svg",
+                    "name": "cisco/web-cluster",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 200000000000,
+                  "query": "ix-sw-1<->cdn-edge a-z",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to CDN-EDGE"
+                },
+                "Z": {
+                  "bandwidth": 200000000000,
+                  "query": "ix-sw-1<->cdn-edge z-a",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-1",
+                  "portLabel": "2\u00d7100G",
+                  "portLabelDistance": 4
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-1<->cdn-edge",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Discards",
+                  "queryA": "DISC ix-sw-1<->cdn-edge a-z",
+                  "queryZ": "DISC ix-sw-1<->cdn-edge z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-ix-sw-1<->socialnet",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-1",
+                  "position": [
+                    830,
+                    250
+                  ],
+                  "label": "IX-SW-1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-socialnet",
+                  "position": [
+                    1150,
+                    210
+                  ],
+                  "label": "SOCIALNET AS64504",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/web-service.svg",
+                    "name": "networking/web-service",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "ix-sw-1<->socialnet a-z",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to SOCIALNET"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "ix-sw-1<->socialnet z-a",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-1",
+                  "portLabel": "100G",
+                  "portLabelDistance": 4
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-1<->socialnet",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Discards",
+                  "queryA": "DISC ix-sw-1<->socialnet a-z",
+                  "queryZ": "DISC ix-sw-1<->socialnet z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-ix-sw-1<->hosting-one",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-1",
+                  "position": [
+                    830,
+                    250
+                  ],
+                  "label": "IX-SW-1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-hosting-one",
+                  "position": [
+                    1150,
+                    290
+                  ],
+                  "label": "HOSTING-ONE AS64510",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/server.svg",
+                    "name": "networking/server",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 40000000000,
+                  "query": "ix-sw-1<->hosting-one a-z",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to HOSTING-ONE"
+                },
+                "Z": {
+                  "bandwidth": 40000000000,
+                  "query": "ix-sw-1<->hosting-one z-a",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-1",
+                  "portLabel": "4\u00d710G",
+                  "portLabelDistance": 4
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-1<->hosting-one",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Discards",
+                  "queryA": "DISC ix-sw-1<->hosting-one a-z",
+                  "queryZ": "DISC ix-sw-1<->hosting-one z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-ix-sw-1<->uni-net",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-1",
+                  "position": [
+                    830,
+                    250
+                  ],
+                  "label": "IX-SW-1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-uni-net",
+                  "position": [
+                    1150,
+                    370
+                  ],
+                  "label": "UNI-NET AS64508",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/university.svg",
+                    "name": "cisco/university",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 10000000000,
+                  "query": "ix-sw-1<->uni-net a-z",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to UNI-NET"
+                },
+                "Z": {
+                  "bandwidth": 10000000000,
+                  "query": "ix-sw-1<->uni-net z-a",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-1",
+                  "portLabel": "10G",
+                  "portLabelDistance": 4
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-1<->uni-net",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Discards",
+                  "queryA": "DISC ix-sw-1<->uni-net a-z",
+                  "queryZ": "DISC ix-sw-1<->uni-net z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-ix-sw-2<->metro-isp",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-2",
+                  "position": [
+                    830,
+                    600
+                  ],
+                  "label": "IX-SW-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-metro-isp",
+                  "position": [
+                    1150,
+                    450
+                  ],
+                  "label": "METRO-ISP AS64506",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "ix-sw-2<->metro-isp a-z",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to METRO-ISP"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "ix-sw-2<->metro-isp z-a",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-2",
+                  "portLabel": "100G",
+                  "portLabelDistance": 4
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-2<->metro-isp",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Discards",
+                  "queryA": "DISC ix-sw-2<->metro-isp a-z",
+                  "queryZ": "DISC ix-sw-2<->metro-isp z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-ix-sw-2<->mobile-one",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-2",
+                  "position": [
+                    830,
+                    600
+                  ],
+                  "label": "IX-SW-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-mobile-one",
+                  "position": [
+                    1150,
+                    530
+                  ],
+                  "label": "MOBILE-ONE AS64507",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/radio-tower.svg",
+                    "name": "cisco/radio-tower",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "ix-sw-2<->mobile-one a-z",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to MOBILE-ONE"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "ix-sw-2<->mobile-one z-a",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-2",
+                  "portLabel": "100G",
+                  "portLabelDistance": 4
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-2<->mobile-one",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Discards",
+                  "queryA": "DISC ix-sw-2<->mobile-one a-z",
+                  "queryZ": "DISC ix-sw-2<->mobile-one z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-ix-sw-2<->gamehost",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-2",
+                  "position": [
+                    830,
+                    600
+                  ],
+                  "label": "IX-SW-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-gamehost",
+                  "position": [
+                    1150,
+                    610
+                  ],
+                  "label": "GAMEHOST AS64505",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/server.svg",
+                    "name": "networking/server",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 20000000000,
+                  "query": "ix-sw-2<->gamehost a-z",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to GAMEHOST"
+                },
+                "Z": {
+                  "bandwidth": 20000000000,
+                  "query": "ix-sw-2<->gamehost z-a",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-2",
+                  "portLabel": "2\u00d710G",
+                  "portLabelDistance": 4
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-2<->gamehost",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Discards",
+                  "queryA": "DISC ix-sw-2<->gamehost a-z",
+                  "queryZ": "DISC ix-sw-2<->gamehost z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-ix-sw-2<->anycast-dns",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-2",
+                  "position": [
+                    830,
+                    600
+                  ],
+                  "label": "IX-SW-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-anycast-dns",
+                  "position": [
+                    1150,
+                    690
+                  ],
+                  "label": "ANYCAST-DNS AS64509",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/directory-server.svg",
+                    "name": "cisco/directory-server",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 10000000000,
+                  "query": "ix-sw-2<->anycast-dns a-z",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to ANYCAST-DNS"
+                },
+                "Z": {
+                  "bandwidth": 10000000000,
+                  "query": "ix-sw-2<->anycast-dns z-a",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-2",
+                  "portLabel": "10G",
+                  "portLabelDistance": 4
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-2<->anycast-dns",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Discards",
+                  "queryA": "DISC ix-sw-2<->anycast-dns a-z",
+                  "queryZ": "DISC ix-sw-2<->anycast-dns z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-ix-sw-2<->cloudnine",
+              "nodes": [
+                {
+                  "id": "node-ix-sw-2",
+                  "position": [
+                    830,
+                    600
+                  ],
+                  "label": "IX-SW-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/nexus-7000.svg",
+                    "name": "cisco/nexus-7000",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-cloudnine",
+                  "position": [
+                    1150,
+                    770
+                  ],
+                  "label": "CLOUDNINE AS64503",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                    "name": "networking/cloud",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "ix-sw-2<->cloudnine a-z",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to CLOUDNINE"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "ix-sw-2<->cloudnine z-a",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to IX-SW-2",
+                  "portLabel": "100G",
+                  "portLabelDistance": 4
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK ix-sw-2<->cloudnine",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Discards",
+                  "queryA": "DISC ix-sw-2<->cloudnine a-z",
+                  "queryZ": "DISC ix-sw-2<->cloudnine z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-bgp-nw-br1<->rs1",
+              "nodes": [
+                {
+                  "id": "node-nw-br1",
+                  "position": [
+                    330,
+                    250
+                  ],
+                  "label": "NW-BR1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 7,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-rs1",
+                  "position": [
+                    590,
+                    370
+                  ],
+                  "label": "RS1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/server.svg",
+                    "name": "networking/server",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 5000,
+                  "query": "PFX nw-br1<->rs1 advertised",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "advertised"
+                },
+                "Z": {
+                  "bandwidth": 200000,
+                  "query": "PFX nw-br1<->rs1 received",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "received"
+                }
+              },
+              "units": "short",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 3,
+              "showThroughputPercentage": false,
+              "tooltipMetrics": [
+                {
+                  "label": "BGP state (6 = Established)",
+                  "queryA": "STATE nw-br1<->rs1",
+                  "units": "none"
+                }
+              ],
+              "statusQuery": "BGP nw-br1<->rs1",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "animation": "disabled"
+            },
+            {
+              "id": "link-bgp-nw-br1<->rs2",
+              "nodes": [
+                {
+                  "id": "node-nw-br1",
+                  "position": [
+                    330,
+                    250
+                  ],
+                  "label": "NW-BR1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 7,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-rs2",
+                  "position": [
+                    590,
+                    490
+                  ],
+                  "label": "RS2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/server.svg",
+                    "name": "networking/server",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 5000,
+                  "query": "PFX nw-br1<->rs2 advertised",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "advertised"
+                },
+                "Z": {
+                  "bandwidth": 200000,
+                  "query": "PFX nw-br1<->rs2 received",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "received"
+                }
+              },
+              "units": "short",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 3,
+              "showThroughputPercentage": false,
+              "tooltipMetrics": [
+                {
+                  "label": "BGP state (6 = Established)",
+                  "queryA": "STATE nw-br1<->rs2",
+                  "units": "none"
+                }
+              ],
+              "statusQuery": "BGP nw-br1<->rs2",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "animation": "disabled"
+            },
+            {
+              "id": "link-bgp-nw-br2<->rs1",
+              "nodes": [
+                {
+                  "id": "node-nw-br2",
+                  "position": [
+                    330,
+                    600
+                  ],
+                  "label": "NW-BR2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 6,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-rs1",
+                  "position": [
+                    590,
+                    370
+                  ],
+                  "label": "RS1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/server.svg",
+                    "name": "networking/server",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 5000,
+                  "query": "PFX nw-br2<->rs1 advertised",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "advertised"
+                },
+                "Z": {
+                  "bandwidth": 200000,
+                  "query": "PFX nw-br2<->rs1 received",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "received"
+                }
+              },
+              "units": "short",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 3,
+              "showThroughputPercentage": false,
+              "tooltipMetrics": [
+                {
+                  "label": "BGP state (6 = Established)",
+                  "queryA": "STATE nw-br2<->rs1",
+                  "units": "none"
+                }
+              ],
+              "statusQuery": "BGP nw-br2<->rs1",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "animation": "disabled"
+            },
+            {
+              "id": "link-bgp-nw-br2<->rs2",
+              "nodes": [
+                {
+                  "id": "node-nw-br2",
+                  "position": [
+                    330,
+                    600
+                  ],
+                  "label": "NW-BR2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 6,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-rs2",
+                  "position": [
+                    590,
+                    490
+                  ],
+                  "label": "RS2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/server.svg",
+                    "name": "networking/server",
+                    "size": {
+                      "width": 36,
+                      "height": 36
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 5000,
+                  "query": "PFX nw-br2<->rs2 advertised",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "advertised"
+                },
+                "Z": {
+                  "bandwidth": 200000,
+                  "query": "PFX nw-br2<->rs2 received",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "received"
+                }
+              },
+              "units": "short",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 3,
+              "showThroughputPercentage": false,
+              "tooltipMetrics": [
+                {
+                  "label": "BGP state (6 = Established)",
+                  "queryA": "STATE nw-br2<->rs2",
+                  "units": "none"
+                }
+              ],
+              "statusQuery": "BGP nw-br2<->rs2",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "animation": "disabled"
+            }
+          ],
+          "scale": [
+            {
+              "percent": 0,
+              "color": "#73BF69"
+            },
+            {
+              "percent": 40,
+              "color": "#FADE2A"
+            },
+            {
+              "percent": 60,
+              "color": "#FF9830"
+            },
+            {
+              "percent": 80,
+              "color": "#F2495C"
+            },
+            {
+              "percent": 95,
+              "color": "#C4162A"
+            }
+          ],
+          "settings": {
+            "link": {
+              "spacing": {
+                "horizontal": 10,
+                "vertical": 5
+              },
+              "stroke": {
+                "color": "rgba(204, 204, 220, 0.16)"
+              },
+              "label": {
+                "background": "#181b1f",
+                "border": "rgba(204, 204, 220, 0.25)",
+                "font": "rgb(204, 204, 220)"
+              },
+              "showAllWithPercentage": false,
+              "valueMappingMode": "last",
+              "defaultUnits": "bps",
+              "linkDecimals": 1,
+              "dynamicStroke": {
+                "enabled": false,
+                "minWidth": 1,
+                "maxWidth": 10
+              },
+              "flowAnimation": {
+                "enabled": false,
+                "speed": 2
+              },
+              "gradientColor": false,
+              "labelCollision": true,
+              "timeline": {
+                "enabled": true
+              }
+            },
+            "fontSizing": {
+              "node": 10,
+              "link": 8
+            },
+            "colorScaleMode": "percent",
+            "panel": {
+              "backgroundColor": "#111217",
+              "showTimestamp": true,
+              "panelSize": {
+                "width": 1260,
+                "height": 850
+              },
+              "zoomScale": 0,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "grid": {
+                "enabled": false,
+                "size": 10,
+                "guidesEnabled": false
+              }
+            },
+            "tooltip": {
+              "fontSize": 10,
+              "textColor": "white",
+              "backgroundColor": "black",
+              "inboundColor": "#00cf00",
+              "outboundColor": "#fade2a",
+              "scaleToBandwidth": true
+            },
+            "scale": {
+              "position": {
+                "x": 40,
+                "y": 8
+              },
+              "size": {
+                "width": 30,
+                "height": 130
+              },
+              "title": "Utilization",
+              "fontSizing": {
+                "title": 14,
+                "threshold": 11
+              }
+            },
+            "animation": {
+              "enabled": true,
+              "respectReducedMotion": true,
+              "maxAnimatedLinks": 100,
+              "pauseInEditMode": true
+            }
+          }
+        }
+      },
+      "maxDataPoints": 250
+    }
+  ]
+}

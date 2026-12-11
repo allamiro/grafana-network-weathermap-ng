@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Generate the per-datasource copies of the optical demo dashboards (#468):
-FTTx/PON, optical receive power levels and the DWDM ring, each on InfluxDB,
-Elasticsearch, Zabbix, PostgreSQL, MySQL and Graphite.
+"""Generate the per-datasource copies of the optical demo dashboards (#468),
+FTTx/PON, optical receive power levels and the DWDM ring, and of the internet exchange
+network scenario (#557), each on InfluxDB, Elasticsearch, Zabbix, PostgreSQL,
+MySQL and Graphite. A scenario's static dashboard gets no copies: it differs
+from the animated one only in the animation switch, which doesn't touch how a
+data source's series are read.
 
 The same trick as the WAN copies (generate-datasource-dashboards.py): the
 bridge writes every optical sample under the display name the Prometheus
@@ -33,6 +36,7 @@ SOURCES = [
     ("wm-fttx-pon.json", "pon"),
     ("wm-optical-levels.json", "pon"),
     ("wm-dwdm-ring.json", "dwdm"),
+    ("wm-ix-peering.json", "ix"),
 ]
 
 OVER_TIME = re.compile(r"^\s*(max|min)_over_time\(")

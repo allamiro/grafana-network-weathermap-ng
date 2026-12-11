@@ -128,6 +128,13 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+    # Keep the tag index in the Redis the image runs. The default SQLite index
+    # takes 50 to 400 ms to register a series on a busy machine, and carbon
+    # gives each batch of up to 100 series 5 seconds: a slow batch is dropped,
+    # and with it every series in it, for the same long time as above. Redis
+    # registers 100 in a fraction of a second.
+    environment:
+      - REDIS_TAGDB=1
   bridge:
     build:
       context: bridge

@@ -88,6 +88,7 @@ GRAFANA_VERSION=12.0.0 docker compose up --build
 | **DWDM Demo — Transport ring (span loss, OSNR, LOS)** | Six ROADMs in a ring with in-line amplifiers on the three longest hauls. Each span is colored and labelled by the worst per-channel receive power (dBm) at its far end over the window (Value Display Mode = Min), with the worst span loss, OSNR, pre-FEC BER and Q-factor in the tooltip and loss of signal as link status. ROADM-2 → ROADM-3 degrades in one fiber for 50 min of every hour (loss 17.5 → 28 dB); ROADM-6 ↔ ROADM-1 is cut for 3 min at minute 20 of every hour. Timeline slider on. |
 | **SFP DOM Demo — DC and campus optics (Rx margin, DOM alarms, LOS)** | Two core switches, three leaves on 10GBASE-SR, and campus/DR links on 10GBASE-LR, -ER and -ZR. Each link is colored and labelled by the worst receive margin at each end over the window (Rx power minus the optic's own DOM low-warning threshold, so one scale fits every optic), with Rx/Tx power, the DOM thresholds, laser bias and temperature in the tooltip. A link goes DOWN when either end falls below its DOM low-alarm threshold. Every hour: a dirty connector takes CORE-2 → BLDG-B below its warning threshold over 45 min, CORE-2 ↔ LEAF-3 loses signal for 2 min at minute 40, and LEAF-2's optics run hot after a fan failure. The LEAF-1/LEAF-2 DAC peer link has no DOM and reads n/a. Timeline slider on. |
 | **Wireless Demo — Microwave backhaul (RSL, SNR, rain fade)** | A fiber hub feeding five licensed microwave hops to cell sites (11, 15, 18 and 23 GHz, and an 80 GHz E-band hop). Each hop is colored and labelled by the worst received signal level (dBm) at each end over the window, with the worst SNR, adaptive modulation and air capacity and the highest ATPC transmit power in the tooltip, and loss of frame sync as link status. Every hour a rain cell crosses the south-east: the E-band hop SITE-C ↔ SITE-D steps down to QPSK and loses sync for about 2 min (minutes 10–20), HUB ↔ SITE-C is held by ATPC (12–22), and TOWER-1 ↔ SITE-B steps down to 256QAM (16–26). TOWER-1 ↔ SITE-E is misaligned and never gets past 256QAM. Timeline slider on. |
+| **IX Demo — Peering edge with route servers, PNIs and transit**, and the same map with traffic animation off, **(static)** | Northwind (AS64500), a regional ISP, at an internet exchange: its core and two border routers, the IX's switches and route servers RS1 and RS2, ten other members at their port speeds (10G to 400G), PNIs to STREAMCO (two parallel 100G links) and CLOUDNINE, and two transit providers. Traffic links are colored by utilization; Northwind's four route-server sessions are links labelled with prefixes each way and colored by how full the max-prefix limit is, with the session state as link status. One hour is one day. Every hour GAMEHOST's port goes down (minutes 12–17), a route leak trips max-prefix on all four sessions and Northwind's route-server traffic moves to transit (28–34), and METRO-ISP's port runs full at the evening peak (49–57). Timeline slider on. |
 | **WAN Demo — Layer Visibility** | The rack rear elevation deliberately over-labelled — port numbers on every jack, live throughput on every cable, interface names on both ends of every network run. Ships with every layer visible; Panel Options → **Layers** turns node, value, and port labels off and back on without deleting any of them. |
 | **WAN Demo — Port Label Positioning** | The WAN map with per-side **Port Label Offset %** (along the link axis) and **Port Label Distance** (perpendicular) set on every interface label, lifting each one clear of its node icon. |
 
@@ -107,13 +108,13 @@ The same *WAN Demo — Utilization* map, once per data source. The bridge writes
 
 They are generated from the Prometheus dashboard by `scripts/generate-datasource-dashboards.py` (run it from `testing/`).
 
-The optical demos have the same six copies: **FTTx Demo — PON access network (animated)**, **Optical Demo — Receive power levels (dBm)** and **DWDM Demo — Transport ring (span loss, OSNR, LOS)**, each titled with the data source first (`InfluxDB · `, `Elasticsearch · `, `Zabbix · `, `PostgreSQL · `, `MySQL · ` or `Graphite · `) and tagged with it. The bridge writes their series to a sink of their own in each backend, tagged with the scenario (`pon` or `dwdm`), so the WAN copies' queries above read exactly what they did before:
+The optical demos have the same six copies: **FTTx Demo — PON access network (animated)**, **Optical Demo — Receive power levels (dBm)** and **DWDM Demo — Transport ring (span loss, OSNR, LOS)**, each titled with the data source first (`InfluxDB · `, `Elasticsearch · `, `Zabbix · `, `PostgreSQL · `, `MySQL · ` or `Graphite · `) and tagged with it. So does **IX Demo — Peering edge with route servers, PNIs and transit**; its static twin is on Prometheus only. The bridge writes their series to a sink of their own in each backend, tagged with the scenario (`pon`, `dwdm` or `ix`), so the WAN copies' queries above read exactly what they did before:
 
 | Data source | Where the optical series are | Query |
 |---|---|---|
 | InfluxDB 2 (Flux) | Measurement `wm_optical`, tags `scenario` and `series` | Filter on both, `drop(columns: ["scenario"])`, plus the *Rename by regex* transformation |
 | Elasticsearch | Index `wm-optical` (data source *Elasticsearch (optical)*) | Lucene `scenario:dwdm`, then the WAN copy's terms and date histogram |
-| Zabbix | One host per scenario: `wm-pon`, `wm-dwdm` | Group `WM`, that host, item `/.*/` |
+| Zabbix | One host per scenario: `wm-pon`, `wm-dwdm`, `wm-ix` | Group `WM`, that host, item `/.*/` |
 | PostgreSQL / MySQL | Table `wm_optical(time, scenario, series, value)` | The WAN query on `wm_optical` with `AND scenario = 'dwdm'` |
 | Graphite | `wm_optical;scenario=<scenario>;series=<name>` | `aliasSub(aliasByTags(seriesByTag('name=wm_optical', 'scenario=dwdm'), 'series'), '__', ' ')` |
 
@@ -144,9 +145,10 @@ node testing/scripts/generate-optical-levels-demo.js       # optical receive pow
 node testing/scripts/generate-dwdm-demo.js                 # DWDM transport ring; run after the animated demo
 node testing/scripts/generate-sfp-dom-demo.js              # SFP DOM data-center and campus optics; run after the animated demo
 node testing/scripts/generate-wireless-backhaul-demo.js    # microwave backhaul with rain fade; run after the animated demo
+node testing/scripts/generate-ix-demo.js                 # internet exchange peering edge, animated and static; run after the animated demo
 python3 testing/scripts/generate-polyline-offset-demo.py   # polyline waypoints + Link Offset
 (cd testing && python3 scripts/generate-layers-demo.py)    # layer visibility (dense rack); run after the core WAN demos
-(cd testing && python3 scripts/generate-optical-datasource-dashboards.py)  # per-data-source copies of the optical demos; run after the FTTx, optical-levels and DWDM lines
+(cd testing && python3 scripts/generate-optical-datasource-dashboards.py)  # per-data-source copies of the optical and IX demos; run after the FTTx, optical-levels, DWDM and IX lines
 ```
 
 Run the polyline generators from `testing/` (they read and write paths relative

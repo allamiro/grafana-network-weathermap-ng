@@ -436,6 +436,42 @@ Many radio MIBs report the modulation as an enumeration (`qpsk(1)`, `qam16(2)`, 
 
 ---
 
+## 22. Internet exchange peering (route servers, PNIs, transit)
+
+**Goal:** one map of a network's peering edge at an internet exchange (IX): its border routers, the IX's switches and route servers, the other members' ports, its private interconnects (PNIs) and its transit. It shows how full each port is, which ports and BGP sessions are down, how close each route-server session is to its max-prefix limit, and where the traffic goes when peering fails, so a dead member port, lost route-server sessions and a congested port show at a glance.
+
+![IX peering demo](../img/use-cases/wm-ix-peering.png)
+
+At an IX, members connect a port to the exchange's switches and exchange routes over BGP: with most members through the IX's route servers (multilateral peering), with a few in sessions of their own (bilateral), and with the biggest over a PNI, a cross-connect of their own. What no peer offers comes from transit. Traffic follows the routes, so when sessions go down their traffic moves to transit. Many IXs publish their members' port traffic and port speeds to their members, so one map can show the exchange next to your own edge. BGP sessions are links too: see [BGP neighbor maps](bgp.md).
+
+1. Use `cisco/router` for your border routers, `cisco/nexus-7000` for the IX's switches, `networking/server` for the route servers, `networking/cloud` for transit providers and cloud members, and an icon per kind of member (`networking/web-service` and `cisco/web-cluster` for content and CDNs, `cisco/university` for a research network, `cisco/radio-tower` for a mobile operator). Put each member's ASN in its node label (`STREAMCO AS64501`). See the [Icon Reference](../icons.md).
+2. Draw every port as a link from the IX switch (**A**) to the member (**Z**). Bind **A Side Query** to the traffic the switch sends to the member and **Z Side Query** to what the member sends, set **Bandwidth** to the port speed, and put the speed in Z's **Port Label** (`4×100G`, `2×10G`). Name the sides `to STREAMCO` and `to IX-SW-1` with **Direction Label**. Add the port's discards each way as a **Tooltip Extra Metric** (`pps`).
+3. Draw your own IX ports, PNIs, transit and core links the same way. A PNI of two links needs a **Link Offset** each (`-13`, `13`). Both links' port labels sit on the same side of their link, so the second one lands on the first link; give it a negative **Port Label Distance** (`-22`) to put it on the outer side. A PNI that would cross the exchange can go round it through waypoints, as the demo's do (see [Polyline links](links.md)); where a link leaves its node through the icon, a small **Port Label Offset %** (`5`) moves its port label clear.
+4. Draw each of your route-server sessions as a link from your router (**A**) to the route server (**Z**): **A Side Query** = the prefixes you advertise, **Z Side Query** = the prefixes you receive, **Units** = `short`. Set Z's **Bandwidth** to your max-prefix limit for the session and A's to the route server's limit for you: the color then shows how close the session is to tearing down. Set the link's **Traffic Animation** to `Disabled`, since prefixes aren't traffic, and add the raw BGP state as a **Tooltip Extra Metric**.
+5. Give every link a **Status Query**: the port's operational status, or the session's state (`1` = Established). A link that is down reads **DOWN**, dashed, with ✕ badges; set **Down Color** off the utilization scale (the demo uses purple, `#8F3BB8`).
+6. Keep **Value Display Mode** = `Last`, turn on the **Timeline Slider** to replay an hour, and **Panel Options → Label Collision Avoidance**, since five ports meet at each switch.
+
+The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_ix_link_bps` | `{{link}} {{direction}}` | A/Z Side Query of ports, PNIs, transit and core links (`ix-sw-1<->streamco a-z`) |
+| `wm_ix_link_up` | `LINK {{link}}` | Status Query of those links |
+| `wm_ix_link_discards_pps` | `DISC {{link}} {{direction}}` | Tooltip: Discards |
+| `wm_ix_bgp_prefixes` | `PFX {{session}} {{direction}}` | A/Z Side Query of a session (`PFX nw-br1<->rs1 advertised`, `… received`) |
+| `wm_ix_bgp_up` | `BGP {{session}}` | Status Query of a session |
+| `wm_ix_bgp_state` | `STATE {{session}}` | Tooltip: BGP state |
+
+In production your own links come from SNMP or gNMI and your sessions from the router: `bgpPeerState` in the BGP4-MIB, or the OpenConfig BGP neighbor state and received-prefix counters over gNMI. The other members' port traffic comes from the IX's member portal or API, where it publishes it.
+
+**Demo:** *IX Demo — Peering edge with route servers, PNIs and transit*, and the same map with traffic animation off, *(static)*. Northwind (AS64500), a regional ISP, has two border routers behind its core: NW-BR1 with a 100G port on IX-SW-1, a 2×100G PNI to STREAMCO and 100G of transit from TRANSIT-A, and NW-BR2 with a 100G port on IX-SW-2, a 100G PNI to CLOUDNINE and 100G of transit from TRANSIT-B. Each border router has a session with both route servers, receiving about 112k prefixes against a max-prefix limit of 200k. Ten other members are on the exchange, at 10G to 400G: content networks mostly send, eyeball networks (METRO-ISP, MOBILE-ONE) mostly receive. Northwind peers bilaterally over the IX with METRO-ISP and MOBILE-ONE, and through the route servers with the rest. One hour is one day, busiest from 20:00 to 22:00. Every hour:
+
+- Minutes 12 to 17: GAMEHOST's 2×10G port goes down with a failed line card. Its link reads **DOWN**, and what Northwind exchanged with GAMEHOST moves to transit.
+- Minutes 28 to 34: a member leaks a full table to the route servers, which pass it on. Northwind's four route-server sessions turn red as the prefixes climb past 190k, and at minute 28.4 max-prefix tears them all down: they read **DOWN**. Northwind's IX ports drop to its two bilateral peers' traffic, both transit links fill, and the ports of the members it reached through the route servers dip. At minute 34 the IX has filtered the leak, the sessions come back, the full table loads again within half a minute and the traffic returns.
+- METRO-ISP's 100G port is too small for its evenings: it runs above 80 % (red) from about 18:00, and at the peak (about minutes 49 to 57) it can't take what the content networks send it. It runs at 98.5 % (dark red), and the tooltip shows the switch discarding what it can't send.
+
+---
+
 ## Tips that apply everywhere
 
 - **Template variables** (`$var`, `${var}`) are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries — build one panel that serves many sites.
