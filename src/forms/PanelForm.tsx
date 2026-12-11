@@ -13,8 +13,9 @@ import {
   useTheme2,
 } from '@grafana/ui';
 import { GrafanaTheme2, StandardEditorProps } from '@grafana/data';
-import { Weathermap, ValueMappingMode, LayerVisibility } from 'types';
+import { Weathermap, ValueMappingMode, LayerVisibility, MissingDataMode } from 'types';
 import { VALUE_DISPLAY_MODES } from 'valueDisplayModes';
+import { MISSING_DATA_MODES, panelMissingData } from 'missingData';
 import { v4 as uuidv4 } from 'uuid';
 import { FormDivider } from './FormDivider';
 import { EditorSlider } from './EditorSlider';
@@ -463,6 +464,41 @@ export const PanelForm = ({ value, onChange }: Props) => {
             }}
           />
         </InlineField>
+        <InlineField
+          grow
+          label={'Missing Data Shows As'}
+          tooltip={
+            'How a reading that is not there is drawn: the query failed, returned no series, or the series has no real sample in the time range. ' +
+            'Unknown: grey and short-dashed, "no data" on links and "?" on nodes. Down: a missing status is DOWN and a missing value takes the color of 0 (maps saved before 1.8.0). ' +
+            'Lowest threshold: a missing value takes the lowest threshold color and a missing status reads up. A link or node can override it.'
+          }
+        >
+          <Select
+            aria-label="Missing Data Shows As"
+            options={MISSING_DATA_MODES}
+            value={panelMissingData(value.settings.missingData)}
+            onChange={(selected) => {
+              onChange({
+                ...value,
+                settings: { ...value.settings, missingData: selected.value as MissingDataMode },
+              });
+            }}
+          />
+        </InlineField>
+        {value.settings.missingData === undefined && (
+          // Maps saved before the option read missing data as Down. One click
+          // moves them to Unknown; nothing changes until someone does.
+          <div className={styles.missingDataHint} data-testid="nwm-missing-data-hint">
+            <span>Saved before this option, so a failed or empty query shows as Down.</span>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => onChange({ ...value, settings: { ...value.settings, missingData: 'unknown' } })}
+            >
+              Use Unknown
+            </Button>
+          </div>
+        )}
         <InlineField
           grow
           label={'Timeline Slider'}
@@ -1320,6 +1356,14 @@ const getStyles = (theme: GrafanaTheme2) => {
     `,
     inlineRow: css`
       flex-flow: column;
+    `,
+    missingDataHint: css`
+      display: flex;
+      align-items: center;
+      gap: ${theme.spacing(1)};
+      margin: ${theme.spacing(0, 0, 1, 0)};
+      font-size: ${theme.typography.bodySmall.fontSize};
+      color: ${theme.colors.text.secondary};
     `,
   };
 };

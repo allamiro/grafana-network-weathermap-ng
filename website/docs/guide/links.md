@@ -158,10 +158,14 @@ The demo above ships as the `WAN Demo — Polyline Links + Link Offset` dashboar
 
 Give a link a **Status Query** so it can render as *down*:
 
-- When the status value is `0` or absent, the link uses a configurable **down color** and a **dashed** stroke.
+- When the status value is below `1`, the link uses a configurable **down color** and a **dashed** stroke.
 - Optional **blink** animation draws attention to down links.
 - While down, status rendering overrides gradient/flow-animation.
 - Both sides are labelled **DOWN** instead of a stale throughput, and three static **✕ badges** mark the link, with or without [traffic animation](animation.md#down-links). On an animated link they take the place of the moving dots.
+
+When the status has **no reading** (the query failed, returned no series, or the series is all `null`), the link follows **Missing Data Shows As**. With **Unknown** it is grey with a short `4 4` dash, has no ✕ badges and doesn't blink or animate; with **Down** (maps saved before 1.8.0) it is DOWN as above; with **Lowest threshold** it reads up. The same choice covers a side whose traffic query has no reading: **Unknown** draws that side grey and dashed with a **no data** label. A side with no query isn't missing data and keeps its `n/a`.
+
+**Missing Data Shows As** in the link's **Link Status** section overrides the panel's choice for this link; **Panel default** follows it. See [Missing data shows as](panel-options.md#missing-data-shows-as).
 
 ---
 

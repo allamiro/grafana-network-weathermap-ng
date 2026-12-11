@@ -68,6 +68,19 @@ export interface AreaSize {
 // dashboard time range.
 export type ValueMappingMode = 'last' | 'avg' | 'min' | 'max' | 'p95';
 
+// How a reading that isn't there is drawn (#568): a query error, no series,
+// or a bound series with no real sample for the moment shown.
+// - 'unknown': a third state, neither up nor down. Grey, short-dashed, "no
+//   data" on links and a "?" badge on nodes;
+// - 'down': the behaviour before the option existed. A missing status is
+//   DOWN and a missing value takes the color scale's color for 0;
+// - 'lowestThreshold': a missing value takes the lowest threshold's color and
+//   a missing status reads up.
+// Absent on the panel means 'down', so maps saved before the option render
+// as they always have; new maps save 'unknown'. Absent on a link or node
+// means the panel's.
+export type MissingDataMode = 'unknown' | 'down' | 'lowestThreshold';
+
 export enum Anchor {
   Center = 0,
   Top,
@@ -141,6 +154,9 @@ export interface Node {
   statusValueMappingMode?: ValueMappingMode;
   statusValueMappings?: NodeStatusValueMapping[];
   nodeStatusColorTarget?: 'border' | 'background' | 'both';
+  // Missing data shows as (#568), for this node's status only. Absent follows
+  // the panel's settings.missingData.
+  missingData?: MissingDataMode;
   // Per-node font overrides (#179): structural labels can stay small/muted
   // while important device names stand out. Fall back to the global
   // settings.fontSizing.node when unset.
@@ -210,6 +226,9 @@ export interface Link {
   statusValueMappingMode?: ValueMappingMode;
   statusDownColor?: string;
   statusBlink?: boolean;
+  // Missing data shows as (#568), for this link's values and status. Absent
+  // follows the panel's settings.missingData.
+  missingData?: MissingDataMode;
   // Render only the A->Z direction (#179): one full-length line, one arrow at
   // the Z end, and only the A-side value label. For flows that physically go
   // one way (power feeds, unidirectional replication).
@@ -257,6 +276,10 @@ export interface DrawnLinkSide extends LinkSide {
   currentBandwidthText: string;
   currentValueText: string;
   currentPercentageText: string;
+  // Set when this side's query is bound but has no reading and the link's
+  // Missing data shows as is not Down (#568): how the side is drawn. Absent
+  // otherwise, so Down maps keep exactly the side they always had.
+  missingAs?: 'unknown' | 'lowestThreshold';
 }
 export interface DrawnLink extends Link {
   sides: {
@@ -275,6 +298,9 @@ export interface DrawnLink extends Link {
   arrowCenterZ: Position;
   arrowPolygonZ: any;
   isDown: boolean;
+  // The status query is bound but has no reading, and the link's Missing data
+  // shows as is Unknown (#568). Never true together with isDown.
+  statusUnknown?: boolean;
   // Polyline geometry (#332). pathPoints is the full drawn path
   // [lineStartA, ...waypoints, lineStartZ]; the halves are the sub-paths each
   // direction renders (A: node -> its arrow end; Z: node -> its arrow end).
@@ -388,6 +414,9 @@ export interface WeathermapSettings {
   // Show/hide categories of map content without deleting any of it (#269).
   // Absent = every layer visible, so existing maps are unchanged.
   layers?: LayerVisibility;
+  // Missing data shows as (#568) for every link and node that doesn't set its
+  // own. Absent = 'down', the behaviour of maps saved before the option.
+  missingData?: MissingDataMode;
   // Optional built-in legend explaining status colors (#179), positioned in
   // panel percent coordinates like the utilization scale.
   statusLegend?: {

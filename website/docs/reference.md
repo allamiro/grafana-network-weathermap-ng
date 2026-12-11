@@ -23,7 +23,8 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 | - Horizontal | `number` | Padding to the left and right of the label |
 | - Vertical | `number` | Padding above and below the label |
 | **Status** |
-| - Query | `Query` | Query for the Node's status. 0 or null is DOWN, 1 or above is UP |
+| - Query | `Query` | Query for the Node's status. Below 1 is DOWN, 1 or above is UP; no reading follows Missing Data Shows As |
+| - Missing Data Shows As | `select` | Panel default, Unknown, Down or Lowest threshold, for a status with no reading |
 | - StatusDown Color | `picker` | The color to outline the node with when DOWN |
 | **Advanced:** |
 | - Constant Spacing | `boolean` | Use global link spacing values for this node |
@@ -51,6 +52,9 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 | **Options:** |
 | - Units | `Unit` | The units for this link's throughput and bandwidth queries, defaults to `bits/sec (IEC)` |
 | - Show Throughput as Percentage | `boolean` | Whether or not to show the throughput labels as percentages of bandwidth |
+| **Link Status:** |
+| - Status Query | `Query` | Below 1 is DOWN; no reading follows Missing Data Shows As |
+| - Missing Data Shows As | `select` | Panel default, Unknown, Down or Lowest threshold, for this link's values and status |
 | **Stroke and Arrow** |
 | - Stroke Width | `number` | Width of each link |
 | - Arrow Width | `number` | Distance from left vertex to right vertex of the arrow |
@@ -79,6 +83,7 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 | Field | Type | Description |
 |-------|------|-------------|
 | Toggle All as Percentage Throughput | `boolean` | Shows all link labels as percentages (but does not override individual link settings when turned off) |
+| Missing Data Shows As | `select` | Unknown, Down or Lowest threshold: how a failed query, no series or an all-null series is drawn. New maps: Unknown; maps saved before 1.8.0: Down |
 | Default Link Units | `Unit` | The default units used when no specific unit has yet been set on a link |
 | Base Color | `picker` | Link color displayed when no data is available |
 | Spacing Horizontal | `number` | Constant spacing used between links on `Top` or `Bottom` anchors |
@@ -205,12 +210,15 @@ The numeric `Anchor` enum is serialized as `0` = Center, `1` = Top,
 | `statusQuery?`             | string                   | Status series display name. Without it there is no query-driven node coloring. Live node status uses the latest sample; timeline mode uses the sample at the selected time. |
 | `statusValueMappings?`     | NodeStatusValueMapping[] | Each row has `value` (number) and `color` (CSS color string). The highest threshold at or below the status sample wins; below every threshold there is no mapped override.  |
 | `nodeStatusColorTarget?`   | string                   | `border` (default), `background` or `both`: where the resolved status color is applied.                                                                                     |
+| `missingData?`             | string                   | `unknown`, `down` or `lowestThreshold`: how this node's status shows no reading. Absent follows `settings.missingData`.                                                      |
 | `fontSize?`                | number                   | Node font size in pixels, falling back to `settings.fontSizing.node`. VIA labels use their connection-specific size.                                                        |
 | `fontBold?`                | boolean                  | Bold device text; absent/false keeps normal weight.                                                                                                                         |
 
-Without status mappings, a node status below `1`, a missing series or a missing
-sample uses `colors.statusDown`; a value of `1` or more keeps normal colors.
-Missing data still uses the down color when mappings are present.
+Without status mappings, a node status below `1` uses `colors.statusDown`; a
+value of `1` or more keeps normal colors. A status with no reading (a failed
+query, no series, or no real sample) follows `missingData`, with or without
+mappings: `down` uses `colors.statusDown` and the ✕ badge, `unknown` draws a
+grey dashed outline and a `?` badge, and `lowestThreshold` reads up.
 
 The `Icon` object has these saved fields:
 
@@ -236,9 +244,10 @@ The `Icon` object has these saved fields:
 | `linkOffset?`              | number                   | Perpendicular shift of the entire link, default `0`, useful for parallel links.                                                                                                                  |
 | `arrowMeetPercent?`        | number                   | Arrow meeting point along A→Z; default `50`, clamped to `5`–`95` for drawing.                                                                                                                    |
 | `tooltipMetrics?`          | LinkTooltipMetric[]      | Extra tooltip rows. Each has `label` (string), `queryA?`, `queryZ?` (series display names) and `units?` (Grafana unit ID; unset inherits the link units).                                        |
-| `statusQuery?`             | string                   | Link status series. Missing data or a resolved value below `1` means down; absent query means no status-driven down state.                                                                       |
+| `statusQuery?`             | string                   | Link status series. A resolved value below `1` means down; no reading follows `missingData`; absent query means no status-driven down state.                                                    |
 | `statusDownColor?`         | string                   | Down-link color, default `#d32f2f`.                                                                                                                                                              |
 | `statusBlink?`             | boolean                  | When true, a down link blinks, whether or not traffic animation is on, and the blink replaces the flow dash. Absent/false means no blink. Viewers who prefer reduced motion see a steady down state.                                                 |
+| `missingData?`             | string                   | `unknown`, `down` or `lowestThreshold`: how this link shows a value or status with no reading. Absent follows `settings.missingData`.                                                            |
 | `singleDirection?`         | boolean                  | Draw one full A→Z direction, its arrow and A-side value; default `false`.                                                                                                                        |
 | `animation?`               | string                   | `inherit` (default), `enabled` or `disabled`; overrides the panel's traffic-particle switch for this link.                                                                                       |
 | `waypoints?`               | Position[]               | Ordered bends from A to Z; absent/empty gives a straight link. Store unshifted `{x,y}` coordinates: `linkOffset` is applied only when drawing.                                                   |
@@ -278,7 +287,8 @@ independent circuits.
 | `scale`           | TrafficPanelSettings | Color legend placement and formatting below; distinct from the top-level `scale` color-stop array.                                                                                                                                                                    |
 | `animation?`      | object               | Traffic-particle defaults and pause/legend policy below; absent means disabled unless a link explicitly enables it.                                                                                                                                                   |
 | `layers?`         | LayerVisibility      | Optional `nodeLabels`, `valueLabels`, `portLabels` booleans. Each defaults to visible; hiding a layer does not remove its data or query bindings.                                                                                                                     |
-| `statusLegend?`   | object               | Optional status-color legend: `enabled` (boolean), `position` (Position in panel percent) and `items` (array). Each item has `color` and `label` strings and optional string `id`. Absent/disabled hides it. The editor starts one at `{x:1,y:1}` with up/down items. |
+| `statusLegend?`   | object               | Optional status-color legend: `enabled` (boolean), `position` (Position in panel percent) and `items` (array). Each item has `color` and `label` strings and optional string `id`. Absent/disabled hides it. The editor starts one at `{x:1,y:1}` with up/down items. An enabled legend adds an Unknown row while something on the map is unknown. |
+| `missingData?`    | string               | How a reading that isn't there is drawn: `unknown` (grey, `4 4` dash, "no data", `?` on nodes), `down` (a missing status is down, a missing value takes the color of 0) or `lowestThreshold` (the lowest threshold's color, status up). Absent means `down`, so maps saved before 1.8.0 render unchanged; the new-map editor saves `unknown`. Links and nodes can override it. |
 
 #### Global link settings: `settings.link`
 
@@ -391,6 +401,7 @@ Add device and link objects from an export to populate the empty map.
           "showAllWithPercentage": false,
           "valueMappingMode": "last"
         },
+        "missingData": "unknown",
         "fontSizing": { "node": 10, "link": 7 },
         "panel": {
           "backgroundColor": "#181b1f",
@@ -433,8 +444,8 @@ an older plugin to treat an unfamiliar format as current.
 Drawn geometry and readings are runtime state, not provisioning fields:
 `DrawnNode`'s `index`, `x`, `y`, `width`, `height`, `labelWidth`, `filledLinks`;
 `DrawnLink`'s `source`, `target`, `lineStartA/Z`, `lineEndA/Z`, `arrowCenterA/Z`,
-`arrowPolygonA/Z`, `isDown`, `pathPoints`, `pathPointsA/Z`, `pathOffset`; and
-`DrawnLinkSide`'s `currentValue`, `hasValue`, `currentText`, `currentBandwidthText`,
-`currentValueText`, `currentPercentageText`. Hover coordinates, frame IDs, tooltip
+`arrowPolygonA/Z`, `isDown`, `statusUnknown`, `pathPoints`, `pathPointsA/Z`,
+`pathOffset`; and `DrawnLinkSide`'s `currentValue`, `hasValue`, `missingAs`,
+`currentText`, `currentBandwidthText`, `currentValueText`, `currentPercentageText`. Hover coordinates, frame IDs, tooltip
 visibility and timeline scrub position are also not part of the saved model.
 Do not copy them into the map or use them to bind a query.

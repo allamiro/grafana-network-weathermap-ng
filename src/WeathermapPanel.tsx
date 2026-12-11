@@ -85,7 +85,21 @@ import {
   labelHitsBoxes,
   LabelHalf,
   Box,
+  nodeStatus,
+  realSampleTimes,
 } from 'utils';
+import {
+  DOWN_DASH,
+  failedRefIds,
+  isFailedFrame,
+  noDataText,
+  panelMissingData,
+  resolveMissingData,
+  StatusOptions,
+  UNKNOWN_DASH,
+  UNKNOWN_TEXT,
+  unknownColor,
+} from './missingData';
 import MapNode from './components/MapNode';
 import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
 import ColorScale from 'components/ColorScale';
@@ -119,6 +133,11 @@ function animationEligible(wm: Weathermap, link: Pick<Link, 'animation'>): boole
   const override = link.animation ?? 'inherit';
   return (wm.settings.animation?.enabled ?? false) ? override !== 'disabled' : override === 'enabled';
 }
+
+// Whether a bound series has a real reading for the moment shown (#568):
+// not from a failed query, and with a real sample. `strict` is the signed
+// link values' reading, where a scrubbed time before the first sample is none.
+type HasReading = (name: string, strict: boolean) => boolean;
 
 // Resolves one series with a per-metric Value Display Mode override.
 type ValueWithMode = (
@@ -461,10 +480,30 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return assignedColor;
   }
 
+  // Missing data (#568): the grey that unknown links and nodes are drawn in,
+  // read against the map's own background.
+  const unknownStroke = unknownColor(theme, wm?.settings?.panel?.backgroundColor);
+
+  // A half of a link drawn as unknown: its status has no reading, or its own
+  // side has none, on a link whose missing data shows as Unknown. DOWN wins.
+  const halfUnknown = (d: DrawnLink, side: 'A' | 'Z') =>
+    !d.isDown && (Boolean(d.statusUnknown) || d.sides[side].missingAs === 'unknown');
+
   // Color of one direction of a link. On signed maps a side with no reading
   // (missing series, all-null data, no sample yet at the scrubbed time) keeps
   // the plain link color, so it never looks like a real reading of 0 (#461).
+  // A side whose missing data shows as Unknown is grey, and as Lowest
+  // threshold takes the lowest threshold's color (#568).
   function getSideColor(side: DrawnLinkSide) {
+    if (side.missingAs === 'unknown') {
+      return unknownStroke;
+    }
+    if (side.missingAs === 'lowestThreshold') {
+      return (
+        sortThresholds(wm.scale)[0]?.color ??
+        getSolidFromAlphaColor(wm.settings.link.stroke.color, wm.settings.panel.backgroundColor)
+      );
+    }
     if (signedValues && !side.hasValue) {
       return getSolidFromAlphaColor(wm.settings.link.stroke.color, wm.settings.panel.backgroundColor);
     }
@@ -641,7 +680,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     linkList: Link[],
     frameMap: Map<string, number>,
     signedMap: Map<string, number | undefined>,
-    withMode?: ValueWithMode
+    withMode?: ValueWithMode,
+    hasReading?: HasReading
   ): DrawnLink[] {
     // Reset the per-anchor fill counters once per pass. Resetting inside
     // generateDrawnLink at index 0 was skipped whenever the first saved link
@@ -657,7 +697,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       };
     });
     return linkList.filter(isDrawableLink).flatMap((d, i) => {
-      const drawn = generateDrawnLink(d, i, frameMap, signedMap, withMode);
+      const drawn = generateDrawnLink(d, i, frameMap, signedMap, withMode, hasReading);
       return drawn ? [drawn] : [];
     });
   }
@@ -667,7 +707,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     i: number,
     frameMap: Map<string, number>,
     signedMap: Map<string, number | undefined>,
-    withMode?: ValueWithMode
+    withMode?: ValueWithMode,
+    hasReading?: HasReading
   ): DrawnLink | null {
     // Callers pass drawable links only; keep the guard so a partial saved
     // link (#392) can never reach the dereferences below.
@@ -697,6 +738,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       d.units ? d.units : wm.settings.link.defaultUnits ? wm.settings.link.defaultUnits : 'bps'
     );
     const linkDecimals = wm.settings.link.linkDecimals;
+    // Missing data shows as (#568): the link's own choice, else the panel's.
+    const missingData = resolveMissingData(d.missingData, panelMissingData(wm.settings.missingData));
 
     // Set the link's source and target node. A link referencing a node that no
     // longer exists (hand-edited JSON, partial provisioning) is skipped by the
@@ -750,9 +793,23 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         }
       }
 
+      // Missing data shows as (#568): a bound side with no reading is drawn
+      // as the link's choice says, not as a real reading of 0. Down keeps
+      // exactly the side it always had.
+      const sideQuery = toReturn.sides[side].query;
+      if (missingData !== 'down' && sideQuery && hasReading && !hasReading(sideQuery, signedValues)) {
+        toReturn.sides[side].currentValue = 0;
+        toReturn.sides[side].hasValue = false;
+        toReturn.sides[side].currentValueText = missingData === 'unknown' ? UNKNOWN_TEXT : 'n/a';
+        toReturn.sides[side].currentPercentageText = 'n/a%';
+        toReturn.sides[side].missingAs = missingData;
+      }
+
       // Display throughput % when necessary. A signed side with no reading
       // stays a plain "n/a" (#461) rather than the "n/a%" placeholder.
-      if (signedValues && !toReturn.sides[side].hasValue) {
+      if (toReturn.sides[side].missingAs === 'unknown') {
+        toReturn.sides[side].currentText = UNKNOWN_TEXT;
+      } else if (signedValues && !toReturn.sides[side].hasValue) {
         toReturn.sides[side].currentText = 'n/a';
       } else if (toReturn.showThroughputPercentage || wm.settings.link.showAllWithPercentage) {
         toReturn.sides[side].currentText = toReturn.sides[side].currentPercentageText;
@@ -867,7 +924,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         withMode && d.statusValueMappingMode
           ? withMode(d.statusQuery, d.statusValueMappingMode, false)
           : frameMap.get(d.statusQuery);
-      toReturn.isDown = sv === undefined || sv < 1;
+      // The same key the value above is read with.
+      if (missingData !== 'down' && hasReading && !hasReading(d.statusQuery, false)) {
+        // No reading (#568): Unknown, or up for Lowest threshold. Down falls
+        // through to the rule below, where no reading is down.
+        toReturn.isDown = false;
+        if (missingData === 'unknown') {
+          toReturn.statusUnknown = true;
+        }
+      } else {
+        toReturn.isDown = sv === undefined || sv < 1;
+      }
     } else {
       toReturn.isDown = false;
     }
@@ -901,17 +968,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // scrubbed, because a scrubbed value is the sample at that time in every
   // mode.
   const linkValueMappingMode = wm?.settings?.link?.valueMappingMode;
-  const { dataFrameMap, signedFrameMap, valueWithMode } = useMemo(() => {
+  const { dataFrameMap, signedFrameMap, valueWithMode, hasReading } = useMemo(() => {
     const mode = linkValueMappingMode;
     const values = new Map<string, number>();
     const rawValues = new Map<string, number | undefined>();
     const signedLinkValues = new Map<string, number | undefined>();
     const seriesValues = new Map<string, Array<number | null | undefined>>();
+    // Series whose query failed (#568): they hold no reading, except where
+    // missing data shows as Down, which reads them as it always has.
+    const failedNames = new Set<string>();
+    const failed = failedRefIds(data);
     const scrubbing = useTimeline && effectiveScrub !== null;
     data.series.forEach((frame) => {
       if (frame.fields.length < 2) {
         return;
       }
+      const frameFailed = isFailedFrame(frame, failed);
       try {
         // Wide frames carry one bindable series per value field (#260).
         for (const { name, field } of getValueSeries(frame, data.series)) {
@@ -942,6 +1014,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             rawValues.set(name, rawValue);
             signedLinkValues.set(name, signedValue);
             seriesValues.set(name, fieldValues);
+            if (frameFailed) {
+              failedNames.add(name);
+            }
           }
         }
       } catch (e) {
@@ -963,8 +1038,74 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ? aggregateFieldValues(series, override, { preserveNegative: true })
         : aggregateFieldValues(series, override);
     };
-    return { dataFrameMap: values, rawFrameMap: rawValues, signedFrameMap: signedLinkValues, valueWithMode };
+    // Every Value Display Mode has a value exactly when the series has a real
+    // sample, so the raw reading answers for all of them.
+    const hasReading: HasReading = (name, strict) =>
+      !failedNames.has(name) && (strict ? signedLinkValues.get(name) : rawValues.get(name)) !== undefined;
+    return {
+      dataFrameMap: values,
+      rawFrameMap: rawValues,
+      signedFrameMap: signedLinkValues,
+      valueWithMode,
+      hasReading,
+    };
   }, [data, linkValueMappingMode, useTimeline, effectiveScrub]);
+
+  // Missing data (#568): what node status needs besides the node and the
+  // data, shared by the drawn nodes, their accessible names and the legend.
+  const panelMissing = panelMissingData(wm?.settings?.missingData);
+  const statusOptions = useMemo<StatusOptions>(
+    () => ({ missingData: panelMissing, failedRefIds: failedRefIds(data) }),
+    [panelMissing, data]
+  );
+
+  // Whether anything on the map can be drawn as unknown. Maps that show
+  // missing data as Down (every map saved before the option) do none of the
+  // work below.
+  const canBeUnknown = useMemo(
+    () =>
+      panelMissing === 'unknown' ||
+      Boolean(wm?.links?.some((l) => l?.missingData === 'unknown')) ||
+      Boolean(wm?.nodes?.some((n) => n?.missingData === 'unknown')),
+    [panelMissing, wm]
+  );
+
+  // The tooltip of an unknown link or node says since when there has been no
+  // data (#568). The moment shown is the scrubbed time, or the range's end.
+  const momentShown = useTimeline && effectiveScrub !== null ? effectiveScrub : timeToMs;
+  const sampleTimes = useMemo(
+    () =>
+      canBeUnknown ? realSampleTimes(data.series, momentShown) : new Map<string, { last?: number; next?: number }>(),
+    [canBeUnknown, data.series, momentShown]
+  );
+  // The latest real sample of each binding in any response so far, so a data
+  // source that goes down while the map is open still says since when.
+  // Updated while rendering, as other state that follows props here is.
+  const [lastSeen, setLastSeen] = useState<{ series: unknown; times: Map<string, number> }>({
+    series: null,
+    times: new Map(),
+  });
+  if (canBeUnknown && lastSeen.series !== data.series) {
+    const times = new Map(lastSeen.times);
+    realSampleTimes(data.series, Infinity).forEach(({ last }, name) => {
+      if (last !== undefined && last > (times.get(name) ?? -Infinity)) {
+        times.set(name, last);
+      }
+    });
+    setLastSeen({ series: data.series, times });
+  }
+  const noDataSince = (name: string | undefined): string => {
+    const now = name ? sampleTimes.get(name) : undefined;
+    let last = now?.last;
+    const seen = name ? lastSeen.times.get(name) : undefined;
+    if (last === undefined && seen !== undefined && seen >= timeFromMs && seen <= momentShown) {
+      last = seen;
+    }
+    const day = (ms: number) => dateTimeFormat(ms, { timeZone, format: 'YYYY-MM-DD' });
+    return noDataText(last, now?.next, (ms) =>
+      dateTimeFormat(ms, { timeZone, format: day(ms) === day(momentShown) ? 'HH:mm' : 'YYYY-MM-DD HH:mm' })
+    );
+  };
 
   // Rebuild the drawn nodes when the options or data change. Done while
   // rendering (React's pattern for state that follows props), not in an
@@ -988,11 +1129,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
   tempNodes = nodes.slice();
 
+  // Whether a node's status is unknown (#568), for its tooltip and the
+  // legend. Worked out only where asked: for the node under the pointer, and
+  // for the legend only when it is on.
+  const nodeScrub = useTimeline ? effectiveScrub : null;
+  const nodeIsUnknown = (node: DrawnNode) =>
+    canBeUnknown && nodeStatus(node, data.series, nodeScrub, statusOptions).state === 'unknown';
+
   // Rebuild the drawn links when the options, data, nodes or resolved values
-  // change, the same way, and draw them in this render too. The mount render
-  // built them before any values were resolved, so the first pass always
-  // rebuilds.
-  const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap };
+  // (and which of them have a reading, #568) change, the same way, and draw
+  // them in this render too. The mount render built them before any values
+  // were resolved, so the first pass always rebuilds.
+  const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap, hasReading };
   const [linksBuiltFrom, setLinksBuiltFrom] = useState<typeof linkInputs | null>(null);
   if (
     !linksBuiltFrom ||
@@ -1000,7 +1148,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   ) {
     setLinksBuiltFrom(linkInputs);
     if (wm) {
-      links = generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode);
+      links = generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode, hasReading);
       setLinks(links);
     }
   }
@@ -1937,6 +2085,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   };
 
   const [hoveredNode, setHoveredNode] = useState(null as unknown as HoveredNode);
+  // A node has a tooltip when it has metrics, or when its status is unknown
+  // (#568): then the tooltip says since when there has been no data.
+  const hasNodeTooltip = (d: DrawnNode) => (d.tooltipMetrics?.length ?? 0) > 0 || nodeIsUnknown(d);
 
   const handleNodeHover = (d: DrawnNode, e: React.MouseEvent<SVGElement>) => {
     // Only show a tooltip when the node actually has metrics configured, and
@@ -1952,7 +2103,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Opens the node tooltip at a point in client coordinates: the cursor on
   // hover, the node itself on keyboard focus.
   const openNodeTooltip = (d: DrawnNode, clientX: number, clientY: number) => {
-    if (draggedNode || !d.tooltipMetrics || d.tooltipMetrics.length === 0) {
+    if (draggedNode || !hasNodeTooltip(d)) {
       setHoveredNode(null as unknown as HoveredNode);
       return;
     }
@@ -1971,6 +2122,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       return;
     }
     setHoveredNode(null as unknown as HoveredNode);
+  };
+
+  // The binding an unknown link's tooltip reports on (#568): its status query
+  // when that has no reading, else the hovered side's query, else the other
+  // side's. Null when nothing on the link is unknown.
+  const linkNoDataBinding = (hovered: HoveredLink): string | null => {
+    const d = hovered.link;
+    if (d.isDown) {
+      return null;
+    }
+    if (d.statusUnknown && d.statusQuery) {
+      return d.statusQuery;
+    }
+    const other: 'A' | 'Z' = hovered.side === 'A' ? 'Z' : 'A';
+    const side = [hovered.side, other].find((s) => d.sides[s].missingAs === 'unknown');
+    return side ? (d.sides[side].query ?? null) : null;
   };
 
   // Resolve the tooltip label for a given link side, preferring an explicit
@@ -2073,7 +2240,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // strings, so the memoized layer re-renders only when they change.
   const describedKey = hoveredLink
     ? `link:${hoveredLink.link.id}`
-    : hoveredNode && hoveredNode.node.tooltipMetrics && hoveredNode.node.tooltipMetrics.length > 0
+    : hoveredNode && hasNodeTooltip(hoveredNode.node)
       ? `node:${hoveredNode.node.id}`
       : null;
   const describedById = hoveredLink ? linkTooltipId : describedKey ? nodeTooltipId : null;
@@ -2137,6 +2304,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   })();
 
   if (wm) {
+    // Whether anything drawn is unknown (#568): the status legend gains its
+    // Unknown row only then.
+    const mapHasUnknown =
+      Boolean(wm.settings.statusLegend?.enabled) &&
+      canBeUnknown &&
+      (resolvedLinks.some((d) => d.nodes[0].id !== d.nodes[1].id && (halfUnknown(d, 'A') || halfUnknown(d, 'Z'))) ||
+        nodes.some((n) => !n.isConnection && n.label !== undefined && nodeIsUnknown(n)));
     const reducedMotion =
       (wm.settings.animation?.respectReducedMotion ?? true) &&
       typeof window.matchMedia === 'function' &&
@@ -2292,6 +2466,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             >
               {hoveredLink.link.source.label} {hoveredLink.side === 'A' ? '→' : '←'} {hoveredLink.link.target.label}
             </div>
+            {linkNoDataBinding(hoveredLink) !== null && (
+              <div data-testid="weathermap-tooltip-no-data" style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                {noDataSince(linkNoDataBinding(hoveredLink)!)}
+              </div>
+            )}
             <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
               Usage - {sideDirectionLabel(hoveredLink.link, hoveredLink.side === 'A' ? 'Z' : 'A', 'Inbound')}:{' '}
               {hoveredLink.link.sides[hoveredLink.side === 'A' ? 'Z' : 'A'].currentValueText},{' '}
@@ -2382,7 +2561,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ) : (
           ''
         )}
-        {hoveredNode && hoveredNode.node.tooltipMetrics && hoveredNode.node.tooltipMetrics.length > 0 ? (
+        {hoveredNode && hasNodeTooltip(hoveredNode.node) ? (
           <div
             data-testid="weathermap-node-tooltip"
             id={nodeTooltipId}
@@ -2419,7 +2598,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             >
               {hoveredNode.node.label}
             </div>
-            {hoveredNode.node.tooltipMetrics.map((metric: NodeTooltipMetric, idx: number) => {
+            {nodeIsUnknown(hoveredNode.node) && (
+              <div data-testid="weathermap-tooltip-no-data" style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                {noDataSince(hoveredNode.node.statusQuery)}
+              </div>
+            )}
+            {(hoveredNode.node.tooltipMetrics ?? []).map((metric: NodeTooltipMetric, idx: number) => {
               const fmt = getlinkValueFormatter(metric.units || 'none');
               const raw = metric.query ? valueWithMode(metric.query, metric.valueMappingMode, true) : undefined;
               let valueText = 'n/a';
@@ -2498,7 +2682,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ) : (
           ''
         )}
-        {wm.settings.statusLegend?.enabled && wm.settings.statusLegend.items.length > 0 ? (
+        {wm.settings.statusLegend?.enabled && (wm.settings.statusLegend.items.length > 0 || mapHasUnknown) ? (
           <div
             className={css`
               position: absolute;
@@ -2530,6 +2714,23 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 {item.label}
               </div>
             ))}
+            {mapHasUnknown && (
+              // Only while something on the map is unknown (#568). A dashed
+              // outline, as the links and nodes draw it, not a color swatch.
+              <div className={legendRowClass} data-testid="status-legend-unknown">
+                <span
+                  className={css`
+                    width: ${theme.spacing(1.25)};
+                    height: ${theme.spacing(1.25)};
+                    border-radius: ${theme.shape.radius.default};
+                    display: inline-block;
+                    box-sizing: border-box;
+                  `}
+                  style={{ border: `2px dashed ${unknownColor(theme, theme.colors.background.secondary)}` }}
+                ></span>
+                Unknown
+              </div>
+            )}
           </div>
         ) : (
           ''
@@ -2788,11 +2989,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       stroke={
                         d.isDown
                           ? d.statusDownColor || '#d32f2f'
-                          : wm.settings.link.gradientColor
-                            ? `url(#${svgId(`grad-a-${d.id}`)})`
-                            : getSideColor(d.sides.A)
+                          : halfUnknown(d, 'A')
+                            ? unknownStroke
+                            : wm.settings.link.gradientColor
+                              ? `url(#${svgId(`grad-a-${d.id}`)})`
+                              : getSideColor(d.sides.A)
                       }
-                      strokeDasharray={d.isDown ? '8 4' : undefined}
+                      strokeDasharray={d.isDown ? DOWN_DASH : halfUnknown(d, 'A') ? UNKNOWN_DASH : undefined}
                       fill="none"
                       strokeLinejoin="round"
                       points={pathToPoints(d.pathPointsA ?? [d.lineStartA, d.lineEndA])}
@@ -2809,7 +3012,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         ...(d.sides.A.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}),
                         ...(!reducedMotion && d.isDown && d.statusBlink
                           ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
-                          : !reducedMotion && wm.settings.link.flowAnimation?.enabled
+                          : !reducedMotion && wm.settings.link.flowAnimation?.enabled && !halfUnknown(d, 'A')
                             ? {
                                 strokeDasharray: '10 5',
                                 animation: `${linkFlowForwardAnimation} ${wm.settings.link.flowAnimation.speed}s linear infinite`,
@@ -2822,7 +3025,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         cx={d.lineStartA.x}
                         cy={d.lineStartA.y}
                         r={prevLinks.length > 0 ? Math.max(d.stroke, prevLinks[0].stroke) / 2 : d.stroke / 2}
-                        fill={getSideColor(d.sides.A)}
+                        fill={halfUnknown(d, 'A') ? unknownStroke : getSideColor(d.sides.A)}
                         style={{ paintOrder: 'stroke' }}
                       ></circle>
                     ) : (
@@ -2844,9 +3047,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           fill={
                             d.isDown
                               ? d.statusDownColor || '#d32f2f'
-                              : wm.settings.link.gradientColor
-                                ? `url(#${svgId(`grad-a-${d.id}`)})`
-                                : getSideColor(d.sides.A)
+                              : halfUnknown(d, 'A')
+                                ? unknownStroke
+                                : wm.settings.link.gradientColor
+                                  ? `url(#${svgId(`grad-a-${d.id}`)})`
+                                  : getSideColor(d.sides.A)
                           }
                           onMouseMove={(e) => {
                             handleLinkHover(d, 'A', e);
@@ -2866,11 +3071,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                               stroke={
                                 d.isDown
                                   ? d.statusDownColor || '#d32f2f'
-                                  : wm.settings.link.gradientColor
-                                    ? `url(#${svgId(`grad-z-${d.id}`)})`
-                                    : getSideColor(d.sides.Z)
+                                  : halfUnknown(d, 'Z')
+                                    ? unknownStroke
+                                    : wm.settings.link.gradientColor
+                                      ? `url(#${svgId(`grad-z-${d.id}`)})`
+                                      : getSideColor(d.sides.Z)
                               }
-                              strokeDasharray={d.isDown ? '8 4' : undefined}
+                              strokeDasharray={d.isDown ? DOWN_DASH : halfUnknown(d, 'Z') ? UNKNOWN_DASH : undefined}
                               fill="none"
                               strokeLinejoin="round"
                               points={pathToPoints(d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ])}
@@ -2887,7 +3094,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                                 ...(d.sides.Z.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}),
                                 ...(!reducedMotion && d.isDown && d.statusBlink
                                   ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
-                                  : !reducedMotion && wm.settings.link.flowAnimation?.enabled
+                                  : !reducedMotion && wm.settings.link.flowAnimation?.enabled && !halfUnknown(d, 'Z')
                                     ? {
                                         strokeDasharray: '10 5',
                                         animation: `${linkFlowForwardAnimation} ${wm.settings.link.flowAnimation.speed}s linear infinite`,
@@ -2907,9 +3114,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                               fill={
                                 d.isDown
                                   ? d.statusDownColor || '#d32f2f'
-                                  : wm.settings.link.gradientColor
-                                    ? `url(#${svgId(`grad-z-${d.id}`)})`
-                                    : getSideColor(d.sides.Z)
+                                  : halfUnknown(d, 'Z')
+                                    ? unknownStroke
+                                    : wm.settings.link.gradientColor
+                                      ? `url(#${svgId(`grad-z-${d.id}`)})`
+                                      : getSideColor(d.sides.Z)
                               }
                               onMouseMove={(e) => {
                                 handleLinkHover(d, 'Z', e);
@@ -3124,6 +3333,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   if (d.isDown) {
                     return downBadges(d, `${d.id}-anim-down`);
                   }
+                  // Unknown (#568): nothing is known to flow, and nothing moves.
+                  if (d.statusUnknown) {
+                    return null;
+                  }
                   // Dots travel the full drawn path (#332): the straight chord
                   // for ordinary links, the polyline for waypointed ones.
                   const fullPath = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
@@ -3213,6 +3426,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       selectedNodes: selectedNodes,
                       wm: wm,
                       scrubTimeMs: useTimeline ? effectiveScrub : null,
+                      statusOptions,
                       onDrag: (e, position) => {
                         // Return early if we actually want to just pan the whole weathermap.
                         if (e.ctrlKey || e.metaKey) {
@@ -3430,7 +3644,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           wpPointerRef.current = null;
                           wpDragRef.current = null;
                           setWpDrag(null);
-                          setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode));
+                          setLinks(
+                            generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode, hasReading)
+                          );
                         }}
                         onContextMenu={(e) => {
                           e.preventDefault();
@@ -3500,6 +3716,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               wm={wm}
               series={data.series}
               scrubTimeMs={useTimeline ? effectiveScrub : null}
+              statusOptions={statusOptions}
               describedKey={describedKey}
               describedById={describedById}
               handlers={a11yHandlers}

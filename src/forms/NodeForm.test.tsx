@@ -581,8 +581,9 @@ test('every NodeForm control delivers new state without mutating props.value', a
     'button "Advanced"',
     'button "Colors"',
   ]);
-  // Two new override selects, one for status and one for the fixture metric.
-  expect(changed).toHaveLength(47);
+  // Two new override selects, one for status and one for the fixture metric,
+  // and the node's Missing Data Shows As (#568).
+  expect(changed).toHaveLength(48);
 }, 30000);
 
 test('node metric and status Value Display Mode overrides save independently and clear to default', async () => {
@@ -610,4 +611,33 @@ test('node metric and status Value Display Mode overrides save independently and
   expect(latest().nodes[0].tooltipMetrics![0]).not.toHaveProperty('valueMappingMode');
   await pickMode('Status Value Display Mode', /^Panel default/);
   expect(latest().nodes[0]).not.toHaveProperty('statusValueMappingMode');
+});
+
+// Missing data shows as (#568): a node can override the panel's choice for its
+// status. "Panel default" saves nothing and names what it resolves to.
+test('a node overrides Missing Data Shows As, and Panel default clears it', async () => {
+  const spy = jest.fn();
+  const initial = getData(theme);
+  initial.settings.missingData = 'unknown';
+  render(<Harness initial={initial} onChangeSpy={spy} />);
+  await openStatusSection();
+  const pick = async (option: string | RegExp) => {
+    fireEvent.keyDown(screen.getByLabelText('Node Missing Data Shows As'), { key: 'ArrowDown' });
+    const menu = await screen.findByLabelText('Select options menu');
+    fireEvent.click(within(menu).getByText(option));
+  };
+  const latest = (): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
+  expect(screen.getByText('Panel default (Unknown)')).toBeInTheDocument();
+
+  await pick('Down');
+  expect(latest().nodes[0].missingData).toBe('down');
+  expect(latest().settings.missingData).toBe('unknown');
+  await pick(/^Panel default/);
+  expect(latest().nodes[0]).not.toHaveProperty('missingData');
+});
+
+test('on a map saved before the option, a node’s default reads Down', async () => {
+  render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} />);
+  await openStatusSection();
+  expect(screen.getByText('Panel default (Down)')).toBeInTheDocument();
 });

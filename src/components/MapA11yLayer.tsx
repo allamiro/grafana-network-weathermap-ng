@@ -5,6 +5,7 @@ import { useStyles2 } from '@grafana/ui';
 import { DrawnLink, DrawnNode, Position, Weathermap } from '../types';
 import { nodeDrawnBoxes, nodeStatus } from '../utils';
 import { A11Y_ONLY, linkName, nodeName } from '../a11y';
+import { StatusOptions } from '../missingData';
 
 // Keyboard and screen-reader access to the map in view mode.
 //
@@ -42,6 +43,8 @@ interface Props {
   wm: Weathermap;
   series: DataFrame[];
   scrubTimeMs: number | null;
+  // The panel's Missing data shows as and its failed queries (#568).
+  statusOptions?: StatusOptions;
   // The target whose tooltip is open ("node:<id>" or "link:<id>") and the
   // tooltip's element id, so the open tooltip describes its target.
   describedKey: string | null;
@@ -99,6 +102,7 @@ const MapA11yLayerInner = ({
   wm,
   series,
   scrubTimeMs,
+  statusOptions,
   describedKey,
   describedById,
   handlers,
@@ -125,13 +129,13 @@ const MapA11yLayerInner = ({
           {
             key: `node:${node.id}`,
             node,
-            name: nodeName(node.label, nodeStatus(node, series, scrubTimeMs)),
+            name: nodeName(node.label, nodeStatus(node, series, scrubTimeMs, statusOptions)),
             isLink: Boolean(node.dashboardLink),
             box: { x: x1, y: y1, width: x2 - x1, height: y2 - y1 },
           },
         ];
       }),
-    [nodes, wm, series, scrubTimeMs]
+    [nodes, wm, series, scrubTimeMs, statusOptions]
   );
 
   const linkTargets = useMemo(
@@ -154,6 +158,7 @@ const MapA11yLayerInner = ({
               zText: end.sides.Z.currentText,
               twoWay: endsAtNode && !end.singleDirection,
               down: chain.some((l) => l.isDown),
+              unknown: chain.some((l) => l.statusUnknown),
             }),
             isLink: link.sides.A.dashboardLink.length > 0 || end.sides.Z.dashboardLink.length > 0,
             points: toPoints(chain.flatMap((l) => l.pathPoints ?? [l.lineStartA, l.lineStartZ])),

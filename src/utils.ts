@@ -23,6 +23,7 @@ import {
 } from 'types';
 import { v4 as uuidv4 } from 'uuid';
 import { isValueMappingMode } from 'valueDisplayModes';
+import { isFailedFrame, resolveMissingData, StatusOptions } from 'missingData';
 
 export const CURRENT_VERSION = 14;
 
@@ -498,17 +499,24 @@ export function isLayerVisible(wm: Weathermap | undefined | null, layer: keyof L
 /**
  * What a node's status query reports, as MapNode draws it:
  * - 'none': no status query, so the node shows no status;
- * - 'down': no sample in the window (empty buckets don't count), or
- *   (without value mappings) a value below 1. The node takes its statusDown
- *   color;
- * - 'up': (without value mappings) a value of 1 or more. No color change;
+ * - 'down': (without value mappings) a value below 1, or no sample when
+ *   missing data shows as Down. The node takes its statusDown color;
+ * - 'up': (without value mappings) a value of 1 or more, or no sample when
+ *   missing data shows as Lowest threshold. No color change;
  * - 'mapped': a value matched against the node's value mappings; `color` is
- *   the mapping's color, or null when no mapping applies.
+ *   the mapping's color, or null when no mapping applies;
+ * - 'unknown' (#568): no sample, when missing data shows as Unknown. Neither
+ *   up nor down: a grey dashed outline and a "?" badge.
+ * No sample means the query failed, returned no series for the binding, or
+ * the series has no sample in the window (empty buckets don't count, #539;
+ * see lastStatusSample) or, while scrubbed, none at or before that time. A
+ * failed query's frames are not read unless missing data shows as Down,
+ * which reads them as it always has.
  * The one rule for the node's color and its accessible name, so the two
  * cannot disagree.
  */
 export interface NodeStatus {
-  state: 'none' | 'down' | 'up' | 'mapped';
+  state: 'none' | 'down' | 'up' | 'mapped' | 'unknown';
   value?: number;
   color: string | null;
 }
@@ -538,15 +546,23 @@ function lastStatusSample(values: ArrayLike<unknown> | null | undefined): unknow
 }
 
 export function nodeStatus(
-  node: Pick<DrawnNode, 'statusQuery' | 'statusValueMappings' | 'statusValueMappingMode' | 'colors'>,
+  node: Pick<DrawnNode, 'statusQuery' | 'statusValueMappings' | 'statusValueMappingMode' | 'colors' | 'missingData'>,
   series: DataFrame[],
-  scrubTimeMs?: number | null
+  scrubTimeMs?: number | null,
+  options?: StatusOptions
 ): NodeStatus {
   if (!node.statusQuery) {
     return { state: 'none', color: null };
   }
+  // Missing data shows as (#568): the node's own choice, else the panel's.
+  // Without options (no panel) the default is Down, as before the option.
+  const missingData = resolveMissingData(node.missingData, options?.missingData ?? 'down');
+  // A failed query's series hold no reading, except where missing data shows
+  // as Down, which reads them as it always has.
+  const failedRefIds = missingData !== 'down' ? options?.failedRefIds : undefined;
   const matches: Array<number | null | undefined> = [];
   for (const frame of series) {
+    const failed = failedRefIds !== undefined && isFailedFrame(frame, failedRefIds);
     // A transient empty or valueless frame (fresh exporter, scrape gap,
     // regex matching nothing) must not take down the whole panel (#178) —
     // series resolution throws for frames without a value field. Wide
@@ -554,6 +570,13 @@ export function nodeStatus(
     try {
       for (const { name, field } of getValueSeries(frame, series)) {
         if (name !== node.statusQuery) {
+          continue;
+        }
+        if (failed) {
+          // No reading, in this series' place: the first series of the name
+          // is the binding, as for links and the query picker, so a later
+          // series of the same name never stands in for it.
+          matches.push(undefined);
           continue;
         }
         // Timeline scrubbing (#201): while scrubbing, node status replays
@@ -572,10 +595,15 @@ export function nodeStatus(
         } else if (isValueMappingMode(node.statusValueMappingMode)) {
           // A per-node Value Display Mode override.
           matches.push(aggregateFieldValues(field.values, node.statusValueMappingMode, { preserveNegative: true }));
-        } else {
+        } else if (missingData === 'down') {
           // Live mode: the last sample in the window that is not an empty
           // bucket, as it is.
           matches.push(lastStatusSample(field.values) as number | null | undefined);
+        } else {
+          // Unknown and Lowest threshold (#568): the last sample that is a
+          // reading, as link values and the timeline read it. A NaN,
+          // Infinity or text sample is no reading here, never an up.
+          matches.push(aggregateFieldValues(field.values, 'last', { preserveNegative: true }));
         }
       }
     } catch (e) {
@@ -587,6 +615,12 @@ export function nodeStatus(
   const rawValue = matches.length > 0 ? (matches[0] ?? undefined) : undefined;
 
   if (rawValue === undefined) {
+    if (missingData === 'unknown') {
+      return { state: 'unknown', color: null };
+    }
+    if (missingData === 'lowestThreshold') {
+      return { state: 'up', color: null };
+    }
     return { state: 'down', color: node.colors.statusDown };
   }
   if (node.statusValueMappings && node.statusValueMappings.length > 0) {
@@ -957,6 +991,46 @@ export function sampleAtTime(
     }
   }
   return undefined;
+}
+
+/**
+ * When each bound series last had a real sample at or before
+ * `untilMs`, and when it next has one after it (#568). The tooltip of an
+ * unknown link or node says "No data since" the first, or "No data before"
+ * the second while the timeline is scrubbed to before a series starts.
+ * Duplicate display names keep the first series, as value resolution does.
+ */
+export function realSampleTimes(series: DataFrame[], untilMs: number): Map<string, { last?: number; next?: number }> {
+  const times = new Map<string, { last?: number; next?: number }>();
+  for (const frame of series) {
+    try {
+      const timeValues = getTimeField(frame)?.values as Array<number | null | undefined> | undefined;
+      for (const { name, field } of getValueSeries(frame, series)) {
+        if (times.has(name)) {
+          continue;
+        }
+        const found: { last?: number; next?: number } = {};
+        if (timeValues) {
+          for (let i = 0; i < field.values.length; i++) {
+            const t = timeValues[i];
+            // A real sample is a reading as value resolution counts one (#554).
+            if (toReading(field.values[i]) === undefined || typeof t !== 'number') {
+              continue;
+            }
+            if (t <= untilMs) {
+              found.last = found.last === undefined ? t : Math.max(found.last, t);
+            } else {
+              found.next = found.next === undefined ? t : Math.min(found.next, t);
+            }
+          }
+        }
+        times.set(name, found);
+      }
+    } catch (e) {
+      continue;
+    }
+  }
+  return times;
 }
 
 /**

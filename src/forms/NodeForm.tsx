@@ -36,6 +36,12 @@ import {
 import { EditorSlider } from './EditorSlider';
 import { finiteOrFallback, getDataFrameName, sanitizeUrl } from 'utils';
 import { isValueMappingMode, VALUE_DISPLAY_MODES, valueDisplayModeLabel } from '../valueDisplayModes';
+import {
+  isMissingDataMode,
+  MISSING_DATA_PANEL_DEFAULT,
+  missingDataOverrideOptions,
+  panelMissingData,
+} from '../missingData';
 
 interface Settings {
   placeholder: string;
@@ -638,6 +644,27 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                           weathermap.nodes[i].statusValueMappingMode = v.value;
                         } else {
                           delete weathermap.nodes[i].statusValueMappingMode;
+                        }
+                        onChange(weathermap);
+                      }}
+                      menuShouldPortal
+                    />
+                  </InlineField>
+                  <InlineField
+                    grow
+                    label="Missing Data Shows As"
+                    tooltip="How this node shows a status with no reading. Panel default follows Panel Options → Missing Data Shows As."
+                  >
+                    <Select
+                      aria-label="Node Missing Data Shows As"
+                      options={missingDataOverrideOptions(panelMissingData(value.settings.missingData))}
+                      value={isMissingDataMode(node.missingData) ? node.missingData : MISSING_DATA_PANEL_DEFAULT}
+                      onChange={(v) => {
+                        const weathermap = structuredClone(value);
+                        if (isMissingDataMode(v?.value)) {
+                          weathermap.nodes[i].missingData = v.value;
+                        } else {
+                          delete weathermap.nodes[i].missingData;
                         }
                         onChange(weathermap);
                       }}

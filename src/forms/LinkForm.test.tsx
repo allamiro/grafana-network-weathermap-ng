@@ -424,8 +424,9 @@ test('every LinkForm control delivers new state without mutating props.value', a
   // removed one lowers the count, and a new one has to be classified here.
   // The link picker only chooses which link to edit; the section button only expands.
   expect(silent).toEqual(['select "nwm-link-picker"', 'button "Stroke and Arrow"']);
-  // 52, plus the Status Value Display Mode and Metric 1 Value Display Mode selects.
-  expect(changed).toHaveLength(54);
+  // 52, plus the Status Value Display Mode and Metric 1 Value Display Mode
+  // selects, and the link's Missing Data Shows As (#568).
+  expect(changed).toHaveLength(55);
 }, 30000);
 
 // Per-metric Value Display Mode: each tooltip metric and the status query can
@@ -479,5 +480,36 @@ describe('Value Display Mode overrides', () => {
     await selectFirstLink();
 
     expect(screen.getAllByText('Panel default (Last)')).toHaveLength(2);
+  });
+});
+
+// Missing data shows as (#568): a link can override the panel's choice for its
+// values and status. "Panel default" saves nothing and names what it follows.
+describe('Missing Data Shows As override', () => {
+  const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
+  const pick = async (option: string | RegExp) => {
+    fireEvent.keyDown(screen.getByLabelText('Link Missing Data Shows As'), { key: 'ArrowDown' });
+    const menu = await screen.findByLabelText('Select options menu');
+    fireEvent.click(within(menu).getByText(option));
+  };
+
+  test('saves a chosen override, and Panel default clears it', async () => {
+    const spy = jest.fn();
+    const initial = getData(theme);
+    initial.settings.missingData = 'unknown';
+    render(<Harness initial={initial} onChangeSpy={spy} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(screen.getByText('Panel default (Unknown)')).toBeInTheDocument();
+
+    await pick('Lowest threshold');
+    expect(lastValue(spy).links[0].missingData).toBe('lowestThreshold');
+    await pick(/^Panel default/);
+    expect(lastValue(spy).links[0]).not.toHaveProperty('missingData');
+  });
+
+  test('on a map saved before the option, the default reads Down', async () => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(screen.getByText('Panel default (Down)')).toBeInTheDocument();
   });
 });

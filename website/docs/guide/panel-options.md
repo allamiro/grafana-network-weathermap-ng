@@ -209,6 +209,29 @@ Node and link tooltip extra metrics, and a link's Status Query, can each overrid
 
 ---
 
+## Missing data shows as
+
+A reading is **missing** when the query behind it failed, when it returned no series for the binding, or when the bound series has no real sample in the time range (all `null`). **Panel Options → Link Options → Missing Data Shows As** picks how the map draws it:
+
+| Choice | A missing link value | A missing status (link or node) |
+|---|---|---|
+| **Unknown** (new maps) | Grey, short-dashed line with a **no data** label | **Unknown**: links grey and short-dashed; nodes get a grey dashed outline and a **?** badge |
+| **Down** (maps saved before 1.8.0) | The color scale's color for `0`, with **n/a** (`0` for an all-null series) | **DOWN**: red dashed line and ✕ badges; the node's Status Down color and ✕ badge |
+| **Lowest threshold** | The lowest threshold's color, with **n/a** | **Up**: no status color |
+
+Unknown never relies on color alone. Next to DOWN it has a shorter dash (`4 4` against `8 4`), a **?** badge instead of ✕ on nodes, no ✕ badges on links, and **no data** instead of **DOWN** on the labels. Unknown links don't blink or animate. Screen readers hear "Edge, unknown" for a node and "Core to Edge, status unknown, no data" for a link. The grey is the theme's disabled text color, adjusted where needed so the line keeps at least 3:1 contrast against the map's background.
+
+- **Status beats missing data.** A status query that reports down is DOWN in every choice. A link whose status is unknown but whose traffic query works keeps its values, drawn grey and dashed.
+- **Tooltips.** Hovering an unknown link or node shows **No data since 14:32**, the time of the binding's last real sample, or **No data in the selected range** when there is none. If the data source goes down while the dashboard is open, the time is the last sample the panel received. A node tooltip appears for an unknown node even without tooltip metrics.
+- **Status legend.** With **Show Status Legend** on, the legend gains an **Unknown** row while something on the map is unknown, and only then.
+- **A series that stops reporting** part-way through the range is not missing: the map shows its last real sample, as it always has, and so does the timeline after the series' last sample. Telling a stopped series from a slow one needs the query interval, which some data sources don't report.
+- **Down keeps the old behaviour exactly,** including reading the frames a failed query still returned. Use it where a series vanishing *is* the outage, as with Prometheus exporters that stop reporting when the device dies.
+- **Overrides.** A link (in **Link Status**) and a node (in **Status**) can each set their own **Missing Data Shows As**. **Panel default** follows this option.
+
+Saved maps don't change: a map saved before the option has no `missingData` key, which reads as **Down**, and nothing writes the key until someone picks a choice. The editor shows those maps a **Use Unknown** button under the option. New maps save `"missingData": "unknown"`.
+
+---
+
 ## Timeline Slider
 
 Enable **Timeline Slider** to add a scrubber at the bottom of the panel. Drag it to move through the selected time range and see **link values as they were at that moment** — the map's link values update retroactively.

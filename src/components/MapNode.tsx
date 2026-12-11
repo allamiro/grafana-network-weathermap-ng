@@ -17,6 +17,7 @@ import { css } from '@emotion/css';
 import { useStyles2, useTheme2 } from '@grafana/ui';
 import { DragHandler, useNodeDrag } from './useNodeDrag';
 import { PanelData } from '@grafana/data';
+import { StatusOptions, UNKNOWN_DASH, unknownColor } from '../missingData';
 
 interface NodeProps {
   node: DrawnNode;
@@ -34,6 +35,8 @@ interface NodeProps {
   // Timeline scrub position (ms) or null/undefined for live. When set, node
   // status replays the value at that time — matching link value behavior (#201).
   scrubTimeMs?: number | null;
+  // The panel's Missing data shows as and its failed queries (#568).
+  statusOptions?: StatusOptions;
 }
 
 const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
@@ -51,6 +54,7 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
     disabled,
     data,
     scrubTimeMs,
+    statusOptions,
   } = props;
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
@@ -68,8 +72,12 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
 
   // Status color (and, for a11y, the status itself) comes from one rule in
   // utils, so the drawn color and the node's accessible name always agree.
-  const status = nodeStatus(node, data.series, scrubTimeMs);
+  const status = nodeStatus(node, data.series, scrubTimeMs, statusOptions);
   const nodeStatusColor = status.color;
+  // Unknown (#568): a grey dashed outline, whatever the color target, and a
+  // "?" badge where a down node's ✕ goes.
+  const unknown = status.state === 'unknown' && !node.isConnection;
+  const unknownStroke = unknown ? unknownColor(theme, wm.settings.panel.backgroundColor) : null;
 
   const colorTarget = node.nodeStatusColorTarget ?? 'border';
   const statusFill =
@@ -93,6 +101,33 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
       ? { right: node.nodeIcon!.size.width / 2, top: calculateIconY(node, wm) }
       : null;
   const badgeR = Math.max(5, (node.fontSize ?? wm.settings.fontSizing.node) * 0.5);
+  const unknownBadge =
+    unknown && badgeBox ? (
+      // Screen readers get "unknown" from the node's name (MapA11yLayer).
+      <g data-testid="node-unknown-badge">
+        <circle
+          cx={badgeBox.right - badgeR / 2}
+          cy={badgeBox.top + badgeR / 2}
+          r={badgeR}
+          fill={theme.colors.background.primary}
+          stroke={unknownStroke!}
+          strokeWidth={1.5}
+        />
+        <text
+          x={badgeBox.right - badgeR / 2}
+          y={badgeBox.top + badgeR / 2}
+          textAnchor="middle"
+          dominantBaseline="central"
+          alignmentBaseline="central"
+          fontSize={`${badgeR * 1.2}px`}
+          fontWeight="bold"
+          fill={theme.colors.text.primary}
+          className={styles.nodeText}
+        >
+          ?
+        </text>
+      </g>
+    ) : null;
   const downBadge =
     status.state === 'down' && !node.isConnection && badgeBox ? (
       // Screen readers get "down" from the node's name (MapA11yLayer).
@@ -168,11 +203,14 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
                   ? disabled
                     ? 'transparent'
                     : getSolidFromAlphaColor(node.colors.background, wm.settings.panel.backgroundColor)
-                  : getSolidFromAlphaColor(
-                      statusStroke !== null ? statusStroke : node.colors.border,
-                      wm.settings.panel.backgroundColor
-                    )
+                  : unknownStroke !== null
+                    ? unknownStroke
+                    : getSolidFromAlphaColor(
+                        statusStroke !== null ? statusStroke : node.colors.border,
+                        wm.settings.panel.backgroundColor
+                      )
             }
+            strokeDasharray={unknown ? UNKNOWN_DASH : undefined}
             strokeWidth={node.isConnection ? 2 : 4}
             rx={6}
             ry={7}
@@ -209,6 +247,7 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
         ''
       )}
       {downBadge}
+      {unknownBadge}
     </g>
   );
 };

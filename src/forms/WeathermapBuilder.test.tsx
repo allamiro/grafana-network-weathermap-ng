@@ -233,3 +233,24 @@ describe('default tooltip colors for a new map (T1)', () => {
     expect(saved.settings.tooltip.textColor).toBe('white');
   });
 });
+
+// Missing data shows as (#568): a new map shows missing data as Unknown. A
+// saved map without the setting keeps Down, its behaviour before the option:
+// the editor never writes the key into it on its own.
+describe('Missing Data Shows As for new and saved maps (#568)', () => {
+  test('a new map saves Unknown', () => {
+    const onChange = renderBuilder(undefined);
+    expect(onChange.mock.calls[0][0].settings.missingData).toBe('unknown');
+  });
+
+  test('a saved map that is migrated is not given the setting', () => {
+    const onChange = renderBuilder(JSON.parse(JSON.stringify(legacyWeathermap)));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0].settings).not.toHaveProperty('missingData');
+  });
+
+  test('a current saved map is not written back at all', () => {
+    const onChange = renderBuilder(handleVersionedStateUpdates(getData(theme), theme));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});

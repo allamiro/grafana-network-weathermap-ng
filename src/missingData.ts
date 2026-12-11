@@ -1,0 +1,209 @@
+// Missing data shows as (#568): how a reading that isn't there is drawn.
+//
+// A reading is missing when the query behind it failed, when it returned no
+// series for the binding, or when the bound series has no real (finite)
+// sample for the moment shown. The panel option picks what that looks like:
+// Unknown (a third state, neither up nor down), Down (the behaviour of maps
+// saved before the option) or Lowest threshold. A link or node can override it.
+//
+// Nothing here reads the saved map's other settings or the data's values, so
+// the rule is the same for nodes (utils.nodeStatus), links (the panel's
+// generateDrawnLink), the accessible names and the status legend.
+import { colorManipulator, DataFrame, DataQueryError, GrafanaTheme2 } from '@grafana/data';
+import { MissingDataMode } from './types';
+
+export const MISSING_DATA_MODES: Array<{ label: string; value: MissingDataMode; description: string }> = [
+  {
+    label: 'Unknown',
+    value: 'unknown',
+    description: 'Grey and short-dashed, "no data" on links and "?" on nodes: neither up nor down',
+  },
+  {
+    label: 'Down',
+    value: 'down',
+    description: 'A missing status reads DOWN, and a missing value takes the color scale (maps saved before 1.8.0)',
+  },
+  {
+    label: 'Lowest threshold',
+    value: 'lowestThreshold',
+    description: "A missing value takes the lowest threshold's color, and a missing status reads up",
+  },
+];
+
+// Saved options are hand-editable: anything other than a known choice means
+// "not set".
+export const isMissingDataMode = (value: unknown): value is MissingDataMode =>
+  MISSING_DATA_MODES.some((m) => m.value === value);
+
+export const missingDataLabel = (mode: MissingDataMode): string =>
+  (MISSING_DATA_MODES.find((m) => m.value === mode) ?? MISSING_DATA_MODES[1]).label;
+
+/**
+ * The panel's choice. Absent (every map saved before the option) is Down, so
+ * those maps render exactly as they always have and nothing is written back.
+ */
+export const panelMissingData = (setting: unknown): MissingDataMode => (isMissingDataMode(setting) ? setting : 'down');
+
+// The choices of a link's or node's own Missing Data Shows As: "Panel
+// default" (no saved field), named after what it resolves to, or a choice.
+export const MISSING_DATA_PANEL_DEFAULT = 'panel-default';
+export const missingDataOverrideOptions = (
+  panel: MissingDataMode
+): Array<{ label: string; value: string; description: string }> => [
+  {
+    label: `Panel default (${missingDataLabel(panel)})`,
+    value: MISSING_DATA_PANEL_DEFAULT,
+    description: 'Follow Panel Options → Missing Data Shows As',
+  },
+  ...MISSING_DATA_MODES,
+];
+
+/** A link's or node's own choice when it has one, else the panel's. */
+export const resolveMissingData = (override: unknown, panel: MissingDataMode): MissingDataMode =>
+  isMissingDataMode(override) ? override : panel;
+
+/**
+ * The queries whose request failed, by refId: the panel data's errors, and
+ * the older single `error`. An error without a refId names no query, so it
+ * marks no frame; a failed query usually returns no frames anyway.
+ */
+export const failedRefIds = (data: { error?: DataQueryError; errors?: DataQueryError[] }): Set<string> => {
+  const ids = new Set<string>();
+  [data.error, ...(Array.isArray(data.errors) ? data.errors : [])].forEach((e) => {
+    if (e && typeof e.refId === 'string' && e.refId !== '') {
+      ids.add(e.refId);
+    }
+  });
+  return ids;
+};
+
+/**
+ * Whether a frame came from a failed query: its refId failed, or the data
+ * source attached an error notice to it. Such a frame can still carry samples
+ * (partial results, a cached response), but they aren't a reading of now.
+ */
+export const isFailedFrame = (frame: DataFrame, failed: ReadonlySet<string>): boolean =>
+  (typeof frame.refId === 'string' && failed.has(frame.refId)) ||
+  Boolean(frame.meta?.notices?.some((n) => n?.severity === 'error'));
+
+/** What node status needs besides the node and the data (#568). */
+export interface StatusOptions {
+  /** The panel's Missing data shows as. A node's own choice wins. */
+  missingData: MissingDataMode;
+  /** refIds whose query failed (failedRefIds). */
+  failedRefIds: ReadonlySet<string>;
+}
+
+export const DOWN_DASH = '8 4';
+// Shorter than DOWN's, so the two can't be mistaken for each other even where
+// the colors are hard to tell apart.
+export const UNKNOWN_DASH = '4 4';
+export const UNKNOWN_TEXT = 'no data';
+
+// WCAG's minimum for graphical objects: an unknown line must read against
+// the map behind it.
+export const UNKNOWN_MIN_CONTRAST = 3;
+
+const UNKNOWN_COLOR_CACHE = new Map<string, string>();
+
+// Grafana's disabled-text colors in its light and dark themes.
+const LIGHT_MAP_GREY = 'rgba(36, 41, 46, 0.64)';
+const DARK_MAP_GREY = 'rgba(204, 204, 220, 0.6)';
+
+type Rgba = [number, number, number, number];
+
+// A CSS color as RGBA, or null when it isn't one the contrast check can read
+// (a named color, `transparent`, `color(...)`).
+const toRgba = (color: string | undefined): Rgba | null => {
+  if (!color) {
+    return null;
+  }
+  try {
+    let c = colorManipulator.decomposeColor(color.trim());
+    if (c.type.startsWith('hsl')) {
+      c = colorManipulator.decomposeColor(colorManipulator.hslToRgb(color.trim()));
+    }
+    const [r, g, b, a = 1] = c.values;
+    if (!c.type.startsWith('rgb') || ![r, g, b, a].every((v) => Number.isFinite(v))) {
+      return null;
+    }
+    return [r, g, b, a];
+  } catch (e) {
+    return null;
+  }
+};
+
+// `fg` drawn over an opaque `bg`, as one opaque color.
+const over = (fg: Rgba, bg: Rgba): Rgba => [
+  Math.round(bg[0] + (fg[0] - bg[0]) * fg[3]),
+  Math.round(bg[1] + (fg[1] - bg[1]) * fg[3]),
+  Math.round(bg[2] + (fg[2] - bg[2]) * fg[3]),
+  1,
+];
+
+const rgb = (c: Rgba) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+
+/**
+ * The map's background as one opaque color: the color part of an
+ * "image|color|url" background, laid over the theme's panel color when it is
+ * see-through. A background the check can't read is taken as the panel color.
+ */
+const mapBackgroundRgba = (raw: string | undefined, theme: GrafanaTheme2): Rgba => {
+  const panel = toRgba(theme.colors.background.primary) ?? [0, 0, 0, 1];
+  const opaquePanel = over(panel, [255, 255, 255, 1]);
+  const value = raw?.startsWith('image') ? raw.split('|', 3)[1] : raw;
+  const bg = toRgba(value);
+  return bg ? over(bg, opaquePanel) : opaquePanel;
+};
+
+/**
+ * The grey unknown links, nodes and the legend row are drawn in: the theme's
+ * disabled-text color over the map background. Where that doesn't reach 3:1
+ * against the background (a dark map in the light theme, say), the disabled
+ * grey of the theme that matches the background is tried, then the theme's
+ * secondary text, then the background's own contrast text, so the line
+ * always reads.
+ */
+export const unknownColor = (theme: GrafanaTheme2, mapBackground: string | undefined): string => {
+  const key = `${theme.colors.text.disabled}|${theme.colors.text.secondary}|${theme.colors.background.primary}|${mapBackground}`;
+  const cached = UNKNOWN_COLOR_CACHE.get(key);
+  if (cached) {
+    return cached;
+  }
+  const bg = mapBackgroundRgba(mapBackground, theme);
+  // A map keeps its colors when the dashboard theme changes, so a dark map
+  // can be shown in the light theme: then the other theme's grey is the one
+  // that reads.
+  const greyForBackground = colorManipulator.getLuminance(rgb(bg)) > 0.5 ? LIGHT_MAP_GREY : DARK_MAP_GREY;
+  let picked = theme.colors.getContrastText(rgb(bg));
+  for (const candidate of [theme.colors.text.disabled, greyForBackground, theme.colors.text.secondary]) {
+    const fg = toRgba(candidate);
+    if (fg && colorManipulator.getContrastRatio(rgb(over(fg, bg)), rgb(bg)) >= UNKNOWN_MIN_CONTRAST) {
+      picked = rgb(over(fg, bg));
+      break;
+    }
+  }
+  UNKNOWN_COLOR_CACHE.set(key, picked);
+  return picked;
+};
+
+/**
+ * The status row of an unknown link's or node's tooltip: when the binding
+ * last had a real sample, or that it had none in the range.
+ * - `lastMs`: the last real sample at or before the moment shown, if any;
+ * - `firstMs`: the first real sample after it (scrubbing to before a series
+ *   starts), if any.
+ */
+export const noDataText = (
+  lastMs: number | undefined,
+  firstMs: number | undefined,
+  format: (ms: number) => string
+): string => {
+  if (lastMs !== undefined) {
+    return `No data since ${format(lastMs)}`;
+  }
+  if (firstMs !== undefined) {
+    return `No data before ${format(firstMs)}`;
+  }
+  return 'No data in the selected range';
+};

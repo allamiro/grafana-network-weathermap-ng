@@ -19,6 +19,12 @@ import { Weathermap, Node, Link, Anchor, LinkSide, LinkTooltipMetric, ValueMappi
 import { VALUE_DISPLAY_MODES, isValueMappingMode, valueDisplayModeLabel } from 'valueDisplayModes';
 import { EditorSlider } from './EditorSlider';
 import { FormDivider } from './FormDivider';
+import {
+  isMissingDataMode,
+  MISSING_DATA_PANEL_DEFAULT,
+  missingDataOverrideOptions,
+  panelMissingData,
+} from 'missingData';
 import { buildQueryOptions, finiteOrFallback, parseOptionalFiniteNumber, sanitizeUrl, sanitizeWaypoints } from 'utils';
 
 interface Settings {
@@ -770,6 +776,28 @@ export const LinkForm = (props: Props) => {
                       weathermap.links[i].statusValueMappingMode = mode;
                     } else {
                       delete weathermap.links[i].statusValueMappingMode;
+                    }
+                    onChange(weathermap);
+                  }}
+                  menuShouldPortal
+                />
+              </InlineField>
+              <InlineField
+                grow
+                label="Missing Data Shows As"
+                tooltip="How this link draws a reading that is not there, for its values and its status. Panel default follows Panel Options → Missing Data Shows As."
+                style={{ width: '100%' }}
+              >
+                <Select
+                  aria-label="Link Missing Data Shows As"
+                  options={missingDataOverrideOptions(panelMissingData(value.settings.missingData))}
+                  value={isMissingDataMode(link.missingData) ? link.missingData : MISSING_DATA_PANEL_DEFAULT}
+                  onChange={(v) => {
+                    let weathermap: Weathermap = structuredClone(value);
+                    if (isMissingDataMode(v?.value)) {
+                      weathermap.links[i].missingData = v.value;
+                    } else {
+                      delete weathermap.links[i].missingData;
                     }
                     onChange(weathermap);
                   }}

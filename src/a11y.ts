@@ -15,11 +15,14 @@ const clean = (text: string | undefined): string => (text ?? '').replace(/\s+/g,
 // A node: its label plus its status when it has a status query, e.g.
 // "SITE-DFW, down". A mapped status has no word of its own (the mapping is
 // only a color), so it reads as the value the mapping was matched against.
+// A status with no reading, shown as Unknown (#568), reads "unknown".
 export const nodeName = (label: string | undefined, status: NodeStatus): string => {
   const name = clean(label) || 'Unlabelled node';
   switch (status.state) {
     case 'down':
       return `${name}, down`;
+    case 'unknown':
+      return `${name}, unknown`;
     case 'up':
       return `${name}, up`;
     case 'mapped':
@@ -32,7 +35,9 @@ export const nodeName = (label: string | undefined, status: NodeStatus): string 
 // A link: "A to Z", then each direction's value as its label shows it, and
 // DOWN when its status query reports down, e.g.
 // "CORE-A to EDGE-1, 1.2 Gb/s; EDGE-1 to CORE-A, 300 Mb/s". A value label that
-// already reads DOWN is not repeated.
+// already reads DOWN is not repeated. A status with no reading, shown as
+// Unknown (#568), reads "status unknown"; a value with none reads "no data",
+// as its label does.
 export const linkName = (opts: {
   from: string | undefined;
   to: string | undefined;
@@ -40,6 +45,7 @@ export const linkName = (opts: {
   zText: string | undefined;
   twoWay: boolean;
   down: boolean;
+  unknown?: boolean;
 }): string => {
   const from = clean(opts.from) || 'A';
   const to = clean(opts.to) || 'Z';
@@ -48,6 +54,8 @@ export const linkName = (opts: {
   let name = `${from} to ${to}`;
   if (opts.down) {
     name += ', DOWN';
+  } else if (opts.unknown) {
+    name += ', status unknown';
   }
   if (a && a !== 'DOWN') {
     name += `, ${a}`;

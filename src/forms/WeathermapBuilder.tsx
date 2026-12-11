@@ -56,6 +56,9 @@ export const WeathermapBuilder = (props: Props) => {
         flowAnimation: { enabled: false, speed: 2 },
         gradientColor: false,
       },
+      // New maps show missing data as Unknown (#568). Saved maps without the
+      // key keep Down: they are never given it by a migration.
+      missingData: 'unknown',
       fontSizing: {
         node: 10,
         link: 7,

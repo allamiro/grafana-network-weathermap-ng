@@ -2,7 +2,7 @@
 // report NaN via valueAsNumber, and NaN must never reach the saved options —
 // it propagates into the panel viewBox and SVG geometry.
 import React, { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { StandardEditorProps } from '@grafana/data';
 import { PanelForm } from './PanelForm';
 import { Weathermap } from 'types';
@@ -301,6 +301,45 @@ test('display timestamp toggle delivers a new weathermap (#233)', () => {
   expect(lastValue(spy).settings.panel.showTimestamp).toBe(!start);
 });
 
+// Missing data shows as (#568): one panel option, next to Value Display Mode.
+// A map saved before it has no key, which reads as Down; the editor says so
+// and offers Unknown in one click, and changes nothing until someone does.
+describe('Missing Data Shows As (#568)', () => {
+  const pick = async (option: string) => {
+    fireEvent.keyDown(screen.getByLabelText('Missing Data Shows As'), { key: 'ArrowDown' });
+    const menu = await screen.findByLabelText('Select options menu');
+    fireEvent.click(within(menu).getByText(option));
+  };
+
+  test('a saved map without the setting shows Down, with a hint that offers Unknown', () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} />);
+    expect(screen.getByText('Down')).toBeInTheDocument();
+    expect(screen.getByTestId('nwm-missing-data-hint')).toHaveTextContent(/shows as Down/);
+    expect(spy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use Unknown' }));
+    expect(lastValue(spy).settings.missingData).toBe('unknown');
+    expect(screen.queryByTestId('nwm-missing-data-hint')).toBeNull();
+    expect(screen.getByText('Unknown')).toBeInTheDocument();
+  });
+
+  test('each choice is saved as picked, Down included', async () => {
+    const spy = jest.fn();
+    const initial = getData(theme);
+    initial.settings.missingData = 'unknown';
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+    expect(screen.queryByTestId('nwm-missing-data-hint')).toBeNull();
+
+    await pick('Lowest threshold');
+    expect(lastValue(spy).settings.missingData).toBe('lowestThreshold');
+    await pick('Down');
+    // Saved explicitly: the hint is for maps that never chose.
+    expect(lastValue(spy).settings.missingData).toBe('down');
+    expect(screen.queryByTestId('nwm-missing-data-hint')).toBeNull();
+  });
+});
+
 // Every control in the form, driven once against a deep-frozen value: none may
 // throw, and each onChange must carry a new object that differs from the one
 // it replaced (#225, #233). The count is how many controls must deliver a
@@ -313,7 +352,8 @@ describe('every PanelForm control delivers new state without mutating props.valu
     // Pinned exactly: a control that stops delivering moves into `silent`, a
     // removed one lowers the count, and a new one has to be classified here.
     expect(silent).toEqual([]);
-    expect(changed).toHaveLength(56);
+    // Missing Data Shows As and its Use Unknown hint (#568) are two of them.
+    expect(changed).toHaveLength(58);
   }, 30000);
 
   // Sections PanelForm only shows once their feature is in use.
@@ -336,7 +376,8 @@ describe('every PanelForm control delivers new state without mutating props.valu
     // Pinned exactly: a control that stops delivering moves into `silent`, a
     // removed one lowers the count, and a new one has to be classified here.
     expect(silent).toEqual([]);
-    expect(changed).toHaveLength(72);
+    // Missing Data Shows As and its Use Unknown hint (#568) are two of them.
+    expect(changed).toHaveLength(74);
   }, 30000);
 });
 
