@@ -2,6 +2,7 @@ import React, { useEffect, useId, useLayoutEffect, useState, useRef, useMemo } f
 import {
   dateTimeForTimeZone,
   dateTimeFormat,
+  FieldType,
   getTimeZone,
   GrafanaTheme2,
   LoadingState,
@@ -908,29 +909,36 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const signedLinkValues = new Map<string, number | undefined>();
     const seriesValues = new Map<string, Array<number | null | undefined>>();
     const scrubbing = useTimeline && effectiveScrub !== null;
+    // Series read as they are live even while the timeline is scrubbed.
+    const readLive = new Set<string>();
     data.series.forEach((frame) => {
-      if (frame.fields.length < 2) {
+      // A frame with fewer than two fields has no series unless its one field
+      // is a number: a query that matched nothing has no fields, and a time
+      // column alone has no value. A single value field with no time column
+      // (a Reduce transformation's output) is a series. Node status reads it,
+      // so node tooltip metrics, which read this map, do too (#626).
+      if (frame.fields.length < 2 && frame.fields[0]?.type !== FieldType.number) {
         return;
       }
+      // Such a frame has no time axis either: getTimeField would hand back its
+      // value field, and the values would be read as their own timestamps.
+      // While scrubbed it reads its value at every moment, as it does live and
+      // as node status does (#626, #665).
+      const scrubbed = scrubbing && frame.fields.length > 1;
       try {
         // Wide frames carry one bindable series per value field (#260).
         for (const { name, field } of getValueSeries(frame, data.series)) {
           const fieldValues = field.values as Array<number | null | undefined>;
           const times = getTimeField(frame)?.values as Array<number | null | undefined>;
-          const resolvedValue =
-            useTimeline && effectiveScrub !== null
-              ? valueAtTime(times, fieldValues, effectiveScrub)
-              : aggregateFieldValues(fieldValues, mode);
+          const resolvedValue = scrubbed
+            ? valueAtTime(times, fieldValues, effectiveScrub)
+            : aggregateFieldValues(fieldValues, mode);
           // Preserve missing extra metrics as undefined (n/a), while keeping
           // genuine zero and signed readings (#370, #373).
-          const rawValue =
-            useTimeline && effectiveScrub !== null
-              ? sampleAtTime(times, fieldValues, effectiveScrub)
-              : aggregateFieldValues(fieldValues, mode, { preserveNegative: true });
-          const signedValue =
-            useTimeline && effectiveScrub !== null
-              ? sampleAtTime(times, fieldValues, effectiveScrub, { strict: true })
-              : rawValue;
+          const rawValue = scrubbed
+            ? sampleAtTime(times, fieldValues, effectiveScrub)
+            : aggregateFieldValues(fieldValues, mode, { preserveNegative: true });
+          const signedValue = scrubbed ? sampleAtTime(times, fieldValues, effectiveScrub, { strict: true }) : rawValue;
           // Duplicate display names (#204): keep the FIRST series' value. The
           // query dropdown de-duplicates by first occurrence (buildQueryOptions)
           // and node status resolution takes the first match, so a last-wins
@@ -942,6 +950,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             rawValues.set(name, rawValue);
             signedLinkValues.set(name, signedValue);
             seriesValues.set(name, fieldValues);
+            if (!scrubbed) {
+              readLive.add(name);
+            }
           }
         }
       } catch (e) {
@@ -956,7 +967,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       preserveNegative: boolean
     ): number | undefined => {
       const series = seriesValues.get(name);
-      if (!isValueMappingMode(override) || scrubbing || !series) {
+      if (!isValueMappingMode(override) || (scrubbing && !readLive.has(name)) || !series) {
         return preserveNegative ? rawValues.get(name) : values.get(name);
       }
       return preserveNegative

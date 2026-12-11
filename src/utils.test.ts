@@ -32,6 +32,7 @@ import {
   measureText,
   nearestMultiple,
   needsMigration,
+  nodeStatus,
   parseOptionalFiniteNumber,
   getTimeField,
   removeVia,
@@ -984,11 +985,11 @@ describe('buildQueryOptions (#49, #191)', () => {
       ],
     });
 
-  // #42/#46: the panel skips frames with fewer than two fields when it builds
-  // its value map, so offering one in the dropdown would save a binding that
-  // never resolves. A one-field frame still has a numeric field and a name,
-  // which is why only the length guard keeps it out (a zero-field frame is
-  // dropped by the value-field lookup anyway).
+  // #42/#46: the link pickers leave out frames with fewer than two fields. A
+  // one-field frame still has a numeric field and a name, which is why only
+  // the length guard keeps it out (a zero-field frame is dropped by the
+  // value-field lookup anyway). The panel's value map reads a single value
+  // field since #626, so a binding made by hand still resolves.
   test('single-field frames are not offered (#42, #46)', () => {
     const solo = toDataFrame({ refId: 'S', fields: [{ name: 'Solo', type: FieldType.number, values: [1] }] });
     expect(buildQueryOptions([solo, frame('A', 'ok-series')]).map((o) => o.value)).toEqual(['ok-series']);
@@ -1230,6 +1231,31 @@ describe('legacy rebind alias target guards (#331 review)', () => {
     const aliases = buildLegacyNameAliases(frames);
     expect(aliases.size).toBe(1);
     expect(aliases.get('Interface C')).toBe('Throughput C');
+  });
+
+  // #626: the value map reads a frame whose one field is a number, first match
+  // first. If such a frame comes before a table whose current name it shares,
+  // the table's legacy name must not be redirected onto that name: the rebound
+  // link would read the one-field frame instead of the table.
+  test('a single-field frame that shares a target name makes the target ambiguous', () => {
+    const reduced = toDataFrame({
+      refId: 'R',
+      fields: [{ name: 'Throughput A', type: FieldType.number, values: [5] }],
+    });
+    const frames = [reduced, tableFrame('A', 'Interface A', 'Throughput A')];
+    expect(buildLegacyNameAliases(frames).size).toBe(0);
+    const wm = JSON.parse(JSON.stringify(getData(theme)));
+    wm.links[0].sides.A.query = 'Interface A';
+    expect(rebindLegacyQueryNames(wm, frames)).toBeNull();
+  });
+
+  test('a single-field frame supplies no legacy alias of its own', () => {
+    const reduced = toDataFrame({
+      refId: 'R',
+      fields: [{ name: 'Solo', type: FieldType.number, values: [5], config: { displayNameFromDS: 'Solo live' } }],
+    });
+    const aliases = buildLegacyNameAliases([reduced, tableFrame('A', 'Interface A', 'Throughput A')]);
+    expect([...aliases.entries()]).toEqual([['Interface A', 'Throughput A']]);
   });
 
   test('steady state returns null even when aliases exist (no clone path)', () => {
@@ -2304,5 +2330,43 @@ describe('nodeDrawnBoxes', () => {
 
   test('a VIA connection point covers nothing', () => {
     expect(nodeDrawnBoxes(drawn({ nodeIcon: icon, isConnection: true }), getData(theme))).toEqual([]);
+  });
+});
+
+// #665: while the timeline is scrubbed, node status read a frame with a single
+// field through getTimeField, which hands back that field itself (#364), so the
+// values were read as their own timestamps: [1e12, 3e12] showed 1e12 and
+// [3e12] counted as before its first sample. Such a frame has no time axis and
+// reads as it does live, at every moment.
+describe('nodeStatus while scrubbed, on a single-field frame (#665)', () => {
+  const node = { statusQuery: 'up', colors: getData(theme).nodes[0].colors };
+  const single = (values: number[]) => [
+    toDataFrame({ refId: 'B', fields: [{ name: 'up', type: FieldType.number, values }] }),
+  ];
+  // Any moment inside a dashboard's time range, in ms.
+  const SCRUB = 1_700_000_000_000;
+
+  test.each([
+    [[7], 7],
+    [[3e12], 3e12],
+    [[1e12, 3e12], 3e12],
+    [[3e12, 5], 5],
+    [[5, 3e12], 3e12],
+  ])('%p reads %p, as it does live', (values, expected) => {
+    expect(nodeStatus(node, single(values), SCRUB)).toMatchObject({ state: 'up', value: expected });
+    expect(nodeStatus(node, single(values))).toMatchObject({ state: 'up', value: expected });
+  });
+
+  test('a series with a time axis still reads the sample at the scrubbed time (control)', () => {
+    const frames = [
+      toDataFrame({
+        refId: 'A',
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1000, 2000, 3000] },
+          { name: 'up', type: FieldType.number, values: [3, 9, 4] },
+        ],
+      }),
+    ];
+    expect(nodeStatus(node, frames, 2500)).toMatchObject({ state: 'up', value: 9 });
   });
 });

@@ -560,8 +560,10 @@ export function nodeStatus(
         // the raw value at the selected time (step-hold like link values,
         // but without their throughput negative-clamp — negative status
         // values are legitimate mapping inputs and must resolve like live
-        // mode).
-        if (scrubTimeMs !== null && scrubTimeMs !== undefined) {
+        // mode). A frame with a single field has no time axis (getTimeField
+        // would return the value field itself), so it reads as it does live,
+        // at every moment (#665).
+        if (scrubTimeMs !== null && scrubTimeMs !== undefined && frame.fields.length > 1) {
           matches.push(
             sampleAtTime(
               getTimeField(frame)?.values as Array<number | null | undefined>,
@@ -1098,7 +1100,12 @@ export function buildLegacyNameAliases(frames: DataFrame[]): Map<string, string>
   const legacyTargets = new Map<string, Set<string>>();
 
   for (const frame of frames) {
-    if (frame.fields.length < 2) {
+    // A frame whose one field is a number is a series the value map reads
+    // (#626), so its name counts when checking a target is unique. The
+    // original panel never bound one: getLegacyDataFrameName gives it no
+    // legacy name, so it supplies no alias.
+    const singleValue = frame.fields.length === 1 && frame.fields[0].type === FieldType.number;
+    if (frame.fields.length < 2 && !singleValue) {
       continue;
     }
     try {
