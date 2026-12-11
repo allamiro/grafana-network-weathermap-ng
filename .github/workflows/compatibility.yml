@@ -2,10 +2,22 @@ name: Grafana API Compatibility
 
 on:
   push:
+    # Only main: a PR branch gets its checks from pull_request, and a push
+    # there too ran every job twice (#660).
+    branches: [main]
     paths:
       - 'src/**'
       - 'package.json'
   pull_request:
+
+# One run per pull request (#660): a new push cancels the run for the commit
+# it replaced. Every other run (main, tags, schedule, manual) gets a group of
+# its own, so it is never cancelled, nor held behind another run. With a
+# shared group, GitHub keeps only the newest pending run and cancels the rest,
+# even when cancel-in-progress is false.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least-privilege default for the GITHUB_TOKEN; jobs that need more (the
 # PR-comment step in the latest check) declare their own block.

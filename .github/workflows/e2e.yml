@@ -19,6 +19,15 @@ on:
   # whether the browser suite actually needs to run.
   pull_request:
 
+# One run per pull request (#660): a new push cancels the run for the commit
+# it replaced. Every other run (main, tags, schedule, manual) gets a group of
+# its own, so it is never cancelled, nor held behind another run. With a
+# shared group, GitHub keeps only the newest pending run and cancels the rest,
+# even when cancel-in-progress is false.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
