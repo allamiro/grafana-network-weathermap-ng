@@ -11,6 +11,8 @@
 // left out: emotion's autoprefixer and Grafana's own styles add and drop them
 // between releases, and they say nothing about how a map is drawn.
 
+import { stripMapA11y } from '../a11y';
+
 const EMOTION_CLASS = /^css-[a-z0-9]+$/;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const VENDOR_PREFIXED = /^-(webkit|moz|ms|khtml|o)-/;
@@ -83,6 +85,10 @@ export const normalizeRender = (root: Element, { omit = [] as string[] } = {}): 
   const ids = new Map<string, string>();
   const clone = root.cloneNode(true) as Element;
   omit.forEach((selector) => clone.querySelectorAll(selector).forEach((el) => el.remove()));
+  // Keyboard and screen-reader markup draws nothing, and has its own tests
+  // (WeathermapPanel.a11y.test.tsx). Left out the same way Export SVG leaves
+  // it out, so the snapshot stays a record of how the map is drawn.
+  stripMapA11y(clone);
   const elements = [clone, ...Array.from(clone.querySelectorAll('*'))];
   elements.forEach((el) => {
     Array.from(el.attributes).forEach((attr) => {

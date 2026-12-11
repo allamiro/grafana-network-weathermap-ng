@@ -85,6 +85,8 @@ import MapNode from './components/MapNode';
 import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
 import ColorScale from 'components/ColorScale';
 import { LinkTooltipGraph } from './components/LinkTooltipGraph';
+import { A11yHandlers, isA11yLinkStart, LinkFocusRing, linkChainFrom, MapA11yLayer } from './components/MapA11yLayer';
+import { mapLabel } from './a11y';
 
 // Link animations used to be emitted as raw <style> tags holding global
 // `@keyframes link-flow-forward` / `link-blink` rules. A global animation name
@@ -1033,7 +1035,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     if (e.shiftKey) {
       return;
     }
+    openLinkTooltip(d, side, e.clientX, e.clientY);
+  };
 
+  // Opens the link tooltip at a point in client coordinates: the cursor on
+  // hover, the link itself on keyboard focus.
+  const openLinkTooltip = (d: DrawnLink, side: 'A' | 'Z', clientX: number, clientY: number) => {
     if (tempNodes[d.source.index].isConnection) {
       // If this link is coming from a connection, we want
       // to take the link to that connection's data
@@ -1074,12 +1081,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       }
     }
 
-    let mouseX = e.clientX;
-    let mouseY = e.clientY;
+    let mouseX = clientX;
+    let mouseY = clientY;
     if (wrapperRef.current) {
       const rect = wrapperRef.current.getBoundingClientRect();
-      mouseX = e.clientX - rect.left;
-      mouseY = e.clientY - rect.top;
+      mouseX = clientX - rect.left;
+      mouseY = clientY - rect.top;
     }
     setHoveredLink({ link: d, side, mouseX, mouseY });
   };
@@ -1812,16 +1819,26 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // Only show a tooltip when the node actually has metrics configured, and
     // never while a node is being dragged in edit mode. Clear any stale tooltip
     // on the early-return path so it doesn't linger once a drag begins.
-    if (e.shiftKey || draggedNode || !d.tooltipMetrics || d.tooltipMetrics.length === 0) {
+    if (e.shiftKey) {
       setHoveredNode(null as unknown as HoveredNode);
       return;
     }
-    let mouseX = e.clientX;
-    let mouseY = e.clientY;
+    openNodeTooltip(d, e.clientX, e.clientY);
+  };
+
+  // Opens the node tooltip at a point in client coordinates: the cursor on
+  // hover, the node itself on keyboard focus.
+  const openNodeTooltip = (d: DrawnNode, clientX: number, clientY: number) => {
+    if (draggedNode || !d.tooltipMetrics || d.tooltipMetrics.length === 0) {
+      setHoveredNode(null as unknown as HoveredNode);
+      return;
+    }
+    let mouseX = clientX;
+    let mouseY = clientY;
     if (wrapperRef.current) {
       const rect = wrapperRef.current.getBoundingClientRect();
-      mouseX = e.clientX - rect.left;
-      mouseY = e.clientY - rect.top;
+      mouseX = clientX - rect.left;
+      mouseY = clientY - rect.top;
     }
     setHoveredNode({ node: d, mouseX, mouseY });
   };
@@ -1854,6 +1871,89 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       window.open(safeLink, sameTab ? '_self' : '_blank', 'noopener,noreferrer');
     }
   };
+
+  // Keyboard access in view mode (MapA11yLayer). Focus opens the same tooltip
+  // as hover, at the focused element; blur and Escape close it; Enter and
+  // Space open the drill-down link exactly as a click does. The only state
+  // added is which link shows a focus ring: one id for the whole panel.
+  const linkTooltipId = useId();
+  const nodeTooltipId = useId();
+  const [focusRingLinkId, setFocusRingLinkId] = useState<string | null>(null);
+  // The handlers run in events, after commit; refreshing them after each
+  // render keeps them reading this render's state without re-rendering the
+  // memoized layer, which only ever sees the stable wrappers below.
+  const a11yImpl = useRef<A11yHandlers | null>(null);
+  useLayoutEffect(() => {
+    a11yImpl.current = {
+      focus: (target, el) => {
+        const r = el.getBoundingClientRect();
+        if (target.kind === 'node') {
+          // Beside the node, as if the cursor were on its right edge.
+          openNodeTooltip(target.node, r.right, r.top + r.height / 2);
+        } else {
+          openLinkTooltip(target.link, 'A', r.left + r.width / 2, r.top + r.height / 2);
+          // The ring is for keyboard focus only (:focus-visible), like the
+          // node ring, which CSS draws.
+          let keyboard = true;
+          try {
+            keyboard = el.matches(':focus-visible');
+          } catch (e) {
+            // A browser without :focus-visible: focus here can only come from
+            // the keyboard, since the targets take no pointer events.
+          }
+          setFocusRingLinkId(keyboard ? target.link.id : null);
+        }
+      },
+      blur: () => {
+        setHoveredLink(null as unknown as HoveredLink);
+        setHoveredNode(null as unknown as HoveredNode);
+        setFocusRingLinkId(null);
+      },
+      escape: () => {
+        const open = Boolean(hoveredLink || hoveredNode);
+        setHoveredLink(null as unknown as HoveredLink);
+        setHoveredNode(null as unknown as HoveredNode);
+        return open;
+      },
+      activate: (target) => {
+        if (target.kind === 'node') {
+          const node = tempNodes[target.node.index] ?? target.node;
+          if (!node.dashboardLink) {
+            return false;
+          }
+          openDashboardLink(node.dashboardLink, node.openInSameTab);
+          return true;
+        }
+        // A click opens the link of the half it lands on; the keyboard reaches
+        // the link once, so it opens A's link, or Z's when only Z has one.
+        const chain = linkChainFrom(target.link, links, tempNodes);
+        const href = target.link.sides.A.dashboardLink || chain[chain.length - 1].sides.Z.dashboardLink;
+        if (!href) {
+          return false;
+        }
+        openDashboardLink(href);
+        return true;
+      },
+    };
+  });
+  // Stable for the memoized layer; each call runs the latest implementation.
+  const a11yHandlers = useMemo<A11yHandlers>(
+    () => ({
+      focus: (target, el) => a11yImpl.current!.focus(target, el),
+      blur: () => a11yImpl.current!.blur(),
+      escape: () => a11yImpl.current!.escape(),
+      activate: (target) => a11yImpl.current!.activate(target),
+    }),
+    []
+  );
+  // The target whose tooltip is open, so that tooltip describes it. Plain
+  // strings, so the memoized layer re-renders only when they change.
+  const describedKey = hoveredLink
+    ? `link:${hoveredLink.link.id}`
+    : hoveredNode && hoveredNode.node.tooltipMetrics && hoveredNode.node.tooltipMetrics.length > 0
+      ? `node:${hoveredNode.node.id}`
+      : null;
+  const describedById = hoveredLink ? linkTooltipId : describedKey ? nodeTooltipId : null;
 
   // Build an in-panel notice for query errors or missing data so operators can
   // diagnose problems without opening the browser console. The map still renders
@@ -1977,6 +2077,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const hoveredLinkBorder = hoveredLink
       ? safeCssColor(getSideColor(hoveredLink.link.sides[hoveredLink.side]), theme.colors.border.medium)
       : '';
+    // Pan and zoom: centers the zoomed viewBox on the panel, then pans.
+    const mapTransform = `translate(${
+      (wm.settings.panel.panelSize.width * Math.pow(1.2, renderedZoomScale) - wm.settings.panel.panelSize.width) / 2 +
+      offset.x
+    }, ${
+      (wm.settings.panel.panelSize.height * Math.pow(1.2, renderedZoomScale) - wm.settings.panel.panelSize.height) / 2 +
+      offset.y
+    })`;
 
     return (
       <div
@@ -2026,6 +2134,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         {hoveredLink ? (
           <div
             data-testid="weathermap-link-tooltip"
+            id={linkTooltipId}
+            role="tooltip"
             style={{
               top: hoveredLink.mouseY - 10,
               left: hoveredLink.mouseX + 14,
@@ -2147,6 +2257,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         {hoveredNode && hoveredNode.node.tooltipMetrics && hoveredNode.node.tooltipMetrics.length > 0 ? (
           <div
             data-testid="weathermap-node-tooltip"
+            id={nodeTooltipId}
+            role="tooltip"
             style={{
               top: hoveredNode.mouseY - 10,
               left: hoveredNode.mouseX + 14,
@@ -2312,6 +2424,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 : wm.settings.panel.backgroundColor,
           }}
           id={`nw-${wm.id}${isEditMode ? '_' : ''}`}
+          // A group, not an img: an img's children are hidden from screen
+          // readers, and its nodes and links are focusable parts of it.
+          role="group"
+          aria-label={mapLabel(
+            nodes.filter((n) => !n.isConnection && n.label !== undefined).length,
+            links.filter((l) => isA11yLinkStart(l, tempNodes)).length
+          )}
           width={width2}
           height={height2}
           xmlns="http://www.w3.org/2000/svg"
@@ -2434,18 +2553,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               })}
           </defs>
           <g
-            transform={`translate(${
-              (wm.settings.panel.panelSize.width * Math.pow(1.2, renderedZoomScale) -
-                wm.settings.panel.panelSize.width) /
-                2 +
-              offset.x
-            }, ${
-              (wm.settings.panel.panelSize.height * Math.pow(1.2, renderedZoomScale) -
-                wm.settings.panel.panelSize.height) /
-                2 +
-              offset.y
-            })`}
+            transform={mapTransform}
             overflow="visible"
+            // In view mode the drawing is read through the focus layer below;
+            // its loose text (every value and port label) would only be noise.
+            aria-hidden={isEditMode ? undefined : true}
           >
             {wm.settings.panel.backgroundImage && wm.settings.panel.backgroundImage.attachToCanvas && bgSafeSrc ? (
               <image
@@ -2495,19 +2607,30 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               ''
             )}
           </g>
-          <g
-            transform={`translate(${
-              (wm.settings.panel.panelSize.width * Math.pow(1.2, renderedZoomScale) -
-                wm.settings.panel.panelSize.width) /
-                2 +
-              offset.x
-            }, ${
-              (wm.settings.panel.panelSize.height * Math.pow(1.2, renderedZoomScale) -
-                wm.settings.panel.panelSize.height) /
-                2 +
-              offset.y
-            })`}
-          >
+          <g transform={mapTransform} aria-hidden={isEditMode ? undefined : true}>
+            {!isEditMode && focusRingLinkId
+              ? (() => {
+                  // Keyboard focus ring of the focused link (and the rest of
+                  // its VIA chain), under the lines so it outlines them.
+                  const chain = resolveLinkChain(wm.links, focusRingLinkId);
+                  const drawn = resolvedLinks.filter((d) => chain.has(d.id));
+                  if (drawn.length === 0) {
+                    return null;
+                  }
+                  const width = Math.max(
+                    ...drawn.flatMap((d) => [
+                      getLinkStroke(d.sides.A.currentValue, d.sides.A.bandwidth, d.stroke),
+                      getLinkStroke(d.sides.Z.currentValue, d.sides.Z.bandwidth, d.stroke),
+                    ])
+                  );
+                  return (
+                    <LinkFocusRing
+                      paths={drawn.map((d) => d.pathPoints ?? [d.lineStartA, d.lineStartZ])}
+                      width={width}
+                    />
+                  );
+                })()
+              : null}
             <g>
               {resolvedLinks.map((d, i) => {
                 if (d.nodes[0].id === d.nodes[1].id) {
@@ -3240,6 +3363,19 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 })}
             </g>
           </g>
+          {!isEditMode && (
+            <MapA11yLayer
+              transform={mapTransform}
+              nodes={nodes}
+              links={links}
+              wm={wm}
+              series={data.series}
+              scrubTimeMs={useTimeline ? effectiveScrub : null}
+              describedKey={describedKey}
+              describedById={describedById}
+              handlers={a11yHandlers}
+            />
+          )}
         </svg>
         {(!timelineEnabled || !(timeToMs > timeFromMs)) && cornerTimestamp(false)}
         {timelineEnabled &&

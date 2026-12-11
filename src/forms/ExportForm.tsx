@@ -4,6 +4,7 @@ import { GrafanaTheme2, StandardEditorProps } from '@grafana/data';
 import { Weathermap } from 'types';
 import { css } from '@emotion/css';
 import { getExportSvg } from 'exportSvgRegistry';
+import { stripMapA11y } from 'a11y';
 
 interface Settings {}
 
@@ -41,7 +42,11 @@ export const ExportForm = ({ value, onChange }: Props) => {
       return;
     }
 
-    let data = svg.outerHTML || '';
+    // The file holds the drawing only: the map's role and name, and any
+    // keyboard focus markup, are for the live panel.
+    const drawing = svg.cloneNode(true) as SVGSVGElement;
+    stripMapA11y(drawing);
+    let data = drawing.outerHTML || '';
     const preface = '<?xml version="1.0" standalone="no"?>\r\n';
 
     // Inline each icon as a data URL so the exported SVG is self-contained.
@@ -51,8 +56,7 @@ export const ExportForm = ({ value, onChange }: Props) => {
     for (let i = 0; i < icons.length; i++) {
       // href may live on the SVG animated property or a plain (xlink:)href
       // attribute depending on how the image was authored.
-      const href =
-        icons[i].href?.baseVal || icons[i].getAttribute('href') || icons[i].getAttribute('xlink:href') || '';
+      const href = icons[i].href?.baseVal || icons[i].getAttribute('href') || icons[i].getAttribute('xlink:href') || '';
       // data: is already self-contained; blob: is session-scoped and cannot
       // be resolved outside this page — leave both untouched. URL schemes
       // are case-insensitive, so normalize before checking.

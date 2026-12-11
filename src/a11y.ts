@@ -1,0 +1,81 @@
+// Accessible names for the map and its parts, and the markup that exists only
+// for keyboard and screen-reader users.
+//
+// The map <svg> is a named group. Each node and each link gets a focus target
+// in a layer drawn after everything else (MapA11yLayer), so Tab reaches the
+// nodes in saved order and then the links, without reordering what is painted.
+import { NodeStatus } from './utils';
+
+// The map as a whole: "Network map: 6 nodes, 7 links".
+export const mapLabel = (nodeCount: number, linkCount: number): string =>
+  `Network map: ${nodeCount} ${nodeCount === 1 ? 'node' : 'nodes'}, ${linkCount} ${linkCount === 1 ? 'link' : 'links'}`;
+
+const clean = (text: string | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim();
+
+// A node: its label plus its status when it has a status query, e.g.
+// "SITE-DFW, down". A mapped status has no word of its own (the mapping is
+// only a color), so it reads as the value the mapping was matched against.
+export const nodeName = (label: string | undefined, status: NodeStatus): string => {
+  const name = clean(label) || 'Unlabelled node';
+  switch (status.state) {
+    case 'down':
+      return `${name}, down`;
+    case 'up':
+      return `${name}, up`;
+    case 'mapped':
+      return `${name}, status ${status.value}`;
+    default:
+      return name;
+  }
+};
+
+// A link: "A to Z", then each direction's value as its label shows it, and
+// DOWN when its status query reports down, e.g.
+// "CORE-A to EDGE-1, 1.2 Gb/s; EDGE-1 to CORE-A, 300 Mb/s". A value label that
+// already reads DOWN is not repeated.
+export const linkName = (opts: {
+  from: string | undefined;
+  to: string | undefined;
+  aText: string | undefined;
+  zText: string | undefined;
+  twoWay: boolean;
+  down: boolean;
+}): string => {
+  const from = clean(opts.from) || 'A';
+  const to = clean(opts.to) || 'Z';
+  const a = clean(opts.aText);
+  const z = clean(opts.zText);
+  let name = `${from} to ${to}`;
+  if (opts.down) {
+    name += ', DOWN';
+  }
+  if (a && a !== 'DOWN') {
+    name += `, ${a}`;
+  }
+  if (opts.twoWay && z && z !== 'DOWN') {
+    name += `; ${to} to ${from}, ${z}`;
+  }
+  return name;
+};
+
+// Marks every element that exists only for keyboard and screen-reader users.
+export const A11Y_ONLY = 'data-wm-a11y';
+
+// Removes the keyboard and screen-reader markup from a copy of the map: the
+// focus layer, the focus ring, the map <svg>'s role and name, and the
+// aria-hidden that view mode puts on the drawing. Used by Export SVG, so a
+// downloaded file holds only the drawing, and by the render control
+// (src/test/renderSnapshot.ts), which pins how a map is drawn.
+export const stripMapA11y = (root: Element): void => {
+  root.querySelectorAll(`[${A11Y_ONLY}]`).forEach((el) => el.remove());
+  const maps = Array.from(root.querySelectorAll('svg[id^="nw-"]'));
+  if (root.matches('svg[id^="nw-"]')) {
+    maps.push(root);
+  }
+  maps.forEach((svg) => {
+    svg.removeAttribute('role');
+    svg.removeAttribute('aria-label');
+    // View mode hides the drawing's own groups from screen readers.
+    Array.from(svg.children).forEach((g) => g.removeAttribute('aria-hidden'));
+  });
+};

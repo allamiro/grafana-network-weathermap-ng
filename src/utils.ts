@@ -489,6 +489,81 @@ export function isLayerVisible(wm: Weathermap | undefined | null, layer: keyof L
 }
 
 /**
+ * What a node's status query reports, as MapNode draws it:
+ * - 'none': no status query, so the node shows no status;
+ * - 'down': no sample, or (without value mappings) a value below 1. The node
+ *   takes its statusDown color;
+ * - 'up': (without value mappings) a value of 1 or more. No color change;
+ * - 'mapped': a value matched against the node's value mappings; `color` is
+ *   the mapping's color, or null when no mapping applies.
+ * The one rule for the node's color and its accessible name, so the two
+ * cannot disagree.
+ */
+export interface NodeStatus {
+  state: 'none' | 'down' | 'up' | 'mapped';
+  value?: number;
+  color: string | null;
+}
+
+export function nodeStatus(
+  node: Pick<DrawnNode, 'statusQuery' | 'statusValueMappings' | 'colors'>,
+  series: DataFrame[],
+  scrubTimeMs?: number | null
+): NodeStatus {
+  if (!node.statusQuery) {
+    return { state: 'none', color: null };
+  }
+  const matches: Array<number | null | undefined> = [];
+  for (const frame of series) {
+    // A transient empty or valueless frame (fresh exporter, scrape gap,
+    // regex matching nothing) must not take down the whole panel (#178) —
+    // series resolution throws for frames without a value field. Wide
+    // frames carry one bindable series per value field (#260).
+    try {
+      for (const { name, field } of getValueSeries(frame, series)) {
+        if (name !== node.statusQuery) {
+          continue;
+        }
+        // Timeline scrubbing (#201): while scrubbing, node status replays
+        // the raw value at the selected time (step-hold like link values,
+        // but without their throughput negative-clamp — negative status
+        // values are legitimate mapping inputs and must resolve like live
+        // mode). Live mode keeps reading the most recent datapoint.
+        if (scrubTimeMs !== null && scrubTimeMs !== undefined) {
+          matches.push(
+            sampleAtTime(
+              getTimeField(frame)?.values as Array<number | null | undefined>,
+              field.values as Array<number | null | undefined>,
+              scrubTimeMs
+            )
+          );
+        } else {
+          matches.push(field.values[field.values.length - 1]);
+        }
+      }
+    } catch (e) {
+      continue;
+    }
+  }
+
+  // A null sample (no data at that instant) is treated as missing.
+  const rawValue = matches.length > 0 ? (matches[0] ?? undefined) : undefined;
+
+  if (rawValue === undefined) {
+    return { state: 'down', color: node.colors.statusDown };
+  }
+  if (node.statusValueMappings && node.statusValueMappings.length > 0) {
+    // Threshold matching: apply the highest threshold whose value <= rawValue
+    const sorted = [...node.statusValueMappings].sort((a, b) => a.value - b.value);
+    const match = sorted.filter((m) => m.value <= rawValue).pop();
+    return { state: 'mapped', value: rawValue, color: match ? match.color : null };
+  }
+  return rawValue < 1
+    ? { state: 'down', value: rawValue, color: node.colors.statusDown }
+    : { state: 'up', value: rawValue, color: null };
+}
+
+/**
  * Numeric <input> handlers receive NaN from valueAsNumber when the field is
  * blank or mid-edit (e.g. "-"). NaN must never reach the saved options — it
  * propagates into SVG geometry and the viewBox. Required numeric fields keep
