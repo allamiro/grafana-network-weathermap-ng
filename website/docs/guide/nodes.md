@@ -71,6 +71,8 @@ Open the node's **Status** section:
 
 **Which sample is read:** without an override, status uses the last sample in the time range that is not empty. An empty bucket at the end of the range is skipped rather than read as down: Elasticsearch date histograms often end with a bucket that is still filling, and Graphite with a null for the interval not yet written. `NaN` and `Infinity` (a status query that divides by zero, say) are skipped the same way, as link status skips them. A series with only empty buckets, `NaN` and `Infinity` in the range is down, and so is a status query that returns no series. One consequence: a device that stops reporting keeps showing its last value until that sample leaves the time range, as links already do.
 
+**Text status:** some sources report status as text (an SQL `VARCHAR` column, InfluxDB string fields, untyped Infinity columns, Zabbix Text items, Elasticsearch keywords). These words read as numbers, trimmed and in any case: `up`, `ok`, `online`, `true` and `yes` read 1 (up), and `down`, `offline`, `false`, `no`, `fail`, `failed`, `failure`, `error` and `critical` read 0 (down). They read the same way with Threshold Mappings (a `down` matches the mapping for 0), with a Value Display Mode override, while scrubbing, and in a link's status query, so a node and a link on the same series agree. Any other text reads as it always has: up, with no mapping applying, and down with an override or while scrubbing. To color other text, turn it into a number in the query (an SQL `CASE`, say).
+
 **Example — CPU heat:** `0 → green`, `60 → yellow`, `85 → red`, Color Target = *Background*.
 
 ---

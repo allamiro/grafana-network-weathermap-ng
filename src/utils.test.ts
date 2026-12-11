@@ -61,6 +61,8 @@ import {
   translatePoint,
   translatePath,
   pathGradientStops,
+  nodeStatus,
+  toReading,
 } from 'utils';
 
 test('getSolidFromAlphaColor', () => {
@@ -580,8 +582,8 @@ describe('sampleAtTime and valueAtTime read numeric strings and booleans (#564)'
 
   test('blank and non-numeric strings are skipped backwards, like null', () => {
     expect(sampleAtTime(times, legacy(['4', '', 'n/a']), 3500)).toBe(4);
-    expect(sampleAtTime(times, legacy(['', ' ', 'down']), 3500)).toBeUndefined();
-    expect(valueAtTime(times, legacy(['', ' ', 'down']), 3500)).toBe(0);
+    expect(sampleAtTime(times, legacy(['', ' ', 'degraded']), 3500)).toBeUndefined();
+    expect(valueAtTime(times, legacy(['', ' ', 'degraded']), 3500)).toBe(0);
   });
 });
 
@@ -2041,7 +2043,7 @@ describe('aggregateFieldValues reads numeric strings and booleans (#554)', () =>
     test('empty, blank and non-numeric strings are not readings', () => {
       const mixed = ['3', '', ' ', 'n/a', '1', null, 'NaN', '2', 'Infinity'] as unknown as number[];
       expect(aggregateFieldValues(mixed, mode)).toBe(numeric);
-      const none = ['', 'down', ' '] as unknown as number[];
+      const none = ['', 'degraded', ' '] as unknown as number[];
       expect(aggregateFieldValues(none, mode, { preserveNegative: true })).toBeUndefined();
       expect(aggregateFieldValues(none, mode)).toBe(0);
     });
@@ -2304,5 +2306,149 @@ describe('nodeDrawnBoxes', () => {
 
   test('a VIA connection point covers nothing', () => {
     expect(nodeDrawnBoxes(drawn({ nodeIcon: icon, isConnection: true }), getData(theme))).toEqual([]);
+  });
+});
+
+// #669: status words are readings wherever samples are read (toReading): live
+// link values and status, Value Display Modes, the timeline, and node status.
+// SQL VARCHAR columns, InfluxDB string fields, Infinity untyped columns, Zabbix
+// Text and Elasticsearch keywords report status as text.
+describe('status words read as 1 and 0 (#669)', () => {
+  const UP = ['up', 'ok', 'online', 'true', 'yes'];
+  const DOWN = ['down', 'offline', 'false', 'no', 'fail', 'failed', 'failure', 'error', 'critical'];
+  // As listed, upper case, title case, and padded as a fixed-width column or
+  // a line of output might be.
+  const variants = (w: string) => [
+    w,
+    w.toUpperCase(),
+    w[0].toUpperCase() + w.slice(1),
+    ` ${w}\t`,
+    `\n${w.toUpperCase()}  `,
+  ];
+
+  test.each(UP)('"%s" reads 1, in any case and padding', (word) => {
+    for (const v of variants(word)) {
+      expect(toReading(v)).toBe(1);
+    }
+  });
+
+  test.each(DOWN)('"%s" reads 0, in any case and padding', (word) => {
+    for (const v of variants(word)) {
+      expect(toReading(v)).toBe(0);
+    }
+  });
+
+  // Only whole words: text that contains one, or is close to one, is still no
+  // reading, as all text was before.
+  test.each([
+    'degraded',
+    'n/a',
+    'unknown',
+    'upstream',
+    'down!',
+    'not ok',
+    'okay',
+    'u p',
+    'yes please',
+    'errors',
+    'NaN',
+    'Infinity',
+    '-Infinity',
+    ' ',
+    '',
+  ])('other text "%s" is still no reading', (text) => {
+    expect(toReading(text)).toBeUndefined();
+  });
+
+  test('numbers, numeric strings and booleans read as before (control)', () => {
+    expect(toReading(0)).toBe(0);
+    expect(toReading(-3.5)).toBe(-3.5);
+    expect(toReading(NaN)).toBeUndefined();
+    expect(toReading(Infinity)).toBeUndefined();
+    expect(toReading('0')).toBe(0);
+    expect(toReading(' 1 ')).toBe(1);
+    expect(toReading('1e3')).toBe(1000);
+    expect(toReading(true)).toBe(1);
+    expect(toReading(false)).toBe(0);
+    expect(toReading(null)).toBeUndefined();
+    expect(toReading(undefined)).toBeUndefined();
+    expect(toReading({})).toBeUndefined();
+  });
+
+  test('every Value Display Mode and the timeline read them', () => {
+    const words = ['up', 'DOWN', ' ok ', 'degraded'] as unknown as number[];
+    expect(aggregateFieldValues(words, 'last', { preserveNegative: true })).toBe(1);
+    expect(aggregateFieldValues(words, 'min', { preserveNegative: true })).toBe(0);
+    expect(aggregateFieldValues(words, 'max', { preserveNegative: true })).toBe(1);
+    expect(aggregateFieldValues(words, 'avg', { preserveNegative: true })).toBeCloseTo(2 / 3);
+    expect(aggregateFieldValues(words, 'last')).toBe(1);
+    const times = [1000, 2000, 3000, 4000];
+    expect(sampleAtTime(times, words, 2500)).toBe(0);
+    expect(sampleAtTime(times, words, 4500)).toBe(1);
+    expect(sampleAtTime(times, words, 500, { strict: true })).toBeUndefined();
+    expect(valueAtTime(times, words, 1500)).toBe(1);
+  });
+
+  describe('nodeStatus', () => {
+    const node = (extra: Partial<DrawnNode> = {}) =>
+      ({ statusQuery: 'status', colors: { statusDown: '#ff0000' }, ...extra }) as unknown as DrawnNode;
+    const times = (n: number) => Array.from({ length: n }, (_, i) => 1000 * (i + 1));
+    const frame = (values: unknown[]) =>
+      toDataFrame({
+        fields: [
+          { name: 'Time', type: FieldType.time, values: times(values.length) },
+          { name: 'status', type: FieldType.string, values },
+        ],
+      });
+    const mappings = [
+      { value: 0, color: '#ff0000' },
+      { value: 1, color: '#00ff00' },
+    ];
+
+    // [samples, state read live, scrubbed to the last sample and with a Last
+    // override]. On main the live read compared the text with 1 as it was
+    // (always up), and the scrubbed and overridden reads had no reading
+    // (always down).
+    test.each([
+      [['down'], 'down'],
+      [['up'], 'up'],
+      [['1', 'Critical'], 'down'],
+      [['0', ' OK '], 'up'],
+      [['FAILED', null], 'down'],
+      [['offline', ''], 'down'],
+      [['false', 'yes'], 'up'],
+    ] as Array<[unknown[], 'up' | 'down']>)('%j reads %s, live, scrubbed and overridden', (values, state) => {
+      const series = [frame(values)];
+      expect(nodeStatus(node(), series).state).toBe(state);
+      expect(nodeStatus(node(), series, 1000 * values.length).state).toBe(state);
+      expect(nodeStatus(node({ statusValueMappingMode: 'last' }), series).state).toBe(state);
+      expect(nodeStatus(node(), series).value).toBe(state === 'up' ? 1 : 0);
+    });
+
+    test("with mappings, a word takes its number's mapping", () => {
+      expect(nodeStatus(node({ statusValueMappings: mappings }), [frame(['down'])])).toEqual({
+        state: 'mapped',
+        value: 0,
+        color: '#ff0000',
+      });
+      expect(nodeStatus(node({ statusValueMappings: mappings }), [frame(['Online'])])).toEqual({
+        state: 'mapped',
+        value: 1,
+        color: '#00ff00',
+      });
+    });
+
+    // Control: other text reads exactly as on main.
+    test('other text reads as before: live up, mapped to nothing, no reading scrubbed or overridden', () => {
+      const series = [frame(['degraded'])];
+      expect(nodeStatus(node(), series)).toEqual({ state: 'up', value: 'degraded', color: null });
+      expect(nodeStatus(node({ statusValueMappings: mappings }), series)).toEqual({
+        state: 'mapped',
+        value: 'degraded',
+        color: null,
+      });
+      expect(nodeStatus(node(), series, 1000).state).toBe('down');
+      expect(nodeStatus(node({ statusValueMappingMode: 'last' }), series).state).toBe('down');
+    });
   });
 });

@@ -53,6 +53,25 @@ const renderMap = (wm: Weathermap, frames: DataFrame[] = series()) =>
 // The drawn group of the node labelled `label`.
 const nodeGroup = (label: string) => screen.getByText(label, { selector: 'text' }).closest('g')!;
 const badgeOf = (label: string) => nodeGroup(label).querySelector('[data-testid="node-down-badge"]');
+// Node A's accessible name, "Node A, up".
+const nodeGroupName = () =>
+  screen
+    .getAllByRole('img')
+    .map((el) => el.getAttribute('aria-label') ?? '')
+    .find((name) => name.startsWith('Node A,'));
+
+// #669: the status words, each as a datasource may send it (any case, padded),
+// after a sample of the other state, then after an empty bucket.
+const UP_WORDS = ['up', 'ok', 'online', 'true', 'yes'];
+const DOWN_WORDS = ['down', 'offline', 'false', 'no', 'fail', 'failed', 'failure', 'error', 'critical'];
+const STATUS_WORD_ROWS: Array<[string, 'up' | 'down', unknown[]]> = [
+  ...UP_WORDS.map((w): [string, 'up' | 'down', unknown[]] => [`["down", "${w}"]`, 'up', ['down', w]]),
+  ...DOWN_WORDS.map((w): [string, 'up' | 'down', unknown[]] => [`["up", "${w}"]`, 'down', ['up', w]]),
+  ['["Down", " UP "]', 'up', ['Down', ' UP ']],
+  ['["OK", "Critical"]', 'down', ['OK', 'Critical']],
+  ['["ONLINE", null]', 'up', ['ONLINE', null]],
+  ['["up", "\\tFAILED\\n", null]', 'down', ['up', '\tFAILED\n', null]],
+];
 
 describe('a down node has a ✕ badge, not only a color', () => {
   test('a node whose status query reports down has the badge; an up node has none', () => {
@@ -297,15 +316,15 @@ describe('live status skips empty buckets at the end of the window', () => {
     }
   );
 
-  // Every other last sample reads exactly as it always has: text and a blank
-  // string are compared with 1 as they are, so text reads UP and a blank
-  // string DOWN (#669 tracks whether text should count at all). Controls: each
-  // row reads as on main.
+  // Every other last sample reads exactly as it always has: text that is not
+  // a status word (#669, below) and a blank string are compared with 1 as they
+  // are, so such text reads UP and a blank string DOWN. Controls: each row
+  // reads as on main.
   test.each([
-    ['text "up" after a "0"', FieldType.string, ['0', 'up'], 'Node A, up'],
-    ['text "down" after a "1"', FieldType.string, ['1', 'down'], 'Node A, up'],
-    ['text "OK"', FieldType.string, ['OK'], 'Node A, up'],
-    ['text, then an empty bucket: the bucket is skipped', FieldType.string, ['down', null], 'Node A, up'],
+    ['text "standby" after a "0"', FieldType.string, ['0', 'standby'], 'Node A, up'],
+    ['text "degraded" after a "1"', FieldType.string, ['1', 'degraded'], 'Node A, up'],
+    ['text "n/a"', FieldType.string, ['n/a'], 'Node A, up'],
+    ['text, then an empty bucket: the bucket is skipped', FieldType.string, ['degraded', null], 'Node A, up'],
     ['a trailing blank string after a "1"', FieldType.string, ['1', ' '], 'Node A, down'],
   ] as Array<[string, FieldType, unknown[], string]>)('last sample, as before: %s', (_, type, values, name) => {
     const series = toDataFrame({
@@ -321,23 +340,24 @@ describe('live status skips empty buckets at the end of the window', () => {
 
   // A node bound to a text series (SQL VARCHAR, InfluxDB string fields,
   // Infinity untyped columns, Zabbix Text, Elasticsearch keyword: a frame with
-  // no numeric field falls back to fields[1]) draws exactly as it did before
-  // #632. Main draws such a node as up, or, with value mappings, as mapped
-  // with no mapping applying, so it draws exactly like the same node reading
-  // 1, or reading a number below every mapping. An earlier version of #632
-  // skipped text too, which turned these nodes red with a ✕ on upgrade.
+  // no numeric field falls back to fields[1]) whose text is not a status word
+  // (#669, below) draws exactly as it did before #632. Main draws such a node
+  // as up, or, with value mappings, as mapped with no mapping applying, so it
+  // draws exactly like the same node reading 1, or reading a number below
+  // every mapping. An earlier version of #632 skipped text too, which turned
+  // these nodes red with a ✕ on upgrade.
   test.each([
-    ['"up"', ['up'], undefined, 'Node A, up'],
-    ['"down"', ['down'], undefined, 'Node A, up'],
-    ['"0", then "up"', ['0', 'up'], undefined, 'Node A, up'],
+    ['"standby"', ['standby'], undefined, 'Node A, up'],
+    ['"degraded"', ['degraded'], undefined, 'Node A, up'],
+    ['"0", then "standby"', ['0', 'standby'], undefined, 'Node A, up'],
     [
-      '"OK", with mappings 0 → red and 1 → green',
-      ['OK'],
+      '"Degraded", with mappings 0 → red and 1 → green',
+      ['Degraded'],
       [
         { value: 0, color: '#ff0000' },
         { value: 1, color: '#00ff00' },
       ],
-      'Node A, status OK',
+      'Node A, status Degraded',
     ],
   ] as Array<[string, string[], Array<{ value: number; color: string }> | undefined, string]>)(
     'a node bound to a text series draws as before: %s',
@@ -434,8 +454,10 @@ describe('live status skips empty buckets at the end of the window', () => {
   // #632: a node and a link whose status queries bind the same numeric or
   // boolean series agree, whatever the series ends in. On main, a node read
   // [0, NaN], [NaN] and [0, Infinity] as up and [1, -Infinity] as down, the
-  // opposite of the link. (Text still differs: a link skips it, a node
-  // compares it as before. #669 tracks that.)
+  // opposite of the link. #669: so do a node and a link on a series of status
+  // words, in any case and padding. On main a node read every text up and a
+  // link read every text DOWN. Other text still differs (see the control
+  // below).
   test.each([
     ['[0, NaN]', 'down', [0, NaN]],
     ['[1, NaN]', 'up', [1, NaN]],
@@ -447,11 +469,17 @@ describe('live status skips empty buckets at the end of the window', () => {
     ['[null, null]', 'down', [null, null]],
     ['[true, false]', 'down', [true, false]],
     ['[false, true]', 'up', [false, true]],
+    ...STATUS_WORD_ROWS,
   ] as Array<[string, 'up' | 'down', unknown[]]>)('%s: the node and the link on it are both %s', (_, state, values) => {
     const wm = twoNodes('status', undefined);
     wm.links[0].statusQuery = 'status';
     const sample = values.find((v) => v !== null);
-    const type = typeof sample === 'boolean' ? FieldType.boolean : FieldType.number;
+    const type =
+      typeof sample === 'boolean'
+        ? FieldType.boolean
+        : typeof sample === 'string'
+          ? FieldType.string
+          : FieldType.number;
     renderMap(wm, [
       toDataFrame({
         fields: [
@@ -481,4 +509,117 @@ describe('live status skips empty buckets at the end of the window', () => {
     fireEvent.keyDown(screen.getByRole('slider'), { key: 'End', keyCode: 35 });
     expect(nodeName('Node A')).toBe('Node A, down');
   });
+});
+
+// #669: SQL VARCHAR columns, InfluxDB string fields, Infinity untyped columns,
+// Zabbix Text and Elasticsearch keywords report status as text. A status word
+// (up, ok, online, true, yes; down, offline, false, no, fail, failed, failure,
+// error, critical; any case, padded) reads as 1 or 0, for nodes and links,
+// live, scrubbed and with a Value Display Mode override. On main a node read
+// every text as up ("down" included) and a link read every text as DOWN.
+describe('status words read as their number (#669)', () => {
+  const times = (n: number) => Array.from({ length: n }, (_, i) => 1000 + (1000 * i) / Math.max(1, n - 1));
+  const statusFrame = (type: FieldType, values: unknown[]) =>
+    toDataFrame({
+      fields: [
+        { name: 'Time', type: FieldType.time, values: times(values.length) },
+        { name: 'status', type, values },
+      ],
+    });
+  const ariaNames = () =>
+    Array.from(document.querySelectorAll('[aria-label]')).map((el) => el.getAttribute('aria-label'));
+  const MAPPINGS = [
+    { value: 0, color: '#ff0000' },
+    { value: 1, color: '#00ff00' },
+  ];
+
+  // The whole panel, node and link both bound to the status series, drawn
+  // from the words and from the numbers they stand for: the markup and every
+  // accessible name must be the same. With mappings 0 → red and 1 → green, a
+  // word takes its number's mapping ("status 0"), where main matched none.
+  test.each([
+    ['["down"]', ['down'], [0], undefined],
+    ['["up"]', ['up'], [1], undefined],
+    ['["OK", "Error"]', ['OK', 'Error'], [1, 0], undefined],
+    ['["no", " Yes "]', ['no', ' Yes '], [0, 1], undefined],
+    ['["down"], with mappings', ['down'], [0], MAPPINGS],
+    ['["Online"], with mappings', ['Online'], [1], MAPPINGS],
+    ['["critical", null], with mappings', ['critical', null], [0, null], MAPPINGS],
+  ] as Array<[string, unknown[], Array<number | null>, typeof MAPPINGS | undefined]>)(
+    '%s draws exactly as its numbers',
+    (_, words, numbers, mappings) => {
+      const draw = (type: FieldType, values: unknown[]) => {
+        const wm = twoNodes('status', undefined);
+        wm.links[0].statusQuery = 'status';
+        wm.nodes[0].statusValueMappings = mappings;
+        const { container, unmount } = renderMap(wm, [statusFrame(type, values)]);
+        const drawn = { markup: container.innerHTML, names: ariaNames() };
+        unmount();
+        return drawn;
+      };
+      const fromWords = draw(FieldType.string, words);
+      const fromNumbers = draw(FieldType.number, numbers);
+      expect(fromWords.names).toEqual(fromNumbers.names);
+      expect(fromWords.markup).toBe(fromNumbers.markup);
+      // Not vacuous: the drawn state is the number's.
+      const down = numbers.filter((v) => v !== null).pop() === 0;
+      expect(fromWords.names.some((n) => n?.startsWith('Node A to Node B, DOWN'))).toBe(down);
+    }
+  );
+
+  // While scrubbing, node status replays the sample at the selected time
+  // through toReading, so a word reads there as it does live. On main a
+  // scrubbed node read every text as down, "up" included.
+  test('scrubbing replays a word as its number', () => {
+    const wm = twoNodes('status', undefined);
+    wm.links[0].statusQuery = 'status';
+    wm.settings.link.timeline = { enabled: true };
+    renderMap(wm, [statusFrame(FieldType.string, ['UP', 'down'])]);
+    const linkDown = () => ariaNames().some((n) => n?.startsWith('Node A to Node B, DOWN'));
+    expect(nodeGroupName()).toBe('Node A, down');
+    expect(linkDown()).toBe(true);
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'Home', keyCode: 36 });
+    expect(nodeGroupName()).toBe('Node A, up');
+    expect(linkDown()).toBe(false);
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'End', keyCode: 35 });
+    expect(nodeGroupName()).toBe('Node A, down');
+    expect(linkDown()).toBe(true);
+  });
+
+  // A node with a Value Display Mode override reads a word as its number too
+  // (on main: no reading, so down). The override aggregates the numbers: min
+  // over ["up", "OK"] is 1, max over ["down", "OK", "down"] is 1, and avg over
+  // ["up", "down"] is 0.5, below 1.
+  test.each([
+    ['last', ['down', 'up'], 'Node A, up'],
+    ['min', ['up', 'OK'], 'Node A, up'],
+    ['max', ['down', 'OK', 'down'], 'Node A, up'],
+    ['avg', ['up', 'down'], 'Node A, down'],
+  ] as Array<['last' | 'min' | 'max' | 'avg', string[], string]>)(
+    'a %s override reads words as numbers',
+    (mode, values, name) => {
+      const wm = twoNodes('status', undefined);
+      wm.nodes[0].statusValueMappingMode = mode;
+      renderMap(wm, [statusFrame(FieldType.string, values)]);
+      expect(nodeGroupName()).toBe(name);
+    }
+  );
+
+  // Control: any other text reads exactly as on main. The node compares it
+  // with 1 as it is (up), the link has no reading (DOWN), and while scrubbing
+  // the node has no reading either (down). On a series of only such text they
+  // disagree, as they always have.
+  test.each([['degraded'], ['n/a'], ['upstream'], ['not ok'], ['okay'], ['0x0 down']])(
+    'other text "%s" reads as on main',
+    (text) => {
+      const wm = twoNodes('status', undefined);
+      wm.links[0].statusQuery = 'status';
+      wm.settings.link.timeline = { enabled: true };
+      renderMap(wm, [statusFrame(FieldType.string, [text])]);
+      expect(nodeGroupName()).toBe('Node A, up');
+      expect(ariaNames().some((n) => n?.startsWith('Node A to Node B, DOWN'))).toBe(true);
+      fireEvent.keyDown(screen.getByRole('slider'), { key: 'Home', keyCode: 36 });
+      expect(nodeGroupName()).toBe('Node A, down');
+    }
+  );
 });

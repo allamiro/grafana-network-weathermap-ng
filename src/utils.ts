@@ -500,8 +500,8 @@ export function isLayerVisible(wm: Weathermap | undefined | null, layer: keyof L
  * - 'none': no status query, so the node shows no status;
  * - 'down': no sample in the window (empty buckets, NaN and Infinity don't
  *   count, see lastStatusSample), or
- *   (without value mappings) a value below 1. The node takes its statusDown
- *   color;
+ *   (without value mappings) a value below 1, a down status word included
+ *   (#669, statusWordReading). The node takes its statusDown color;
  * - 'up': (without value mappings) a value of 1 or more. No color change;
  * - 'mapped': a value matched against the node's value mappings; `color` is
  *   the mapping's color, or null when no mapping applies.
@@ -523,8 +523,9 @@ export interface NodeStatus {
  * query that divides by zero ends in NaN or Infinity, which compared as "not
  * below 1" and read up while a link on the same series read down; link status
  * skips them too. Every other sample, text, a blank string or a boolean
- * included, is returned as it is, so nodeStatus compares and names it exactly
- * as it always has, and a saved map bound to a text series reads as before. A
+ * included, is returned as it is. nodeStatus reads a status word as 1 or 0
+ * (#669, statusWordReading) and compares and names any other sample exactly
+ * as it always has, so a saved map bound to other text reads as before. A
  * series with nothing else has no sample (undefined).
  */
 function lastStatusSample(values: ArrayLike<unknown> | null | undefined): unknown {
@@ -578,8 +579,11 @@ export function nodeStatus(
           matches.push(aggregateFieldValues(field.values, node.statusValueMappingMode, { preserveNegative: true }));
         } else {
           // Live mode: the last sample in the window that is not an empty
-          // bucket, as it is.
-          matches.push(lastStatusSample(field.values) as number | null | undefined);
+          // bucket, as it is, except that a status word reads as toReading
+          // reads it (#669): a node on "down" read up, as all text did.
+          const sample = lastStatusSample(field.values);
+          const word = typeof sample === 'string' ? statusWordReading(sample) : undefined;
+          matches.push((word ?? sample) as number | null | undefined);
         }
       }
     } catch (e) {
@@ -1545,8 +1549,9 @@ export function removeVia(wm: Weathermap, connectionNodeId: string): Weathermap 
  * One sample as a number (#554), or undefined when it is not a reading.
  * Finite numbers are readings. So are numeric strings and booleans, which
  * untyped and legacy frames carry: getValueSeries binds the second field of a
- * frame without a number-typed one. Null, undefined, empty or blank strings,
- * other text, non-finite values and objects are not.
+ * frame without a number-typed one, and so are status words (#669, see
+ * statusWordReading). Null, undefined, empty or blank strings, other text,
+ * non-finite values and objects are not.
  */
 export function toReading(value: unknown): number | undefined {
   if (typeof value === 'number') {
@@ -1557,9 +1562,30 @@ export function toReading(value: unknown): number | undefined {
   }
   if (typeof value === 'string' && value.trim() !== '') {
     const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
+    return Number.isFinite(n) ? n : statusWordReading(value);
   }
   return undefined;
+}
+
+// Status words (#669), compared trimmed and case-insensitively.
+const STATUS_UP_WORDS = new Set(['up', 'ok', 'online', 'true', 'yes']);
+const STATUS_DOWN_WORDS = new Set(['down', 'offline', 'false', 'no', 'fail', 'failed', 'failure', 'error', 'critical']);
+
+/**
+ * A status word as a status reading (#669): 1 for up, ok, online, true and
+ * yes; 0 for down, offline, false, no, fail, failed, failure, error and
+ * critical; undefined for any other text. SQL VARCHAR columns, InfluxDB
+ * string fields, Infinity untyped columns, Zabbix Text and Elasticsearch
+ * keywords report status as text. toReading reads these words, so a link and
+ * a node on the same series agree, and so do live, scrubbed and overridden
+ * reads of a node.
+ */
+function statusWordReading(text: string): 0 | 1 | undefined {
+  const word = text.trim().toLowerCase();
+  if (STATUS_UP_WORDS.has(word)) {
+    return 1;
+  }
+  return STATUS_DOWN_WORDS.has(word) ? 0 : undefined;
 }
 
 /**

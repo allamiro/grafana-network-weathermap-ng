@@ -159,6 +159,7 @@ The demo above ships as the `WAN Demo — Polyline Links + Link Offset` dashboar
 Give a link a **Status Query** so it can render as *down*:
 
 - When the status value is `0` or absent, the link uses a configurable **down color** and a **dashed** stroke.
+- A status query that returns text reads the status words `up`, `ok`, `online`, `true` and `yes` as 1 and `down`, `offline`, `false`, `no`, `fail`, `failed`, `failure`, `error` and `critical` as 0, in any case, as node status does ([Text status](nodes.md#status-coloring-node-health)). Any other text is no value, so the link is down.
 - Optional **blink** animation draws attention to down links.
 - While down, status rendering overrides gradient/flow-animation.
 - Both sides are labelled **DOWN** instead of a stale throughput, and three static **✕ badges** mark the link, with or without [traffic animation](animation.md#down-links). On an animated link they take the place of the moving dots.
