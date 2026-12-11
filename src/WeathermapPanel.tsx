@@ -862,11 +862,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     toReturn.pathPointsA = subPath(pathPoints, 0, distEndA);
     toReturn.pathPointsZ = subPath(pathPoints, distEndZ, totalLen).reverse();
 
-    if (d.statusQuery) {
+    // Looked up by the resolved name, as the side queries are: the saved one
+    // may hold template variables ($dev status) that name no series (#612).
+    if (toReturn.statusQuery) {
       const sv =
         withMode && d.statusValueMappingMode
-          ? withMode(d.statusQuery, d.statusValueMappingMode, false)
-          : frameMap.get(d.statusQuery);
+          ? withMode(toReturn.statusQuery, d.statusValueMappingMode, false)
+          : frameMap.get(toReturn.statusQuery);
       toReturn.isDown = sv === undefined || sv < 1;
     } else {
       toReturn.isDown = false;
