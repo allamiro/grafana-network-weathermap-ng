@@ -259,6 +259,182 @@ describe('keyboard and screen-reader access to the map (view mode)', () => {
   });
 });
 
+// A click opens the drill-down of the half of a link it lands on. When the
+// two halves open different pages, the keyboard reached only A's: the link
+// was one stop, and Enter opened A's link. Now each half is a stop of its own.
+describe('a link whose halves open different drill-downs', () => {
+  const twoLinkMap = () => {
+    const wm = a11yMap();
+    wm.links[0].sides.A.dashboardLink = 'https://example.com/a';
+    wm.links[0].sides.Z.dashboardLink = 'https://example.com/z';
+    return wm;
+  };
+  // Moving focus from one link to another redraws the tooltip's graph, whose
+  // tooltip plugin updates once more after the focus event: let it settle.
+  const focus = async (el: HTMLElement) => {
+    await act(async () => {
+      el.focus();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  };
+  // The drawn halves of the first link: A's line, then Z's.
+  const halves = () => {
+    const [a, z] = Array.from(screen.getAllByTestId('link')[0].querySelectorAll('polyline'));
+    return { a, z };
+  };
+
+  test("is two stops, A's direction first, each named after its own direction", () => {
+    const { container } = render(<WeathermapPanel {...panelProps(twoLinkMap())} />);
+    expect(tabOrder(container)).toEqual([
+      'Core, up',
+      'Edge, down',
+      'Site',
+      'Core to Edge, 20 b/s',
+      'Edge to Core, 40 b/s',
+      'Edge to Site, DOWN',
+    ]);
+    expect(screen.getByRole('link', { name: 'Core to Edge, 20 b/s' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Edge to Core, 40 b/s' })).toBeTruthy();
+  });
+
+  test('Enter on each stop opens its own side, exactly as a click on that half does', () => {
+    render(<WeathermapPanel {...panelProps(twoLinkMap())} />);
+    const { a, z } = halves();
+
+    fireEvent.click(a);
+    expect(fireEvent.keyDown(screen.getByRole('link', { name: 'Core to Edge, 20 b/s' }), { key: 'Enter' })).toBe(false);
+    expect(openSpy.mock.calls[1]).toEqual(openSpy.mock.calls[0]);
+    expect(openSpy).toHaveBeenLastCalledWith('https://example.com/a', '_blank', 'noopener,noreferrer');
+
+    fireEvent.click(z);
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Edge to Core, 40 b/s' }), { key: ' ' });
+    expect(openSpy.mock.calls[3]).toEqual(openSpy.mock.calls[2]);
+    expect(openSpy).toHaveBeenLastCalledWith('https://example.com/z', '_blank', 'noopener,noreferrer');
+    expect(openSpy).toHaveBeenCalledTimes(4);
+  });
+
+  test('focus on each stop shows the tooltip of its own side, which describes it alone', async () => {
+    render(<WeathermapPanel {...panelProps(twoLinkMap())} />);
+    const aStop = screen.getByRole('link', { name: 'Core to Edge, 20 b/s' });
+    const zStop = screen.getByRole('link', { name: 'Edge to Core, 40 b/s' });
+
+    await focus(zStop);
+    let tooltip = screen.getByTestId('weathermap-link-tooltip');
+    // The same tooltip a hover on Z's half shows.
+    expect(tooltip).toHaveTextContent('Core ← Edge');
+    expect(zStop).toHaveAttribute('aria-describedby', tooltip.id);
+    expect(aStop).not.toHaveAttribute('aria-describedby');
+
+    await focus(aStop);
+    tooltip = screen.getByTestId('weathermap-link-tooltip');
+    expect(tooltip).toHaveTextContent('Core → Edge');
+    expect(aStop).toHaveAttribute('aria-describedby', tooltip.id);
+    expect(zStop).not.toHaveAttribute('aria-describedby');
+  });
+
+  test("each stop's focus ring outlines its own half", async () => {
+    render(<WeathermapPanel {...panelProps(twoLinkMap())} />);
+    const { a, z } = halves();
+    const ringPoints = () =>
+      Array.from(screen.getByTestId('weathermap-link-focus-ring').querySelectorAll('polyline')).map((p) =>
+        p.getAttribute('points')!.replace(/\s+/g, ' ').trim()
+      );
+    const pointsOf = (el: Element) => el.getAttribute('points')!.replace(/\s+/g, ' ').trim();
+
+    await focus(screen.getByRole('link', { name: 'Edge to Core, 40 b/s' }));
+    // A ring and its gap, both along Z's half.
+    expect(ringPoints()).toEqual([pointsOf(z), pointsOf(z)]);
+    await focus(screen.getByRole('link', { name: 'Core to Edge, 20 b/s' }));
+    expect(ringPoints()).toEqual([pointsOf(a), pointsOf(a)]);
+  });
+
+  test("through a VIA point: A is the first segment's, Z the last segment's", () => {
+    const wm = handleVersionedStateUpdates(getConnectedLinkData(theme), theme);
+    wm.links[0].sides.A.query = 'out';
+    wm.links[1].sides.Z.query = 'in';
+    wm.links[0].sides.A.dashboardLink = 'https://example.com/a';
+    wm.links[1].sides.Z.dashboardLink = 'https://example.com/z';
+    const { container } = render(<WeathermapPanel {...panelProps(wm)} />);
+    expect(tabOrder(container)).toEqual(['Node A', 'Node B', 'Node A to Node B, 20 b/s', 'Node B to Node A, 40 b/s']);
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Node A to Node B, 20 b/s' }), { key: 'Enter' });
+    expect(openSpy).toHaveBeenLastCalledWith('https://example.com/a', '_blank', 'noopener,noreferrer');
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Node B to Node A, 40 b/s' }), { key: 'Enter' });
+    expect(openSpy).toHaveBeenLastCalledWith('https://example.com/z', '_blank', 'noopener,noreferrer');
+  });
+
+  test("through a VIA point, Z's ring is the last segment's Z half alone; A's covers every segment", async () => {
+    const wm = handleVersionedStateUpdates(getConnectedLinkData(theme), theme);
+    wm.links[0].sides.A.query = 'out';
+    wm.links[1].sides.Z.query = 'in';
+    wm.links[0].sides.A.dashboardLink = 'https://example.com/a';
+    wm.links[1].sides.Z.dashboardLink = 'https://example.com/z';
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    const pointsOf = (el: Element) => el.getAttribute('points')!.replace(/\s+/g, ' ').trim();
+    const ringPoints = () =>
+      Array.from(screen.getByTestId('weathermap-link-focus-ring').querySelectorAll('polyline')).map(pointsOf);
+    // Each segment's drawn halves: A's line, then Z's.
+    const [first, last] = screen.getAllByTestId('link').map((g) => {
+      const [a, z] = Array.from(g.querySelectorAll('polyline')).map(pointsOf);
+      return { a, z };
+    });
+    expect(first.z).not.toBe(last.z);
+
+    await focus(screen.getByRole('link', { name: 'Node B to Node A, 40 b/s' }));
+    // A ring and its gap, along the last segment's Z half only: the Z stop
+    // opens that half's page, not the first segment's.
+    expect(ringPoints()).toEqual([last.z, last.z]);
+
+    await focus(screen.getByRole('link', { name: 'Node A to Node B, 20 b/s' }));
+    // A's direction runs the whole chain: a ring and a gap per segment.
+    expect(ringPoints()).toEqual([first.a, last.a, first.a, last.a]);
+  });
+
+  test.each([
+    ['the same page on both halves', 'https://example.com/', 'https://example.com/'],
+    ['a page on A only', 'https://example.com/a', ''],
+    ['a page on Z only', '', 'https://example.com/z'],
+  ])('with %s the link stays one stop, as before', (_, aHref, zHref) => {
+    const wm = a11yMap();
+    wm.links[0].sides.A.dashboardLink = aHref;
+    wm.links[0].sides.Z.dashboardLink = zHref;
+    const { container } = render(<WeathermapPanel {...panelProps(wm)} />);
+    expect(tabOrder(container)).toContain('Core to Edge, 20 b/s; Edge to Core, 40 b/s');
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Core to Edge, 20 b/s; Edge to Core, 40 b/s' }), {
+      key: 'Enter',
+    });
+    expect(openSpy).toHaveBeenLastCalledWith(aHref || zHref, '_blank', 'noopener,noreferrer');
+  });
+
+  test("a single stop stays described when the mouse moves onto its Z half's tooltip", async () => {
+    const wm = a11yMap();
+    wm.links[0].sides.A.dashboardLink = 'https://example.com/';
+    wm.links[0].sides.Z.dashboardLink = 'https://example.com/';
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    const stop = screen.getByRole('link', { name: 'Core to Edge, 20 b/s; Edge to Core, 40 b/s' });
+    await focus(stop);
+    expect(screen.getByTestId('weathermap-link-tooltip')).toHaveTextContent('Core → Edge');
+
+    // The open tooltip is now Z's, and it is still this stop's.
+    await act(async () => {
+      fireEvent.mouseMove(halves().z, { clientX: 100, clientY: 150 });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    const tooltip = screen.getByTestId('weathermap-link-tooltip');
+    expect(tooltip).toHaveTextContent('Core ← Edge');
+    expect(stop).toHaveAttribute('aria-describedby', tooltip.id);
+  });
+
+  test('a one-way link draws no Z half, so it stays one stop that opens A', () => {
+    const wm = twoLinkMap();
+    wm.links[0].singleDirection = true;
+    const { container } = render(<WeathermapPanel {...panelProps(wm)} />);
+    expect(tabOrder(container)).toContain('Core to Edge, 20 b/s');
+    expect(tabOrder(container)).not.toContain('Edge to Core, 40 b/s');
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Core to Edge, 20 b/s' }), { key: 'Enter' });
+    expect(openSpy).toHaveBeenLastCalledWith('https://example.com/a', '_blank', 'noopener,noreferrer');
+  });
+});
+
 describe('what the mouse, edit mode and Export SVG see is unchanged', () => {
   test('hover still opens the tooltip at the cursor and draws no focus ring', () => {
     render(<WeathermapPanel {...panelProps()} />);
