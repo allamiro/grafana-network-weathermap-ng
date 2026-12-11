@@ -5,7 +5,7 @@ services:
       args:
         GRAFANA_VERSION: ${GRAFANA_VERSION:-12.4.0}
         # Zabbix datasource app for the multi-datasource demo (#256).
-        GF_INSTALL_PLUGINS: alexanderzobnin-zabbix-app
+        GF_INSTALL_PLUGINS: alexanderzobnin-zabbix-app 6.13.0
     ports:
       - 127.0.0.1:3101:3000
     volumes:
@@ -31,7 +31,7 @@ services:
   # InfluxDB and Elasticsearch via the bridge, so the per-datasource
   # dashboards render the identical map from identical numbers.
   influxdb:
-    image: influxdb:2.7
+    image: influxdb:2.7.12
     ports:
       - 127.0.0.1:8086:8086
     environment:
@@ -53,7 +53,7 @@ services:
   # The bridge seeds a host with one trapper item per series and pushes
   # values with the zabbix_sender protocol.
   zabbix-db:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     environment:
       - POSTGRES_USER=zabbix
       - POSTGRES_PASSWORD=zabbix
@@ -91,7 +91,7 @@ services:
   # wm_metrics(time, series, value) table so the PostgreSQL and MySQL Grafana
   # datasources render the identical map. Separate from the Zabbix backend DB.
   postgres-wm:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     ports:
       - 127.0.0.1:5432:5432
     environment:
@@ -99,7 +99,7 @@ services:
       - POSTGRES_PASSWORD=wm
       - POSTGRES_DB=wm
   mysql-wm:
-    image: mysql:8.0
+    image: mysql:8.0.46
     ports:
       - 127.0.0.1:3306:3306
     # InnoDB native AIO is unsupported on some overlayfs/host kernels; disable
