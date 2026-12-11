@@ -8,3 +8,13 @@ datasources:
     jsonData:
       index: wm-metrics
       timeField: "@timestamp"
+  # The optical demos' series (#468), in an index of their own so the WAN
+  # copy's "every series" query reads only what it did before.
+  - name: Elasticsearch (optical)
+    uid: elastic-wm-optical
+    type: elasticsearch
+    access: proxy
+    url: http://elasticsearch:9200
+    jsonData:
+      index: wm-optical
+      timeField: "@timestamp"

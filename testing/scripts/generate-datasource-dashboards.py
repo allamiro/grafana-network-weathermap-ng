@@ -73,9 +73,12 @@ elastic = make(
         }
     ],
     # ES frames are already named exactly by the series term. maxDataPoints
-    # is capped: 204 series x N histogram buckets must stay under ES's
-    # 65536-bucket search limit (204 x 251 ~= 51k).
-    max_data_points=250,
+    # is capped: series x histogram buckets must stay under ES's 65536-bucket
+    # search limit. Grafana rounds the interval (range / maxDataPoints) down
+    # to a round step, which can almost double the bucket count: 120 points
+    # give at most ~240 buckets, and 243 series x 241 ~= 58k. 250 points broke
+    # at every range from 5m to 24h.
+    max_data_points=120,
 )
 
 zabbix = make(

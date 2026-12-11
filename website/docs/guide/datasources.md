@@ -122,7 +122,7 @@ For metrics stored as documents (e.g. from Beats/Logstash or the demo bridge wri
 **Frame shape note:** ES frames often carry names like `Average bps` combined with the term value; whatever ends up as the display name in Grafana's legend is what the link editor's dropdown shows — pick from the dropdown and it binds.
 
 !!! warning "Deviation: cap the panel's Max data points"
-    A terms × date-histogram query multiplies buckets: many series at panel-width resolution exceeds Elasticsearch's **65,536-bucket** search limit and the whole query errors. Set the panel's **Max data points** (Query options) so `series × points` stays under the limit — the demo dashboard uses 250 for its 204 series.
+    A terms × date-histogram query multiplies buckets: many series at panel-width resolution exceeds Elasticsearch's **65,536-bucket** search limit and the whole query errors. Set the panel's **Max data points** (Query options) so `series × buckets` stays under the limit. Grafana rounds the interval (range ÷ Max data points) down to a round step such as 2s, 15s or 5m, which can almost double the bucket count, so allow for twice as many buckets as points. The WAN demo uses 120 for its 243 series (at most about 241 buckets each, about 58,000 in all); at 250 it failed at every range from 5 minutes to 24 hours.
 
 ![WAN Utilization demo on Elasticsearch](../img/datasources/wm-elasticsearch.png)
 
@@ -238,13 +238,120 @@ alias(net.core-a.ge-0_0_1.tx_bps, 'core-a<->core-b/1 tx')
     The carbon plaintext protocol is `<path> <value> <timestamp>`, split on whitespace, so a space in the path or a tag value breaks the line. In untagged paths `.` also starts a new path level. Write names without spaces (the demo uses `__`) and restore them with `aliasSub` in the query, or bind to the space-free names directly.
 
 !!! note "New series appear gradually"
-    Carbon limits how fast it creates new series (`MAX_CREATES_PER_MINUTE`, 50 in the default `carbon.conf`). Points that arrive for a series it hasn't created yet are dropped, and the series is created from a later point once there's room under the limit. On a fresh install with hundreds of series, links therefore show `n/a` at first and fill in over several minutes; the demo's 232 series take about six. Raise the limit in `carbon.conf` if you onboard many devices at once.
+    Carbon limits how fast it creates new series (`MAX_CREATES_PER_MINUTE`, 50 in the default `carbon.conf`). Points that arrive for a series it hasn't created yet are dropped, and the series is created from a later point once there's room under the limit. On a fresh install with hundreds of series, links therefore show `n/a` at first and fill in over several minutes; the demo's 447 series (the WAN and optical demos) take about eleven. Raise the limit in `carbon.conf` if you onboard many devices at once.
 
 **Use cases:** Graphite suits sites that already collect interface counters with collectd, Diamond or a StatsD pipeline into carbon. Point the weathermap at the same series the existing dashboards use and give each one a stable alias. You don't need to move the data to another store.
 
 ![WAN Utilization demo on Graphite](../img/datasources/wm-graphite.png)
 
 *The same map, every value resolved from tagged Graphite series.*
+
+---
+
+## Optical demos on every data source
+
+The FTTx (PON), optical levels and DWDM ring demos (use cases [14](use-cases.md#14-optical-level-maps-dbm) to [16](use-cases.md#16-dwdm-transport-ring-span-loss-osnr-los)) have the same six copies as the WAN demo, titled with the data source first, such as *InfluxDB · DWDM Demo — Transport ring (span loss, OSNR, LOS)*, and tagged with it (`influxdb`). The SFP DOM and wireless backhaul demos (use cases [17](use-cases.md#17-data-center-and-campus-optics-sfp-dom) and [18](use-cases.md#18-wireless-backhaul-rsl-snr-rain-fade)) run on Prometheus only for now. The copies work the same way as the WAN ones: the bridge writes each optical series under the name its Prometheus legend gives it, so the weathermap options are copied verbatim and only the panel's query changes. Every value the copies show is an exporter series forwarded as it is, span loss included (`wm_dwdm_span_loss_db`), so no data source has to compute anything. Computing such a value yourself is covered in [Derived values](#derived-values-span-loss-and-margin) below.
+
+The optical series go to a store of their own in each backend, tagged with their scenario (`pon` or `dwdm`). Each copy reads its own scenario, and the WAN copies' "every series" queries read exactly what they did before.
+
+| Data source | Where the optical series are | DWDM copy's query |
+|---|---|---|
+| InfluxDB (Flux) | Measurement `wm_optical`, tags `scenario` and `series` | Below, plus the *Rename by regex* transformation (`^value (.*)$` → `$1`) |
+| Elasticsearch | Index `wm-optical`, read by a second data source, *Elasticsearch (optical)* | Lucene `scenario:dwdm`; **Average** of `value`, **Terms** on `series.keyword` (size 300), **Date Histogram** on `@timestamp`; **Max data points** 250 |
+| Zabbix | One host per scenario, `wm-dwdm` | Group `WM`, host `wm-dwdm`, item `/.*/`, data alignment off |
+| PostgreSQL / MySQL | Table `wm_optical(time, scenario, series, value)` | Below, in Time series format (MySQL quotes with backticks) |
+| Graphite | `wm_optical;scenario=dwdm;series=<name>` | `aliasSub(aliasByTags(seriesByTag('name=wm_optical', 'scenario=dwdm'), 'series'), '__', ' ')` |
+
+```flux
+from(bucket: "wm")
+  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)
+  |> filter(fn: (r) => r._measurement == "wm_optical" and r.scenario == "dwdm")
+  |> drop(columns: ["scenario"])
+  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)
+```
+
+Dropping the `scenario` tag leaves the series name as the frame's only label, so the same rename as on the WAN copy applies.
+
+```sql
+SELECT "time", value, series AS metric
+FROM wm_optical
+WHERE $__timeFilter("time") AND scenario = 'dwdm'
+ORDER BY "time"
+```
+
+For the PON demos, use `pon` in place of `dwdm` (Zabbix host `wm-pon`).
+
+Notes from running them side by side:
+
+- **Signed values are stored as they are.** Every backend keeps negative readings, so `-18.6 dBm` and a pre-FEC BER of `1.6e-3` read the same everywhere.
+- **The worst over the window works the same everywhere.** The DWDM demo takes the worst span loss and BER with each tooltip metric's own **Value Display Mode** = `Max`, which the panel applies to whatever the data source returns. The generator also handles a Prometheus demo that still uses an instant `max_over_time(…[$__range])` or `min_over_time(…)` query for a link's tooltip metric: the copies' single range query has no counterpart, so that tooltip metric gets the matching **Value Display Mode** instead. It converts tooltip metrics only, not side queries or status queries.
+- **A reading that stops has no points.** During the DWDM fiber cut the exporter stops publishing span loss, OSNR, BER and Q, and the bridge writes nothing for them, so every backend has a gap there, as Prometheus does. The tooltip shows the worst value from the rest of the window, or **n/a** if the whole window is inside the gap, and the span reads **DOWN** from its status series. The bridge creates a Zabbix item for such a series when it first appears, so one that was missing when the bridge started gets its item later. Grafana's Zabbix data source caches the item list, for an hour by default, so the demo sets its **Cache TTL** to `1m`; with the default, a late item stays invisible for up to an hour.
+- **Node status reads the last sample with a value.** By default a node's status is the last sample of its series, and a null last sample reads as down. Elasticsearch's date histogram and Graphite usually end the range in an interval that has no sample yet, so every node with a status would flash red. The optical copies set each such node's **Status Value Display Mode** to `Last`, which skips the empty interval. Do the same on your own maps on those data sources.
+- **Values are averaged into display intervals.** InfluxDB (`aggregateWindow(fn: mean)`), Elasticsearch (the date histogram) and Graphite (when there are more points than the panel's width) average the samples in each interval, and Zabbix does too past 4 hours, where it reads trends. With **Value Display Mode = Min** a 3-minute loss of signal still reads **DOWN**, but a reading that lasts a few seconds can be smoothed into its neighbors. The SQL copies return every sample.
+
+
+### Derived values: span loss and margin
+
+The optical guide's use cases compute two values from two readings each:
+
+- **Span loss** = the power sent at **A** minus the power received at **Z**. In Prometheus: `wm_dwdm_tx_dbm - on(span, direction) wm_dwdm_rx_dbm`.
+- **Receive margin** = the receive power minus the optic's rated sensitivity (its DOM low-warning threshold). In Prometheus: `wm_sfp_rx_dbm - wm_sfp_rx_low_warn_dbm`.
+
+The demo copies don't need either: the exporter publishes span loss, and the SFP demo has no copies yet. When your own data has only the two readings, each data source subtracts them its own way. The recipes below compute DWDM span loss from the bridge's `TX <span> <direction>` and `RX <span> <direction>` series; each was run against the demo stack. Margin is the same subtraction with other names, for example `RX <link> <device>` minus `WARN <link> <device>`.
+
+**InfluxDB (Flux).** Split each name into the reading (`TX`, `RX`) and the rest, pivot the two readings into one row per time, and subtract. Add the same *Rename by regex* transformation as on the copies.
+
+```flux
+import "strings"
+
+from(bucket: "wm")
+  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)
+  |> filter(fn: (r) => r._measurement == "wm_optical" and r.scenario == "dwdm")
+  |> filter(fn: (r) => strings.hasPrefix(v: r.series, prefix: "TX ") or strings.hasPrefix(v: r.series, prefix: "RX "))
+  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)
+  |> map(fn: (r) => {
+      parts = strings.splitN(v: r.series, t: " ", i: 2)
+      return {r with reading: parts[0], key: parts[1]}
+  })
+  |> group(columns: ["key"])
+  |> pivot(rowKey: ["_time"], columnKey: ["reading"], valueColumn: "_value")
+  |> filter(fn: (r) => exists r.TX and exists r.RX)
+  |> map(fn: (r) => ({_time: r._time, _value: r.TX - r.RX, _field: "value", series: "LOSS " + r.key}))
+  |> group(columns: ["series"])
+```
+
+**InfluxDB (InfluxQL).** InfluxQL has no joins, so it can't subtract two series, which is how the demo stores the readings. It works when both readings are fields of the same series, as a collector that writes one point per port with `tx` and `rx` fields stores them: `SELECT mean("tx") - mean("rx") FROM "dom" WHERE $timeFilter GROUP BY time($__interval), "port"`.
+
+**PostgreSQL / MySQL.** A self-join on the time and the rest of the name. The bridge writes both readings of a cycle with the same timestamp; with a collector that stamps each reading separately, join on a time bucket (`$__timeGroup`) instead.
+
+```sql
+SELECT tx."time", tx.value - rx.value AS value, 'LOSS ' || substring(tx.series from 4) AS metric
+FROM wm_optical tx
+JOIN wm_optical rx ON rx."time" = tx."time" AND rx.scenario = tx.scenario
+  AND rx.series = 'RX ' || substring(tx.series from 4)
+WHERE $__timeFilter(tx."time") AND tx.scenario = 'dwdm' AND tx.series LIKE 'TX %'
+ORDER BY 1
+```
+
+For MySQL, write `CONCAT('LOSS ', SUBSTRING(tx.series, 4))` and `CONCAT('RX ', SUBSTRING(tx.series, 4))`, and quote identifiers with backticks.
+
+**Graphite.** `diffSeries` subtracts the second series from the first, one link side at a time, so this is one target per side: 18 for the DWDM ring. Graphite has no way to pair the two series by name in a single target.
+
+```text
+alias(diffSeries(seriesByTag('name=wm_optical', 'series=TX__roadm-1<->ila-1__a-z'), seriesByTag('name=wm_optical', 'series=RX__roadm-1<->ila-1__a-z')), 'LOSS roadm-1<->ila-1 a-z')
+```
+
+If one of the two series doesn't exist (yet), `diffSeries` returns the other unchanged, so a missing Rx reads as the bare Tx power rather than `n/a`.
+
+**Elasticsearch.** A **Bucket Script** metric subtracts two metrics of the same bucket, so both readings must be in the same document. With the demo's one document per series, it can't. Index one document per span and poll with both readings, as Metricbeat or Logstash would per interface, for example `{"@timestamp": …, "span": "roadm-1<->ila-1 a-z", "tx": 2.5, "rx": -18.5}`. Then use **Average** of `tx`, **Average** of `rx` (both hidden), and **Bucket Script** `params.tx - params.rx` with the variables `tx` and `rx` pointing at them. Group by **Terms** on `span.keyword` and a **Date Histogram**.
+
+**Zabbix.** A **calculated item** on the host, which the Zabbix server evaluates on its own schedule; Grafana reads it like any other item. The formula refers to the two items by key:
+
+```text
+last(/wm-dwdm/wm.metric[105])-last(/wm-dwdm/wm.metric[087])
+```
+
+(Here `wm.metric[105]` is `TX roadm-1<->ila-1 a-z` and `wm.metric[087]` its `RX`; the demo's keys are opaque, so look them up in the host's item list.) The Grafana Zabbix data source has no function that subtracts one item from another.
 
 ---
 

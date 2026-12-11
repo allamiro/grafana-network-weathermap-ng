@@ -11,5 +11,9 @@ datasources:
       # keeps API payloads small when zooming out.
       trends: true
       trendsFrom: 4h
+      # The data source caches the item list (1h by default). The bridge
+      # creates items for series that appear later, such as the DWDM readings
+      # that are absent during a fiber cut, so keep the cache short.
+      cacheTTL: 1m
     secureJsonData:
       password: zabbix
