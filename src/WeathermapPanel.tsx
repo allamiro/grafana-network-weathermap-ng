@@ -27,6 +27,7 @@ import {
   ValueMappingMode,
 } from 'types';
 import { isValueMappingMode } from 'valueDisplayModes';
+import { tooltipNudge, tooltipTransform } from './tooltipPlacement';
 import { css, cx, keyframes } from '@emotion/css';
 import { Button, Slider, useStyles2, useTheme2 } from '@grafana/ui';
 import { getTemplateSrv, locationService } from '@grafana/runtime';
@@ -2001,6 +2002,38 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // added is which link shows a focus ring: one id for the whole panel.
   const linkTooltipId = useId();
   const nodeTooltipId = useId();
+  // Hover tooltips open beside the cursor and are then kept inside the panel
+  // (#572): each is measured after it renders, and moved only if it would
+  // overflow an edge. The size is stored only when it changes, so this settles
+  // after one extra render. It depends on what the tooltip shows: the hovered
+  // item (a new object on every move), the data and the tooltip settings.
+  const linkTooltipRef = useRef<HTMLDivElement>(null);
+  const nodeTooltipRef = useRef<HTMLDivElement>(null);
+  const [linkTooltipSize, setLinkTooltipSize] = useState({ width: 0, height: 0 });
+  const [nodeTooltipSize, setNodeTooltipSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const measure = (el: HTMLDivElement | null) => (prev: { width: number; height: number }) => {
+      const width = el?.offsetWidth ?? 0;
+      const height = el?.offsetHeight ?? 0;
+      return width === prev.width && height === prev.height ? prev : { width, height };
+    };
+    if (linkTooltipRef.current) {
+      setLinkTooltipSize(measure(linkTooltipRef.current));
+    }
+    if (nodeTooltipRef.current) {
+      setNodeTooltipSize(measure(nodeTooltipRef.current));
+    }
+  }, [hoveredLink, hoveredNode, data, wm?.settings?.tooltip]);
+  const tooltipStyle = (mouseX: number, mouseY: number, size: { width: number; height: number }) => ({
+    top: mouseY - 10,
+    left: mouseX + 14,
+    transform: tooltipTransform(
+      mouseX,
+      mouseY,
+      width2,
+      tooltipNudge({ x: mouseX, y: mouseY, ...size, boundsWidth: width2, boundsHeight: height2 })
+    ),
+  });
   const [focusRingLinkId, setFocusRingLinkId] = useState<string | null>(null);
   // The handlers run in events, after commit; refreshing them after each
   // render keeps them reading this render's state without re-rendering the
@@ -2259,14 +2292,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           <div
             data-testid="weathermap-link-tooltip"
             id={linkTooltipId}
+            ref={linkTooltipRef}
             role="tooltip"
-            style={{
-              top: hoveredLink.mouseY - 10,
-              left: hoveredLink.mouseX + 14,
-              transform: `translate(${hoveredLink.mouseX > width2 * 0.65 ? '-100%' : '0%'}, ${
-                hoveredLink.mouseY < 120 ? '0%' : '-100%'
-              })`,
-            }}
+            style={tooltipStyle(hoveredLink.mouseX, hoveredLink.mouseY, linkTooltipSize)}
             className={css`
               position: absolute;
               pointer-events: none;
@@ -2386,14 +2414,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           <div
             data-testid="weathermap-node-tooltip"
             id={nodeTooltipId}
+            ref={nodeTooltipRef}
             role="tooltip"
-            style={{
-              top: hoveredNode.mouseY - 10,
-              left: hoveredNode.mouseX + 14,
-              transform: `translate(${hoveredNode.mouseX > width2 * 0.65 ? '-100%' : '0%'}, ${
-                hoveredNode.mouseY < 120 ? '0%' : '-100%'
-              })`,
-            }}
+            style={tooltipStyle(hoveredNode.mouseX, hoveredNode.mouseY, nodeTooltipSize)}
             className={css`
               position: absolute;
               pointer-events: none;
