@@ -348,6 +348,7 @@ func main() {
 			simulatePON(p, i, now)
 			simulateDWDM(p, i, now)
 			simulateSFP(p, i, now)
+			simulateMicrowave(p, i, now)
 
 			i++
 			time.Sleep(updateDelay)

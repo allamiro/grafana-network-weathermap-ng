@@ -161,7 +161,7 @@ describe('link tooltip Bandwidth and Throughput rows', () => {
   // The signed-value demo dashboards (the first two showed the problem): every
   // link side has bandwidth 0 and no bandwidth query, so none of their
   // tooltips has the rows.
-  const signedDemos = ['wm-dwdm-ring.json', 'wm-optical-levels.json', 'wm-sfp-dom.json'];
+  const signedDemos = ['wm-dwdm-ring.json', 'wm-optical-levels.json', 'wm-sfp-dom.json', 'wm-wireless-backhaul.json'];
   test.each(signedDemos)('%s: no link has a bandwidth', (file) => {
     const dash = JSON.parse(
       fs.readFileSync(path.join(__dirname, '..', 'testing', 'grafana', 'dashboards', file), 'utf8')
