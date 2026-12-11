@@ -149,8 +149,9 @@ python3 testing/scripts/generate-polyline-offset-demo.py   # polyline waypoints 
 (cd testing && python3 scripts/generate-optical-datasource-dashboards.py)  # per-data-source copies of the optical demos; run after the FTTx, optical-levels and DWDM lines
 ```
 
-Run the polyline generators from `testing/` (they read and write paths relative
-to it). Dashboards are baked into the Grafana image, so after regenerating:
+Run each line as written, from the repo root; `src/demoGenerators.test.ts` runs
+them all and fails if any errors or a dashboard comes out different from the
+committed one. Dashboards are baked into the Grafana image, so after regenerating:
 `docker compose --project-directory testing up -d --build grafana`.
 
 The world-map background is `BlankMap-World-Equirectangular.svg` from Wikimedia

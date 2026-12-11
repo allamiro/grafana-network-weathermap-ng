@@ -63,8 +63,10 @@ jobs:
             while IFS= read -r f; do
               case "$f" in
                 src/* | CHANGELOG.md) code=true ;;
+                # The demo generators: src/demoGenerators.test.ts runs them.
+                testing/scripts/*) code=true ;;
                 # Scripts eslint ignores (eslint.config.mjs) and nothing tests.
-                testing/scripts/* | website/scripts/* | website/docs/javascripts/*) ;;
+                website/scripts/* | website/docs/javascripts/*) ;;
                 # Any other JS/TS file is linted by npm run lint.
                 *.js | *.jsx | *.ts | *.tsx | *.mjs | *.cjs) code=true ;;
                 # Unit tests read demo dashboards (all_dashboards.json).
