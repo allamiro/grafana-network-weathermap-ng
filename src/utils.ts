@@ -1508,8 +1508,30 @@ export function removeVia(wm: Weathermap, connectionNodeId: string): Weathermap 
 }
 
 /**
+ * One sample as a number (#554), or undefined when it is not a reading.
+ * Finite numbers are readings. So are numeric strings and booleans, which
+ * untyped and legacy frames carry: getValueSeries binds the second field of a
+ * frame without a number-typed one. Null, undefined, empty or blank strings,
+ * other text, non-finite values and objects are not.
+ */
+export function toReading(value: unknown): number | undefined {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : undefined;
+  }
+  if (typeof value === 'boolean') {
+    return value ? 1 : 0;
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : undefined;
+  }
+  return undefined;
+}
+
+/**
  * Resolve a single display value from a field's data points according to the
- * chosen value-mapping mode. Null, NaN, and non-finite values are skipped.
+ * chosen value-mapping mode. Null, NaN, and non-finite values are skipped;
+ * numeric strings and booleans count as their number (toReading).
  * Negative values are clamped to 0 by default (matching how the panel treats
  * throughput). Pass `{ preserveNegative: true }` for tooltip extra metrics,
  * where any finite reading is a real value (#370): RSSI, RSRP, optical power,
@@ -1546,8 +1568,8 @@ export function aggregateFieldValues(
   const valid: number[] = [];
   let lastValid = 0;
   for (let i = 0; i < values.length; i++) {
-    const v = values[i];
-    if (typeof v === 'number' && Number.isFinite(v)) {
+    const v = toReading(values[i]);
+    if (v !== undefined) {
       const resolved = preserveNegative ? v : Math.max(0, v);
       valid.push(resolved);
       lastValid = resolved;

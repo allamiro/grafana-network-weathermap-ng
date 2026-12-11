@@ -1971,6 +1971,59 @@ describe('pathGradientStops (#336)', () => {
   });
 });
 
+// #554: untyped and legacy frames carry readings as numeric strings or
+// booleans (getValueSeries binds the second field of a frame without a
+// number-typed one). Every Value Display Mode reads them as their number,
+// exactly as it reads the same numbers; plain numeric series are unchanged.
+describe('aggregateFieldValues reads numeric strings and booleans (#554)', () => {
+  // [mode, expected for 3,1,2 / -3,-1,-2 kept negative / true,false,true]
+  const cases = [
+    ['last', 2, -2, 1],
+    ['avg', 2, -2, 2 / 3],
+    ['min', 1, -3, 0],
+    ['max', 3, -1, 1],
+    ['p95', 3, -1, 1],
+  ] as const;
+
+  describe.each(cases)('%s', (mode, numeric, negative, boolean) => {
+    test('numbers (control, unchanged)', () => {
+      expect(aggregateFieldValues([3, 1, 2], mode)).toBe(numeric);
+      expect(aggregateFieldValues([3, 1, 2], mode, { preserveNegative: true })).toBe(numeric);
+      expect(aggregateFieldValues([-3, -1, -2], mode, { preserveNegative: true })).toBe(negative);
+      expect(aggregateFieldValues([3, null, NaN, 1, Infinity, 2], mode)).toBe(numeric);
+    });
+
+    test('numeric strings read as their numbers', () => {
+      const strings = ['3', '1', '2'] as unknown as number[];
+      expect(aggregateFieldValues(strings, mode)).toBe(numeric);
+      expect(aggregateFieldValues(strings, mode, { preserveNegative: true })).toBe(numeric);
+      const signed = ['-3', '-1', '-2'] as unknown as number[];
+      expect(aggregateFieldValues(signed, mode, { preserveNegative: true })).toBe(negative);
+      // Throughput callers still clamp a negative reading to 0.
+      expect(aggregateFieldValues(signed, mode)).toBe(0);
+    });
+
+    test('empty, blank and non-numeric strings are not readings', () => {
+      const mixed = ['3', '', ' ', 'n/a', '1', null, 'NaN', '2', 'Infinity'] as unknown as number[];
+      expect(aggregateFieldValues(mixed, mode)).toBe(numeric);
+      const none = ['', 'down', ' '] as unknown as number[];
+      expect(aggregateFieldValues(none, mode, { preserveNegative: true })).toBeUndefined();
+      expect(aggregateFieldValues(none, mode)).toBe(0);
+    });
+
+    test('booleans read as 1 and 0', () => {
+      const booleans = [true, false, true] as unknown as number[];
+      expect(aggregateFieldValues(booleans, mode, { preserveNegative: true })).toBeCloseTo(boolean);
+      expect(aggregateFieldValues(booleans, mode)).toBeCloseTo(boolean);
+    });
+
+    test('objects and arrays are not readings', () => {
+      const junk = [{}, [5], new Date(5)] as unknown as number[];
+      expect(aggregateFieldValues(junk, mode, { preserveNegative: true })).toBeUndefined();
+    });
+  });
+});
+
 // #373: missing evidence is distinct from zero in every aggregation mode.
 describe.each(['last', 'avg', 'min', 'max', 'p95'] as const)('extra metrics using %s', (mode) => {
   test.each([undefined, null, [], [null, undefined, NaN, Infinity, -Infinity]])(
