@@ -729,7 +729,36 @@ export function needsMigration(wm: Weathermap | undefined | null): boolean {
   );
 }
 
-export function handleVersionedStateUpdates(wm: Weathermap, theme: GrafanaTheme2): Weathermap {
+/**
+ * A deep copy of saved options without their `null` properties (#589). This
+ * is what Grafana 12 hands a panel: its dashboards drop `null` object
+ * properties when they load, while Grafana 11's hand them over as saved.
+ * Entries of arrays are kept, `null` ones included, as Grafana keeps them.
+ */
+export function withoutNullProps<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((v) => withoutNullProps(v)) as T;
+  }
+  const proto = value && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined;
+  if (proto === Object.prototype || proto === null) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== null) {
+        out[k] = withoutNullProps(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
+export function handleVersionedStateUpdates(saved: Weathermap, theme: GrafanaTheme2): Weathermap {
+  // A saved `null` is a missing value, as it is on Grafana 12 (#589). The
+  // defaults below are merged with lodash `merge`, which skips only
+  // `undefined`: a `null` colour or size would win over its default and
+  // reach the renderer, and the map would still need migrating afterwards.
+  // This also works on a copy, so the saved options are never mutated.
+  const wm = withoutNullProps(saved);
   const modelWeathermap: Weathermap = {
     version: CURRENT_VERSION,
     id: '',
@@ -808,7 +837,15 @@ export function handleVersionedStateUpdates(wm: Weathermap, theme: GrafanaTheme2
   const migrated: Weathermap = { ...wm };
   // Never lower the version marker of a map saved by a newer release.
   migrated.version = isNewerSchema(wm) ? wm.version : CURRENT_VERSION;
-  migrated.nodes = (wm.nodes ?? []).map((n) => merge(generateBasicNode('Node A', [200, 300], theme), n));
+  migrated.nodes = (wm.nodes ?? []).map((n, i) => {
+    const node = merge(generateBasicNode('Node A', [200, 300], theme), n);
+    // Except a node position: one that can't be read is drawn at a fallback
+    // and never written over with a guess (#339), so a saved null stays.
+    if (Array.isArray(saved.nodes) && saved.nodes[i]?.position === null) {
+      node.position = null as unknown as Node['position'];
+    }
+    return node;
+  });
   migrated.links = (wm.links ?? []).map((l) => merge(generateBasicLink(), l));
   if (!(migrated.scale instanceof Array)) {
     const oldScale = (migrated.scale ?? {}) as unknown as Record<string, string>;
