@@ -178,3 +178,53 @@ describe('link tooltip Bandwidth and Throughput rows', () => {
     }
   });
 });
+
+// UX review: rough tooltip microcopy. The header used an ASCII arrow
+// ("Node A ---> Node B"), a side with a bandwidth but no reading showed
+// "n/a%", and an empty "Click to see more." row padded every tooltip of a
+// link without a drill-down link.
+describe('link tooltip copy', () => {
+  const tooltip = () => screen.getByTestId('weathermap-link-tooltip');
+
+  test('the header names the direction with an arrow', () => {
+    renderMap(throughputMap(() => undefined));
+    expect(tooltipLines()[0]).toBe('Node A → Node B');
+    fireEvent.mouseMove(screen.getByTestId('link').querySelectorAll('polyline')[1]);
+    expect(Array.from(tooltip().children)[0].textContent).toBe('Node A ← Node B');
+    expect(tooltip().textContent).not.toMatch(/--->|<---/);
+  });
+
+  test('a side with a bandwidth but no reading shows n/a, not n/a%', () => {
+    renderMap(
+      throughputMap((wm) => {
+        wm.links[0].sides.A.query = 'missing';
+        wm.links[0].sides.A.bandwidth = 1000;
+        wm.links[0].sides.Z.bandwidth = 1000;
+      })
+    );
+    expect(tooltipLines()).toContain('Throughput (%) - Inbound: 50.00%, Outbound: n/a');
+    expect(tooltip().textContent).not.toContain('n/a%');
+  });
+
+  test('without a drill-down link there is no Click to see more row, empty or not', () => {
+    renderMap(
+      throughputMap((wm) => {
+        wm.links[0].sides.A.dashboardLink = '';
+        wm.links[0].sides.Z.dashboardLink = '';
+      })
+    );
+    tooltipLines();
+    expect(tooltip().textContent).not.toContain('Click to see more');
+    const emptyRows = Array.from(tooltip().children).filter((c) => c.textContent === '' && c.children.length === 0);
+    expect(emptyRows).toEqual([]);
+  });
+
+  test('with a drill-down link the row says Click to see more (control)', () => {
+    renderMap(
+      throughputMap((wm) => {
+        wm.links[0].sides.A.dashboardLink = 'https://example.com/d/abc';
+      })
+    );
+    expect(tooltipLines()).toContain('Click to see more.');
+  });
+});

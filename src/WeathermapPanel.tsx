@@ -2273,8 +2273,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 justifyContent: 'center',
               }}
             >
-              {hoveredLink.link.source.label} {hoveredLink.side === 'A' ? '--->' : '<---'}{' '}
-              {hoveredLink.link.target.label}
+              {hoveredLink.link.source.label} {hoveredLink.side === 'A' ? '→' : '←'} {hoveredLink.link.target.label}
             </div>
             <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
               Usage - {sideDirectionLabel(hoveredLink.link, hoveredLink.side === 'A' ? 'Z' : 'A', 'Inbound')}:{' '}
@@ -2298,7 +2297,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   {tooltipCapacitySides(hoveredLink.link, hoveredLink.side)
                     .map(
                       (side) =>
-                        `${sideDirectionLabel(hoveredLink.link, side, side === hoveredLink.side ? 'Outbound' : 'Inbound')}: ${hoveredLink.link.sides[side].currentPercentageText}`
+                        // A side with no reading: "n/a", not the map label's "n/a%".
+                        `${sideDirectionLabel(hoveredLink.link, side, side === hoveredLink.side ? 'Outbound' : 'Inbound')}: ${hoveredLink.link.sides[side].hasValue ? hoveredLink.link.sides[side].currentPercentageText : 'n/a'}`
                     )
                     .join(', ')}
                 </div>
@@ -2346,9 +2346,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 })}
               </div>
             )}
-            <div style={{ fontSize: wm.settings.tooltip.fontSize, paddingBottom: '4px' }}>
-              {hoveredLink.link.sides[hoveredLink.side].dashboardLink.length > 0 ? 'Click to see more.' : ''}
-            </div>
+            {hoveredLink.link.sides[hoveredLink.side].dashboardLink.length > 0 && (
+              <div style={{ fontSize: wm.settings.tooltip.fontSize, paddingBottom: '4px' }}>Click to see more.</div>
+            )}
             <LinkTooltipGraph
               data={data}
               queryA={hoveredLink.link.sides.A.query}
@@ -3551,7 +3551,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       </div>
     );
   } else {
-    return <React.Fragment />;
+    // A panel with no map saved yet (added by API or provisioning, or saved
+    // before the editor opened): say what to do instead of showing nothing.
+    return (
+      <div data-testid="weathermap-empty" className={styles.empty}>
+        No map yet. Edit the panel to add nodes and links.
+      </div>
+    );
   }
 };
 
@@ -3590,6 +3596,18 @@ const getStyles = (theme: GrafanaTheme2) => {
       -moz-user-select: none;
       -ms-user-select: none;
       user-select: none;
+    `,
+    // Styled like Grafana's own panel message (PanelDataErrorView).
+    empty: css`
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      width: 100%;
+      padding: ${theme.spacing(2)};
+      text-align: center;
+      color: ${theme.colors.text.secondary};
+      font-size: ${theme.typography.size.lg};
     `,
   };
 };

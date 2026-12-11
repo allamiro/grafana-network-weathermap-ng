@@ -173,7 +173,7 @@ describe('keyboard and screen-reader access to the map (view mode)', () => {
     expect(document.activeElement).toBe(link);
 
     const tooltip = screen.getByTestId('weathermap-link-tooltip');
-    expect(tooltip).toHaveTextContent('Core ---> Edge');
+    expect(tooltip).toHaveTextContent('Core → Edge');
     expect(tooltip).toHaveAttribute('role', 'tooltip');
     expect(link).toHaveAttribute('aria-describedby', tooltip.id);
 
