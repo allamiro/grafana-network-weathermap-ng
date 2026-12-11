@@ -7,8 +7,14 @@
 // too. jsdom does no layout, so this checks the style rule that keeps the box
 // at least as wide as its longest value; the E2E spec tests/sliders.spec.ts
 // measures the boxes in a real Grafana.
+//
+// Every slider handle is also named after its field. Grafana's Slider names a
+// handle only when it is given ariaLabelForHandle: Grafana 12.4 otherwise
+// calls every handle "Use arrow keys to change the value" and older versions
+// leave it unnamed, so a screen reader could not tell the 18 sliders of the
+// Panel options apart.
 import React, { useState } from 'react';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { StandardEditorProps } from '@grafana/data';
 import { Weathermap } from 'types';
 import { NodeForm } from './NodeForm';
@@ -124,7 +130,7 @@ const forms: Array<{
 ];
 
 describe.each(forms)(
-  '$name: every slider number box shows its whole value (#543)',
+  '$name: every slider shows its whole value (#543) and is named after its field',
   ({ Form, initial, setup, count }) => {
     const renderForm = async () => {
       const { container } = render(<Harness Form={Form} initial={initial()} />);
@@ -152,6 +158,24 @@ describe.each(forms)(
         })
         .filter(Boolean);
       expect(short).toEqual([]);
+    });
+
+    test('the handle is named after its field, and no two handles share a name', async () => {
+      const unnamed = (await renderForm())
+        .map(({ label, handle }) => {
+          const name = handle.getAttribute('aria-label') ?? '';
+          // The name holds the visible label, so speech input that says the
+          // label reaches it. It may add the section ("Icon Padding
+          // Horizontal") where the label alone repeats.
+          if (!name.includes(label)) {
+            return `${label}: named "${name}"`;
+          }
+          // getByRole throws when two handles share the name.
+          expect(screen.getByRole('slider', { name })).toBe(handle);
+          return undefined;
+        })
+        .filter(Boolean);
+      expect(unnamed).toEqual([]);
     });
   }
 );

@@ -3555,6 +3555,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     max={STEPS}
                     step={1}
                     value={position}
+                    ariaLabelForHandle="Timeline"
                     onChange={(v) => setScrubTime(Math.round(fromMs + (v / STEPS) * span))}
                   />
                 </div>

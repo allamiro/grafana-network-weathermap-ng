@@ -543,6 +543,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineLabel>
         <InlineField grow label="Link Spacing Horizontal" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Link Spacing Horizontal"
             min={0}
             max={30}
             value={value.settings.link.spacing.horizontal}
@@ -556,6 +557,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Link Spacing Vertical" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Link Spacing Vertical"
             min={0}
             max={30}
             value={value.settings.link.spacing.vertical}
@@ -644,6 +646,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
             className={styles.inlineField}
           >
             <EditorSlider
+              ariaLabelForHandle="Animation Speed (s)"
               min={0.5}
               max={10}
               value={value.settings.link.flowAnimation?.speed ?? 2}
@@ -681,6 +684,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           <>
             <InlineField grow label="Min Stroke Width" className={styles.inlineField}>
               <EditorSlider
+                ariaLabelForHandle="Min Stroke Width"
                 min={1}
                 max={20}
                 value={value.settings.link.dynamicStroke?.minWidth ?? 1}
@@ -694,6 +698,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
             </InlineField>
             <InlineField grow label="Max Stroke Width" className={styles.inlineField}>
               <EditorSlider
+                ariaLabelForHandle="Max Stroke Width"
                 min={1}
                 max={30}
                 value={value.settings.link.dynamicStroke?.maxWidth ?? 10}
@@ -765,6 +770,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           {value.settings.panel.grid.enabled ? (
             <InlineField grow label="Grid Size (px)" className={styles.inlineField}>
               <EditorSlider
+                ariaLabelForHandle="Grid Size (px)"
                 min={2}
                 max={50}
                 value={value.settings.panel.grid.size}
@@ -799,6 +805,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         <FormDivider title="Font Options" />
         <InlineField grow label="Node Font Size" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Node Font Size"
             min={2}
             max={40}
             value={value.settings.fontSizing.node}
@@ -812,6 +819,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Link Font Size" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Link Font Size"
             min={2}
             max={40}
             value={value.settings.fontSizing.link}
@@ -881,6 +889,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           }
         >
           <EditorSlider
+            ariaLabelForHandle="Hide Labels When Zoomed Out"
             min={0}
             max={10}
             step={1}
@@ -923,6 +932,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           <React.Fragment>
             <InlineField grow label="Legend Position X (%)" className={styles.inlineField}>
               <EditorSlider
+                ariaLabelForHandle="Legend Position X (%)"
                 min={0}
                 max={100}
                 step={1}
@@ -936,6 +946,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
             </InlineField>
             <InlineField grow label="Legend Position Y (%)" className={styles.inlineField}>
               <EditorSlider
+                ariaLabelForHandle="Legend Position Y (%)"
                 min={0}
                 max={100}
                 step={1}
@@ -1025,6 +1036,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineLabel>
         <InlineField grow label="Tooltip Font Size" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Tooltip Font Size"
             min={2}
             max={40}
             value={value.settings.tooltip.fontSize}
@@ -1084,6 +1096,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Scale Width" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Scale Width"
             min={10}
             max={200}
             value={value.settings.scale.size.width}
@@ -1097,6 +1110,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Scale Height" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Scale Height"
             min={0}
             max={1000}
             value={value.settings.scale.size.height}
@@ -1110,6 +1124,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Scale Position X" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Scale Position X"
             min={0}
             max={100}
             value={value.settings.scale.position.x}
@@ -1123,6 +1138,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Scale Position Y" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Scale Position Y"
             min={0}
             max={100}
             value={value.settings.scale.position.y}
@@ -1136,6 +1152,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Title Font Size" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Title Font Size"
             min={2}
             max={40}
             value={value.settings.scale.fontSizing.title}
@@ -1149,6 +1166,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Threshold Font Size" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Threshold Font Size"
             min={2}
             max={40}
             value={value.settings.scale.fontSizing.threshold}

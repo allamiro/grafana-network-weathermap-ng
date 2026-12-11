@@ -402,7 +402,13 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                     name={'Y'}
                   />
                 </InlineField>
-                <InlineField grow label={'Z-Index'} tooltip={'Paint order — higher values sit on top of lower ones. Leave blank for the default (creation) order.'}>
+                <InlineField
+                  grow
+                  label={'Z-Index'}
+                  tooltip={
+                    'Paint order — higher values sit on top of lower ones. Leave blank for the default (creation) order.'
+                  }
+                >
                   <Input
                     value={node.zIndex ?? ''}
                     onChange={(e) => handleChange(e, i)}
@@ -544,6 +550,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </InlineField>
                   <InlineField grow label={'Padding Horizontal'}>
                     <EditorSlider
+                      ariaLabelForHandle={'Icon Padding Horizontal'}
                       min={0}
                       max={40}
                       value={node.nodeIcon!.padding.horizontal}
@@ -553,6 +560,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </InlineField>
                   <InlineField grow label={'Padding Vertical'}>
                     <EditorSlider
+                      ariaLabelForHandle={'Icon Padding Vertical'}
                       min={0}
                       max={40}
                       value={node.nodeIcon!.padding.vertical}
@@ -583,6 +591,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   <InlineFieldRow className={styles.inlineRow}>
                     <InlineField grow label={'Horizontal'}>
                       <EditorSlider
+                        ariaLabelForHandle={'Node Padding Horizontal'}
                         min={0}
                         // Larger nodes (#279): the old 50 cap also snapped
                         // back typed values; saved maps render any padding.
@@ -594,6 +603,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                     </InlineField>
                     <InlineField grow label={'Vertical'}>
                       <EditorSlider
+                        ariaLabelForHandle={'Node Padding Vertical'}
                         min={0}
                         max={200}
                         value={node.padding.vertical}
@@ -662,11 +672,13 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                       // input ids on every render, breaking label/input pairing
                       // and duplicating ids across groups (#162).
                       id={`nwm-status-color-target-${node.id}`}
-                      options={[
-                        { label: 'Border', value: 'border' },
-                        { label: 'Background', value: 'background' },
-                        { label: 'Both', value: 'both' },
-                      ] as Array<{ label: string; value: 'border' | 'background' | 'both' }>}
+                      options={
+                        [
+                          { label: 'Border', value: 'border' },
+                          { label: 'Background', value: 'background' },
+                          { label: 'Both', value: 'both' },
+                        ] as Array<{ label: string; value: 'border' | 'background' | 'both' }>
+                      }
                       value={node.nodeStatusColorTarget ?? 'border'}
                       onChange={(v) => {
                         // Clone instead of mutating props.value so the editor
@@ -680,7 +692,8 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </div>
                   <p style={{ margin: '8px 0 4px', fontSize: '12px', fontWeight: 600 }}>Threshold Mappings</p>
                   <p style={{ margin: '0 0 6px', fontSize: '11px', opacity: 0.7 }}>
-                    When metric value ≥ threshold, apply that color. The highest matching threshold wins. Overrides the default &lt;1 = down rule.
+                    When metric value ≥ threshold, apply that color. The highest matching threshold wins. Overrides the
+                    default &lt;1 = down rule.
                   </p>
                   {(node.statusValueMappings || []).map((mapping, mi) => (
                     <InlineFieldRow key={mi} className={styles.inlineRow}>

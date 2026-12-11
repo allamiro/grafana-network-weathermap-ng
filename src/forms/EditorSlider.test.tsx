@@ -32,10 +32,12 @@ describe('sliderValueChars', () => {
 describe('EditorSlider', () => {
   test("renders Grafana's slider and passes its changes through", () => {
     const onChange = jest.fn();
-    render(<EditorSlider min={0} max={1000} step={10} value={220} onChange={onChange} />);
+    render(
+      <EditorSlider ariaLabelForHandle="Scale Height" min={0} max={1000} step={10} value={220} onChange={onChange} />
+    );
     const input = screen.getByDisplayValue('220');
     expect(document.querySelector('.rc-slider')).not.toBeNull();
-    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuemax', '1000');
+    expect(screen.getByRole('slider', { name: 'Scale Height' })).toHaveAttribute('aria-valuemax', '1000');
 
     fireEvent.change(input, { target: { value: '1000' } });
     expect(onChange).toHaveBeenLastCalledWith(1000);

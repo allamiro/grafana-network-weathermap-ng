@@ -346,6 +346,7 @@ export const LinkForm = (props: Props) => {
                         </InlineField>
                         <InlineField grow label={`${sName} Label Offset %`} style={{ width: '100%' }}>
                           <EditorSlider
+                            ariaLabelForHandle={`${sName} Label Offset %`}
                             min={0}
                             max={100}
                             value={side.labelOffset}
@@ -402,6 +403,7 @@ export const LinkForm = (props: Props) => {
                           }
                         >
                           <EditorSlider
+                            ariaLabelForHandle={`${sName} Port Label Offset %`}
                             min={-50}
                             max={50}
                             value={side.portLabelOffset ?? 0}
@@ -421,6 +423,7 @@ export const LinkForm = (props: Props) => {
                           }
                         >
                           <EditorSlider
+                            ariaLabelForHandle={`${sName} Port Label Distance`}
                             min={-30}
                             max={60}
                             value={side.portLabelDistance ?? 0}
@@ -587,6 +590,7 @@ export const LinkForm = (props: Props) => {
                   }
                 >
                   <EditorSlider
+                    ariaLabelForHandle={'Corner Radius'}
                     min={0}
                     max={40}
                     step={1}
@@ -652,6 +656,7 @@ export const LinkForm = (props: Props) => {
                 }
               >
                 <EditorSlider
+                  ariaLabelForHandle={'Arrow Meeting Point (%)'}
                   min={5}
                   max={95}
                   step={1}
@@ -666,6 +671,7 @@ export const LinkForm = (props: Props) => {
               <ControlledCollapse label="Stroke and Arrow">
                 <InlineField grow label="Link Stroke Width" className={styles.inlineField}>
                   <EditorSlider
+                    ariaLabelForHandle="Link Stroke Width"
                     min={1}
                     max={30}
                     value={link.stroke}
@@ -683,6 +689,7 @@ export const LinkForm = (props: Props) => {
                   <React.Fragment>
                     <InlineField grow label="Arrow Width" className={styles.inlineField}>
                       <EditorSlider
+                        ariaLabelForHandle="Arrow Width"
                         min={0}
                         max={30}
                         value={link.arrows.width}
@@ -696,6 +703,7 @@ export const LinkForm = (props: Props) => {
                     </InlineField>
                     <InlineField grow label="Arrow Height" className={styles.inlineField}>
                       <EditorSlider
+                        ariaLabelForHandle="Arrow Height"
                         min={0}
                         max={30}
                         value={link.arrows.height}
@@ -709,6 +717,7 @@ export const LinkForm = (props: Props) => {
                     </InlineField>
                     <InlineField grow label="Arrow Offset" className={styles.inlineField}>
                       <EditorSlider
+                        ariaLabelForHandle="Arrow Offset"
                         min={0}
                         max={10}
                         value={link.arrows.offset}
