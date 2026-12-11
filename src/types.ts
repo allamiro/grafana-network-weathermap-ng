@@ -46,6 +46,8 @@ export interface LayerVisibility {
   valueLabels?: boolean;
   /** Per-side interface names drawn alongside each link. */
   portLabels?: boolean;
+  /** Zone outlines and their labels (#530). */
+  zones?: boolean;
 }
 
 export interface TooltipOptions {
@@ -431,6 +433,8 @@ export interface Weathermap {
   links: Link[];
   scale: Threshold[];
   settings: WeathermapSettings;
+  // Zones (#530), drawn in list order: a later zone draws on top.
+  zones?: Zone[];
 }
 
 export interface SimpleOptions {
@@ -439,4 +443,41 @@ export interface SimpleOptions {
 
 export interface DataFrameWithId extends DataFrame {
   id: string;
+}
+
+/**
+ * A labelled box around a group of nodes (#530): a site, a building, a network
+ * segment. Drawn by the panel under the links and nodes. Every field but `id`
+ * and `label` is optional, and a map without `zones` has none, so maps saved
+ * before zones existed render exactly as before (no migration).
+ */
+export interface Zone {
+  id: string;
+  label: string;
+  // A fit zone: a box around these nodes (plus padding) that follows them
+  // when they move. Unknown ids are ignored.
+  nodes?: string[];
+  // A fixed zone, in map coordinates, for an outline with no nodes (a campus
+  // boundary, a room). Used only when `nodes` is empty.
+  area?: { x: number; y: number; width: number; height: number };
+  // Space between the member nodes and a fit zone's outline. Default 24. On
+  // the label's side it is at least the label's line, so the label never
+  // covers a node.
+  padding?: number;
+  style?: {
+    line?: 'dashed' | 'dotted' | 'solid'; // default dashed
+    // Outline and label color. Default: a grey that reads on the map
+    // background, light on dark maps and dark on light ones.
+    color?: string;
+    fill?: string; // optional tint, default none
+    labelPosition?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'; // default top-left
+  };
+  // Status roll-up, off by default: the outline takes statusDownColor and the
+  // label gets a ✕ when a member node is down, or a link with both ends in
+  // the zone is down.
+  showStatus?: boolean;
+  statusDownColor?: string; // default #d32f2f, as for links
+  // Clicking the zone opens this, like a node's dashboard link.
+  dashboardLink?: string;
+  openInSameTab?: boolean;
 }

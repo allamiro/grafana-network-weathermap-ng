@@ -4,6 +4,9 @@
 // The map <svg> is a named group. Each node and each link gets a focus target
 // in a layer drawn after everything else (MapA11yLayer), so Tab reaches the
 // nodes in saved order and then the links, without reordering what is painted.
+// Zones (#530) come first: each is named in MapZonesA11y, drawn just before
+// that layer, and the ones with a dashboard link are Tab stops ahead of the
+// nodes.
 import { NodeStatus } from './utils';
 
 // The map as a whole: "Network map: 6 nodes, 7 links".

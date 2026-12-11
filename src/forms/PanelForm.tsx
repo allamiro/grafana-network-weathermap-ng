@@ -749,6 +749,18 @@ export const PanelForm = ({ value, onChange }: Props) => {
             data-testid="layer-portLabels"
           />
         </InlineField>
+        <InlineField
+          grow
+          label="Show Zones"
+          className={styles.inlineField}
+          tooltip={'Hide the boxes drawn around groups of nodes, and their labels.'}
+        >
+          <InlineSwitch
+            value={isLayerVisible(value, 'zones')}
+            onChange={(e) => updateLayer('zones', e.currentTarget.checked)}
+            data-testid="layer-zones"
+          />
+        </InlineField>
         <FormDivider title="Grid Options" />
         <InlineFieldRow className={styles.inlineRow}>
           <InlineField grow label="Enable Node Grid Snapping" className={styles.inlineField}>

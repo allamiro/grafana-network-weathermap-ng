@@ -26,7 +26,10 @@ Panel-level options apply to the whole weathermap. Open the panel options sideba
 
 ### Zones: dashed boxes that group nodes
 
-The dashed boxes in the [FTTx demo](use-cases.md#15-fttx-access-network-pon) that group each access scenario (FTTO, FTTH, FTTB…) aren't a separate map object. They're an SVG **background image** drawn in the map's own coordinates, with **Move With Map** on, so they pan and zoom with the nodes. You can draw zones the same way for sites, buildings, VLANs, racks or customers.
+!!! tip "The panel now draws zones itself"
+    To group nodes, use [Zones](zones.md). A zone knows its nodes, so it moves with them, can turn red when something in it is down, and can open a dashboard. No SVG is needed. The picture method below is still useful for decoration with no nodes behind it: a campus outline, a floor's walls, a cable route.
+
+A background picture can also draw boxes. Before zones, the [FTTx demo](use-cases.md#15-fttx-access-network-pon) grouped its access scenarios (FTTO, FTTH, FTTB…) this way: an SVG **background image** drawn in the map's own coordinates, with **Move With Map** on, so the boxes pan and zoom with the nodes.
 
 1. **Note the map's size.** In **Panel Options**, read **Viewbox Width (px)** and **Viewbox Height (px)**, for example `1250` × `870`. These are the map's coordinates: every node's position is measured in them.
 2. **Find the nodes each zone should hold.** In the node editor, each node's **X** and **Y** are its centre in those coordinates. A zone around a group of nodes runs from the smallest X and Y minus a margin to the largest X and Y plus a margin. Leave room for the icon and label: about 40–60 px left and right, 40 px above and 50 px below.
@@ -58,7 +61,7 @@ Keep in mind:
 
 * **Moving nodes doesn't move the zones.** After you rearrange nodes, update the boxes in the SVG.
 * **Viewbox changes:** if you change **Viewbox Width/Height**, change the SVG's `viewBox` to match.
-* **Worked example:** the FTTx demo's zones are the `servePON` SVG in `testing/exporter/pon.go`.
+* **Worked example:** the FTTx demo's original boxes, the `servePON` SVG in `testing/exporter/pon.go`. The exporter still serves it as `/pon.svg`; the demo itself now draws [zones](zones.md).
 
 ### Linked vs embedded background images
 
@@ -123,8 +126,9 @@ A dense map carries more text than any one question needs. A rack rear-elevation
 | **Show Node Labels** | The name drawn on/under every node. |
 | **Show Value Labels** | The throughput value on every link. |
 | **Show Port Labels** | The per-side interface names alongside every link. |
+| **Show Zones** | The boxes drawn around groups of nodes, and their labels. See [Zones](zones.md). |
 
-All three are **on by default**, and a map saved before this option existed keeps every label — absent means visible.
+All four are **on by default**, and a map saved before this option existed keeps every label — absent means visible.
 
 ### What it looks like
 

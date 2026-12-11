@@ -37,6 +37,7 @@ nav:
       - Nodes (Devices): guide/nodes.md
       - Links: guide/links.md
       - Panel Options: guide/panel-options.md
+      - Zones: guide/zones.md
       - Interactions & Editing: guide/interactions.md
       - Traffic Animation: guide/animation.md
       - BGP Neighbor Status: guide/bgp.md

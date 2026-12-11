@@ -5,6 +5,7 @@ import { NodeForm } from './NodeForm';
 import { LinkForm } from './LinkForm';
 import { ColorForm } from './ColorForm';
 import { PanelForm } from './PanelForm';
+import { ZonesForm } from './ZonesForm';
 import { v4 as uuidv4 } from 'uuid';
 import { useTheme2 } from '@grafana/ui';
 import {
@@ -140,6 +141,7 @@ export const WeathermapBuilder = (props: Props) => {
     <React.Fragment>
       <NodeForm {...props} value={wm}></NodeForm>
       <LinkForm {...props} value={wm}></LinkForm>
+      <ZonesForm {...props} value={wm} />
       <ColorForm {...props} value={wm}></ColorForm>
       <PanelForm {...props} value={wm}></PanelForm>
     </React.Fragment>

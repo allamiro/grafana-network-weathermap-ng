@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useState, useRef, useMemo } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useState, useRef, useMemo } from 'react';
 import {
   dateTimeForTimeZone,
   dateTimeFormat,
@@ -92,6 +92,8 @@ import ColorScale from 'components/ColorScale';
 import { LinkTooltipGraph } from './components/LinkTooltipGraph';
 import { A11yHandlers, isA11yLinkStart, LinkFocusRing, linkChainFrom, MapA11yLayer } from './components/MapA11yLayer';
 import { mapLabel } from './a11y';
+import { MapZoneLabels, MapZones, MapZonesA11y } from './components/MapZones';
+import { DrawnZone, layoutZones, overlayMapBoxes, registerDrawnZones, unregisterDrawnZones } from './zones';
 
 // Link animations used to be emitted as raw <style> tags holding global
 // `@keyframes link-flow-forward` / `link-blink` rules. A global animation name
@@ -992,6 +994,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // change, the same way, and draw them in this render too. The mount render
   // built them before any values were resolved, so the first pass always
   // rebuilds.
+  // The zones' status roll-up (src/zones.ts) caches its answers per `links`
+  // array, so it relies on this rebuild happening on every data, timeline
+  // scrub, options and node change: keep those in linkInputs.
   const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap };
   const [linksBuiltFrom, setLinksBuiltFrom] = useState<typeof linkInputs | null>(null);
   if (
@@ -1476,6 +1481,67 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
     return valuePillCache.pills;
   };
+
+  // Zones (#530) wrap their nodes as drawn, so a fit zone follows a node
+  // while it is dragged. Their labels keep clear of the nodes, the value
+  // labels and the legends drawn over the map. The legends are HTML laid over
+  // the SVG, so their boxes are measured after each render (below) and come
+  // back in map coordinates.
+  const [legendBoxes, setLegendBoxes] = useState<Box[]>([]);
+  const drawnZones =
+    wm && isLayerVisible(wm, 'zones')
+      ? layoutZones({
+          wm,
+          nodes: tempNodes,
+          links,
+          boxesOf,
+          series: data.series,
+          scrubTimeMs: useTimeline ? effectiveScrub : null,
+          interpolate,
+          theme,
+          obstacles: () => [...tempNodes.flatMap((n) => boxesOf(n)), ...valueLabelPills(), ...legendBoxes],
+        })
+      : [];
+  // In edit mode the editor's Fixed Area takes the box as drawn here.
+  const zoneMapId = wm && isEditMode ? wm.id : undefined;
+  useEffect(() => {
+    if (!zoneMapId) {
+      return;
+    }
+    registerDrawnZones(zoneMapId, drawnZones);
+    return () => unregisterDrawnZones(zoneMapId, drawnZones);
+  });
+  const measuresLegends = drawnZones.some((z) => z.labelBox);
+  // Held while the pointer pans the map: the labels keep their places, and a
+  // move renders once, not again for new legend boxes. Released, the
+  // measurement runs again and the labels settle.
+  const measureLegendBoxes = useCallback(() => {
+    if (isDragging) {
+      return;
+    }
+    const next = measuresLegends
+      ? overlayMapBoxes(wrapperRef.current, svgElRef.current?.querySelector('[data-testid="weathermap-zones"]') ?? null)
+      : [];
+    // Only a real change re-renders, so this settles after one pass.
+    const key = (boxes: Box[]) => boxes.map((b) => [b.x1, b.y1, b.x2, b.y2].map(Math.round).join(',')).join(';');
+    setLegendBoxes((prev) => (key(next) === key(prev) ? prev : next));
+  }, [measuresLegends, isDragging]);
+  useLayoutEffect(() => {
+    measureLegendBoxes();
+    // Measured again whenever the legends or the map's place on screen can
+    // have changed: the options, the panel size, the zoom and the pan, and
+    // what shows the animation legend.
+  }, [measureLegendBoxes, wm, width2, height2, renderedZoomScale, offset, isEditMode, effectiveScrub]);
+  // And when a legend scrolls (a stack of legend blocks too tall for the
+  // panel): scroll events don't bubble, so the wrapper listens in capture.
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el || !measuresLegends) {
+      return;
+    }
+    el.addEventListener('scroll', measureLegendBoxes, true);
+    return () => el.removeEventListener('scroll', measureLegendBoxes, true);
+  }, [measuresLegends, measureLegendBoxes]);
 
   // Where a down link's static ✕ badges go (#273). They belong at a quarter,
   // half and three quarters of the drawn path, but value labels sit half way
@@ -1994,6 +2060,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       window.open(withGrafanaSubPath(safeLink), sameTab ? '_self' : '_blank', 'noopener,noreferrer');
     }
   };
+
+  // A zone's dashboard link opens the way a node's does (#530).
+  const openZoneLink = (zone: DrawnZone) => openDashboardLink(zone.link, zone.openInSameTab);
 
   // Keyboard access in view mode (MapA11yLayer). Focus opens the same tooltip
   // as hover, at the focused element; blur and Escape close it; Enter and
@@ -2734,6 +2803,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             ) : (
               ''
             )}
+            <MapZones zones={drawnZones} />
           </g>
           <g transform={mapTransform} aria-hidden={isEditMode ? undefined : true}>
             {!isEditMode && focusRingLinkId
@@ -3210,6 +3280,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   .filter((d) => d.isDown && d.nodes[0].id !== d.nodes[1].id && !animationEligible(wm, d))
                   .map((d) => downBadges(d, `${d.id}-static-down`))}
             </g>
+            <MapZoneLabels zones={drawnZones} interactive={!isEditMode} onOpen={openZoneLink} />
             <g>
               {/*
                 Paint nodes in z-index order (#280): higher zIndex renders later,
@@ -3508,6 +3579,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 })}
             </g>
           </g>
+          {!isEditMode && <MapZonesA11y transform={mapTransform} zones={drawnZones} onOpen={openZoneLink} />}
           {!isEditMode && (
             <MapA11yLayer
               transform={mapTransform}

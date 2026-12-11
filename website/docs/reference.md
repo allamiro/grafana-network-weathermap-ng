@@ -57,6 +57,31 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 | - Arrow Height | `number` | Distance from base to tip vertiex of the arrow |
 | - Arrow Offset | `number` | Distance between arrow tips in links |
 
+## Zone
+
+---
+
+A labelled box around a group of nodes. See [Zones](guide/zones.md).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| Label | `string` | Text in the zone's corner |
+| Fixed Area | `boolean` | Off: the zone fits its nodes. On: it's drawn at X, Y, Width and Height |
+| Nodes in this zone | `Node[]` | The nodes the zone is drawn around (fit zones). A node can be in several zones |
+| Padding | `number` | Space between the nodes and the outline, default `24` |
+| X / Y / Width / Height | `number` | The area of a fixed zone, in map coordinates |
+| **Style:** |
+| - Line | `Dashed`, `Dotted`, `Solid` | Default dashed |
+| - Color | `picker` | Outline and label color. Default: a grey that reads on the map background |
+| - Fill | `picker` | Optional tint inside the zone |
+| - Label Position | `Top left`, `Top right`, `Bottom left`, `Bottom right` | Default top left |
+| **Status:** (fit zones) |
+| - Show Status | `boolean` | Turn the outline to the down color, with a ✕, when a node in the zone or a link between two of its nodes is down |
+| - Down Color | `picker` | Default `#d32f2f` |
+| **Link:** |
+| - Dashboard Link | `string` | Page opened by clicking the zone's label |
+| - Open in Same Tab | `boolean` | Open it in this tab instead of a new one |
+
 ## Global
 
 ---
@@ -97,6 +122,7 @@ Show or hide a whole category of map content. All default to **on**; an absent s
 | Show Node Labels | `boolean` | Node names. A node's own `Show Label` still applies when this is on |
 | Show Value Labels | `boolean` | The throughput value on each link. Still hidden past the Hide Labels When Zoomed Out threshold |
 | Show Port Labels | `boolean` | Per-side interface names alongside each link |
+| Show Zones | `boolean` | Zone outlines and their labels |
 
 ### Grid Options
 
@@ -171,6 +197,7 @@ values the renderer necessarily writes into a saved dashboard.
 | `links`    | Link[]             | Link objects described below; defaults to `[]`.                                                         |
 | `scale`    | Threshold[]        | Color stops; defaults to `[]`. Each entry has `percent` (number) and `color` (CSS color string).        |
 | `settings` | WeathermapSettings | The panel, link, tooltip, legend and display settings below.                                            |
+| `zones?`   | Zone[]             | Labelled boxes around groups of nodes, described below. Absent means no zones.                          |
 
 A `Position` is `{ "x": number, "y": number }`. An `AreaSize` is
 `{ "width": number, "height": number }`. Node `position` is instead the tuple
@@ -266,6 +293,28 @@ supported text/query/link fields. Keep the dashboard's query definitions in
 end-to-end values from its endpoint segments; its connection segments are not
 independent circuits.
 
+### Zone objects: `zones[]`
+
+Zones draw under the links and nodes, in list order: a later zone draws on top
+of an earlier one, so a building can sit inside a campus. A map without
+`zones` has none, and needs no migration.
+
+| Field              | Type     | Meaning / default                                                                                                                                                                                              |
+| ------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`               | string   | Unique zone ID; generated UUID for a new zone. Entries without a string `id` are ignored.                                                                                                                       |
+| `label`            | string   | Text inside the chosen corner; `$var` substitutions apply.                                                                                                                                                     |
+| `nodes?`           | string[] | Node IDs. A non-empty list makes a **fit** zone: the box around those nodes' drawn boxes plus `padding`, which follows them when they move. Unknown IDs and VIA points are ignored; with none left, the zone isn't drawn. |
+| `area?`            | object   | `x`, `y`, `width`, `height` (finite numbers, size above 0) in map coordinates. Used only when `nodes` is absent or empty: a **fixed** zone. Without a usable area such a zone isn't drawn.                     |
+| `padding?`         | number   | Space between a fit zone's nodes and its outline, default `24`. On the label's side it is at least the label's line (30 px with the default sizes), so the label never covers a node.                          |
+| `style?`           | object   | `line?` (`dashed` default, `dotted`, `solid`), `color?` (outline and label; default a grey that contrasts with `settings.panel.backgroundColor`), `fill?` (default none) and `labelPosition?` (`top-left` default, `top-right`, `bottom-left`, `bottom-right`). |
+| `showStatus?`      | boolean  | Status roll-up for fit zones, default off. On: the outline takes `statusDownColor` and a ✕ shows by the label when a member node is down, or a link with both ends among the members is down (a VIA chain counts by its real ends). |
+| `statusDownColor?` | string   | Default `#d32f2f`, the same as a link's.                                                                                                                                                                       |
+| `dashboardLink?`   | string   | Opened by a click on the zone's label, or Enter on the zone from the keyboard; validated and interpolated like a node's link.                                                                                                |
+| `openInSameTab?`   | boolean  | `true` opens the link in the current tab; default `false`.                                                                                                                                                      |
+
+The label is drawn at `max(12, settings.fontSizing.node + 2)` px, medium weight, over the links on a chip of the map's background color. A label that would meet an earlier zone's label, a node, a value label or a legend drawn over the map moves to the zone's next free corner, or is stacked a line further out (further in on a fixed area, as far as the area has room); a label wider than its zone is cut short with an ellipsis. A label never covers an earlier zone's label: on a fixed area with no clear spot left, it goes in the widest free gap on its line, cut short, or is not drawn when the gap can't hold two letters and the ellipsis.
+`settings.layers.zones = false` hides every zone without removing it.
+
 ### Global settings: `settings`
 
 | Field             | Type                 | Meaning / default                                                                                                                                                                                                                                                     |
@@ -277,7 +326,7 @@ independent circuits.
 | `tooltip`         | TooltipOptions       | Tooltip text/background and graph settings below.                                                                                                                                                                                                                     |
 | `scale`           | TrafficPanelSettings | Color legend placement and formatting below; distinct from the top-level `scale` color-stop array.                                                                                                                                                                    |
 | `animation?`      | object               | Traffic-particle defaults and pause/legend policy below; absent means disabled unless a link explicitly enables it.                                                                                                                                                   |
-| `layers?`         | LayerVisibility      | Optional `nodeLabels`, `valueLabels`, `portLabels` booleans. Each defaults to visible; hiding a layer does not remove its data or query bindings.                                                                                                                     |
+| `layers?`         | LayerVisibility      | Optional `nodeLabels`, `valueLabels`, `portLabels`, `zones` booleans. Each defaults to visible; hiding a layer does not remove its data or query bindings.                                                                                                                     |
 | `statusLegend?`   | object               | Optional status-color legend: `enabled` (boolean), `position` (Position in panel percent) and `items` (array). Each item has `color` and `label` strings and optional string `id`. Absent/disabled hides it. The editor starts one at `{x:1,y:1}` with up/down items. |
 
 #### Global link settings: `settings.link`

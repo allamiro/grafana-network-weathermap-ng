@@ -313,7 +313,8 @@ describe('every PanelForm control delivers new state without mutating props.valu
     // Pinned exactly: a control that stops delivering moves into `silent`, a
     // removed one lowers the count, and a new one has to be classified here.
     expect(silent).toEqual([]);
-    expect(changed).toHaveLength(56);
+    // 57: Show Zones (#530) joined the Layers switches.
+    expect(changed).toHaveLength(57);
   }, 30000);
 
   // Sections PanelForm only shows once their feature is in use.
@@ -336,7 +337,7 @@ describe('every PanelForm control delivers new state without mutating props.valu
     // Pinned exactly: a control that stops delivering moves into `silent`, a
     // removed one lowers the count, and a new one has to be classified here.
     expect(silent).toEqual([]);
-    expect(changed).toHaveLength(72);
+    expect(changed).toHaveLength(73);
   }, 30000);
 });
 
@@ -346,18 +347,20 @@ describe('layer visibility switches (#269)', () => {
   // the switches carry ids and both suites use them.
   const switchFor = (layer: string) => screen.getByTestId(`layer-${layer}`) as HTMLInputElement;
 
-  test('all three read as on for a map with no layer settings', () => {
+  test('all four read as on for a map with no layer settings', () => {
     render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} />);
     expect(switchFor('nodeLabels').checked).toBe(true);
     expect(switchFor('valueLabels').checked).toBe(true);
     expect(switchFor('portLabels').checked).toBe(true);
+    expect(switchFor('zones').checked).toBe(true);
     // The visible labels are what the docs and the issue name.
     expect(screen.getByText('Show Node Labels')).toBeInTheDocument();
     expect(screen.getByText('Show Value Labels')).toBeInTheDocument();
     expect(screen.getByText('Show Port Labels')).toBeInTheDocument();
+    expect(screen.getByText('Show Zones')).toBeInTheDocument();
   });
 
-  test.each([['nodeLabels'], ['valueLabels'], ['portLabels']])('%s writes only its own flag', (key) => {
+  test.each([['nodeLabels'], ['valueLabels'], ['portLabels'], ['zones']])('%s writes only its own flag', (key) => {
     const label = key;
     const spy = jest.fn();
     render(<Harness initial={getData(theme)} onChangeSpy={spy} />);
