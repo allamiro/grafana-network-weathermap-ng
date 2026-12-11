@@ -5,6 +5,9 @@ const pluginE2eAuth = `${dirname(require.resolve('@grafana/plugin-e2e'))}/auth`;
 
 export default defineConfig({
   testDir: './tests',
+  // Provisions the fixtures several tests share, once per run (#551). Runs
+  // even with --no-deps (npm run e2e:local), unlike a setup project.
+  globalSetup: './tests/global-setup.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,

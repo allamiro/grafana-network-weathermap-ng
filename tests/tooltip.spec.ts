@@ -1,5 +1,5 @@
 import { test, expect } from '@grafana/plugin-e2e';
-import { APIRequestContext, Locator, Page } from '@playwright/test';
+import { Locator, Page } from '@playwright/test';
 import dashboard from './fixtures/tooltip-dashboard.json';
 
 // Link and node tooltips on real Grafana (#375, #377, #380).
@@ -13,16 +13,9 @@ import dashboard from './fixtures/tooltip-dashboard.json';
 // sees Traffic frames; before the fix, hovering cached the prefix-less name
 // back into data.series and the next hover, link values and node status lost
 // their bindings.
-
-const DATASOURCE = { name: 'WM E2E TestData', type: 'grafana-testdata-datasource', uid: 'wm-e2e-testdata' };
-
-const provision = async (request: APIRequestContext) => {
-  const ds = await request.post('/api/datasources', { data: { ...DATASOURCE, access: 'proxy' } });
-  // 409: already created by an earlier test in this run.
-  expect([200, 409]).toContain(ds.status());
-  const dash = await request.post('/api/dashboards/db', { data: { dashboard, overwrite: true } });
-  expect(dash.status()).toBe(200);
-};
+//
+// tests/global-setup.ts provisions the dashboard and its TestData data source
+// once per run, before any worker starts (#551).
 
 const firstLink = (page: Page) => page.getByTestId('link').first().locator(':scope > *').first();
 
@@ -33,8 +26,7 @@ const hoverAway = (page: Page) => page.mouse.move(2, 2);
 const linkTooltip = (page: Page): Locator => page.getByText(/^Usage - /).locator('xpath=..');
 
 test.describe('Tooltips', () => {
-  test.beforeEach(async ({ request, gotoDashboardPage }) => {
-    await provision(request);
+  test.beforeEach(async ({ gotoDashboardPage }) => {
     await gotoDashboardPage({ uid: dashboard.uid });
   });
 
