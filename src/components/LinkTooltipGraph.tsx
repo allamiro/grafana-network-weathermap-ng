@@ -1,8 +1,24 @@
 import React, { memo, useMemo } from 'react';
-import { DataFrame, Field, FieldType, GrafanaTheme2, PanelData, ThemeContext, TimeRange } from '@grafana/data';
+import {
+  colorManipulator,
+  DataFrame,
+  Field,
+  FieldType,
+  GrafanaTheme2,
+  PanelData,
+  ThemeContext,
+  TimeRange,
+} from '@grafana/data';
 import { LegendDisplayMode, TimeSeries, TooltipDisplayMode, TooltipPlugin, useTheme2 } from '@grafana/ui';
 import { TooltipOptions } from '../types';
-import { formatValueText, getTimeField, getUnitFormatter, getValueSeries } from '../utils';
+import {
+  formatValueText,
+  getSolidFromAlphaColor,
+  getTimeField,
+  getUnitFormatter,
+  getValueSeries,
+  safeCssColor,
+} from '../utils';
 
 interface Props {
   data: PanelData;
@@ -27,8 +43,31 @@ const getlinkGraphFormatter =
 // labels were dark grey on black and the time axis looked empty (#492). The
 // time axis has no colour option (tweakAxis only reaches value axes), so the
 // chart gets a copy of the theme whose text colour is the tooltip's.
-const withAxisTextColor = (theme: GrafanaTheme2, textColor: string | undefined): GrafanaTheme2 =>
-  textColor ? { ...theme, colors: { ...theme.colors, text: { ...theme.colors.text, primary: textColor } } } : theme;
+const withTooltipColors = (theme: GrafanaTheme2, settings: TooltipOptions): GrafanaTheme2 => {
+  // Grafana chooses grid/tick strokes from isDark. Match the tooltip's own
+  // background rather than the dashboard theme, keeping its subtle strokes.
+  const ctx = document.createElement('canvas').getContext('2d')!;
+  ctx.fillStyle = theme.colors.background.canvas;
+  ctx.fillStyle = safeCssColor(settings.backgroundColor, theme.colors.background.canvas);
+  let background = getSolidFromAlphaColor(String(ctx.fillStyle), theme.colors.background.canvas);
+  // Modern CSS functions may retain their syntax and alpha. Convert them to
+  // an opaque sRGB pixel over the canvas before calculating luminance.
+  if (!/^(?:#|rgba?\()/i.test(background)) {
+    ctx.fillStyle = theme.colors.background.canvas;
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.fillStyle = safeCssColor(settings.backgroundColor, theme.colors.background.canvas);
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    background = `rgb(${r}, ${g}, ${b})`;
+  }
+  return {
+    ...theme,
+    isDark: colorManipulator.getLuminance(background) < 0.5,
+    colors: settings.textColor
+      ? { ...theme.colors, text: { ...theme.colors.text, primary: settings.textColor } }
+      : theme.colors,
+  };
+};
 
 // Cursor position belongs to the tooltip wrapper. Keep the chart's inputs
 // independent of it so pointer movement cannot rebuild Grafana's plot (#365).
@@ -46,7 +85,12 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
 }: Props) {
   const theme = useTheme2();
   // Memoised: <TimeSeries> rebuilds its plot whenever its theme changes.
-  const chartTheme = useMemo(() => withAxisTextColor(theme, settings.textColor), [theme, settings.textColor]);
+  const chartTheme = useMemo(
+    () => withTooltipColors(theme, settings),
+    // Only colours change the theme; cursor and other tooltip settings do not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [theme, settings.textColor, settings.backgroundColor]
+  );
   // Depend on the data snapshot, too: a refresh can reuse its series array.
   const { series } = data;
   // Tooltip graph series: one slim frame (time + value field) per value series

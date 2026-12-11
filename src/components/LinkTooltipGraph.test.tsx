@@ -109,7 +109,7 @@ describe('LinkTooltipGraph', () => {
   describe('axis label colour (#492)', () => {
     const lightTheme = createTheme({ colors: { mode: 'light' } });
 
-    const renderGraph = (textColor: string | undefined, theme = lightTheme) => {
+    const renderGraph = (textColor: string | undefined, theme = lightTheme, backgroundColor = 'black') => {
       const frame = toDataFrame({
         name: 'Traffic',
         refId: 'Traffic',
@@ -141,7 +141,7 @@ describe('LinkTooltipGraph', () => {
               settings={
                 {
                   textColor,
-                  backgroundColor: 'black',
+                  backgroundColor,
                   inboundColor: '#00cf00',
                   outboundColor: '#fade2a',
                   fontSize: 10,
@@ -159,7 +159,8 @@ describe('LinkTooltipGraph', () => {
         tooltipSpy.mockRestore();
       }
       expect(tooltipConfig).toBeDefined();
-      const axes: Array<{ scale: string; stroke: unknown; show: boolean }> = tooltipConfig.getConfig().axes;
+      const axes: Array<{ scale: string; stroke: unknown; show: boolean; grid: { stroke: unknown; show: boolean } }> =
+        tooltipConfig.getConfig().axes;
       return { axes, tooltipThemeText };
     };
 
@@ -177,6 +178,49 @@ describe('LinkTooltipGraph', () => {
       // Grafana's own hover readout still follows the dashboard theme.
       expect(tooltipThemeText).toBe(lightTheme.colors.text.primary);
     });
+
+    test.each([
+      ['light', 'black', 'rgba(240, 250, 255, 0.09)'],
+      ['dark', 'white', 'rgba(0, 10, 23, 0.09)'],
+      ['light', '#101010', 'rgba(240, 250, 255, 0.09)'],
+      ['dark', '#f4f4f4', 'rgba(0, 10, 23, 0.09)'],
+    ])('%s theme grid contrasts with tooltip background %s', (mode, background, stroke) => {
+      const theme = createTheme({ colors: { mode: mode as 'light' | 'dark' } });
+      const { axes, tooltipThemeText } = renderGraph('#ff00ff', theme, background);
+      const visibleGrids = axes.filter((axis) => axis.show && axis.grid.show);
+      expect(visibleGrids.length).toBeGreaterThan(0);
+      visibleGrids.forEach((axis) => expect(axis.grid.stroke).toBe(stroke));
+      axes.forEach((axis) => expect(axis.stroke).toBe('#ff00ff'));
+      expect(tooltipThemeText).toBe(theme.colors.text.primary);
+    });
+
+    test.each(['oklch(0.98 0 0)', 'color(display-p3 0 0 0 / 0)'])(
+      'modern CSS background %s is composited to sRGB before choosing the grid',
+      (background) => {
+        const pixel = jest.fn().mockReturnValue({ data: new Uint8ClampedArray([250, 250, 250, 255]) });
+        const ctx = { fillStyle: '', fillRect: jest.fn(), getImageData: pixel };
+        const element = document.createElement('canvas');
+        element.getContext = (() => ctx) as never;
+        const createElement = document.createElement.bind(document);
+        let used = false;
+        const canvas = jest.spyOn(document, 'createElement').mockImplementation((tag, options) => {
+          if (tag === 'canvas' && !used) {
+            used = true;
+            return element;
+          }
+          return createElement(tag, options);
+        });
+        try {
+          const { axes } = renderGraph('black', createTheme({ colors: { mode: 'dark' } }), background);
+          const visibleGrids = axes.filter((axis) => axis.show && axis.grid.show);
+          expect(visibleGrids.length).toBeGreaterThan(0);
+          visibleGrids.forEach((axis) => expect(axis.grid.stroke).toBe('rgba(0, 10, 23, 0.09)'));
+          expect(pixel).toHaveBeenCalledWith(0, 0, 1, 1);
+        } finally {
+          canvas.mockRestore();
+        }
+      }
+    );
 
     test('a custom tooltip text colour is used as is', () => {
       const darkTheme = createTheme({ colors: { mode: 'dark' } });
