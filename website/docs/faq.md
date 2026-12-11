@@ -78,7 +78,7 @@ New to the plugin? See the **[Tutorial → Getting Started](guide/getting-starte
     - Set the node's **Dashboard Link** (and optionally **Open Link in Same Tab**). URLs are validated and opened with `noopener,noreferrer`.
 
 - **Q: Can I use dashboard/template variables?**
-    - Yes — `$var` / `${var}` are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries. Build one reusable, multi-site panel.
+    - Yes — `$var` / `${var}` are resolved at draw time in node labels, queries, status queries, dashboard links, bandwidth queries, port labels, direction labels, link units, tooltip metrics (label, query and units), the legend title and status legend labels. Build one reusable, multi-site panel.
 
 - **Q: My thresholds go above 100% (oversubscribed links). Is that supported?**
     - Yes — color-scale thresholds above 100% are supported and the legend scales accordingly.

@@ -438,6 +438,6 @@ Many radio MIBs report the modulation as an enumeration (`qpsk(1)`, `qam16(2)`, 
 
 ## Tips that apply everywhere
 
-- **Template variables** (`$var`, `${var}`) are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries — build one panel that serves many sites.
+- **Template variables** (`$var`, `${var}`) are resolved at draw time in labels (node, port, direction, legend and status legend), queries, status queries, dashboard links, bandwidth queries, link units and tooltip metrics — build one panel that serves many sites.
 - **Export SVG/JSON** from the Export section to share diagrams or move a map between panels.
 - Keep series **display names unique and readable** — that's how weathermap matches queries to links/nodes.

@@ -20,6 +20,7 @@ import {
   SimpleOptions,
   Position,
   Weathermap,
+  WeathermapSettings,
   HoveredLink,
   HoveredNode,
   NodeTooltipMetric,
@@ -127,6 +128,35 @@ type ValueWithMode = (
   preserveNegative: boolean
 ) => number | undefined;
 
+// Resolve template variables in an optional saved string (#565). Saved
+// options are hand-editable, so anything that isn't a non-empty string is
+// returned as it is.
+const interpolateField = <T,>(value: T, interpolate: (s: string) => string): T =>
+  typeof value === 'string' && value !== '' ? (interpolate(value) as unknown as T) : value;
+
+// A copy of a tooltip metric list with its label, queries and units resolved
+// (#565). The tooltips read these drawn copies, never the saved options.
+function interpolateMetrics<
+  T extends { label?: string; query?: string; queryA?: string; queryZ?: string; units?: string },
+>(metrics: T[] | undefined, interpolate: (s: string) => string): T[] | undefined {
+  if (!Array.isArray(metrics)) {
+    return metrics;
+  }
+  const keys = ['label', 'query', 'queryA', 'queryZ', 'units'] as const;
+  return metrics.map((m) => {
+    if (!m || typeof m !== 'object') {
+      return m;
+    }
+    const copy = { ...m };
+    keys.forEach((k) => {
+      if (k in copy) {
+        copy[k] = interpolateField(copy[k], interpolate);
+      }
+    });
+    return copy;
+  });
+}
+
 // Calculate node position, width, etc.
 function generateDrawnNode(d: Node, i: number, wm: Weathermap, interpolate: (s: string) => string): DrawnNode {
   let toReturn: DrawnNode = { ...d } as DrawnNode;
@@ -149,6 +179,10 @@ function generateDrawnNode(d: Node, i: number, wm: Weathermap, interpolate: (s: 
   }
   if (toReturn.dashboardLink) {
     toReturn.dashboardLink = interpolate(toReturn.dashboardLink);
+  }
+  // Tooltip metrics too (#565): label, query and units.
+  if (Array.isArray(toReturn.tooltipMetrics)) {
+    toReturn.tooltipMetrics = interpolateMetrics(toReturn.tooltipMetrics, interpolate);
   }
 
   toReturn.labelWidth = measureText(
@@ -252,6 +286,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const { replaceVariables } = props;
   const interpolate = (s: string): string =>
     replaceVariables ? replaceVariables(s) : (getTemplateSrv()?.replace(s) ?? s);
+  // The legend title can carry a variable (#565). The saved settings object
+  // is passed on unchanged when the title resolves to itself.
+  const legendSettings = (settings: WeathermapSettings): WeathermapSettings => {
+    const title = settings.scale?.title;
+    const resolved = interpolateField(title, interpolate);
+    return resolved === title ? settings : { ...settings, scale: { ...settings.scale, title: resolved } };
+  };
   // SVG ids are global to the page. Repeated or duplicated panels carry the
   // same link ids, so without a per-panel prefix one panel's url(#…) paints
   // with another panel's gradient or grid pattern.
@@ -688,13 +729,27 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       if (toReturn.sides[side].dashboardLink) {
         toReturn.sides[side].dashboardLink = interpolate(toReturn.sides[side].dashboardLink);
       }
+      // Port and direction labels are user text too (#565).
+      if (toReturn.sides[side].portLabel) {
+        toReturn.sides[side].portLabel = interpolateField(toReturn.sides[side].portLabel, interpolate);
+      }
+      if (toReturn.sides[side].directionLabel) {
+        toReturn.sides[side].directionLabel = interpolateField(toReturn.sides[side].directionLabel, interpolate);
+      }
     });
     if (toReturn.statusQuery) {
       toReturn.statusQuery = interpolate(toReturn.statusQuery);
     }
+    // Link units and tooltip metrics (#565).
+    if (toReturn.units) {
+      toReturn.units = interpolateField(toReturn.units, interpolate);
+    }
+    if (Array.isArray(toReturn.tooltipMetrics)) {
+      toReturn.tooltipMetrics = interpolateMetrics(toReturn.tooltipMetrics, interpolate);
+    }
 
     const linkValueFormatter = getlinkValueFormatter(
-      d.units ? d.units : wm.settings.link.defaultUnits ? wm.settings.link.defaultUnits : 'bps'
+      toReturn.units ? toReturn.units : wm.settings.link.defaultUnits ? wm.settings.link.defaultUnits : 'bps'
     );
     const linkDecimals = wm.settings.link.linkDecimals;
 
@@ -2437,7 +2492,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ) : (
           ''
         )}
-        <ColorScale thresholds={wm.scale} settings={wm.settings} />
+        <ColorScale thresholds={wm.scale} settings={legendSettings(wm.settings)} />
         {/*
           Built-in animation legend (#273): explains the animation glyphs and
           renders ONLY while animation is active on this panel, so maps
@@ -2527,7 +2582,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   `}
                   style={{ backgroundColor: item.color }}
                 ></span>
-                {item.label}
+                {typeof item.label === 'string' ? interpolate(item.label) : item.label}
               </div>
             ))}
           </div>
