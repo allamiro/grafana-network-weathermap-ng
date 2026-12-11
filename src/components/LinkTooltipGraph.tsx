@@ -33,6 +33,9 @@ interface Props {
   outboundLabel: string;
 }
 
+// The Outbound line's dash in the tooltip graph (Grafana's lineStyle).
+const OUTBOUND_LINE_STYLE = { fill: 'dash' as const, dash: [6, 3] };
+
 const getlinkGraphFormatter =
   (fmt_id: string) =>
   (v: any): string =>
@@ -193,6 +196,9 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
                   ...f.config.custom,
                   fillOpacity: 10,
                   lineColor,
+                  // Outbound is dashed, so In and Out differ by more than
+                  // their colors; the key below shows the same dash.
+                  ...(isInbound ? {} : { lineStyle: OUTBOUND_LINE_STYLE }),
                 },
               },
             })),
@@ -254,10 +260,12 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
         ></div>
         <div style={{ fontSize: settings.fontSize }}>{inboundLabel}</div>
         <div
+          data-testid="tooltip-graph-outbound-key"
           style={{
             width: '10px',
             height: '3px',
-            background: settings.outboundColor,
+            // The Outbound line's dash, at the key's size.
+            background: `repeating-linear-gradient(90deg, ${settings.outboundColor} 0 4px, transparent 4px 6px)`,
             marginLeft: '10px',
             marginRight: '4px',
           }}

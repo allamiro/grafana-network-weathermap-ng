@@ -44,7 +44,7 @@ Gestures that change the map are **edit-mode only**, so they cannot interfere wi
 
 ## Hover tooltips
 
-Hover a link to see its usage, bandwidth, throughput percentage, and inbound/outbound history graphs. The legend uses your [direction labels](links.md#direction-labels-inbound-outbound) when configured. A node shows a tooltip when it has extra tooltip metrics configured.
+Hover a link to see its usage, bandwidth, throughput percentage, and inbound/outbound history graphs. In the graph the outbound line is dashed and the inbound line solid, so they differ by more than colour. The legend uses your [direction labels](links.md#direction-labels-inbound-outbound) when configured. A node shows a tooltip when it has extra tooltip metrics configured, or when its status is mapped to a colour by Status Value Mappings. That tooltip says the status in words ("Status: Degraded"): the **Status Legend** label for the node's colour, or the status value when no legend row has that colour.
 
 Starting with **v1.6.16**, moving the pointer within the same link keeps the history chart steady while the tooltip follows the cursor. Incoming query data and dashboard time-range changes still update the graph; hovering another link shows that link's history. This improvement applies automatically to existing dashboards.
 
@@ -59,7 +59,7 @@ Use [Tooltip settings](panel-options.md#tooltip-settings) to customize fonts, te
 | Action | Linux / Windows | macOS | Mode |
 |---|---|---|---|
 | **Move a node** | Click-drag the node | Click-drag the node | Edit mode |
-| **Multi-select nodes** | **Ctrl**+click each node, then drag any of them | **⌘ Cmd**+click each node, then drag any of them | Edit mode |
+| **Multi-select nodes** | **Ctrl**+click each node, then drag any of them. A selected node has a dashed ring around it | **⌘ Cmd**+click each node, then drag any of them. A selected node has a dashed ring around it | Edit mode |
 | **Add a VIA** | **Double-click** a link | **Double-click** a link | Edit mode |
 | **Move a VIA** | Drag the VIA | Drag the VIA | Edit mode |
 | **Delete a VIA** | **Right-click** the VIA | **Right-click** (or Ctrl-click) the VIA | Edit mode |

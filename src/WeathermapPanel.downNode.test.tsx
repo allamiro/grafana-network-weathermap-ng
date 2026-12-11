@@ -7,7 +7,7 @@
 // with no sample at all is.
 import React from 'react';
 import { DataFrame, dateTime, FieldType, getTimeZone, LoadingState, PanelProps, toDataFrame } from '@grafana/data';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions, Weathermap } from './types';
 import { getData, theme } from './testData';
@@ -112,6 +112,80 @@ describe('a down node has a ✕ badge, not only a color', () => {
     // Inside the node's own group, so a drag carries it along.
     expect(nodeGroup('Node B').contains(screen.getByTestId('node-down-badge'))).toBe(true);
     expect(screen.getByRole('img', { name: 'Node B, down' })).toBeInTheDocument();
+  });
+});
+
+// A mapped status ("Degraded") showed only as the node's color. The node's
+// tooltip now says it in words: the Status Legend's label for that color, or
+// else the status value. A node with no tooltip metrics gets a tooltip for it.
+describe('a mapped status is said in words, not only by color', () => {
+  // Status 1 maps to orange, 0 to green; Node B has no status query.
+  const mappedMap = (legend?: Array<{ color: string; label: string }>, metrics = false) => {
+    const wm = twoNodes('status-up', undefined);
+    wm.nodes[0].statusValueMappings = [
+      { value: 0, color: '#73BF69' },
+      { value: 1, color: '#FF9830' },
+    ];
+    if (metrics) {
+      wm.nodes[0].tooltipMetrics = [{ label: 'Status raw', query: 'status-up' }];
+    }
+    if (legend) {
+      wm.settings.statusLegend = { enabled: true, position: { x: 0, y: 0 }, items: legend };
+    }
+    return wm;
+  };
+  const hover = (label: string) => fireEvent.mouseMove(nodeGroup(label), { clientX: 100, clientY: 150 });
+  const tooltipRows = () =>
+    Array.from(screen.getByTestId('weathermap-node-tooltip').children).map((row) => row.textContent);
+
+  test("the tooltip says the Status Legend's label for the node's color", () => {
+    renderMap(mappedMap([{ color: '#ff9830', label: 'Degraded' }]));
+    hover('Node A');
+    expect(tooltipRows()).toEqual(['Node A', 'Status: Degraded']);
+  });
+
+  test('a color the legend writes another way still matches', () => {
+    renderMap(mappedMap([{ color: 'rgb(255, 152, 48)', label: 'Degraded' }]));
+    hover('Node A');
+    expect(tooltipRows()).toEqual(['Node A', 'Status: Degraded']);
+  });
+
+  test('without a legend label for the color, it says the status value', () => {
+    renderMap(mappedMap([{ color: '#73BF69', label: 'OK' }]));
+    hover('Node A');
+    expect(tooltipRows()).toEqual(['Node A', 'Status: 1']);
+  });
+
+  test('with tooltip metrics, the status comes first, then the metrics as before', () => {
+    renderMap(mappedMap([{ color: '#FF9830', label: 'Degraded' }], true));
+    hover('Node A');
+    expect(tooltipRows()).toEqual(['Node A', 'Status: Degraded', 'Status raw: 1']);
+  });
+
+  test('keyboard focus on the node shows the same tooltip, which describes the node', () => {
+    renderMap(mappedMap([{ color: '#FF9830', label: 'Degraded' }]));
+    const target = screen.getByRole('img', { name: 'Node A, status 1' });
+    act(() => target.focus());
+    const tooltip = screen.getByTestId('weathermap-node-tooltip');
+    expect(tooltip).toHaveTextContent('Status: Degraded');
+    expect(target).toHaveAttribute('aria-describedby', tooltip.id);
+  });
+
+  test.each([
+    ['an up node', () => twoNodes('status-up', undefined)],
+    ['a down node, which has its badge', () => twoNodes('status-down', undefined)],
+    [
+      'a mapped value under every mapping, which shows no mapped color',
+      () => {
+        const wm = twoNodes('status-up', undefined);
+        wm.nodes[0].statusValueMappings = [{ value: 5, color: '#FF9830' }];
+        return wm;
+      },
+    ],
+  ])('%s without tooltip metrics still has no tooltip, as before', (_, build) => {
+    renderMap(build());
+    hover('Node A');
+    expect(screen.queryByTestId('weathermap-node-tooltip')).toBeNull();
   });
 });
 

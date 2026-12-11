@@ -10,7 +10,7 @@ import {
   toDataFrame,
 } from '@grafana/data';
 import * as grafanaUi from '@grafana/ui';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { LinkTooltipGraph } from './LinkTooltipGraph';
 
 describe('LinkTooltipGraph', () => {
@@ -232,6 +232,76 @@ describe('LinkTooltipGraph', () => {
     test('without a tooltip text colour the axes keep the theme text colour', () => {
       const { axes } = renderGraph(undefined);
       axes.forEach((a) => expect(a.stroke).toBe(lightTheme.colors.text.primary));
+    });
+  });
+
+  // Finding 34: In and Out were told apart by line colour alone. Out is
+  // dashed in the graph, and its key shows the same dash.
+  describe('In and Out differ by line style, not only by colour', () => {
+    const renderGraph = () => {
+      const frame = toDataFrame({
+        name: 'Traffic',
+        refId: 'Traffic',
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1000, 2000] },
+          { name: 'value', type: FieldType.number, values: [10, 20], labels: { metric: 'in' } },
+          { name: 'value', type: FieldType.number, values: [30, 40], labels: { metric: 'out' } },
+        ],
+      });
+      const timeRange = { from: dateTime(1000), to: dateTime(2000), raw: { from: 'now-1h', to: 'now' } };
+      const data: PanelData = { state: LoadingState.Done, series: [frame], timeRange };
+      let config: any;
+      // The uPlot config Grafana builds from our field config: what is drawn.
+      const tooltipSpy = jest.spyOn(grafanaUi, 'TooltipPlugin').mockImplementation((props: any) => {
+        config = props.config;
+        return null;
+      });
+      try {
+        render(
+          <LinkTooltipGraph
+            data={data}
+            queryA="value out"
+            queryZ="value in"
+            timeRange={timeRange}
+            timeZone={getTimeZone()}
+            settings={
+              { inboundColor: '#00cf00', outboundColor: '#fade2a', fontSize: 10, scaleToBandwidth: false } as any
+            }
+            bandwidth={1000}
+            units="bps"
+            inboundLabel="In"
+            outboundLabel="Out"
+          />
+        );
+      } finally {
+        tooltipSpy.mockRestore();
+      }
+      expect(config).toBeDefined();
+      const series: Array<{ stroke?: unknown; dash?: number[] }> = config.getConfig().series;
+      const line = (color: string) => {
+        const found = series.filter((s) => s.stroke === color);
+        expect(found).toHaveLength(1);
+        return found[0];
+      };
+      return { inbound: line('#00cf00'), outbound: line('#fade2a') };
+    };
+
+    test('the Out line is dashed', () => {
+      expect(renderGraph().outbound.dash).toEqual([6, 3]);
+    });
+
+    test('the In line stays solid, as before', () => {
+      expect(renderGraph().inbound.dash).toBeUndefined();
+    });
+
+    test("the Out key shows the line's dash", () => {
+      renderGraph();
+      const key = screen.getByText('Out').previousElementSibling as HTMLElement;
+      // Dashes of the Out colour with transparent gaps, however jsdom spells
+      // the stops.
+      expect(key.style.backgroundImage.replace(/\s+/g, '')).toMatch(
+        /^repeating-linear-gradient\(90deg,#fade2a[^,]*,transparent/
+      );
     });
   });
 });

@@ -12,6 +12,7 @@ import {
   sanitizeUrl,
   isLayerVisible,
   nodeStatus,
+  contrastOnMap,
 } from '../utils';
 import { css } from '@emotion/css';
 import { useStyles2, useTheme2 } from '@grafana/ui';
@@ -93,6 +94,37 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
       ? { right: node.nodeIcon!.size.width / 2, top: calculateIconY(node, wm) }
       : null;
   const badgeR = Math.max(5, (node.fontSize ?? wm.settings.fontSizing.node) * 0.5);
+  // A node selected in the editor shows it by shape as well as by its border
+  // color: a dashed ring just outside its box (its icon, when it draws no
+  // box), in black or white, whichever stands out on the map's background.
+  // The border alone could not show it when it is already the font color.
+  const ringBox = hasBox
+    ? { x: rectX, y: rectY, width: rectWidth, height: rectHeight }
+    : hasIcon
+      ? {
+          x: -node.nodeIcon!.size.width / 2,
+          y: calculateIconY(node, wm),
+          width: node.nodeIcon!.size.width,
+          height: node.nodeIcon!.size.height,
+        }
+      : null;
+  const selectionRing =
+    nodeIsSelected && ringBox ? (
+      <rect
+        data-testid="node-selection-ring"
+        x={ringBox.x - 6}
+        y={ringBox.y - 6}
+        width={ringBox.width + 12}
+        height={ringBox.height + 12}
+        rx={10}
+        ry={11}
+        fill="none"
+        stroke={contrastOnMap(wm.settings.panel.backgroundColor, theme.colors.background.primary)}
+        strokeWidth={1.5}
+        strokeDasharray="4 3"
+        pointerEvents="none"
+      />
+    ) : null;
   const downBadge =
     status.state === 'down' && !node.isConnection && badgeBox ? (
       // Screen readers get "down" from the node's name (MapA11yLayer).
@@ -208,6 +240,7 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
       ) : (
         ''
       )}
+      {selectionRing}
       {downBadge}
     </g>
   );

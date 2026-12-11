@@ -85,6 +85,8 @@ import {
   labelHitsBoxes,
   LabelHalf,
   Box,
+  mappedStatusText,
+  nodeStatus,
 } from 'utils';
 import MapNode from './components/MapNode';
 import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
@@ -1952,7 +1954,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Opens the node tooltip at a point in client coordinates: the cursor on
   // hover, the node itself on keyboard focus.
   const openNodeTooltip = (d: DrawnNode, clientX: number, clientY: number) => {
-    if (draggedNode || !d.tooltipMetrics || d.tooltipMetrics.length === 0) {
+    // A node with no tooltip metrics still gets a tooltip when its status is
+    // mapped: the tooltip says that status in words.
+    const hasTooltip =
+      (d.tooltipMetrics?.length ?? 0) > 0 ||
+      mappedStatusText(
+        nodeStatus(d, data.series, useTimeline ? effectiveScrub : null),
+        wm?.settings?.statusLegend?.items
+      ) !== null;
+    if (draggedNode || !hasTooltip) {
       setHoveredNode(null as unknown as HoveredNode);
       return;
     }
@@ -2071,9 +2081,23 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   );
   // The target whose tooltip is open, so that tooltip describes it. Plain
   // strings, so the memoized layer re-renders only when they change.
+  // A hovered or focused node's mapped status in words. A mapped status shows
+  // only as the node's color, so its tooltip says it too, for a viewer who
+  // can't tell the colors apart; a node with no tooltip metrics gets a
+  // tooltip for it.
+  const hoveredNodeStatusText =
+    hoveredNode && wm
+      ? mappedStatusText(
+          nodeStatus(hoveredNode.node, data.series, useTimeline ? effectiveScrub : null),
+          wm.settings?.statusLegend?.items
+        )
+      : null;
+  const hoveredNodeHasTooltip = Boolean(
+    hoveredNode && ((hoveredNode.node.tooltipMetrics?.length ?? 0) > 0 || hoveredNodeStatusText !== null)
+  );
   const describedKey = hoveredLink
     ? `link:${hoveredLink.link.id}`
-    : hoveredNode && hoveredNode.node.tooltipMetrics && hoveredNode.node.tooltipMetrics.length > 0
+    : hoveredNode && hoveredNodeHasTooltip
       ? `node:${hoveredNode.node.id}`
       : null;
   const describedById = hoveredLink ? linkTooltipId : describedKey ? nodeTooltipId : null;
@@ -2382,7 +2406,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ) : (
           ''
         )}
-        {hoveredNode && hoveredNode.node.tooltipMetrics && hoveredNode.node.tooltipMetrics.length > 0 ? (
+        {hoveredNode && hoveredNodeHasTooltip ? (
           <div
             data-testid="weathermap-node-tooltip"
             id={nodeTooltipId}
@@ -2419,7 +2443,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             >
               {hoveredNode.node.label}
             </div>
-            {hoveredNode.node.tooltipMetrics.map((metric: NodeTooltipMetric, idx: number) => {
+            {hoveredNodeStatusText !== null && (
+              <div data-testid="weathermap-node-tooltip-status" style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                Status: {hoveredNodeStatusText}
+              </div>
+            )}
+            {(hoveredNode.node.tooltipMetrics ?? []).map((metric: NodeTooltipMetric, idx: number) => {
               const fmt = getlinkValueFormatter(metric.units || 'none');
               const raw = metric.query ? valueWithMode(metric.query, metric.valueMappingMode, true) : undefined;
               let valueText = 'n/a';

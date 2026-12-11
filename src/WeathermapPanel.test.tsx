@@ -10,7 +10,7 @@ import {
 import { locationService } from '@grafana/runtime';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { WeathermapPanel } from 'WeathermapPanel';
-import { SimpleOptions } from 'types';
+import { SimpleOptions, Weathermap } from 'types';
 import { handleVersionedStateUpdates } from 'utils';
 import { getConnectedLinkData, getData, theme } from 'testData';
 import { deepFreeze } from './test/deepFreeze';
@@ -1922,6 +1922,63 @@ describe('interaction and persistence regressions (audit)', () => {
 
     fireEvent.click(nodeA, { ctrlKey: true });
     expect(rect()).toHaveAttribute('stroke', '#CCCCCC');
+  });
+
+  // Finding 35: a selected node differed only by its border colour, and not
+  // at all when the border is already the font colour. Selection now also
+  // draws a dashed ring around the node, in black or white, whichever stands
+  // out on the map's background.
+  describe('a selected node shows it by a dashed ring, not only by colour', () => {
+    const renderEdit = (edit: (wm: Weathermap) => void = () => {}) => {
+      editMode();
+      const weathermap = handleVersionedStateUpdates(getData(theme), theme);
+      edit(weathermap);
+      render(<WeathermapPanel {...{ ...mPanelProps, options: { weathermap }, onOptionsChange: jest.fn() }} />);
+      const group = (label: string) => screen.getByText(label).closest('g')!;
+      return {
+        box: (label: string) => group(label).querySelector('rect')!,
+        ring: (label: string) => group(label).querySelector('[data-testid="node-selection-ring"]'),
+        click: (label: string) => fireEvent.click(group(label), { ctrlKey: true }),
+      };
+    };
+    const num = (el: Element, attr: string) => Number(el.getAttribute(attr));
+
+    test('ctrl-click rings the node with a dashed line; a second ctrl-click removes it', () => {
+      const { box, ring, click } = renderEdit();
+      expect(ring('Node A')).toBeNull();
+      click('Node A');
+      const r = ring('Node A')!;
+      expect(r).toHaveAttribute('stroke-dasharray', '4 3');
+      expect(r).toHaveAttribute('fill', 'none');
+      // Around the node's box, clear of its border.
+      expect(num(r, 'x')).toBeLessThan(num(box('Node A'), 'x'));
+      expect(num(r, 'y')).toBeLessThan(num(box('Node A'), 'y'));
+      expect(num(r, 'width')).toBeGreaterThan(num(box('Node A'), 'width'));
+      expect(num(r, 'height')).toBeGreaterThan(num(box('Node A'), 'height'));
+      expect(ring('Node B')).toBeNull();
+      click('Node A');
+      expect(ring('Node A')).toBeNull();
+    });
+
+    test('a border already in the font colour still shows the selection', () => {
+      const { ring, click } = renderEdit((wm) => wm.nodes.forEach((n) => (n.colors.border = n.colors.font)));
+      click('Node A');
+      expect(ring('Node A')).not.toBeNull();
+    });
+
+    // Grafana's default theme here is dark: a see-through map background
+    // shows the dark panel background, so the ring is white on it.
+    test.each([
+      ['a white', '#ffffff', '#000000'],
+      ['a black', '#000000', '#FFFFFF'],
+      ['a transparent', 'rgba(0, 0, 0, 0)', '#FFFFFF'],
+      ['a faint white', 'rgba(255, 255, 255, 0.1)', '#FFFFFF'],
+      ['an image (white fallback colour)', 'image|#ffffff|https://example.com/map.png', '#000000'],
+    ])('on %s map background (%s) the ring is %s', (_, background, stroke) => {
+      const { ring, click } = renderEdit((wm) => (wm.settings.panel.backgroundColor = background));
+      click('Node A');
+      expect(ring('Node A')).toHaveAttribute('stroke', stroke);
+    });
   });
 
   // #45/#50 (7519e0b): wheel zoom must persist a new zoomScale without

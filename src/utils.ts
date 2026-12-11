@@ -1,4 +1,5 @@
 import {
+  colorManipulator,
   DataFrame,
   Field,
   FieldType,
@@ -598,6 +599,51 @@ export function nodeStatus(
   return rawValue < 1
     ? { state: 'down', value: rawValue, color: node.colors.statusDown }
     : { state: 'up', value: rawValue, color: null };
+}
+
+// Black or white, whichever stands out more on the map's background. A map
+// background with transparency shows the panel's own background through it;
+// an image background is judged by its fallback color.
+export function contrastOnMap(panelBackground: string, themeBackground: string): string {
+  const bg = String(panelBackground ?? '');
+  const raw = bg.startsWith('image') ? (bg.split('|', 3)[1] ?? '') : bg;
+  const rgba = (c: string): number[] => {
+    const { values } = colorManipulator.decomposeColor(colorManipulator.asRgbString(c));
+    return values.length === 3 ? [...values, 1] : values;
+  };
+  const under = rgba(themeBackground);
+  const over = rgba(raw);
+  const solid = `rgb(${[0, 1, 2].map((i) => Math.round(under[i] + (over[i] - under[i]) * over[3])).join(', ')})`;
+  return colorManipulator.getContrastRatio('#000000', solid) >= colorManipulator.getContrastRatio('#FFFFFF', solid)
+    ? '#000000'
+    : '#FFFFFF';
+}
+
+/**
+ * A node's mapped status in words, for a viewer who can't tell its color: the
+ * Status Legend's label for the mapped color, or else the status value. Null
+ * when the node shows no mapped color. Colors match however they are written
+ * ("#FF9830", "#ff9830", "rgb(255, 152, 48)").
+ */
+export function mappedStatusText(
+  status: NodeStatus,
+  legend: Array<{ color: string; label: string }> | undefined
+): string | null {
+  if (status.state !== 'mapped' || !status.color) {
+    return null;
+  }
+  const key = (c: string) => {
+    try {
+      return colorManipulator.asHexString(c).toLowerCase();
+    } catch (e) {
+      return c.trim().toLowerCase();
+    }
+  };
+  const mine = key(status.color);
+  const item = (Array.isArray(legend) ? legend : []).find(
+    (i) => i && typeof i.color === 'string' && typeof i.label === 'string' && i.label.trim() && key(i.color) === mine
+  );
+  return item ? item.label.trim() : String(status.value);
 }
 
 /**
