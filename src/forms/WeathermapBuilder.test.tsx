@@ -93,7 +93,6 @@ describe('render purity (#199)', () => {
     // render phase would make React log "Cannot update a component while
     // rendering a different component", and an unguarded effect would loop
     // into "Maximum update depth exceeded".
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const Parent = () => {
       const [wm, setWm] = React.useState<Weathermap>(() => JSON.parse(JSON.stringify(legacyWeathermap)));
       const props = {
@@ -105,12 +104,18 @@ describe('render purity (#199)', () => {
       return <WeathermapBuilder {...props} />;
     };
 
-    render(<Parent />);
-
-    const renderPhaseErrors = errorSpy.mock.calls.filter(
-      (c) => String(c[0]).includes('Cannot update a component') || String(c[0]).includes('Maximum update depth')
-    );
-    errorSpy.mockRestore();
+    // Restored in finally: a render that throws must not leave the spy in
+    // place for the rest of the file (jest-console-guard.js).
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    let renderPhaseErrors: unknown[][];
+    try {
+      render(<Parent />);
+      renderPhaseErrors = errorSpy.mock.calls.filter(
+        (c) => String(c[0]).includes('Cannot update a component') || String(c[0]).includes('Maximum update depth')
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
     expect(renderPhaseErrors).toEqual([]);
     // The editor settles on the migrated value.
     expect(screen.getByText('Tooltip Font Size')).toBeInTheDocument();

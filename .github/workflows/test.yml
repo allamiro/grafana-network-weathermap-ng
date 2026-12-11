@@ -15,6 +15,7 @@ on:
       - 'jest.config.js'
       - 'jest-setup.js'
       - 'jest-polyfills.js'
+      - 'jest-console-guard.js'
       - 'playwright.config.ts'
       - 'eslint.config.mjs'
       - '.prettierrc.js'

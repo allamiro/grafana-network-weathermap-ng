@@ -144,22 +144,28 @@ test('threshold commit delivers new object references (#225)', () => {
 // #226: a blanked threshold draft must render as an empty field, not a NaN
 // value attribute (React logs "Received NaN for the value attribute").
 test('clearing a threshold renders an empty field without React NaN warnings (#226)', () => {
-  const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
   const initial = getData(theme);
   initial.scale = [{ percent: 10, color: '#111111' }];
-  render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
+  // Restored in finally: a failed step must not leave the spy in place for
+  // the rest of the file (jest-console-guard.js).
+  const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  let nanWarnings: unknown[][];
+  try {
+    render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
 
-  const threshold = screen.getByLabelText('Weathermap Threshold 10') as HTMLInputElement;
-  fireEvent.change(threshold, { target: { value: '' } });
+    const threshold = screen.getByLabelText('Weathermap Threshold 10') as HTMLInputElement;
+    fireEvent.change(threshold, { target: { value: '' } });
 
-  expect(threshold.value).toBe('');
-  // The rendered attribute is the reliable check. jsdom sanitizes the value
-  // property of a number input to '' either way, and React logs the NaN
-  // warning only once per process: after the #200 test above blanks a
-  // threshold, this test saw no warning even with the bug back.
-  expect(threshold.getAttribute('value')).toBe('');
-  const nanWarnings = errorSpy.mock.calls.filter((c) => String(c[0]).includes('Received NaN'));
-  errorSpy.mockRestore();
+    expect(threshold.value).toBe('');
+    // The rendered attribute is the reliable check. jsdom sanitizes the value
+    // property of a number input to '' either way, and React logs the NaN
+    // warning only once per process: after the #200 test above blanks a
+    // threshold, this test saw no warning even with the bug back.
+    expect(threshold.getAttribute('value')).toBe('');
+    nanWarnings = errorSpy.mock.calls.filter((c) => String(c[0]).includes('Received NaN'));
+  } finally {
+    errorSpy.mockRestore();
+  }
   expect(nanWarnings).toEqual([]);
 });
 

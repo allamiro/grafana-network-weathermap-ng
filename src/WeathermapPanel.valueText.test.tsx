@@ -16,6 +16,7 @@ import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions, Weathermap } from './types';
 import { getData, theme } from './testData';
 import { handleVersionedStateUpdates } from './utils';
+import { hover } from './test/hover';
 
 const renderPanel = (configure: (wm: Weathermap) => void) => {
   const weathermap = handleVersionedStateUpdates(getData(theme), theme);
@@ -50,8 +51,8 @@ const renderPanel = (configure: (wm: Weathermap) => void) => {
 const hoverNode = (wm: Weathermap) =>
   fireEvent.mouseMove(screen.getByText(wm.nodes[0].label!).closest('g')!, { clientX: 100, clientY: 150 });
 
-const hoverLink = () =>
-  fireEvent.mouseMove(screen.getAllByTestId('link')[0].firstChild!, { clientX: 100, clientY: 150 });
+// Async: the link tooltip's graph finishes in a microtask (see test/hover).
+const hoverLink = () => hover(screen.getAllByTestId('link')[0].firstChild!, { clientX: 100, clientY: 150 });
 
 test('a node tooltip metric with no unit shows the bare number (#380)', () => {
   const { weathermap } = renderPanel((wm) => {
@@ -78,22 +79,22 @@ test('a node tooltip metric keeps a currency prefix (#380)', () => {
   expect(screen.getByTestId('weathermap-node-tooltip')).toHaveTextContent(/Cost: \$5/);
 });
 
-test('a link tooltip extra metric with unit none shows bare numbers (#380)', () => {
+test('a link tooltip extra metric with unit none shows bare numbers (#380)', async () => {
   renderPanel((wm) => {
     wm.links[0].tooltipMetrics = [{ label: 'Errors', queryA: 'reading', queryZ: 'reading', units: 'none' }];
   });
-  hoverLink();
+  await hoverLink();
   expect(screen.getByText(/^Errors - /)).toHaveTextContent(/^Errors - \S+: 5, \S+: 5$/);
 });
 
-test('link labels and the link tooltip with unit none never show "undefined" (#380)', () => {
+test('link labels and the link tooltip with unit none never show "undefined" (#380)', async () => {
   const { container } = renderPanel((wm) => {
     wm.links[0].units = 'none';
     wm.links[0].sides.A.query = 'reading';
     wm.links[0].sides.Z.query = 'reading';
   });
   expect(container).not.toHaveTextContent('undefined');
-  hoverLink();
+  await hoverLink();
   expect(screen.getByText(/^Usage - /)).toHaveTextContent(/^Usage - \S+: 5, \S+: 5$/);
   expect(container).not.toHaveTextContent('undefined');
 });
@@ -120,13 +121,13 @@ describe('value text at every call site (#380)', () => {
     ['currencyUSD', '$5', '$1.50 M'],
   ];
 
-  test.each(linkCases)('link Usage line, unit %s', (units, reading, big) => {
+  test.each(linkCases)('link Usage line, unit %s', async (units, reading, big) => {
     renderPanel((wm) => {
       wm.links[0].units = units;
       wm.links[0].sides.A.query = 'reading';
       wm.links[0].sides.Z.query = 'big';
     });
-    hoverLink();
+    await hoverLink();
     expect(line('Usage')).toBe(`Usage - Inbound: ${big}, Outbound: ${reading}`);
   });
 
@@ -139,38 +140,38 @@ describe('value text at every call site (#380)', () => {
     ['currencyUSD', '$0', '$5'],
   ];
 
-  test.each(bandwidthCases)('link Bandwidth line, unit %s', (units, _zero, five) => {
+  test.each(bandwidthCases)('link Bandwidth line, unit %s', async (units, _zero, five) => {
     renderPanel((wm) => {
       wm.links[0].units = units;
       wm.links[0].sides.A.bandwidth = 5;
       wm.links[0].sides.Z.bandwidth = 0;
     });
-    hoverLink();
+    await hoverLink();
     expect(line('Bandwidth')).toBe(`Bandwidth - Outbound: ${five}`);
   });
 
-  test('link values clamp negative throughput to 0 and keep the suffix', () => {
+  test('link values clamp negative throughput to 0 and keep the suffix', async () => {
     renderPanel((wm) => {
       wm.links[0].units = 'bps';
       wm.links[0].sides.A.query = 'negative';
       wm.links[0].sides.Z.query = 'negative';
     });
-    hoverLink();
+    await hoverLink();
     expect(line('Usage')).toBe('Usage - Inbound: 0  b/s, Outbound: 0  b/s');
   });
 
-  test('a link side whose query matches nothing still shows n/a', () => {
+  test('a link side whose query matches nothing still shows n/a', async () => {
     const { container } = renderPanel((wm) => {
       wm.links[0].units = 'none';
       wm.links[0].sides.A.query = 'reading';
       wm.links[0].sides.Z.query = 'missing';
     });
-    hoverLink();
+    await hoverLink();
     expect(line('Usage')).toBe('Usage - Inbound: n/a, Outbound: 5');
     expect(container).not.toHaveTextContent('undefined');
   });
 
-  test('throughput percentage mode is unaffected by units', () => {
+  test('throughput percentage mode is unaffected by units', async () => {
     const { container } = renderPanel((wm) => {
       wm.links[0].units = 'none';
       wm.links[0].showThroughputPercentage = true;
@@ -178,17 +179,17 @@ describe('value text at every call site (#380)', () => {
       wm.links[0].sides.A.bandwidth = 10;
     });
     expect(container).toHaveTextContent('50.00%');
-    hoverLink();
+    await hoverLink();
     expect(line('Throughput \\(%\\)')).toMatch(/Outbound: 50\.00%$/);
   });
 
-  test('link decimals still apply', () => {
+  test('link decimals still apply', async () => {
     renderPanel((wm) => {
       wm.settings.link.linkDecimals = 2;
       wm.links[0].units = 'bps';
       wm.links[0].sides.A.query = 'reading';
     });
-    hoverLink();
+    await hoverLink();
     expect(line('Usage')).toMatch(/Outbound: 5\.00 {2}b\/s$/);
   });
 
@@ -217,14 +218,14 @@ describe('value text at every call site (#380)', () => {
     expect(text(screen.getByText(/^M: /))).toBe('M: n/a');
   });
 
-  test.each(metricCases)('link tooltip extra metric, unit %s', (units, reading, negative) => {
+  test.each(metricCases)('link tooltip extra metric, unit %s', async (units, reading, negative) => {
     renderPanel((wm) => {
       wm.links[0].tooltipMetrics = [
         { label: 'R', queryA: 'reading', queryZ: 'negative', units },
         { label: 'M', queryA: 'missing', queryZ: 'reading', units },
       ];
     });
-    hoverLink();
+    await hoverLink();
     // A metric without units falls back to the link's units, which default to bps.
     const [r, n] = units === undefined ? ['5  b/s', '-5  b/s'] : [reading, negative];
     expect(line('R')).toBe(`R - Inbound: ${r}, Outbound: ${n}`);

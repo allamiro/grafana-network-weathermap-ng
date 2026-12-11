@@ -16,6 +16,7 @@ import {
   toDataFrame,
 } from '@grafana/data';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { hover } from './test/hover';
 import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions, Threshold, Weathermap } from './types';
 import { getData, theme } from './testData';
@@ -98,9 +99,9 @@ describe('signed link values (#461)', () => {
     expect(labels(container)).toEqual(['-23  dBm', '-45  dBm']);
   });
 
-  test('1. the hover tooltip shows the signed readings too', () => {
+  test('1. the hover tooltip shows the signed readings too', async () => {
     render(<WeathermapPanel {...baseProps(opticalMap('rx-green', 'rx-orange'))} />);
-    fireEvent.mouseMove(screen.getAllByTestId('link')[0].firstChild!, { clientX: 100, clientY: 150 });
+    await hover(screen.getAllByTestId('link')[0].firstChild!, { clientX: 100, clientY: 150 });
     expect(screen.getByText(/^Usage - /).textContent).toBe('Usage - Inbound: -38.5  dBm, Outbound: -23  dBm');
   });
 
@@ -335,9 +336,9 @@ describe('dBm readings near 0 are never SI-scaled (#466)', () => {
     expect(labels(container)).toEqual(['-0.5  dBm', '0.3  dBm']);
   });
 
-  test('the link hover tooltip reads the plain numbers', () => {
+  test('the link hover tooltip reads the plain numbers', async () => {
     render(<WeathermapPanel {...baseProps(nearZeroMap(), nearZeroSeries())} />);
-    fireEvent.mouseMove(screen.getAllByTestId('link')[0].firstChild!, { clientX: 100, clientY: 150 });
+    await hover(screen.getAllByTestId('link')[0].firstChild!, { clientX: 100, clientY: 150 });
     expect(screen.getByText(/^Usage - /).textContent).toBe('Usage - Inbound: 0.3  dBm, Outbound: -0.5  dBm');
   });
 

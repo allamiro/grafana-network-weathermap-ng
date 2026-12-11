@@ -348,13 +348,25 @@ describe('self-contained SVG icon export', () => {
   });
 
   test('releases the object URL only well after the download is initiated', async () => {
-    const timers = jest.spyOn(window, 'setTimeout');
-    await exportDocument();
+    // Records setTimeout calls with a plain wrapper, not jest.spyOn: Testing
+    // Library takes a mocked setTimeout for Jest fake timers and tries to
+    // advance them, which makes Jest warn (#577).
+    const realSetTimeout = window.setTimeout;
+    const timers: Array<[TimerHandler, number | undefined]> = [];
+    window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+      timers.push([handler, delay]);
+      return realSetTimeout(handler, delay, ...args);
+    }) as typeof window.setTimeout;
+    try {
+      await exportDocument();
+    } finally {
+      window.setTimeout = realSetTimeout;
+    }
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
     // A 0 ms revoke can cancel a download the browser starts after the click
     // handler returns, so the Blob must outlive the click by seconds.
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
-    const revoke = timers.mock.calls.find(([, delay]) => delay === REVOKE_DOWNLOAD_URL_AFTER_MS);
+    const revoke = timers.find(([, delay]) => delay === REVOKE_DOWNLOAD_URL_AFTER_MS);
     expect(revoke).toBeDefined();
     expect(REVOKE_DOWNLOAD_URL_AFTER_MS).toBeGreaterThanOrEqual(10_000);
     (revoke![0] as () => void)();

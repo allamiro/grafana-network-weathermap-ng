@@ -15,7 +15,7 @@ import {
   PanelProps,
   toDataFrame,
 } from '@grafana/data';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, RenderResult, screen } from '@testing-library/react';
 import { LinkTooltipGraph } from './LinkTooltipGraph';
 import { WeathermapPanel } from '../WeathermapPanel';
 import { SimpleOptions } from '../types';
@@ -65,6 +65,23 @@ const graph = (series: PanelData['series']) => (
   />
 );
 
+// The graph's uPlot TooltipPlugin sets its state in a microtask after each
+// render, so a render is awaited inside an async act() for that update to
+// land within it (#577).
+const renderGraph = async (series: PanelData['series']) => {
+  let view!: RenderResult;
+  await act(async () => {
+    view = render(graph(series));
+  });
+  return view;
+};
+const rerenderGraph = (view: RenderResult, series: PanelData['series']) =>
+  act(async () => {
+    view.rerender(graph(series));
+  });
+
+// Only console.warn is spied on: act() warnings and other console.errors
+// still reach the console guard.
 let warn: jest.SpyInstance;
 beforeEach(() => {
   warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -75,14 +92,14 @@ afterEach(() => {
 });
 
 describe('the link tooltip graph with queries that returned nothing (#570)', () => {
-  test('a frame with no fields beside the link’s series: the graph draws, and nothing is logged on any render', () => {
+  test('a frame with no fields beside the link’s series: the graph draws, and nothing is logged on any render', async () => {
     const series = [noSeries('B'), traffic(), noSeries('C')];
-    const { container, rerender } = render(graph(series));
+    const view = await renderGraph(series);
     // Hovering renders the tooltip again and again.
     for (let i = 0; i < 3; i++) {
-      rerender(graph([...series]));
+      await rerenderGraph(view, [...series]);
     }
-    expect(container.querySelector('canvas')).not.toBeNull();
+    expect(view.container.querySelector('canvas')).not.toBeNull();
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -92,13 +109,13 @@ describe('the link tooltip graph with queries that returned nothing (#570)', () 
     expect(warn).not.toHaveBeenCalled();
   });
 
-  test('a frame with a time column alone: nothing logged', () => {
-    const { container } = render(graph([timeOnly('F'), traffic()]));
+  test('a frame with a time column alone: nothing logged', async () => {
+    const { container } = await renderGraph([timeOnly('F'), traffic()]);
     expect(container.querySelector('canvas')).not.toBeNull();
     expect(warn).not.toHaveBeenCalled();
   });
 
-  test('a frame that fails to read for another reason is reported once, naming its query', () => {
+  test('a frame that fails to read for another reason is reported once, naming its query', async () => {
     getValueSeriesMock.mockImplementation((frame, all) => {
       if (frame.refId === 'Broken') {
         throw new Error('unreadable field');
@@ -113,11 +130,11 @@ describe('the link tooltip graph with queries that returned nothing (#570)', () 
       ],
     });
     const series = [broken, traffic()];
-    const { rerender, unmount } = render(graph(series));
-    rerender(graph([...series]));
-    unmount();
+    const first = await renderGraph(series);
+    await rerenderGraph(first, [...series]);
+    first.unmount();
     // Hovered again later: a new tooltip, still with the link's graph.
-    const { container } = render(graph([...series]));
+    const { container } = await renderGraph([...series]);
     expect(container.querySelector('canvas')).not.toBeNull();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).toContain('query Broken');

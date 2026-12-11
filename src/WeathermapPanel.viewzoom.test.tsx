@@ -87,7 +87,9 @@ describe('view-mode zoom & pan (#306)', () => {
     const move = new MouseEvent('mousemove', { bubbles: true, buttons: 1 });
     Object.defineProperty(move, 'movementX', { value: 40 });
     Object.defineProperty(move, 'movementY', { value: 25 });
-    svg.dispatchEvent(move);
+    // fireEvent, not svg.dispatchEvent: it wraps the pan's state update in
+    // act() (#577).
+    fireEvent(svg, move);
     fireEvent.mouseUp(svg);
 
     expect(group.getAttribute('transform')).not.toBe(before);
@@ -103,7 +105,7 @@ describe('view-mode zoom & pan (#306)', () => {
     const move = new MouseEvent('mousemove', { bubbles: true, buttons: 1 });
     Object.defineProperty(move, 'movementX', { value: 40 });
     Object.defineProperty(move, 'movementY', { value: 25 });
-    svg.dispatchEvent(move);
+    fireEvent(svg, move);
 
     expect(group.getAttribute('transform')).toBe(before);
     // Nothing moved, so mouse-up has nothing to persist.
