@@ -1354,6 +1354,43 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const at = { x: origin.x + dir.x * t, y: origin.y + dir.y * t };
     return tempNodes.some((n) => labelHitsBoxes(at, half, boxesOf(n))) ? dist : t;
   };
+  // The same on a polyline (#618), with `path` running from the label's node
+  // and `dist` measured along it. The label moves along the straight piece
+  // of the path it is on, and only as far as all of its text stays on that
+  // piece: never round a bend. Its text runs along the A-to-Z path, turned to
+  // stay upright, and a turned Z label has its baseline mirrored, so `isZ`
+  // says the path runs backwards from Z.
+  const polylinePortLabelDistance = (
+    node: DrawnNode,
+    path: Position[],
+    dist: number,
+    text: string,
+    textY: number,
+    isZ: boolean
+  ) => {
+    for (let i = 1, from = 0; i < path.length; i++) {
+      const len = Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+      if (len > 0 && dist <= from + len) {
+        const dir = { x: (path[i].x - path[i - 1].x) / len, y: (path[i].y - path[i - 1].y) / len };
+        const raw = (Math.atan2(isZ ? -dir.y : dir.y, isZ ? -dir.x : dir.x) * 180) / Math.PI;
+        const flipped = raw > 90 || raw < -90;
+        const halfWidth = measureText(text, wm.settings.fontSizing.link).width / 2 + 1;
+        const t = portLabelDistance(
+          node,
+          path[i - 1],
+          dir,
+          dist - from,
+          text,
+          flipped ? raw + 180 : raw,
+          isZ && flipped ? -textY : textY,
+          len - halfWidth
+        );
+        return from + t;
+      }
+      from += len;
+    }
+    return dist;
+  };
 
   // Label collision avoidance (#179): opt-in greedy pass that nudges value
   // labels along their own link until they stop overlapping each other.
@@ -1633,8 +1670,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         return null;
       }
       const labelDist = Math.min(lenA * 0.25, 30);
-      const aDist = Math.max(0, labelDist + ((d.sides.A.portLabelOffset ?? 0) / 100) * lenA);
-      const zDist = Math.max(0, labelDist + ((d.sides.Z.portLabelOffset ?? 0) / 100) * (lenZ || lenA));
+      let aDist = Math.max(0, labelDist + ((d.sides.A.portLabelOffset ?? 0) / 100) * lenA);
+      let zDist = Math.max(0, labelDist + ((d.sides.Z.portLabelOffset ?? 0) / 100) * (lenZ || lenA));
+      // Keep each port label out from under its own node, as on a straight
+      // link (#476, #618).
+      if (d.sides.A.portLabel) {
+        const node = tempNodes[d.source.index] ?? d.source;
+        aDist = polylinePortLabelDistance(node, full, aDist, d.sides.A.portLabel, aTextY, false);
+      }
+      if (d.sides.Z.portLabel) {
+        const node = tempNodes[d.target.index] ?? d.target;
+        zDist = polylinePortLabelDistance(node, [...full].reverse(), zDist, d.sides.Z.portLabel, zTextY, true);
+      }
       const aPos = pointAtPathLength(full, aDist);
       const zPos = pointAtPathLength(full, Math.max(0, fullLen - zDist));
       const aDir = directionAtPathLength(full, aDist);
