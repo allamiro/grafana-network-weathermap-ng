@@ -13,9 +13,11 @@
     "release": "bash scripts/release.sh",
     "server": "docker-compose up --build",
     "sign": "npx --yes @grafana/sign-plugin@latest",
-    "test": "jest --watch --onlyChanged",
-    "test:ci": "jest --passWithNoTests --maxWorkers 4",
-    "typecheck": "tsc --noEmit"
+    "test": "jest --watch --onlyChanged --selectProjects unit",
+    "test:ci": "jest --passWithNoTests --maxWorkers 4 --selectProjects unit",
+    "test:corpus": "jest --ci --maxWorkers 4 --selectProjects corpus",
+    "typecheck": "tsc --noEmit",
+    "upgrade-corpus:record": "bash scripts/upgrade-corpus-record.sh"
   },
   "repository": "github:allamiro/grafana-network-weathermap-ng",
   "author": "Tamir Suliman <allamiro@gmail.com>",

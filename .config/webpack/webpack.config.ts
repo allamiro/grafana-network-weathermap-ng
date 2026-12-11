@@ -149,7 +149,9 @@ const config = async (env): Promise<Configuration> => ({
         // redistributions, so ship it inside the plugin archive.
         { from: '../NOTICE', to: '.' },
         { from: '../CHANGELOG.md', to: '.', force: true },
-        { from: '**/*.json', to: '.' }, // TODO<Add an error for checking the basic structure of the repo>
+        // Test fixtures under src/test/ (the upgrade corpus, #559) are not
+        // part of the plugin: keep them out of the archive.
+        { from: '**/*.json', to: '.', globOptions: { ignore: ['**/test/**'] } }, // TODO<Add an error for checking the basic structure of the repo>
         { from: '**/*.svg', to: '.', noErrorOnMissing: true }, // Optional
         { from: '**/*.png', to: '.', noErrorOnMissing: true }, // Optional
         { from: '**/*.html', to: '.', noErrorOnMissing: true }, // Optional

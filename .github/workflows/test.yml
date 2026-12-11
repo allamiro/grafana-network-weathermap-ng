@@ -98,6 +98,10 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:ci
+      # The upgrade corpus (#559): every saved map of every release, against
+      # the stored output of the last release. A jest project of its own, so
+      # the unit tests above stay quick; this step still gates the PR.
+      - run: npm run test:corpus
       - run: npm run build
       - name: Verify dist packaging
         run: node scripts/verify-dist.js

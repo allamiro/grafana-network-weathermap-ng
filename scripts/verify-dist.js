@@ -26,6 +26,10 @@ for (const f of ['module.js', 'plugin.json', 'README.md', 'CHANGELOG.md', 'LICEN
   check(fs.existsSync(path.join(DIST, f)), `dist/${f} is missing`);
 }
 
+// Test fixtures (src/test/, e.g. the upgrade corpus of saved maps, #559)
+// must not ship in the plugin archive.
+check(!fs.existsSync(path.join(DIST, 'test')), 'dist/test exists: test fixtures from src/test/ were packaged');
+
 // 2. plugin.json version must match package.json (a release built from a
 // stale dist would otherwise ship the wrong version silently).
 try {
@@ -52,7 +56,13 @@ try {
 // 3. Every icon set in src/icons must reach dist/icons with exactly the same
 // files — filename comparison, not just counts, so a swapped or missing icon
 // is caught too (guards the webpack CopyPlugin config).
-const svgsIn = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.svg')).sort() : []);
+const svgsIn = (dir) =>
+  fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith('.svg'))
+        .sort()
+    : [];
 const srcIcons = path.join(ROOT, 'src', 'icons');
 const distIcons = path.join(DIST, 'icons');
 check(fs.existsSync(distIcons), 'dist/icons is missing entirely');
