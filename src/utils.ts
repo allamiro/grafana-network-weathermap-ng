@@ -811,15 +811,49 @@ export function handleVersionedStateUpdates(wm: Weathermap, theme: GrafanaTheme2
   migrated.nodes = (wm.nodes ?? []).map((n) => merge(generateBasicNode('Node A', [200, 300], theme), n));
   migrated.links = (wm.links ?? []).map((l) => merge(generateBasicLink(), l));
   if (!(migrated.scale instanceof Array)) {
-    const oldScale = (migrated.scale ?? {}) as unknown as Record<string, string>;
-    migrated.scale = Object.keys(oldScale).map((key: string) => {
-      return {
-        percent: Number(key),
-        color: oldScale[key],
-      };
-    });
+    migrated.scale = scaleFromObject((migrated.scale ?? {}) as unknown as Record<string, string>);
   }
   return merge(modelWeathermap, migrated);
+}
+
+/**
+ * The color scale in its old object form, `{ "<percent>": "<color>" }` (maps
+ * saved before schema v4), as thresholds. The migration converts it, and so
+ * does normalizeWeathermap for a current-version map that still has it
+ * (#580).
+ */
+function scaleFromObject(scale: Record<string, string>): Threshold[] {
+  return Object.keys(scale).map((key: string) => {
+    return {
+      percent: Number(key),
+      color: scale[key],
+    };
+  });
+}
+
+/**
+ * Saved dashboards can carry missing or partial weathermap options
+ * (hand-edited JSON, provisioning, interrupted saves). Normalize the shape so
+ * render code never dereferences a missing array; a missing weathermap stays
+ * undefined and renders the empty state.
+ *
+ * The panel draws from this copy and the editor's forms read it. Neither
+ * writes it back on its own, so the saved map only changes when the user
+ * edits it.
+ */
+export function normalizeWeathermap(raw: Weathermap | undefined | null): Weathermap | undefined {
+  return raw ? { ...raw, nodes: raw.nodes ?? [], links: raw.links ?? [], scale: savedScale(raw.scale) } : undefined;
+}
+
+// The saved color scale, as thresholds. A current-version map can still hold
+// the old object form (hand-edited or provisioned JSON, or a tool that bumped
+// the version without converting it), which the migration only converts for
+// maps saved before v14 (#580): it reads as the migration converts it.
+function savedScale(scale: Threshold[] | undefined): Threshold[] {
+  const saved: unknown = scale ?? [];
+  return saved !== null && typeof saved === 'object' && !Array.isArray(saved)
+    ? scaleFromObject(saved as Record<string, string>)
+    : (saved as Threshold[]);
 }
 
 // Traffic-flow animation mapping (#273). Symbolic scaling, not per-packet:

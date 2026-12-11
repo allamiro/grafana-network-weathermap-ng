@@ -6,6 +6,8 @@ import { Weathermap } from 'types';
 import { CURRENT_VERSION, handleVersionedStateUpdates } from 'utils';
 import { getData, legacyWeathermap, theme } from 'testData';
 import { deepFreeze } from '../test/deepFreeze';
+import { corpusMap } from '../test/corpusMap';
+import { pickOption } from '../test/editorSweep';
 
 const renderBuilder = (value: Weathermap | undefined) => {
   const onChange = jest.fn();
@@ -17,6 +19,44 @@ const renderBuilder = (value: Weathermap | undefined) => {
   } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
   render(<WeathermapBuilder {...props} />);
   return onChange;
+};
+
+// The editor as Grafana's options pane runs it: every write comes back in as
+// the new value. Returns the writes.
+const openEditor = (saved: Weathermap) => {
+  const writes: Weathermap[] = [];
+  const Host = () => {
+    const [wm, setWm] = React.useState(saved);
+    const props = {
+      value: wm,
+      onChange: (next: Weathermap) => {
+        writes.push(next);
+        setWm(next);
+      },
+      context: { data: [] },
+      item: { settings: { placeholder: '' } },
+    } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
+    return <WeathermapBuilder {...props} />;
+  };
+  render(<Host />);
+  return writes;
+};
+
+// Pick the first node and link, as a user editing the map would, and open
+// every collapsed section, so each field the forms have is drawn.
+const pickFirstNodeAndLink = async (saved: Weathermap) => {
+  const firstNode = saved.nodes?.find((n) => n);
+  if (firstNode) {
+    await pickOption('Select a node', firstNode.label!);
+  }
+  if (saved.links?.some((l) => l)) {
+    fireEvent.keyDown(document.getElementById('nwm-link-picker')!, { key: 'ArrowDown' });
+    fireEvent.click((await screen.findAllByRole('option'))[0]);
+  }
+  const sections = new Set(['Icon', 'Padding', 'Status', 'Tooltip', 'Advanced', 'Colors', 'Stroke and Arrow', 'Style']);
+  Array.from(document.querySelectorAll('button'))
+    .filter((b) => sections.has(b.textContent?.trim() ?? ''))
+    .forEach((b) => fireEvent.click(b));
 };
 
 // Regression test for #162: opening the panel editor on a dashboard saved
@@ -72,6 +112,54 @@ test('renders the editor for a current-version map with missing settings (#224)'
   expect(onChange).toHaveBeenCalledTimes(1);
   expect(onChange.mock.calls[0][0].settings.tooltip).toBeDefined();
   expect(onChange.mock.calls[0][0].settings.scale).toBeDefined();
+});
+
+// #580: a current-version map whose `scale` is still the old object form,
+// {"<percent>": "<color>"}, which the migration converts only for maps saved
+// before v14. The editor crashed on it ("editedPercents.map is not a
+// function"). The map is the upgrade corpus's (#559).
+describe('a current-version map with the old object scale opens in the editor (#580)', () => {
+  const converted = [
+    { percent: 0, color: '#37872D' },
+    { percent: 30, color: '#FADE2A' },
+    { percent: 60, color: '#FF9830' },
+    { percent: 85, color: '#C4162A' },
+  ];
+
+  test('every form draws, the color scale lists its thresholds, and opening the editor writes nothing', async () => {
+    const saved = corpusMap('scale-object-on-v14');
+    const writes = openEditor(saved);
+    await pickFirstNodeAndLink(saved);
+
+    const thresholds = Array.from(document.querySelectorAll<HTMLInputElement>('[id^="nwm-scale-threshold-"]'));
+    expect(thresholds.map((t) => t.value)).toEqual(['0', '30', '60', '85']);
+    expect(screen.getByText('Scale Title')).toBeInTheDocument();
+    expect(writes).toEqual([]);
+  });
+
+  test('an edit to the scale saves it as an array, and nothing else changes', () => {
+    const saved = corpusMap('scale-object-on-v14');
+    const writes = openEditor(saved);
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Scale Value/ }));
+
+    expect(writes).toEqual([{ ...saved, scale: [...converted, { percent: 95, color: '#ffffff' }] }]);
+  });
+
+  test('an edit elsewhere saves the scale as an array too', async () => {
+    const saved = corpusMap('scale-object-on-v14');
+    const writes = openEditor(saved);
+    await pickOption('Select a node', 'core-1');
+
+    fireEvent.change(screen.getByPlaceholderText('Node Label'), { target: { value: 'core-1b' } });
+
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toEqual({
+      ...saved,
+      nodes: saved.nodes.map((n, i) => (i === 0 ? { ...n, label: 'core-1b' } : n)),
+      scale: converted,
+    });
+  });
 });
 
 // #199: migration/defaulting must not mutate props.value and must not fire

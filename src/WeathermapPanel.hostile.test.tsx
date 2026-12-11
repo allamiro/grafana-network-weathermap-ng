@@ -16,6 +16,7 @@ import { WeathermapPanel } from 'WeathermapPanel';
 import { Anchor, SimpleOptions, Weathermap } from 'types';
 import { getData, getData2, theme } from 'testData';
 import { handleVersionedStateUpdates } from 'utils';
+import { corpusMap } from './test/corpusMap';
 
 const renderPanel = (
   series: unknown[],
@@ -57,6 +58,31 @@ const goodFrame = (name: string, values: number[] = [1, 2, 3]) =>
       { name: 'Value', values, config: { displayNameFromDS: name } },
     ],
   });
+
+// Draws a saved map, its options as Grafana hands them over, and unmounts it.
+// Returns the markup, with the React id in the panel's SVG ids made the same
+// for every render, and the panel's onOptionsChange.
+const drawSaved = (weathermap: Weathermap, series: unknown[]) => {
+  const onOptionsChange = jest.fn();
+  const props = {
+    id: 1,
+    data: { state: LoadingState.Done, series, timeRange: getDefaultRelativeTimeRange() },
+    timeRange: getDefaultRelativeTimeRange(),
+    timeZone: getTimeZone(),
+    options: { weathermap },
+    width: 600,
+    height: 400,
+    fieldConfig: {},
+    renderCounter: 1,
+    title: 'T',
+    eventBus: {},
+    onOptionsChange,
+  } as unknown as PanelProps<SimpleOptions>;
+  const { container, unmount } = render(<WeathermapPanel {...props} />);
+  const markup = container.innerHTML.replace(/wm-1-r\w+?-/g, 'wm-1-ID-');
+  unmount();
+  return { markup, onOptionsChange };
+};
 
 test('frame with a time field but no value field', () => {
   renderPanel([toDataFrame({ fields: [{ name: 'Time', values: [1, 2, 3] }] })]);
@@ -112,6 +138,56 @@ test('scale with a single threshold and out-of-range utilization', () => {
     wm.links[0].sides.A.bandwidth = 1; // utilization far above 100%
   });
   expectRendered();
+});
+
+// #580: a current-version map whose `scale` is still the old object form,
+// {"<percent>": "<color>"}, which the migration converts only for maps saved
+// before v14. The panel crashed on it ("scaleThresholds.forEach is not a
+// function"). The map is the upgrade corpus's (#559).
+describe('a current-version map with the old object scale (#580)', () => {
+  const savedObjectScale = () => corpusMap('scale-object-on-v14');
+  // The same map with its scale saved as an array, as the migration converts
+  // it: the map the panel must draw.
+  const savedArrayScale = () => ({
+    ...savedObjectScale(),
+    scale: [
+      { percent: 0, color: '#37872D' },
+      { percent: 30, color: '#FADE2A' },
+      { percent: 60, color: '#FF9830' },
+      { percent: 85, color: '#C4162A' },
+    ],
+  });
+  // One series per bound query, at 10%, 40%, 70% and 90% of the link's
+  // bandwidth, so each link side takes a different color of the scale.
+  const series = [
+    goodFrame('core-1 out', [100_000_000]),
+    goodFrame('edge-2 out', [400_000_000]),
+    goodFrame('core-1 out 2', [7_000_000_000]),
+    goodFrame('edge-3 out', [900_000_000]),
+    goodFrame('edge-3 speed', [1_000_000_000]),
+  ];
+
+  test('draws exactly as the same map with the scale saved as an array', () => {
+    const expected = drawSaved(savedArrayScale(), series).markup;
+    // Not vacuous: the four link sides are drawn in the four scale colors,
+    // and the legend lists the four bands.
+    for (const color of ['#37872D', '#FADE2A', '#FF9830', '#C4162A']) {
+      expect(expected).toContain(`fill="${color}"`);
+    }
+    for (const band of ['0% - 30%', '30% - 60%', '60% - 85%', '85% - 100%']) {
+      expect(expected).toContain(band);
+    }
+
+    expect(drawSaved(savedObjectScale(), series).markup).toBe(expected);
+  });
+
+  test('loading it writes nothing back: the saved map keeps its form until it is edited', () => {
+    const saved = savedObjectScale();
+    const before = JSON.stringify(saved);
+
+    expect(drawSaved(saved, series).onOptionsChange).not.toHaveBeenCalled();
+    expect(JSON.stringify(saved)).toBe(before);
+  });
 });
 
 test('connection node with fewer than two links (corrupt VIA) does not crash', () => {
