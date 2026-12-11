@@ -182,6 +182,11 @@ const getlinkValueFormatter = (fmt_id: string) => getUnitFormatter(fmt_id);
 const normalizeWeathermap = (raw: Weathermap | undefined | null): Weathermap | undefined =>
   raw ? { ...raw, nodes: raw.nodes ?? [], links: raw.links ?? [], scale: raw.scale ?? [] } : undefined;
 
+// The in-panel notice keeps this far from the color scale's title, and is
+// never narrowed below the second (#668).
+const NOTICE_TITLE_GAP = 8;
+const NOTICE_MIN_WIDTH = 160;
+
 // First path segments of Grafana's own pages. Only these get Grafana's
 // sub-path: a root-relative link to another app on the same host (say
 // /netbox/dcim/devices/1 next to Grafana at /grafana) must keep opening there,
@@ -1137,6 +1142,63 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [hoveredLink, setHoveredLink] = useState(null as unknown as HoveredLink);
+
+  // The notice over the map is centred at the top, up to about half the
+  // map's width. On a narrow panel it can reach the color scale's title at
+  // the top left (#668); there it is narrowed, still centred, until it
+  // clears the title. Where it already clears, it keeps its usual layout and
+  // no inline style. Measured only when the notice, the panel's size or the
+  // scale change, not on each hover render. Set on the element here, before
+  // paint, rather than through state: one pass, with no render to undo.
+  const noticeLayout = useRef('');
+  useLayoutEffect(() => {
+    const notice = wrapperRef.current?.querySelector<HTMLElement>('[data-testid="weathermap-data-notice"]');
+    const title = wrapperRef.current?.querySelector<HTMLElement>('[data-testid="color-scale"] > :first-child');
+    const key =
+      notice && title?.textContent
+        ? JSON.stringify([notice.textContent, width2, height2, wm?.settings?.scale ?? null])
+        : '';
+    if (key === noticeLayout.current) {
+      return;
+    }
+    noticeLayout.current = key;
+    if (!notice || !title) {
+      return;
+    }
+    // Measured at its usual width.
+    notice.style.maxWidth = '';
+    notice.style.overflowWrap = '';
+    // The title's text, not its row: the row runs the scale's full width.
+    const range = title.ownerDocument.createRange();
+    range.selectNodeContents(title);
+    const text =
+      typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : title.getBoundingClientRect();
+    const at = notice.getBoundingClientRect();
+    const meets =
+      text.top < at.bottom &&
+      text.bottom > at.top &&
+      text.left < at.right + NOTICE_TITLE_GAP &&
+      text.right > at.left - NOTICE_TITLE_GAP;
+    if (!meets) {
+      return;
+    }
+    // Twice the room between the notice's centre and the title, on
+    // whichever side the title is.
+    const centre = at.left + at.width / 2;
+    const room =
+      text.right <= centre
+        ? centre - text.right - NOTICE_TITLE_GAP
+        : text.left >= centre
+          ? text.left - NOTICE_TITLE_GAP - centre
+          : 0;
+    const width = Math.floor(room * 2);
+    // Too narrow to read: leave it as it is.
+    if (width >= NOTICE_MIN_WIDTH) {
+      notice.style.maxWidth = `${width}px`;
+      // A long word, such as a URL in a query error, breaks to fit.
+      notice.style.overflowWrap = 'anywhere';
+    }
+  });
 
   // VIA-chain data resolution: return a copy of `link` whose given side
   // carries `src`'s data (everything except the per-segment labelOffset and
