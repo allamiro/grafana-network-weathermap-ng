@@ -2461,7 +2461,7 @@
           }
         }
       },
-      "maxDataPoints": 250
+      "maxDataPoints": 120
     }
   ]
 }
