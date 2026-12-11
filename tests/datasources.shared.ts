@@ -7,12 +7,16 @@ import { Page } from '@playwright/test';
 // and generate-optical-datasource-dashboards.py) are named <dashboard>-<suffix>.
 export const SUFFIXES = ['influx', 'elastic', 'zabbix', 'postgres', 'mysql', 'graphite'];
 const OPTICAL = ['wm-fttx-pon', 'wm-optical-levels', 'wm-dwdm-ring'];
+const SCENARIOS = ['wm-mpls-core'];
 
 export const DASHBOARDS = [
   'wm-wan-utilization',
   ...SUFFIXES.map((s) => `wm-wan-${s}`),
   ...OPTICAL.flatMap((d) => [d, ...SUFFIXES.map((s) => `${d}-${s}`)]),
   'wm-sfp-dom',
+  // Network scenarios (#557): the animated dashboard on every data source,
+  // the static one (animation off) on Prometheus.
+  ...SCENARIOS.flatMap((d) => [d, `${d}-static`, ...SUFFIXES.map((s) => `${d}-${s}`)]),
 ];
 
 // The data source a dashboard reads: its suffix, or Prometheus.

@@ -436,6 +436,43 @@ Many radio MIBs report the modulation as an enumeration (`qpsk(1)`, `qam16(2)`, 
 
 ---
 
+## 21. MPLS core with RSVP-TE LSPs (fast reroute, a PE outage)
+
+**Goal:** one map of a service provider's MPLS backbone: P routers on 100G links, the PE routers on its edge and the customer sites behind them. It shows how full each link is, which links and routers are down, the RSVP-TE LSPs riding each link, and, for each customer VPN, whether its traffic is on the primary or the backup LSP, so a fiber cut and the reroute it causes show at a glance.
+
+![MPLS core demo](../img/use-cases/wm-mpls-core.png)
+
+Each VPN service rides an RSVP-TE LSP per direction from its head-end PE to its tail-end PE, signalled over a primary path with a backup path that avoids it. When a link on the primary path fails, fast reroute (FRR) first sends the traffic around the failed link over a bypass, within milliseconds; then the head end switches the LSP to its backup path, and the links of the primary path empty. The map draws the physical links, so the reroute shows as traffic leaving one set of links and filling another. The plugin can't draw an LSP's path over the links or highlight it, so each customer access link shows its LSPs' traffic in the tooltip instead.
+
+1. Use `cisco/carrier-routing-system` for the P routers, `cisco/router` for the PE routers and `cisco/router-in-building` for the customer sites (CE routers). See the [Icon Reference](../icons.md).
+2. Bind **A Side Query** and **Z Side Query** of every link to its traffic each way, with each side's **Bandwidth** at the interface's speed (100G in the core). Name the sides with **Direction Label** = `to P-CHI` on A and `to P-NYC` on Z, and put the interface names in **Port Label** on the core links (`Hu0/0/0/0`).
+3. Two links between the same pair of routers (here the two 100G links between P-ATL and P-DAL, which share their traffic equally) need a **Link Offset** each, e.g. `-14` and `14`, so they are drawn side by side with their own labels.
+4. Give each link a **Status Query** on its operational status and each router a node **Status Query** on whether it is up. A link that is down reads **DOWN**, dashed, with ✕ badges; set **Down Color** off the utilization scale (the demo uses purple, `#8F3BB8`) so a cut link never looks like a full one. A router that is down turns red.
+5. On core and PE links, add **Tooltip Extra Metrics** for the number of RSVP-TE LSPs riding each direction (`none`) and the discards at each sending end (`pps`), so a reroute shows as LSPs moving and congestion as discards.
+6. On each customer access link add two **Tooltip Extra Metrics**, **Primary LSP** and **Backup LSP** (`bps`), each with **A** = the LSP that carries what this site sends and **Z** = the LSP that brings what it receives. Name the access link's sides after the VPN's other site (`to ACME-DC`, `from ACME-DC`). After a reroute, the primary reads `0 b/s` and the backup carries the traffic.
+7. Keep **Value Display Mode** = `Last` and turn on the **Timeline Slider** to replay an hour.
+
+The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_mpls_link_bps` | `{{link}} {{direction}}` | A/Z Side Query (`p-nyc<->p-chi a-z`, `p-nyc<->p-chi z-a`) |
+| `wm_mpls_link_up` | `LINK {{link}}` | Status Query |
+| `wm_mpls_device_up` | `STATUS {{device}}` | Node Status Query |
+| `wm_mpls_link_lsps` | `LSPS {{link}} {{direction}}` | Tooltip: RSVP-TE LSPs |
+| `wm_mpls_link_discards_pps` | `DISC {{link}} {{direction}}` | Tooltip: Discards |
+| `wm_mpls_lsp_bps` | `LSP {{lsp}} {{path}}` | Tooltip on access links: Primary LSP, Backup LSP (`LSP acme:nyc->dal primary`) |
+
+In production the link series are interface counters and `ifOperStatus` over SNMP, or gNMI. LSP traffic comes from the head end: `mplsTunnelPerfHCOctets` in the MPLS-TE-STD-MIB (RFC 3812), or the OpenConfig MPLS tunnel counters over gNMI, one series per LSP and path.
+
+**Demo:** *MPLS Demo — Core with RSVP-TE LSPs, fast reroute and a PE outage*, and the same map with traffic animation off, *(static)*. Four P routers, P-NYC, P-CHI, P-ATL and P-DAL, in a square of 100G links, with two between P-ATL and P-DAL. PE-NYC and PE-DAL are dual-homed to two P routers each; PE-CHI and PE-MIA have one uplink. Three L3VPN customers, ACME (New York HQ and Dallas data centre), GLOBEX (New York and Chicago) and INITECH (Miami plant and Dallas office), each have an LSP per direction with a hot-standby backup path. The rest of the network's traffic crosses the core between the P routers over LDP. One hour is one day: the VPNs follow the business day and the rest of the traffic the residential one, busiest in the evening. Every hour:
+
+- Minutes 30 to 37: the P-NYC ↔ P-CHI fiber is cut and the link reads **DOWN**. For the first minute fast reroute carries the ACME and GLOBEX LSPs around the cut over P-NYC, P-ATL, P-DAL and P-CHI, so P-NYC ↔ P-ATL fills. Then PE-NYC, PE-DAL and PE-CHI switch them to their backup paths: PE-NYC's uplink to P-NYC and PE-DAL's to P-CHI empty, PE-NYC's uplink to P-ATL and PE-DAL's to P-DAL fill, and the ACME and GLOBEX access links show their traffic on the backup LSP. The IGP moves the rest of the traffic onto the same detour, so P-ATL ↔ P-DAL and P-DAL → P-CHI run hotter.
+- Minutes 42 to 46: PE-MIA reloads after a line-card crash. It turns red, its uplink and INITECH-MIA's access link read **DOWN**, and INITECH's LSPs carry nothing, on either path: a single-homed site has no way round its PE.
+- Minutes 49 to 57: a live sports stream from the CDN cache behind P-CHI peaks with the evening, and P-CHI → P-DAL runs out of capacity. It carries 97 to 99 % (dark red), and the tooltip shows the discards climbing.
+
+---
+
 ## Tips that apply everywhere
 
 - **Template variables** (`$var`, `${var}`) are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries — build one panel that serves many sites.

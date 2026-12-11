@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Generate the per-datasource copies of the optical demo dashboards (#468):
-FTTx/PON, optical receive power levels and the DWDM ring, each on InfluxDB,
-Elasticsearch, Zabbix, PostgreSQL, MySQL and Graphite.
+"""Generate the per-datasource copies of the optical demo dashboards (#468),
+FTTx/PON, optical receive power levels and the DWDM ring, and of the MPLS core
+network scenario (#557), each on InfluxDB, Elasticsearch, Zabbix, PostgreSQL,
+MySQL and Graphite. A scenario's static dashboard gets no copies: it differs
+from the animated one only in the animation switch, which doesn't touch how a
+data source's series are read.
 
 The same trick as the WAN copies (generate-datasource-dashboards.py): the
 bridge writes every optical sample under the display name the Prometheus
@@ -33,7 +36,16 @@ SOURCES = [
     ("wm-fttx-pon.json", "pon"),
     ("wm-optical-levels.json", "pon"),
     ("wm-dwdm-ring.json", "dwdm"),
+    ("wm-mpls-core.json", "mpls"),
 ]
+
+# Panel settings for one dashboard's copy on one data source, over the data
+# source's own (DATASOURCES below). Elasticsearch: series x histogram buckets
+# must stay under its 65536-bucket search limit, and the MPLS core demo writes
+# 145 series (145 x (2 x 200 + 1) ~= 58k).
+OVERRIDES = {
+    ("wm-mpls-core.json", "elastic"): {"maxDataPoints": 200},
+}
 
 OVER_TIME = re.compile(r"^\s*(max|min)_over_time\(")
 
@@ -207,6 +219,7 @@ for src, scenario in SOURCES:
             p["datasource"] = {"uid": ds_uid}
             p["targets"] = targets(scenario)
             p.update(copy.deepcopy(extra))
+            p.update(copy.deepcopy(OVERRIDES.get((src, suffix), {})))
         name = f"{d['uid']}.json"
         with open(f"grafana/dashboards/{name}", "w") as f:
             json.dump(d, f, indent=2)

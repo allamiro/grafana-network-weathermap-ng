@@ -1,0 +1,3890 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "graphTooltip": 0,
+  "links": [],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": [
+    "weathermap",
+    "demo",
+    "mpls",
+    "scenario",
+    "static"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "",
+  "title": "MPLS Demo — Core with RSVP-TE LSPs, fast reroute and a PE outage (static)",
+  "description": "A service provider MPLS core: four P routers on 100G links, four PE routers and six sites of three L3VPN customers, each VPN on an RSVP-TE LSP per direction with a primary and a hot-standby backup path. Links are colored by utilization; core and PE links show their RSVP-TE LSPs and discards in the tooltip, customer links the traffic on their primary and backup LSP. One hour is one day. Every hour: the P-NYC to P-CHI fiber is cut (minutes 30 to 37), fast reroute carries the LSPs around it for a minute and the head ends then switch to their backup LSPs, emptying the primary path; PE-MIA reloads (minutes 42 to 46); and at the evening peak a live stream from the CDN behind P-CHI fills P-CHI to P-DAL (minutes 49 to 57). This copy has traffic animation off.",
+  "uid": "wm-mpls-core-static",
+  "version": 1,
+  "panels": [
+    {
+      "datasource": "Prometheus",
+      "gridPos": {
+        "h": 26,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "title": "MPLS core: traffic per link, RSVP-TE LSPs and fast reroute (no animation)",
+      "type": "tamirsuliman-weathermap-panel",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "wm_mpls_link_bps",
+          "legendFormat": "{{link}} {{direction}}",
+          "exemplar": false,
+          "instant": false,
+          "range": true,
+          "interval": "",
+          "format": "time_series"
+        },
+        {
+          "refId": "B",
+          "expr": "wm_mpls_link_up",
+          "legendFormat": "LINK {{link}}",
+          "exemplar": false,
+          "instant": false,
+          "range": true,
+          "interval": "",
+          "format": "time_series"
+        },
+        {
+          "refId": "C",
+          "expr": "wm_mpls_device_up",
+          "legendFormat": "STATUS {{device}}",
+          "exemplar": false,
+          "instant": false,
+          "range": true,
+          "interval": "",
+          "format": "time_series"
+        },
+        {
+          "refId": "D",
+          "expr": "wm_mpls_link_lsps",
+          "legendFormat": "LSPS {{link}} {{direction}}",
+          "exemplar": false,
+          "instant": false,
+          "range": true,
+          "interval": "",
+          "format": "time_series"
+        },
+        {
+          "refId": "E",
+          "expr": "wm_mpls_link_discards_pps",
+          "legendFormat": "DISC {{link}} {{direction}}",
+          "exemplar": false,
+          "instant": false,
+          "range": true,
+          "interval": "",
+          "format": "time_series"
+        },
+        {
+          "refId": "F",
+          "expr": "wm_mpls_lsp_bps",
+          "legendFormat": "LSP {{lsp}} {{path}}",
+          "exemplar": false,
+          "instant": false,
+          "range": true,
+          "interval": "",
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "weathermap": {
+          "version": 14,
+          "id": "wm-mpls-core-static",
+          "nodes": [
+            {
+              "id": "node-globex-chi",
+              "position": [
+                1040,
+                80
+              ],
+              "label": "GLOBEX-CHI",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router-in-building.svg",
+                "name": "cisco/router-in-building",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS GLOBEX-CHI",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-pe-chi",
+              "position": [
+                800,
+                80
+              ],
+              "label": "PE-CHI",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                "name": "cisco/router",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS PE-CHI",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-acme-hq",
+              "position": [
+                75,
+                240
+              ],
+              "label": "ACME-HQ",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router-in-building.svg",
+                "name": "cisco/router-in-building",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS ACME-HQ",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-p-nyc",
+              "position": [
+                450,
+                240
+              ],
+              "label": "P-NYC",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 3,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                "name": "cisco/carrier-routing-system",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS P-NYC",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-p-chi",
+              "position": [
+                800,
+                240
+              ],
+              "label": "P-CHI",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 4,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                "name": "cisco/carrier-routing-system",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS P-CHI",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-acme-dc",
+              "position": [
+                1175,
+                240
+              ],
+              "label": "ACME-DC",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router-in-building.svg",
+                "name": "cisco/router-in-building",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS ACME-DC",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-pe-nyc",
+              "position": [
+                240,
+                370
+              ],
+              "label": "PE-NYC",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 4,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                "name": "cisco/router",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS PE-NYC",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-pe-dal",
+              "position": [
+                1010,
+                370
+              ],
+              "label": "PE-DAL",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 4,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                "name": "cisco/router",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS PE-DAL",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-globex-ny",
+              "position": [
+                75,
+                500
+              ],
+              "label": "GLOBEX-NY",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router-in-building.svg",
+                "name": "cisco/router-in-building",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS GLOBEX-NY",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-p-atl",
+              "position": [
+                450,
+                500
+              ],
+              "label": "P-ATL",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 5,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                "name": "cisco/carrier-routing-system",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS P-ATL",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-p-dal",
+              "position": [
+                800,
+                500
+              ],
+              "label": "P-DAL",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 4,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                "name": "cisco/carrier-routing-system",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS P-DAL",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-initech-dal",
+              "position": [
+                1175,
+                500
+              ],
+              "label": "INITECH-DAL",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router-in-building.svg",
+                "name": "cisco/router-in-building",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS INITECH-DAL",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-initech-mia",
+              "position": [
+                220,
+                660
+              ],
+              "label": "INITECH-MIA",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router-in-building.svg",
+                "name": "cisco/router-in-building",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS INITECH-MIA",
+              "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "node-pe-mia",
+              "position": [
+                450,
+                660
+              ],
+              "label": "PE-MIA",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                "name": "cisco/router",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "statusQuery": "STATUS PE-MIA",
+              "nodeStatusColorTarget": "both"
+            }
+          ],
+          "links": [
+            {
+              "id": "link-p-nyc<->p-chi",
+              "nodes": [
+                {
+                  "id": "node-p-nyc",
+                  "position": [
+                    450,
+                    240
+                  ],
+                  "label": "P-NYC",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-NYC",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-p-chi",
+                  "position": [
+                    800,
+                    240
+                  ],
+                  "label": "P-CHI",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-CHI",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "p-nyc<->p-chi a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-CHI",
+                  "portLabel": "Hu0/0/0/0"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "p-nyc<->p-chi z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-NYC",
+                  "portLabel": "Hu0/0/0/0"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 7,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK p-nyc<->p-chi",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "RSVP-TE LSPs",
+                  "queryA": "LSPS p-nyc<->p-chi a-z",
+                  "queryZ": "LSPS p-nyc<->p-chi z-a",
+                  "units": "none"
+                },
+                {
+                  "label": "Discards",
+                  "queryA": "DISC p-nyc<->p-chi a-z",
+                  "queryZ": "DISC p-nyc<->p-chi z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-p-nyc<->p-atl",
+              "nodes": [
+                {
+                  "id": "node-p-nyc",
+                  "position": [
+                    450,
+                    240
+                  ],
+                  "label": "P-NYC",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-NYC",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-p-atl",
+                  "position": [
+                    450,
+                    500
+                  ],
+                  "label": "P-ATL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 5,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-ATL",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "p-nyc<->p-atl a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-ATL",
+                  "portLabel": "Hu0/0/0/1"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "p-nyc<->p-atl z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-NYC",
+                  "portLabel": "Hu0/0/0/1"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 7,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK p-nyc<->p-atl",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "RSVP-TE LSPs",
+                  "queryA": "LSPS p-nyc<->p-atl a-z",
+                  "queryZ": "LSPS p-nyc<->p-atl z-a",
+                  "units": "none"
+                },
+                {
+                  "label": "Discards",
+                  "queryA": "DISC p-nyc<->p-atl a-z",
+                  "queryZ": "DISC p-nyc<->p-atl z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-p-chi<->p-dal",
+              "nodes": [
+                {
+                  "id": "node-p-chi",
+                  "position": [
+                    800,
+                    240
+                  ],
+                  "label": "P-CHI",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-CHI",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-p-dal",
+                  "position": [
+                    800,
+                    500
+                  ],
+                  "label": "P-DAL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-DAL",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "p-chi<->p-dal a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-DAL",
+                  "portLabel": "Hu0/0/0/1"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "p-chi<->p-dal z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-CHI",
+                  "portLabel": "Hu0/0/0/1"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 7,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK p-chi<->p-dal",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "RSVP-TE LSPs",
+                  "queryA": "LSPS p-chi<->p-dal a-z",
+                  "queryZ": "LSPS p-chi<->p-dal z-a",
+                  "units": "none"
+                },
+                {
+                  "label": "Discards",
+                  "queryA": "DISC p-chi<->p-dal a-z",
+                  "queryZ": "DISC p-chi<->p-dal z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-p-atl<->p-dal/1",
+              "nodes": [
+                {
+                  "id": "node-p-atl",
+                  "position": [
+                    450,
+                    500
+                  ],
+                  "label": "P-ATL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 5,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-ATL",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-p-dal",
+                  "position": [
+                    800,
+                    500
+                  ],
+                  "label": "P-DAL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-DAL",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "p-atl<->p-dal/1 a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-DAL",
+                  "portLabel": "Hu0/2/0/0"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "p-atl<->p-dal/1 z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-ATL",
+                  "portLabel": "Hu0/2/0/0"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 7,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK p-atl<->p-dal/1",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "linkOffset": -14,
+              "tooltipMetrics": [
+                {
+                  "label": "RSVP-TE LSPs",
+                  "queryA": "LSPS p-atl<->p-dal/1 a-z",
+                  "queryZ": "LSPS p-atl<->p-dal/1 z-a",
+                  "units": "none"
+                },
+                {
+                  "label": "Discards",
+                  "queryA": "DISC p-atl<->p-dal/1 a-z",
+                  "queryZ": "DISC p-atl<->p-dal/1 z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-p-atl<->p-dal/2",
+              "nodes": [
+                {
+                  "id": "node-p-atl",
+                  "position": [
+                    450,
+                    500
+                  ],
+                  "label": "P-ATL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 5,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-ATL",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-p-dal",
+                  "position": [
+                    800,
+                    500
+                  ],
+                  "label": "P-DAL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-DAL",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "p-atl<->p-dal/2 a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-DAL",
+                  "portLabel": "Hu0/2/0/1"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "p-atl<->p-dal/2 z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-ATL",
+                  "portLabel": "Hu0/2/0/1"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 7,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK p-atl<->p-dal/2",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "linkOffset": 14,
+              "tooltipMetrics": [
+                {
+                  "label": "RSVP-TE LSPs",
+                  "queryA": "LSPS p-atl<->p-dal/2 a-z",
+                  "queryZ": "LSPS p-atl<->p-dal/2 z-a",
+                  "units": "none"
+                },
+                {
+                  "label": "Discards",
+                  "queryA": "DISC p-atl<->p-dal/2 a-z",
+                  "queryZ": "DISC p-atl<->p-dal/2 z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-pe-nyc<->p-nyc",
+              "nodes": [
+                {
+                  "id": "node-pe-nyc",
+                  "position": [
+                    240,
+                    370
+                  ],
+                  "label": "PE-NYC",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS PE-NYC",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-p-nyc",
+                  "position": [
+                    450,
+                    240
+                  ],
+                  "label": "P-NYC",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-NYC",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "pe-nyc<->p-nyc a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-NYC"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "pe-nyc<->p-nyc z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to PE-NYC"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK pe-nyc<->p-nyc",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "RSVP-TE LSPs",
+                  "queryA": "LSPS pe-nyc<->p-nyc a-z",
+                  "queryZ": "LSPS pe-nyc<->p-nyc z-a",
+                  "units": "none"
+                },
+                {
+                  "label": "Discards",
+                  "queryA": "DISC pe-nyc<->p-nyc a-z",
+                  "queryZ": "DISC pe-nyc<->p-nyc z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-pe-nyc<->p-atl",
+              "nodes": [
+                {
+                  "id": "node-pe-nyc",
+                  "position": [
+                    240,
+                    370
+                  ],
+                  "label": "PE-NYC",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS PE-NYC",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-p-atl",
+                  "position": [
+                    450,
+                    500
+                  ],
+                  "label": "P-ATL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 5,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-ATL",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "pe-nyc<->p-atl a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-ATL"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "pe-nyc<->p-atl z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to PE-NYC"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK pe-nyc<->p-atl",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "RSVP-TE LSPs",
+                  "queryA": "LSPS pe-nyc<->p-atl a-z",
+                  "queryZ": "LSPS pe-nyc<->p-atl z-a",
+                  "units": "none"
+                },
+                {
+                  "label": "Discards",
+                  "queryA": "DISC pe-nyc<->p-atl a-z",
+                  "queryZ": "DISC pe-nyc<->p-atl z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-pe-chi<->p-chi",
+              "nodes": [
+                {
+                  "id": "node-pe-chi",
+                  "position": [
+                    800,
+                    80
+                  ],
+                  "label": "PE-CHI",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS PE-CHI",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-p-chi",
+                  "position": [
+                    800,
+                    240
+                  ],
+                  "label": "P-CHI",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-CHI",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "pe-chi<->p-chi a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-CHI"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "pe-chi<->p-chi z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to PE-CHI"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK pe-chi<->p-chi",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "RSVP-TE LSPs",
+                  "queryA": "LSPS pe-chi<->p-chi a-z",
+                  "queryZ": "LSPS pe-chi<->p-chi z-a",
+                  "units": "none"
+                },
+                {
+                  "label": "Discards",
+                  "queryA": "DISC pe-chi<->p-chi a-z",
+                  "queryZ": "DISC pe-chi<->p-chi z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-pe-dal<->p-chi",
+              "nodes": [
+                {
+                  "id": "node-pe-dal",
+                  "position": [
+                    1010,
+                    370
+                  ],
+                  "label": "PE-DAL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS PE-DAL",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-p-chi",
+                  "position": [
+                    800,
+                    240
+                  ],
+                  "label": "P-CHI",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-CHI",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "pe-dal<->p-chi a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-CHI"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "pe-dal<->p-chi z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to PE-DAL"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK pe-dal<->p-chi",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "RSVP-TE LSPs",
+                  "queryA": "LSPS pe-dal<->p-chi a-z",
+                  "queryZ": "LSPS pe-dal<->p-chi z-a",
+                  "units": "none"
+                },
+                {
+                  "label": "Discards",
+                  "queryA": "DISC pe-dal<->p-chi a-z",
+                  "queryZ": "DISC pe-dal<->p-chi z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-pe-dal<->p-dal",
+              "nodes": [
+                {
+                  "id": "node-pe-dal",
+                  "position": [
+                    1010,
+                    370
+                  ],
+                  "label": "PE-DAL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS PE-DAL",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-p-dal",
+                  "position": [
+                    800,
+                    500
+                  ],
+                  "label": "P-DAL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-DAL",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "pe-dal<->p-dal a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-DAL"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "pe-dal<->p-dal z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to PE-DAL"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK pe-dal<->p-dal",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "RSVP-TE LSPs",
+                  "queryA": "LSPS pe-dal<->p-dal a-z",
+                  "queryZ": "LSPS pe-dal<->p-dal z-a",
+                  "units": "none"
+                },
+                {
+                  "label": "Discards",
+                  "queryA": "DISC pe-dal<->p-dal a-z",
+                  "queryZ": "DISC pe-dal<->p-dal z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-pe-mia<->p-atl",
+              "nodes": [
+                {
+                  "id": "node-pe-mia",
+                  "position": [
+                    450,
+                    660
+                  ],
+                  "label": "PE-MIA",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS PE-MIA",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-p-atl",
+                  "position": [
+                    450,
+                    500
+                  ],
+                  "label": "P-ATL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 5,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/carrier-routing-system.svg",
+                    "name": "cisco/carrier-routing-system",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS P-ATL",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "pe-mia<->p-atl a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to P-ATL"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "pe-mia<->p-atl z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to PE-MIA"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK pe-mia<->p-atl",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "RSVP-TE LSPs",
+                  "queryA": "LSPS pe-mia<->p-atl a-z",
+                  "queryZ": "LSPS pe-mia<->p-atl z-a",
+                  "units": "none"
+                },
+                {
+                  "label": "Discards",
+                  "queryA": "DISC pe-mia<->p-atl a-z",
+                  "queryZ": "DISC pe-mia<->p-atl z-a",
+                  "units": "pps"
+                }
+              ]
+            },
+            {
+              "id": "link-acme-hq<->pe-nyc",
+              "nodes": [
+                {
+                  "id": "node-acme-hq",
+                  "position": [
+                    75,
+                    240
+                  ],
+                  "label": "ACME-HQ",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router-in-building.svg",
+                    "name": "cisco/router-in-building",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS ACME-HQ",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-pe-nyc",
+                  "position": [
+                    240,
+                    370
+                  ],
+                  "label": "PE-NYC",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS PE-NYC",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "acme-hq<->pe-nyc a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to ACME-DC"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "acme-hq<->pe-nyc z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "from ACME-DC",
+                  "portLabel": "100G"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 4,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK acme-hq<->pe-nyc",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Primary LSP",
+                  "queryA": "LSP acme:nyc->dal primary",
+                  "queryZ": "LSP acme:dal->nyc primary",
+                  "units": "bps"
+                },
+                {
+                  "label": "Backup LSP",
+                  "queryA": "LSP acme:nyc->dal backup",
+                  "queryZ": "LSP acme:dal->nyc backup",
+                  "units": "bps"
+                }
+              ]
+            },
+            {
+              "id": "link-globex-ny<->pe-nyc",
+              "nodes": [
+                {
+                  "id": "node-globex-ny",
+                  "position": [
+                    75,
+                    500
+                  ],
+                  "label": "GLOBEX-NY",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router-in-building.svg",
+                    "name": "cisco/router-in-building",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS GLOBEX-NY",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-pe-nyc",
+                  "position": [
+                    240,
+                    370
+                  ],
+                  "label": "PE-NYC",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS PE-NYC",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 40000000000,
+                  "query": "globex-ny<->pe-nyc a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to GLOBEX-CHI"
+                },
+                "Z": {
+                  "bandwidth": 40000000000,
+                  "query": "globex-ny<->pe-nyc z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "from GLOBEX-CHI",
+                  "portLabel": "40G"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 4,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK globex-ny<->pe-nyc",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Primary LSP",
+                  "queryA": "LSP globex:ny->chi primary",
+                  "queryZ": "LSP globex:chi->ny primary",
+                  "units": "bps"
+                },
+                {
+                  "label": "Backup LSP",
+                  "queryA": "LSP globex:ny->chi backup",
+                  "queryZ": "LSP globex:chi->ny backup",
+                  "units": "bps"
+                }
+              ]
+            },
+            {
+              "id": "link-globex-chi<->pe-chi",
+              "nodes": [
+                {
+                  "id": "node-globex-chi",
+                  "position": [
+                    1040,
+                    80
+                  ],
+                  "label": "GLOBEX-CHI",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router-in-building.svg",
+                    "name": "cisco/router-in-building",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS GLOBEX-CHI",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-pe-chi",
+                  "position": [
+                    800,
+                    80
+                  ],
+                  "label": "PE-CHI",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS PE-CHI",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 40000000000,
+                  "query": "globex-chi<->pe-chi a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to GLOBEX-NY"
+                },
+                "Z": {
+                  "bandwidth": 40000000000,
+                  "query": "globex-chi<->pe-chi z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "from GLOBEX-NY",
+                  "portLabel": "40G"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 4,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK globex-chi<->pe-chi",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Primary LSP",
+                  "queryA": "LSP globex:chi->ny primary",
+                  "queryZ": "LSP globex:ny->chi primary",
+                  "units": "bps"
+                },
+                {
+                  "label": "Backup LSP",
+                  "queryA": "LSP globex:chi->ny backup",
+                  "queryZ": "LSP globex:ny->chi backup",
+                  "units": "bps"
+                }
+              ]
+            },
+            {
+              "id": "link-acme-dc<->pe-dal",
+              "nodes": [
+                {
+                  "id": "node-acme-dc",
+                  "position": [
+                    1175,
+                    240
+                  ],
+                  "label": "ACME-DC",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router-in-building.svg",
+                    "name": "cisco/router-in-building",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS ACME-DC",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-pe-dal",
+                  "position": [
+                    1010,
+                    370
+                  ],
+                  "label": "PE-DAL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS PE-DAL",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000000,
+                  "query": "acme-dc<->pe-dal a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to ACME-HQ"
+                },
+                "Z": {
+                  "bandwidth": 100000000000,
+                  "query": "acme-dc<->pe-dal z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "from ACME-HQ",
+                  "portLabel": "100G"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 4,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK acme-dc<->pe-dal",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Primary LSP",
+                  "queryA": "LSP acme:dal->nyc primary",
+                  "queryZ": "LSP acme:nyc->dal primary",
+                  "units": "bps"
+                },
+                {
+                  "label": "Backup LSP",
+                  "queryA": "LSP acme:dal->nyc backup",
+                  "queryZ": "LSP acme:nyc->dal backup",
+                  "units": "bps"
+                }
+              ]
+            },
+            {
+              "id": "link-initech-dal<->pe-dal",
+              "nodes": [
+                {
+                  "id": "node-initech-dal",
+                  "position": [
+                    1175,
+                    500
+                  ],
+                  "label": "INITECH-DAL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router-in-building.svg",
+                    "name": "cisco/router-in-building",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS INITECH-DAL",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-pe-dal",
+                  "position": [
+                    1010,
+                    370
+                  ],
+                  "label": "PE-DAL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS PE-DAL",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 40000000000,
+                  "query": "initech-dal<->pe-dal a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to INITECH-MIA"
+                },
+                "Z": {
+                  "bandwidth": 40000000000,
+                  "query": "initech-dal<->pe-dal z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "from INITECH-MIA",
+                  "portLabel": "40G"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 4,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK initech-dal<->pe-dal",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Primary LSP",
+                  "queryA": "LSP initech:dal->mia primary",
+                  "queryZ": "LSP initech:mia->dal primary",
+                  "units": "bps"
+                },
+                {
+                  "label": "Backup LSP",
+                  "queryA": "LSP initech:dal->mia backup",
+                  "queryZ": "LSP initech:mia->dal backup",
+                  "units": "bps"
+                }
+              ]
+            },
+            {
+              "id": "link-initech-mia<->pe-mia",
+              "nodes": [
+                {
+                  "id": "node-initech-mia",
+                  "position": [
+                    220,
+                    660
+                  ],
+                  "label": "INITECH-MIA",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router-in-building.svg",
+                    "name": "cisco/router-in-building",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS INITECH-MIA",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-pe-mia",
+                  "position": [
+                    450,
+                    660
+                  ],
+                  "label": "PE-MIA",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "statusQuery": "STATUS PE-MIA",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 40000000000,
+                  "query": "initech-mia<->pe-mia a-z",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to INITECH-DAL"
+                },
+                "Z": {
+                  "bandwidth": 40000000000,
+                  "query": "initech-mia<->pe-mia z-a",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "from INITECH-DAL",
+                  "portLabel": "40G"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 4,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK initech-mia<->pe-mia",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Primary LSP",
+                  "queryA": "LSP initech:mia->dal primary",
+                  "queryZ": "LSP initech:dal->mia primary",
+                  "units": "bps"
+                },
+                {
+                  "label": "Backup LSP",
+                  "queryA": "LSP initech:mia->dal backup",
+                  "queryZ": "LSP initech:dal->mia backup",
+                  "units": "bps"
+                }
+              ]
+            }
+          ],
+          "scale": [
+            {
+              "percent": 0,
+              "color": "#73BF69"
+            },
+            {
+              "percent": 40,
+              "color": "#FADE2A"
+            },
+            {
+              "percent": 60,
+              "color": "#FF9830"
+            },
+            {
+              "percent": 80,
+              "color": "#F2495C"
+            },
+            {
+              "percent": 95,
+              "color": "#C4162A"
+            }
+          ],
+          "settings": {
+            "link": {
+              "spacing": {
+                "horizontal": 10,
+                "vertical": 5
+              },
+              "stroke": {
+                "color": "rgba(204, 204, 220, 0.16)"
+              },
+              "label": {
+                "background": "#181b1f",
+                "border": "rgba(204, 204, 220, 0.25)",
+                "font": "rgb(204, 204, 220)"
+              },
+              "showAllWithPercentage": false,
+              "valueMappingMode": "last",
+              "defaultUnits": "bps",
+              "linkDecimals": 1,
+              "dynamicStroke": {
+                "enabled": false,
+                "minWidth": 1,
+                "maxWidth": 10
+              },
+              "flowAnimation": {
+                "enabled": false,
+                "speed": 2
+              },
+              "gradientColor": false,
+              "labelCollision": true,
+              "timeline": {
+                "enabled": true
+              }
+            },
+            "fontSizing": {
+              "node": 10,
+              "link": 8
+            },
+            "colorScaleMode": "percent",
+            "panel": {
+              "backgroundColor": "#111217",
+              "showTimestamp": true,
+              "panelSize": {
+                "width": 1250,
+                "height": 850
+              },
+              "zoomScale": 0,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "grid": {
+                "enabled": false,
+                "size": 10,
+                "guidesEnabled": false
+              }
+            },
+            "tooltip": {
+              "fontSize": 10,
+              "textColor": "white",
+              "backgroundColor": "black",
+              "inboundColor": "#00cf00",
+              "outboundColor": "#fade2a",
+              "scaleToBandwidth": true
+            },
+            "scale": {
+              "position": {
+                "x": 2,
+                "y": 2
+              },
+              "size": {
+                "width": 30,
+                "height": 130
+              },
+              "title": "Utilization",
+              "fontSizing": {
+                "title": 14,
+                "threshold": 11
+              }
+            },
+            "animation": {
+              "enabled": false,
+              "respectReducedMotion": true,
+              "maxAnimatedLinks": 100,
+              "pauseInEditMode": true
+            }
+          }
+        }
+      }
+    }
+  ]
+}
