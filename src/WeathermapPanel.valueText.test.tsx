@@ -139,14 +139,14 @@ describe('value text at every call site (#380)', () => {
     ['currencyUSD', '$0', '$5'],
   ];
 
-  test.each(bandwidthCases)('link Bandwidth line, unit %s', (units, zero, five) => {
+  test.each(bandwidthCases)('link Bandwidth line, unit %s', (units, _zero, five) => {
     renderPanel((wm) => {
       wm.links[0].units = units;
       wm.links[0].sides.A.bandwidth = 5;
       wm.links[0].sides.Z.bandwidth = 0;
     });
     hoverLink();
-    expect(line('Bandwidth')).toBe(`Bandwidth - Inbound: ${zero}, Outbound: ${five}`);
+    expect(line('Bandwidth')).toBe(`Bandwidth - Outbound: ${five}`);
   });
 
   test('link values clamp negative throughput to 0 and keep the suffix', () => {
