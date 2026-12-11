@@ -26,6 +26,7 @@ For each side:
 | Field | Purpose |
 |---|---|
 | **Side Query** | The series whose value drives this side's color/label (e.g. bits sent). |
+| **2nd Reading** | Optional: a second series shown after the first on this side's label (see [Second reading](#second-reading-two-values-per-side)). |
 | **Bandwidth #** | A fixed capacity (e.g. `20000000000` for 20 Gbps) so utilization can show as a percentage. |
 | **Bandwidth Query** | Use a series for capacity instead of a fixed number (e.g. interface speed). |
 
@@ -49,6 +50,19 @@ Link values are treated as throughput by default: a negative reading shows as `0
 The profile decides the link's side colors, whether its values keep their sign, and how a side with no data looks. Bandwidth, link status and the animation dot count don't change. Choosing **Default (panel scale)** removes the setting from the link. On a profile in Absolute Value mode the link always shows its value, so **Show Throughput as Percentage** is greyed out for it, and a link without its own **Link Units** reads in the profile's Scale Unit.
 
 Each segment of a VIA chain is a link of its own with its own **Color Scale**. Adding or removing a VIA keeps the profile on every segment, but if you change it later, set it on each segment of the chain.
+
+## Second reading (two values per side)
+
+A side can show a second value after its first, on the same label: `-23.1 dBm, 4.20 Gb/s` for receive power and traffic, Tx and Rx power, or RSSI and SNR on a radio link.
+
+1. Under **A Side Options** / **Z Side Options**, pick a series in **A 2nd Reading** / **Z 2nd Reading**, just below the side's query. A saved series the data no longer returns shows with a `(no data)` mark in front.
+2. Under **Link Options**, set **2nd Reading Units** (for example `bits/sec` next to a dBm link). Left empty, the second reading uses the link's own unit (**Link Units**, or its scale profile's unit), and the editor names that unit under the field.
+3. Optionally, give it a **2nd Reading Label**, such as `Traffic`. The tooltip row and screen readers use it; empty says *Second reading*.
+
+The second reading is text only, drawn a little dimmer than the first (never below 4.5:1 contrast against the label). The color, the sign and the `n/a` look of a side all come from its first reading, through the link's [color scale](#color-scale-scale-profiles). The second reading always keeps its sign, is never shown as a percentage, and shows `n/a` on its own when its series has no data. The tooltip lists it in its own row (`Traffic - Inbound: 1.5 Gb/s, Outbound: 4.2 Gb/s`), and on the [timeline slider](panel-options.md#timeline-slider) both readings follow the scrubbed time. A down link still reads `DOWN`. Clear **2nd Reading** to go back to one value; clearing the last one also clears its unit and label.
+
+!!! tip "A reading worked out from two series (span loss = Tx at A − Rx at Z)"
+    Build it as a query and pick the result as the second reading. Grafana's server-side Expressions (`$A - $B`) work with any backend data source, and the **Add field from calculation → Binary operation** transformation works with every data source. The result is an ordinary series, so it also follows the [Value Display Mode](panel-options.md#value-display-mode) and the timeline. Subtracting point by point before the panel reduces the series is what gives the true worst span loss under **Min**, **Max** or **95th Percentile**.
 
 ---
 

@@ -424,9 +424,13 @@ test('every LinkForm control delivers new state without mutating props.value', a
   // removed one lowers the count, and a new one has to be classified here.
   // The link picker only chooses which link to edit; the section button only expands.
   expect(silent).toEqual(['select "nwm-link-picker"', 'button "Stroke and Arrow"']);
-  // 52, plus the Status Value Display Mode and Metric 1 Value Display Mode selects.
-  expect(changed).toHaveLength(54);
-}, 30000);
+  // 52, plus the Status Value Display Mode and Metric 1 Value Display Mode
+  // selects, plus the A and Z 2nd Reading selects, the 2nd Reading Units
+  // picker with its clear button and the 2nd Reading Label (#470).
+  expect(changed).toHaveLength(59);
+  // 59 controls, each driven on a fresh mount when the layout changes: give it
+  // the minute the Scale Profiles sweep has, so a busy machine doesn't time out.
+}, 60000);
 
 // Per-metric Value Display Mode: each tooltip metric and the status query can
 // override the panel's mode. "Panel default" saves nothing.

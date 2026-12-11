@@ -83,6 +83,11 @@ import {
   linkUnits,
   opaqueOver,
   fitLegendStack,
+  secondReadingLabel,
+  secondReadingOpacity,
+  secondReadingUnits,
+  splitSecondReading,
+  SECOND_READING_SEPARATOR,
   getUnitFormatter,
   nodeDrawnBoxes,
   clearOfBoxes,
@@ -176,6 +181,27 @@ function generateDrawnNodes(wm: Weathermap | undefined, interpolate: (s: string)
 
 // Format link values as the proper prefix of bits
 const getlinkValueFormatter = (fmt_id: string) => getUnitFormatter(fmt_id);
+// A value label's text: one text run as before, or, when the side shows a
+// second reading (#470), the first reading followed by a dimmed run holding
+// the separator and the second reading. A DOWN label has no second run. The
+// dimmed run is the label's own font color at `opacity` (see
+// secondReadingOpacity): opacity rather than a lighter weight or a theme
+// color, so the glyphs keep the width the pill is measured with, and it
+// works on any label colors a map sets.
+const valueLabelContent = (side: DrawnLinkSide, opacity: number): React.ReactNode => {
+  const { first, second } = splitSecondReading(side);
+  if (second === undefined) {
+    return first;
+  }
+  return (
+    <>
+      {first}
+      <tspan data-testid="link-second-reading" fillOpacity={opacity}>
+        {`${SECOND_READING_SEPARATOR}${second}`}
+      </tspan>
+    </>
+  );
+};
 
 /**
  * Saved dashboards can carry missing or partial weathermap options
@@ -694,6 +720,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       if (toReturn.sides[side].query) {
         toReturn.sides[side].query = interpolate(toReturn.sides[side].query!);
       }
+      // The second reading (#470). Saved JSON is hand-editable: anything but
+      // a non-empty string is no second reading. The drawn side always has
+      // the key (undefined then), like the reading fields below, so a VIA
+      // chain that shows another link's side (withSideData) takes all of it.
+      const secondaryQuery: unknown = toReturn.sides[side].secondaryQuery;
+      toReturn.sides[side].secondaryQuery =
+        typeof secondaryQuery === 'string' && secondaryQuery !== '' ? interpolate(secondaryQuery) : undefined;
       if (toReturn.sides[side].dashboardLink) {
         toReturn.sides[side].dashboardLink = interpolate(toReturn.sides[side].dashboardLink);
       }
@@ -709,6 +742,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // default scale keep today's chain: Link Units, Default Link Units, bps.
     // The tooltip rows and graph use the same rule (linkUnits).
     const linkValueFormatter = getlinkValueFormatter(linkUnits(d, scales, wm.settings.link.defaultUnits));
+    // The second reading's unit (#470): its own, or the link's, through the
+    // same chain (secondReadingUnits).
+    const secondaryFormatter = getlinkValueFormatter(secondReadingUnits(d, scales, wm.settings.link.defaultUnits));
     const linkDecimals = wm.settings.link.linkDecimals;
     const signedValues = scale.signed;
     // A value-mode profile's link shows its value even with "Toggle all as
@@ -743,6 +779,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       toReturn.sides[side].currentValueText = 'n/a';
       toReturn.sides[side].currentPercentageText = 'n/a%';
       toReturn.sides[side].currentBandwidthText = 'n/a';
+      toReturn.sides[side].secondaryValue = undefined;
+      toReturn.sides[side].secondaryText = undefined;
+      // What this side's second reading is called, carried with the side, so
+      // a VIA chain that shows another segment's side shows its name too.
+      toReturn.sides[side].secondaryName = toReturn.sides[side].secondaryQuery ? secondReadingLabel(d) : undefined;
 
       // Check if we have a query to run for this side's throughput
       if (toReturn.sides[side].query) {
@@ -777,6 +818,23 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         toReturn.sides[side].currentText = toReturn.sides[side].currentPercentageText;
       } else {
         toReturn.sides[side].currentText = toReturn.sides[side].currentValueText;
+      }
+
+      // The second reading (#470) follows the first on the same line. It is
+      // always read signed (a missing series or a scrubbed time before its
+      // first sample is n/a) and never drives the color, so it needs neither
+      // the throughput clamp nor the percentage form. The label stays one
+      // line, so everything that measures currentText (the pill, the
+      // collision solver, node and port-label clearance, down badges)
+      // measures both readings. A down link still reads DOWN (below).
+      if (toReturn.sides[side].secondaryQuery) {
+        const secondaryValue = signedMap.get(toReturn.sides[side].secondaryQuery!);
+        const secondaryText =
+          secondaryValue === undefined ? 'n/a' : formatValueText(secondaryFormatter(secondaryValue, linkDecimals));
+        toReturn.sides[side].secondaryValue = secondaryValue;
+        toReturn.sides[side].secondaryText = secondaryText;
+        toReturn.sides[side].currentText =
+          `${toReturn.sides[side].currentText}${SECOND_READING_SEPARATOR}${secondaryText}`;
       }
 
       let scaledBandwidth = linkValueFormatter(toReturn.sides[side].bandwidth, linkDecimals);
@@ -1319,6 +1377,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     fitLegendStack(stack, panel, legendTop, legendLeft, LEGEND_GAP, [timestampRef.current]);
     markLegendFade();
   });
+
+  // How far a label's second reading is dimmed (#470), from the map's own
+  // label colors: as far as it keeps 4.5:1 against the pill.
+  const secondOpacity = secondReadingOpacity(
+    wm?.settings?.link?.label?.font ?? '',
+    wm?.settings?.link?.label?.background ?? '',
+    wm?.settings?.panel?.backgroundColor ?? '',
+    theme.colors.background.primary
+  );
 
   // VIA-chain data collection for rendering (#201): a segment leaving a
   // connection node displays the incoming link's A-side data. Resolved once
@@ -2058,6 +2125,29 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       (side) => !(link.sides[side].scale ?? scales.fallback).signed && link.sides[side].bandwidth > 0
     );
 
+  // The tooltip's second reading rows (#470), worded like the Usage row: the
+  // other side is Inbound, the hovered side Outbound. Only the sides that
+  // have a second reading, one row per name: each side carries its own
+  // name (a VIA chain can show two links' sides), so "Traffic - Inbound: …,
+  // Outbound: …" when both share one, a row each when they differ, and
+  // "Second reading" for a side without one. Empty when neither side has one.
+  const tooltipSecondReadings = (link: DrawnLink, hoveredSide: 'A' | 'Z'): Array<{ name: string; parts: string[] }> => {
+    const rows: Array<{ name: string; parts: string[] }> = [];
+    ([hoveredSide === 'A' ? 'Z' : 'A', hoveredSide] as const)
+      .filter((side) => link.sides[side].secondaryQuery)
+      .forEach((side) => {
+        const name = link.sides[side].secondaryName ?? 'Second reading';
+        const part = `${sideDirectionLabel(link, side, side === hoveredSide ? 'Outbound' : 'Inbound')}: ${link.sides[side].secondaryText ?? 'n/a'}`;
+        const row = rows.find((r) => r.name === name);
+        if (row) {
+          row.parts.push(part);
+        } else {
+          rows.push({ name, parts: [part] });
+        }
+      });
+    return rows;
+  };
+
   // Navigate to a user-provided dashboard link only if it passes URL validation.
   // Values may have been produced by template-variable substitution at runtime,
   // so they are re-sanitized here before ever reaching window.open.
@@ -2372,6 +2462,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               {sideDirectionLabel(hoveredLink.link, hoveredLink.side, 'Outbound')}:{' '}
               {hoveredLink.link.sides[hoveredLink.side === 'A' ? 'A' : 'Z'].currentValueText}
             </div>
+            {tooltipSecondReadings(hoveredLink.link, hoveredLink.side).map((row) => (
+              <div key={row.name} style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                {row.name} - {row.parts.join(', ')}
+              </div>
+            ))}
             {tooltipCapacitySides(hoveredLink.link, hoveredLink.side).length > 0 && (
               <>
                 <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
@@ -3114,7 +3209,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       fontSize={`${wm.settings.fontSizing.link}px`}
                       fill={wm.settings.link.label.font}
                     >
-                      {`${d.sides.A.currentText}`}
+                      {valueLabelContent(d.sides.A, secondOpacity)}
                     </text>
                   </g>
                 );
@@ -3173,7 +3268,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       fontSize={`${wm.settings.fontSizing.link}px`}
                       fill={wm.settings.link.label.font}
                     >
-                      {`${d.sides.Z.currentText}`}
+                      {valueLabelContent(d.sides.Z, secondOpacity)}
                     </text>
                   </g>
                 );

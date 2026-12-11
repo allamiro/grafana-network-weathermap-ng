@@ -295,7 +295,7 @@ export const sweepEditor = async (c: SweepCase) => {
 /**
  * A current-version map in which every optional editor section has content:
  * Node A has an icon, link, status mapping and tooltip metric; the A-B link
- * has tooltip metrics, units and a waypoint. Node B and a second (B-A) link
+ * has tooltip metrics, units, a second reading and a waypoint. Node B and a second (B-A) link
  * differ from Node A and the first link, so "Apply to All?" changes something.
  */
 export const richMap = (): Weathermap => {
@@ -324,6 +324,9 @@ export const richMap = (): Weathermap => {
   link.tooltipMetrics = [{ label: 'Errors', queryA: 'series-a', queryZ: 'series-b', units: 'short' }];
   link.statusQuery = 'series-b';
   link.units = 'bps';
+  // A second reading (#470) on A, so the 2nd Reading Units field shows.
+  link.sides.A.secondaryQuery = 'series-b';
+  link.secondaryUnits = 'dBm';
   link.waypoints = [{ x: 260, y: 200 }];
   link.cornerRadius = 5;
   wm.scale = [

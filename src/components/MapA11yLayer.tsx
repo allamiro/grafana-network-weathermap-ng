@@ -3,7 +3,7 @@ import { css } from '@emotion/css';
 import { DataFrame, GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 import { DrawnLink, DrawnNode, Position, Weathermap } from '../types';
-import { nodeDrawnBoxes, nodeStatus } from '../utils';
+import { nodeDrawnBoxes, nodeStatus, splitSecondReading } from '../utils';
 import { A11Y_ONLY, linkName, nodeName } from '../a11y';
 
 // Keyboard and screen-reader access to the map in view mode.
@@ -143,6 +143,8 @@ const MapA11yLayerInner = ({
         const chain = linkChainFrom(link, links, nodes);
         const end = chain[chain.length - 1];
         const endsAtNode = !nodes[end.target.index]?.isConnection;
+        const aReading = splitSecondReading(link.sides.A);
+        const zReading = splitSecondReading(end.sides.Z);
         return [
           {
             key: `link:${link.id}`,
@@ -150,10 +152,14 @@ const MapA11yLayerInner = ({
             name: linkName({
               from: link.source.label,
               to: end.target.label,
-              aText: link.sides.A.currentText,
-              zText: end.sides.Z.currentText,
+              aText: aReading.first,
+              zText: zReading.first,
               twoWay: endsAtNode && !end.singleDirection,
               down: chain.some((l) => l.isDown),
+              aSecondText: aReading.second,
+              zSecondText: zReading.second,
+              aSecondLabel: link.sides.A.secondaryName,
+              zSecondLabel: end.sides.Z.secondaryName,
             }),
             isLink: link.sides.A.dashboardLink.length > 0 || end.sides.Z.dashboardLink.length > 0,
             points: toPoints(chain.flatMap((l) => l.pathPoints ?? [l.lineStartA, l.lineStartZ])),

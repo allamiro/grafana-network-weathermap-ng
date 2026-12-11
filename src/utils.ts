@@ -13,6 +13,7 @@ import {
 import merge from 'lodash.merge';
 import {
   Anchor,
+  DrawnLinkSide,
   DrawnNode,
   LayerVisibility,
   Link,
@@ -676,6 +677,147 @@ export function linkUnits(
 }
 
 /**
+ * The opacity a value label's second reading (#470) is drawn at, in the
+ * label's own font color over the pill: 0.7, or more, up to 1, as far as it
+ * takes to keep at least 4.5:1 contrast (WCAG AA) against the pill. A font
+ * that is already below 4.5:1 is not dimmed at all. Colors are the map's
+ * saved label colors, read as drawn: a translucent pill (8-digit hex,
+ * rgba(), `transparent`) over `behind`, the panel background, and a
+ * translucent font over the pill. A panel background that is itself
+ * translucent is read over `beneath`, the color under the map (Grafana's panel
+ * color, background.primary, as its own contrast helper uses), not over
+ * black. Named colors count too. A string that is not a color, or a map
+ * without them, gets 0.8.
+ */
+export function secondReadingOpacity(font: string, pill: string, behind?: string, beneath?: string): number {
+  try {
+    // `top` drawn over `base`, as rgb: a translucent color blends into what
+    // is under it.
+    const over = (top: number[], base: number[] | undefined) =>
+      [0, 1, 2].map((i) => (base ? base[i] + (top[i] - base[i]) * top[3] : top[i]));
+    const p = colorChannels(pill);
+    const ground = beneath !== undefined && beneath !== '' ? [...colorChannels(beneath).slice(0, 3), 1] : undefined;
+    // A translucent pill is drawn over the panel background (its color part
+    // when the panel has a background image), and a translucent panel over
+    // the color under the map.
+    const panel =
+      behind !== undefined && behind !== ''
+        ? colorChannels(behind.startsWith('image') ? behind.split('|', 3)[1] : behind)
+        : undefined;
+    const under = panel ? [...over(panel, ground), 1] : ground;
+    const bg = over(p, under);
+    const fg = colorChannels(font);
+    // The font as drawn on the pill, then dimmed further toward the pill.
+    const solid = [0, 1, 2].map((i) => bg[i] + (fg[i] - bg[i]) * fg[3]);
+    const pillRgb = `rgb(${bg.join(',')})`;
+    for (let step = 70; step < 100; step += 5) {
+      const dimmed = solid.map((v, i) => bg[i] + ((v - bg[i]) * step) / 100);
+      if (colorManipulator.getContrastRatio(`rgb(${dimmed.join(',')})`, pillRgb) >= 4.5) {
+        return step / 100;
+      }
+    }
+    return 1;
+  } catch {
+    return 0.8;
+  }
+}
+
+// A CSS color's [r, g, b, alpha]: hex (3, 4, 6 or 8 digits), rgb(a) and
+// hsl(a) as Grafana reads them, and anything else a canvas understands
+// (named colors, `transparent`) after a canvas fillStyle round trip. Throws
+// on a string that is not a color.
+const colorChannels = (color: string): number[] => {
+  if (typeof color !== 'string' || color.trim() === '') {
+    throw new Error('no color');
+  }
+  let parts: ReturnType<typeof colorManipulator.decomposeColor>;
+  try {
+    parts = colorManipulator.decomposeColor(color);
+  } catch {
+    parts = colorManipulator.decomposeColor(canvasColor(color));
+  }
+  if (parts.type.startsWith('hsl')) {
+    parts = colorManipulator.decomposeColor(colorManipulator.hslToRgb(colorManipulator.recomposeColor(parts)));
+  }
+  const [r, g, b, a] = parts.values.map(Number);
+  if (![r, g, b].every(Number.isFinite)) {
+    throw new Error(`not a color: ${color}`);
+  }
+  return [r, g, b, parts.type.endsWith('a') && Number.isFinite(a) ? a : 1];
+};
+
+// A color as the canvas writes it back (#ffffff, rgba(0, 0, 0, 0)). A canvas
+// ignores a value it can't parse and keeps its last fillStyle, so the value is
+// set over two different colors: a real color reads back the same both times.
+const canvasColor = (color: string): string => {
+  const ctx = getCanvasContext();
+  const previous = ctx.fillStyle;
+  try {
+    const readOver = (start: string) => {
+      ctx.fillStyle = start;
+      ctx.fillStyle = color;
+      return String(ctx.fillStyle);
+    };
+    const first = readOver('#010203');
+    if (first !== readOver('#040506')) {
+      throw new Error(`not a color: ${color}`);
+    }
+    return first;
+  } finally {
+    ctx.fillStyle = previous;
+  }
+};
+
+// Between a side's first and second reading on its label (#470): a comma,
+// as the editor joins facts, not a middot.
+export const SECOND_READING_SEPARATOR = ', ';
+
+/**
+ * A side's label text split into its first reading and, when the side shows
+ * one (#470), its second. A DOWN label, and a side without a second reading,
+ * are all first reading.
+ */
+export function splitSecondReading(side: Pick<DrawnLinkSide, 'currentText' | 'secondaryQuery' | 'secondaryText'>): {
+  first: string;
+  second?: string;
+} {
+  const text = `${side.currentText}`;
+  const run =
+    side.secondaryQuery && side.secondaryText !== undefined
+      ? `${SECOND_READING_SEPARATOR}${side.secondaryText}`
+      : undefined;
+  if (run === undefined || !text.endsWith(run)) {
+    return { first: text };
+  }
+  return { first: text.slice(0, text.length - run.length), second: side.secondaryText };
+}
+
+/**
+ * What a link calls its second reading (#470): its saved label, trimmed, or
+ * undefined when it has none (the tooltip then says "Second reading"). Saved
+ * options are hand-editable, so anything but a non-blank string is none.
+ */
+export function secondReadingLabel(link: Pick<Link, 'secondaryLabel'> | undefined | null): string | undefined {
+  const label: unknown = link?.secondaryLabel;
+  return typeof label === 'string' && label.trim() !== '' ? label.trim() : undefined;
+}
+
+/**
+ * The unit a link's second reading (#470) is written in: its own
+ * secondaryUnits, else the link's own unit (linkUnits), so it follows the
+ * same chain as the link's values. Saved options are hand-editable, so
+ * anything but a non-empty string is no unit of its own.
+ */
+export function secondReadingUnits(
+  link: Pick<Link, 'units' | 'scaleProfile' | 'secondaryUnits'> | undefined | null,
+  scales: MapScales,
+  defaultUnits: string | undefined
+): string {
+  const own: unknown = link?.secondaryUnits;
+  return typeof own === 'string' && own !== '' ? own : linkUnits(link, scales, defaultUnits);
+}
+
+/**
  * What a node's status query reports, as MapNode draws it:
  * - 'none': no status query, so the node shows no status;
  * - 'down': no sample in the window (empty buckets don't count), or
@@ -1328,7 +1470,7 @@ function collectQueryBindings(wm: Weathermap): Array<string | undefined> {
   const bindings: Array<string | undefined> = [];
   for (const link of wm.links) {
     for (const side of ['A', 'Z'] as const) {
-      bindings.push(link.sides[side].query, link.sides[side].bandwidthQuery);
+      bindings.push(link.sides[side].query, link.sides[side].bandwidthQuery, link.sides[side].secondaryQuery);
     }
     bindings.push(link.statusQuery);
     for (const metric of link.tooltipMetrics ?? []) {
@@ -1372,6 +1514,10 @@ export function rebindLegacyQueryNames(wm: Weathermap, frames: DataFrame[]): Wea
     for (const side of ['A', 'Z'] as const) {
       link.sides[side].query = remap(link.sides[side].query);
       link.sides[side].bandwidthQuery = remap(link.sides[side].bandwidthQuery);
+      // Optional (#470): rewritten only where saved, so no side gains a key.
+      if (link.sides[side].secondaryQuery !== undefined) {
+        link.sides[side].secondaryQuery = remap(link.sides[side].secondaryQuery);
+      }
     }
     link.statusQuery = remap(link.statusQuery);
     for (const metric of link.tooltipMetrics ?? []) {
@@ -1724,6 +1870,18 @@ export function removeVia(wm: Weathermap, connectionNodeId: string): Weathermap 
   const mergedWaypoints = [...(inLink.waypoints ?? []), ...(outLink.waypoints ?? [])];
   if (mergedWaypoints.length > 0) {
     inLink.waypoints = mergedWaypoints;
+  }
+
+  // A second reading's unit and name are set on the link (#470), but they
+  // describe the readings of its sides. The Z side comes from the outgoing
+  // segment, so a unit or name only that segment set comes along with its
+  // second reading instead of being lost; the incoming link's own win.
+  if (outLink.sides.Z?.secondaryQuery) {
+    for (const key of ['secondaryUnits', 'secondaryLabel'] as const) {
+      if (inLink[key] === undefined && outLink[key] !== undefined) {
+        inLink[key] = outLink[key];
+      }
+    }
   }
 
   wm.links = wm.links.filter((l) => l.id !== outLink.id);

@@ -170,6 +170,11 @@ export interface LinkSide {
   // "To WAN"). When set, the hover tooltip labels this side's value with it
   // instead of the generic Inbound/Outbound wording.
   directionLabel?: string;
+  // A second reading on this side's label (#470), e.g. traffic next to Rx
+  // power: "-23.1 dBm, 4.2 Gb/s". The series name, as for `query`. Text
+  // only: the color, sign rule and no-data look follow `query`. Unset (or
+  // empty) means one reading, as before.
+  secondaryQuery?: string;
 }
 
 export interface LinkTooltipMetric {
@@ -230,6 +235,14 @@ export interface Link {
   // hand-edited map), means the default scale: the panel-wide scale, Color
   // Scale Mode, scale unit and Signed Values, exactly as before profiles.
   scaleProfile?: string;
+  // Grafana unit of both sides' second reading (#470). Unset uses the unit
+  // the link's own values read in: `units`, then a value-mode profile's
+  // unit, then the panel's default unit, then bps.
+  secondaryUnits?: string;
+  // What both sides' second reading is called (#470), e.g. "Traffic": the
+  // tooltip row and the screen-reader name use it. Unset (or blank) keeps the
+  // generic "Second reading" wording.
+  secondaryLabel?: string;
   // Rounded corner radius in px for waypoint bends (#336). Each bend is
   // replaced by a flattened quadratic curve of this radius (clamped to half
   // of each adjacent segment). Unset/0 = sharp corners, exactly as before —
@@ -267,6 +280,14 @@ export interface DrawnLinkSide extends LinkSide {
   // segment leaving a VIA shows the incoming link's A side, and the color
   // must follow the scale that value was read with.
   scale?: ResolvedScale;
+  // The second reading (#470), render only: its signed value (undefined when
+  // the series has no sample) and its formatted text ('n/a' then). Set only
+  // on a side with a secondaryQuery; currentText already ends with it.
+  secondaryValue?: number;
+  secondaryText?: string;
+  // The second reading's name (the link's secondaryLabel), kept on the side
+  // so a VIA chain that shows another segment's side keeps its name.
+  secondaryName?: string;
 }
 export interface DrawnLink extends Link {
   sides: {

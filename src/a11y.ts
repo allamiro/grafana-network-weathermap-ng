@@ -40,11 +40,22 @@ export const linkName = (opts: {
   zText: string | undefined;
   twoWay: boolean;
   down: boolean;
+  // Each direction's second reading (#470), when it shows one: its text
+  // ("4.20 Gb/s") and what it is called ("Traffic"), apart from the first
+  // reading in aText/zText.
+  aSecondText?: string;
+  zSecondText?: string;
+  aSecondLabel?: string;
+  zSecondLabel?: string;
 }): string => {
   const from = clean(opts.from) || 'A';
   const to = clean(opts.to) || 'Z';
-  const a = clean(opts.aText);
-  const z = clean(opts.zText);
+  // The second reading is said after the first with its name: its own
+  // ("-23 dBm, Traffic 4 Gb/s"), or "second reading", as the tooltip says.
+  const reading = (text: string | undefined, secondText: string | undefined, label: string | undefined) =>
+    secondText === undefined ? clean(text) : `${clean(text)}, ${clean(label) || 'second reading'} ${clean(secondText)}`;
+  const a = reading(opts.aText, opts.aSecondText, opts.aSecondLabel);
+  const z = reading(opts.zText, opts.zSecondText, opts.zSecondLabel);
   let name = `${from} to ${to}`;
   if (opts.down) {
     name += ', DOWN';

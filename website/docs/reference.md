@@ -43,6 +43,7 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 | **A/Z Side:** |
 | - Side | `Node ` |
 | - Query | `Query` | Query for link throughput |
+| - 2nd Reading | `Query` | Optional second value shown after the first on this side's label, e.g. traffic next to Rx power. Text only: the color follows Query |
 | - Bandwidth # | `number` | Manual entry for link bandwidth |
 | - Bandiwdth Query | `Query` | Query for link bandwidth |
 | - Label Offset % | `number` | Distance along this link at which to draw the throughput information |
@@ -51,6 +52,8 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 | **Options:** |
 | - Color Scale | `Scale profile` | The color scale this link uses: Default (panel scale), or one of the map's scale profiles. Shown once the map has a profile |
 | - Units | `Unit` | The units for this link's throughput and bandwidth queries, defaults to `bits/sec (IEC)` |
+| - 2nd Reading Units | `Unit` | The units of both sides' second reading; empty uses the link's own unit (Units, or its scale profile's unit). Shown once a side has a second reading |
+| - 2nd Reading Label | `string` | What the second reading is, e.g. `Traffic`, for the tooltip and screen readers; empty says "Second reading". Shown once a side has a second reading |
 | - Show Throughput as Percentage | `boolean` | Whether or not to show the throughput labels as percentages of bandwidth |
 | **Stroke and Arrow** |
 | - Stroke Width | `number` | Width of each link |
@@ -246,6 +249,8 @@ The `Icon` object has these saved fields:
 | `waypoints?`               | Position[]               | Ordered bends from A to Z; absent/empty gives a straight link. Store unshifted `{x,y}` coordinates: `linkOffset` is applied only when drawing.                                                   |
 | `cornerRadius?`            | number                   | Waypoint bend radius, default `0` (sharp). Clamped per bend to half each adjacent segment; irrelevant without waypoints.                                                                         |
 | `scaleProfile?`            | string                   | The `id` of one of the map's `scaleProfiles`. Absent, or an id that matches no profile, means the default scale. |
+| `secondaryUnits?`          | string                   | Grafana unit ID for both sides' `secondaryQuery`; absent uses the link's own unit: `units`, then a `value`-mode profile's `unit`, then `settings.link.defaultUnits`, then `bps`. |
+| `secondaryLabel?`          | string                   | Name of both sides' second reading, e.g. `Traffic`, used by the tooltip row and screen readers; absent or blank says "Second reading". |
 
 Each `sides.A` / `sides.Z` object is a `LinkSide`:
 
@@ -261,6 +266,7 @@ Each `sides.A` / `sides.Z` object is a `LinkSide`:
 | `portLabelOffset?`   | number                   | Signed percentage of link length added to port-label placement: positive toward the midpoint, negative toward the node; default `0`. |
 | `portLabelDistance?` | number                   | Signed pixels perpendicular to the line, in the label's natural direction; positive moves away, negative closer/across; default `0`. |
 | `directionLabel?`    | string                   | Tooltip wording for this direction, such as `To WAN`; empty/unset uses generic Inbound/Outbound text.                                |
+| `secondaryQuery?`    | string                   | Series display name of a second reading shown after the first on this side's label (`-23.1 dBm, 4.20 Gb/s`). Text only; absent or empty means one reading. |
 
 Query bindings use the display names shown by the editor, not Prometheus
 expressions or Grafana query ref IDs. `$var` and `${var}` substitutions apply to
@@ -480,6 +486,6 @@ Drawn geometry and readings are runtime state, not provisioning fields:
 `DrawnLink`'s `source`, `target`, `lineStartA/Z`, `lineEndA/Z`, `arrowCenterA/Z`,
 `arrowPolygonA/Z`, `isDown`, `pathPoints`, `pathPointsA/Z`, `pathOffset`; and
 `DrawnLinkSide`'s `currentValue`, `hasValue`, `currentText`, `currentBandwidthText`,
-`currentValueText`, `currentPercentageText`, `scale`. Hover coordinates, frame IDs, tooltip
+`currentValueText`, `currentPercentageText`, `scale`, `secondaryValue`, `secondaryText`. Hover coordinates, frame IDs, tooltip
 visibility and timeline scrub position are also not part of the saved model.
 Do not copy them into the map or use them to bind a query.

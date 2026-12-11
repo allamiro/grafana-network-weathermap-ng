@@ -1,4 +1,4 @@
-import { FieldType, getValueFormat, toDataFrame } from '@grafana/data';
+import { colorManipulator, FieldType, getValueFormat, toDataFrame } from '@grafana/data';
 import { defaultNodes, getData, legacyWeathermap, theme } from 'testData';
 import { DrawnNode, Threshold, Weathermap } from 'types';
 import {
@@ -26,6 +26,9 @@ import {
   finiteOrFallback,
   finitePosition,
   getSolidFromAlphaColor,
+  secondReadingOpacity,
+  secondReadingUnits,
+  resolveScales,
   handleVersionedStateUpdates,
   isNewerSchema,
   isSafeUrl,
@@ -527,6 +530,54 @@ describe('VIA helpers (addViaToLink / removeVia)', () => {
     expect(wm.links[0].nodes[1].id).toBe(bId);
     expect(wm.links[0].sides.A.query).toBe('A-query');
     expect(wm.links[0].sides.Z.query).toBe('Z-query');
+  });
+
+  // #470: the second reading's unit and name are link-level, so removing a
+  // VIA must not drop the ones only the outgoing segment set, or the Z side's
+  // second reading changes unit (bps read as dBm) and loses its name.
+  describe('removeVia keeps the second reading of the side it moves (#470)', () => {
+    const split = () => {
+      const wm: Weathermap = getData(theme);
+      wm.links[0].units = 'dBm';
+      addViaToLink(wm, wm.links[0].id, theme);
+      const conn = wm.nodes.find((n) => n.isConnection)!;
+      const inLink = wm.links.find((l) => l.nodes[1].id === conn.id)!;
+      const outLink = wm.links.find((l) => l.nodes[0].id === conn.id)!;
+      return { wm, conn, inLink, outLink };
+    };
+
+    test("the outgoing segment's unit and name come along with its second reading", () => {
+      const { wm, conn, outLink } = split();
+      outLink.sides.Z.secondaryQuery = 'traffic';
+      outLink.secondaryUnits = 'bps';
+      outLink.secondaryLabel = 'Traffic';
+      removeVia(wm, conn.id);
+      expect(wm.links).toHaveLength(1);
+      expect(wm.links[0].sides.Z.secondaryQuery).toBe('traffic');
+      expect(wm.links[0].secondaryUnits).toBe('bps');
+      expect(wm.links[0].secondaryLabel).toBe('Traffic');
+    });
+
+    test("the incoming link's own unit and name win", () => {
+      const { wm, conn, inLink, outLink } = split();
+      inLink.sides.A.secondaryQuery = 'rx-z';
+      inLink.secondaryUnits = 'dBm';
+      outLink.sides.Z.secondaryQuery = 'traffic';
+      outLink.secondaryUnits = 'bps';
+      outLink.secondaryLabel = 'Traffic';
+      removeVia(wm, conn.id);
+      expect(wm.links[0].secondaryUnits).toBe('dBm');
+      expect(wm.links[0].secondaryLabel).toBe('Traffic');
+    });
+
+    test('a link without second readings gains no keys', () => {
+      const { wm, conn, outLink } = split();
+      // A stray unit with no second reading to describe stays behind.
+      outLink.secondaryUnits = 'bps';
+      removeVia(wm, conn.id);
+      expect(wm.links[0]).not.toHaveProperty('secondaryUnits');
+      expect(wm.links[0]).not.toHaveProperty('secondaryLabel');
+    });
   });
 
   test('removeVia is a no-op for a non-connection node', () => {
@@ -1169,6 +1220,17 @@ describe('legacy knightss27 query-name rebind (#331)', () => {
     expect(wm.links[0].sides.A.query).toBe('Interface A');
   });
 
+  test('rebind rewrites a second reading query too, and adds no key to sides without one (#470)', () => {
+    const frames = [tableFrame('A', 'Interface A', 'Throughput A'), tableFrame('B', 'Interface B', 'Throughput B')];
+    const wm = wmWithQueries({ aQuery: 'Throughput A' });
+    wm.links[0].sides.A.secondaryQuery = 'Interface B';
+    const rebound = rebindLegacyQueryNames(wm, frames);
+    expect(rebound).not.toBeNull();
+    expect(rebound!.links[0].sides.A.secondaryQuery).toBe('Throughput B');
+    expect('secondaryQuery' in rebound!.links[0].sides.Z).toBe(false);
+    expect(wm.links[0].sides.A.secondaryQuery).toBe('Interface B');
+  });
+
   test('a map whose names already resolve returns null (steady state)', () => {
     const frames = [tableFrame('A', 'Interface A', 'Throughput A')];
     const wm = wmWithQueries({ aQuery: 'Throughput A' });
@@ -1247,6 +1309,114 @@ describe('legacy rebind alias target guards (#331 review)', () => {
 // Node positions are hostile input (#339): saved options are hand-editable and
 // can arrive truncated. Reading position[0] directly threw on a missing value
 // and seeded NaN through every derived coordinate.
+// How far a label's second reading is dimmed (#470): 0.7 of the label's
+// font color, or less dimmed, as far as it takes to keep 4.5:1 (WCAG AA)
+// against the pill.
+// The second reading's unit (#470): its own, else the link's own unit
+// through the same chain as the link's values (linkUnits, #469).
+describe('secondReadingUnits (#470)', () => {
+  const scales = () => {
+    const wm = handleVersionedStateUpdates(getData(theme), theme);
+    wm.scaleProfiles = [{ id: 'rx', name: 'Rx', mode: 'value', unit: 'dBm', thresholds: [] }];
+    return resolveScales(wm);
+  };
+
+  test('its own unit first, then the link chain', () => {
+    const s = scales();
+    expect(secondReadingUnits({ units: 'dBm', secondaryUnits: 'bps' }, s, 'Bps')).toBe('bps');
+    expect(secondReadingUnits({ units: 'celsius' }, s, 'Bps')).toBe('celsius');
+    // No unit of its own on a value-mode profile link: the profile's unit.
+    expect(secondReadingUnits({ units: undefined, scaleProfile: 'rx' }, s, 'Bps')).toBe('dBm');
+    expect(secondReadingUnits({ units: undefined }, s, 'Bps')).toBe('Bps');
+    expect(secondReadingUnits({ units: undefined }, s, undefined)).toBe('bps');
+  });
+
+  test('a malformed saved unit is no unit of its own', () => {
+    for (const bad of ['', 42, null, {}]) {
+      expect(secondReadingUnits({ units: 'celsius', secondaryUnits: bad as unknown as string }, scales(), 'Bps')).toBe(
+        'celsius'
+      );
+    }
+  });
+});
+
+describe('secondReadingOpacity (#470)', () => {
+  // The contrast of `font` dimmed to `opacity` over `pill` (opaque hex
+  // colors), worked out here independently of the helper.
+  const ratio = (font: string, pill: string, opacity: number) => {
+    const [f, p] = [font, pill].map((c) => colorManipulator.decomposeColor(c).values);
+    const dimmed = [0, 1, 2].map((i) => p[i] + (f[i] - p[i]) * opacity);
+    return colorManipulator.getContrastRatio(`rgb(${dimmed.join(',')})`, pill);
+  };
+
+  test('a high-contrast label keeps 0.7', () => {
+    expect(secondReadingOpacity('#FFFFFF', '#000000')).toBe(0.7);
+    expect(secondReadingOpacity('rgb(204, 204, 220)', '#181b1f')).toBe(0.7);
+    expect(ratio('#ccccdc', '#181b1f', 0.7)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('a mid-grey font is dimmed only as far as 4.5:1 allows', () => {
+    const o = secondReadingOpacity('#888888', '#181b1f');
+    expect(ratio('#888888', '#181b1f', 0.7)).toBeLessThan(4.5);
+    expect(o).toBeGreaterThan(0.7);
+    expect(ratio('#888888', '#181b1f', o)).toBeGreaterThanOrEqual(4.5);
+    // The least it can be: one step lower falls below 4.5.
+    expect(ratio('#888888', '#181b1f', o - 0.05)).toBeLessThan(4.5);
+  });
+
+  test('on a light pill too, and a font below 4.5:1 is not dimmed at all', () => {
+    const o = secondReadingOpacity('#555555', '#f4f5f5');
+    expect(ratio('#555555', '#f4f5f5', o)).toBeGreaterThanOrEqual(4.5);
+    expect(secondReadingOpacity('#444444', '#181b1f')).toBe(1);
+  });
+
+  test('a translucent pill is judged as drawn over the panel background', () => {
+    // #00000080 over a white panel is drawn mid-grey (#808080). White text
+    // there is already 3.95:1, below 4.5:1, so the second reading isn't
+    // dimmed at all. Read as opaque black it would have been 0.7.
+    expect(secondReadingOpacity('#ffffff', '#00000080', '#ffffff')).toBe(1);
+    expect(secondReadingOpacity('#ffffff', 'rgba(0, 0, 0, 0.5)', '#ffffff')).toBe(1);
+    // The same pill over a black panel is black: plenty of room to dim.
+    expect(secondReadingOpacity('#ffffff', '#00000080', '#000000')).toBe(0.7);
+    // A fully transparent pill is the panel background itself, also behind
+    // an image.
+    expect(secondReadingOpacity('#888888', '#00000000', '#181b1f')).toBe(secondReadingOpacity('#888888', '#181b1f'));
+    expect(secondReadingOpacity('#888888', '#00000000', 'image|#181b1f|bg.png')).toBe(
+      secondReadingOpacity('#888888', '#181b1f')
+    );
+  });
+
+  test('a translucent panel background is read over the color under the map, not over black', () => {
+    // A 20% white pill on a transparent panel, over the light theme's panel
+    // color (white, what Grafana's contrast helper reads it over), is white:
+    // black text has plenty of room to dim. Read over black, the pill would
+    // be dark grey and the text not dimmed at all.
+    for (const panel of ['transparent', '#00000000', 'rgba(0, 0, 0, 0)']) {
+      expect(secondReadingOpacity('#000000', 'rgba(255, 255, 255, 0.2)', panel, '#ffffff')).toBe(0.7);
+    }
+    // Opaque panels hide what is under them: the same results as without it.
+    expect(secondReadingOpacity('#ffffff', '#00000080', '#ffffff', '#181b1f')).toBe(1);
+    expect(secondReadingOpacity('#ffffff', '#00000080', '#000000', '#ffffff')).toBe(0.7);
+  });
+
+  test('named colors and transparent are read as colors, not given up on', () => {
+    expect(secondReadingOpacity('white', 'black')).toBe(0.7);
+    expect(secondReadingOpacity('white', 'transparent', 'white')).toBe(1);
+    expect(secondReadingOpacity('gray', '#181b1f')).toBe(secondReadingOpacity('#808080', '#181b1f'));
+    expect(secondReadingOpacity('hsl(0, 0%, 50%)', '#181b1f')).toBe(secondReadingOpacity('#808080', '#181b1f'));
+  });
+
+  test('a translucent font is judged as drawn, and an unreadable color gets 0.8', () => {
+    expect(secondReadingOpacity('rgba(255, 255, 255, 0.5)', '#000000')).toBeGreaterThanOrEqual(0.7);
+    expect(secondReadingOpacity('not-a-color', '#000000')).toBe(0.8);
+    expect(secondReadingOpacity('', '', '')).toBe(0.8);
+    // A translucent pill over the panel background, as the map draws it.
+    expect(secondReadingOpacity('#888888', 'rgba(24, 27, 31, 0.5)', '#181b1f')).toBe(
+      secondReadingOpacity('#888888', '#181b1f')
+    );
+  });
+});
+
 describe('finitePosition (#339)', () => {
   test('passes through a well-formed position', () => {
     expect(finitePosition([200, 300])).toEqual([200, 300]);

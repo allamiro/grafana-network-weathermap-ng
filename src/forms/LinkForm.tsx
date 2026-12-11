@@ -14,6 +14,7 @@ import {
   UnitPicker,
 } from '@grafana/ui';
 import { SelectableValue, StandardEditorProps } from '@grafana/data';
+import { getTemplateSrv } from '@grafana/runtime';
 import { v4 as uuidv4 } from 'uuid';
 import { Weathermap, Node, Link, Anchor, LinkSide, LinkTooltipMetric, ValueMappingMode } from 'types';
 import { VALUE_DISPLAY_MODES, isValueMappingMode, valueDisplayModeLabel } from 'valueDisplayModes';
@@ -26,6 +27,7 @@ import {
   sanitizeUrl,
   resolveScales,
   sanitizeWaypoints,
+  linkUnits,
   profileLinkUnit,
   savedScaleProfiles,
   scaleForLink,
@@ -42,6 +44,43 @@ interface Props extends StandardEditorProps<Weathermap, Settings> {}
 const PANEL_DEFAULT = 'panel-default';
 // The "default scale" choice of the Color Scale select (#469).
 const DEFAULT_SCALE = 'default-scale';
+// The "(no data)" mark of a saved second reading the data doesn't return.
+const NO_DATA = '(no data)';
+// How a long series name is cut in the closed second reading select (#470):
+// it keeps the end, where names that share a prefix differ ("… core-b tx"
+// next to "… core-b rx"), and cuts the middle.
+const nameEnd = (name: string): { head: string; tail: string; gap: boolean } => {
+  const MAX_TAIL = 10;
+  const words = name.split(' ');
+  let tail = words.pop() ?? '';
+  if (tail.length > 16) {
+    // One long token, e.g. a Prometheus label set: keep its last characters.
+    return { head: [...words, tail.slice(0, -MAX_TAIL)].join(' '), tail: tail.slice(-MAX_TAIL), gap: false };
+  }
+  while (words.length > 0 && `${words[words.length - 1]} ${tail}`.length <= MAX_TAIL) {
+    tail = `${words.pop()} ${tail}`;
+  }
+  return { head: words.join(' '), tail, gap: words.length > 0 };
+};
+// The second reading select's option text (#470). In the menu a long series
+// name wraps, rather than widening the menu past the select and off the edge
+// of the options pane. Closed, it is cut in the middle so the end stays
+// visible, the full name is its title, and a "(no data)" mark stays first.
+const secondReadingOptionLabel = (option: SelectableValue<string>, meta: { context: string }): React.ReactNode => {
+  const label = String(option.label ?? '');
+  if (meta.context === 'menu') {
+    return <span style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{label}</span>;
+  }
+  const marked = label.startsWith(`${NO_DATA} `);
+  const { head, tail, gap } = nameEnd(marked ? label.slice(NO_DATA.length + 1) : label);
+  return (
+    <span title={label} style={{ display: 'flex', minWidth: 0, maxWidth: '100%', whiteSpace: 'nowrap' }}>
+      {marked && <span style={{ flexShrink: 0, marginRight: '0.3em' }}>{NO_DATA}</span>}
+      {head && <span style={{ flexShrink: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{head}</span>}
+      <span style={{ flexShrink: 0, marginLeft: head && gap ? '0.3em' : undefined }}>{tail}</span>
+    </span>
+  );
+};
 const overrideFrom = (v: SelectableValue<string> | null): ValueMappingMode | undefined =>
   v && isValueMappingMode(v.value) ? v.value : undefined;
 
@@ -119,6 +158,24 @@ export const LinkForm = (props: Props) => {
   const handleDataChange = (side: 'A' | 'Z', i: number, frameName: string | undefined) => {
     let weathermap: Weathermap = structuredClone(value);
     weathermap.links[i].sides[side].query = frameName;
+    onChange(weathermap);
+  };
+
+  // The second reading (#470). Cleared, the key goes, and with the last one
+  // the link's second reading unit and label: the link is saved as it was
+  // before.
+  const handleSecondaryQueryChange = (side: 'A' | 'Z', i: number, frameName: string | undefined) => {
+    let weathermap: Weathermap = structuredClone(value);
+    const link = weathermap.links[i];
+    if (frameName) {
+      link.sides[side].secondaryQuery = frameName;
+    } else {
+      delete link.sides[side].secondaryQuery;
+      if (!link.sides?.A?.secondaryQuery && !link.sides?.Z?.secondaryQuery) {
+        delete link.secondaryUnits;
+        delete link.secondaryLabel;
+      }
+    }
     onChange(weathermap);
   };
 
@@ -233,6 +290,28 @@ export const LinkForm = (props: Props) => {
   let availableNodes = value.nodes.filter((n) => !usedConnectionNodes.includes(n.id));
 
   const dataWithIds = buildQueryOptions(context.data);
+  // The second reading select's value (#470). A saved query the current data
+  // doesn't return still shows, so it can be seen and cleared, marked
+  // "(no data)" like a missing scale profile. A template variable that
+  // resolves to a returned series is not missing.
+  const secondaryQueryValue = (query: string | undefined): SelectableValue<string> | null => {
+    if (!query) {
+      return null;
+    }
+    const found = dataWithIds.find((p) => p.value === query);
+    if (found) {
+      return found;
+    }
+    let resolved = query;
+    try {
+      resolved = getTemplateSrv()?.replace(query) ?? query;
+    } catch {
+      // No template service (tests, some hosts): use the saved text.
+    }
+    const returned = resolved !== query && dataWithIds.some((p) => p.value === resolved);
+    // The marker leads, so a narrow select that truncates the name keeps it.
+    return { label: returned ? query : `${NO_DATA} ${query}`, value: query };
+  };
 
   // Per-metric Value Display Mode overrides: "Panel default" (no saved field)
   // or one of the panel option's own modes. The default names the mode it
@@ -287,6 +366,7 @@ export const LinkForm = (props: Props) => {
   // The unit a link without Link Units reads in from its profile, the same
   // rule the panel applies; undefined when it doesn't lend one.
   const profileUnit = (link: Link) => (link.units ? undefined : profileLinkUnit(scaleForLink(scales, link)));
+  const hasSecondaryUnits = (link: Link) => typeof link.secondaryUnits === 'string' && link.secondaryUnits !== '';
   const valueDisplayModeTooltip = (what: string) =>
     `How ${what} is resolved over the dashboard time range. Panel default follows Panel Options → Value Display Mode.`;
 
@@ -359,6 +439,39 @@ export const LinkForm = (props: Props) => {
                           options={dataWithIds}
                           className={styles.querySelect}
                           placeholder={`Select ${sName} Side Query`}
+                          isClearable
+                          menuShouldPortal
+                        ></Select>
+                      </InlineField>
+                    )}
+                    {(link.nodes?.[1]?.isConnection && sName === 'Z') ||
+                    (link.nodes?.[0]?.isConnection && sName === 'A') ||
+                    (link.nodes?.[0]?.isConnection && link.nodes?.[1]?.isConnection) ? (
+                      ''
+                    ) : (
+                      // The second reading (#470): a short label, so the row
+                      // sits close to the side query above it, and a row that
+                      // may shrink, so the select stays inside the pane.
+                      <InlineField
+                        grow
+                        shrink
+                        className={styles.secondReadingField}
+                        label={`${sName} 2nd Reading`}
+                        labelWidth={'auto'}
+                        tooltip={
+                          "Second reading (optional): a second value shown after the first on this side's label, e.g. traffic next to Rx power. Text only: the link color still follows the side query. Set its unit and name under Link Options."
+                        }
+                      >
+                        <Select
+                          inputId={`nwm-link-secondary-query-${sName}`}
+                          onChange={(v) => {
+                            handleSecondaryQueryChange(sName, i, v ? v.value : undefined);
+                          }}
+                          value={secondaryQueryValue(side.secondaryQuery)}
+                          options={dataWithIds}
+                          className={styles.querySelect}
+                          placeholder={'None'}
+                          formatOptionLabel={secondReadingOptionLabel}
                           isClearable
                           menuShouldPortal
                         ></Select>
@@ -558,6 +671,75 @@ export const LinkForm = (props: Props) => {
                 <div className={styles.hint} data-testid="nwm-link-units-from-profile">
                   From profile ({unitSymbol(profileUnit(link)!)}). Pick a unit to override it.
                 </div>
+              )}
+              {/* Second reading unit (#470): shown once a side has one. */}
+              {(link.sides?.A?.secondaryQuery || link.sides?.Z?.secondaryQuery) && (
+                <InlineFieldRow className={styles.row2}>
+                  <InlineField
+                    grow
+                    shrink
+                    className={styles.secondReadingField}
+                    label={'2nd Reading Units'}
+                    style={{ width: '100%' }}
+                    tooltip={
+                      "The unit of both sides' second reading. Empty uses the link's own unit (Link Units, or its scale profile's unit)."
+                    }
+                  >
+                    <UnitPicker
+                      onChange={(val) => {
+                        let wm = structuredClone(value);
+                        if (val) {
+                          wm.links[i].secondaryUnits = val;
+                        } else {
+                          delete wm.links[i].secondaryUnits;
+                        }
+                        onChange(wm);
+                      }}
+                      value={link.secondaryUnits}
+                    />
+                  </InlineField>
+                </InlineFieldRow>
+              )}
+              {/* Like the Link Units hint above: the picker says "Choose", so
+                  say which unit an unset second reading reads in. */}
+              {(link.sides?.A?.secondaryQuery || link.sides?.Z?.secondaryQuery) && !hasSecondaryUnits(link) && (
+                <div className={styles.hint} data-testid="nwm-link-secondary-units-from-link">
+                  Same as the link ({unitSymbol(linkUnits(link, scales, value.settings.link.defaultUnits))}). Pick a
+                  unit to override it.
+                </div>
+              )}
+              {(link.sides?.A?.secondaryQuery || link.sides?.Z?.secondaryQuery) && (
+                <InlineFieldRow className={styles.row2}>
+                  <InlineField
+                    grow
+                    shrink
+                    className={styles.secondReadingField}
+                    label={'2nd Reading Label'}
+                    style={{ width: '100%' }}
+                    tooltip={
+                      'What the second reading is, e.g. Traffic. The link tooltip and screen readers use it; empty says "Second reading".'
+                    }
+                  >
+                    <Input
+                      id={`nwm-link-secondary-label-${i}`}
+                      value={link.secondaryLabel ?? ''}
+                      onChange={(e) => {
+                        let wm = structuredClone(value);
+                        const label = e.currentTarget.value;
+                        if (label.trim() !== '') {
+                          wm.links[i].secondaryLabel = label;
+                        } else {
+                          delete wm.links[i].secondaryLabel;
+                        }
+                        onChange(wm);
+                      }}
+                      placeholder={'e.g. Traffic'}
+                      type={'text'}
+                      className={styles.nodeLabel}
+                      name={'secondaryLabel'}
+                    />
+                  </InlineField>
+                </InlineFieldRow>
               )}
               {/* A link on a value-mode scale profile always shows its value
                   (#469): a percentage of, say, an optical level means nothing.
@@ -1098,5 +1280,14 @@ const getStyles = () => {
       max-width: 100%;
     `,
     inlineField: css``,
+    // The second reading rows (#470) may shrink below their content's width:
+    // Grafana's inline field keeps a control at least that wide, which pushed
+    // the select past the edge of the options pane.
+    secondReadingField: css`
+      min-width: 0;
+      & > div {
+        min-width: 0;
+      }
+    `,
   };
 };
