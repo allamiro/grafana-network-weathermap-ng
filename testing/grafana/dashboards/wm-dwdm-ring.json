@@ -62,41 +62,41 @@
         },
         {
           "refId": "C",
-          "expr": "max_over_time(wm_dwdm_span_loss_db[$__range])",
+          "expr": "wm_dwdm_span_loss_db",
           "legendFormat": "LOSS {{span}} {{direction}}",
           "exemplar": false,
-          "instant": true,
-          "range": false,
+          "instant": false,
+          "range": true,
           "interval": "",
           "format": "time_series"
         },
         {
           "refId": "D",
-          "expr": "min_over_time(wm_dwdm_osnr_db[$__range])",
+          "expr": "wm_dwdm_osnr_db",
           "legendFormat": "OSNR {{span}} {{direction}}",
           "exemplar": false,
-          "instant": true,
-          "range": false,
+          "instant": false,
+          "range": true,
           "interval": "",
           "format": "time_series"
         },
         {
           "refId": "E",
-          "expr": "max_over_time(wm_dwdm_prefec_ber[$__range])",
+          "expr": "wm_dwdm_prefec_ber",
           "legendFormat": "BER {{span}} {{direction}}",
           "exemplar": false,
-          "instant": true,
-          "range": false,
+          "instant": false,
+          "range": true,
           "interval": "",
           "format": "time_series"
         },
         {
           "refId": "F",
-          "expr": "min_over_time(wm_dwdm_q_db[$__range])",
+          "expr": "wm_dwdm_q_db",
           "legendFormat": "Q {{span}} {{direction}}",
           "exemplar": false,
-          "instant": true,
-          "range": false,
+          "instant": false,
+          "range": true,
           "interval": "",
           "format": "time_series"
         }
@@ -770,7 +770,8 @@
                   "label": "Span loss (max)",
                   "queryA": "LOSS roadm-1<->ila-1 a-z",
                   "queryZ": "LOSS roadm-1<->ila-1 z-a",
-                  "units": "dB"
+                  "units": "dB",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "OSNR (min)",
@@ -782,7 +783,8 @@
                   "label": "Pre-FEC BER (max)",
                   "queryA": "BER roadm-1<->ila-1 a-z",
                   "queryZ": "BER roadm-1<->ila-1 z-a",
-                  "units": "sci"
+                  "units": "sci",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "Q-factor (min)",
@@ -944,7 +946,8 @@
                   "label": "Span loss (max)",
                   "queryA": "LOSS ila-1<->roadm-2 a-z",
                   "queryZ": "LOSS ila-1<->roadm-2 z-a",
-                  "units": "dB"
+                  "units": "dB",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "OSNR (min)",
@@ -956,7 +959,8 @@
                   "label": "Pre-FEC BER (max)",
                   "queryA": "BER ila-1<->roadm-2 a-z",
                   "queryZ": "BER ila-1<->roadm-2 z-a",
-                  "units": "sci"
+                  "units": "sci",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "Q-factor (min)",
@@ -1118,7 +1122,8 @@
                   "label": "Span loss (max)",
                   "queryA": "LOSS roadm-2<->roadm-3 a-z",
                   "queryZ": "LOSS roadm-2<->roadm-3 z-a",
-                  "units": "dB"
+                  "units": "dB",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "OSNR (min)",
@@ -1130,7 +1135,8 @@
                   "label": "Pre-FEC BER (max)",
                   "queryA": "BER roadm-2<->roadm-3 a-z",
                   "queryZ": "BER roadm-2<->roadm-3 z-a",
-                  "units": "sci"
+                  "units": "sci",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "Q-factor (min)",
@@ -1292,7 +1298,8 @@
                   "label": "Span loss (max)",
                   "queryA": "LOSS roadm-3<->ila-2 a-z",
                   "queryZ": "LOSS roadm-3<->ila-2 z-a",
-                  "units": "dB"
+                  "units": "dB",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "OSNR (min)",
@@ -1304,7 +1311,8 @@
                   "label": "Pre-FEC BER (max)",
                   "queryA": "BER roadm-3<->ila-2 a-z",
                   "queryZ": "BER roadm-3<->ila-2 z-a",
-                  "units": "sci"
+                  "units": "sci",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "Q-factor (min)",
@@ -1466,7 +1474,8 @@
                   "label": "Span loss (max)",
                   "queryA": "LOSS ila-2<->roadm-4 a-z",
                   "queryZ": "LOSS ila-2<->roadm-4 z-a",
-                  "units": "dB"
+                  "units": "dB",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "OSNR (min)",
@@ -1478,7 +1487,8 @@
                   "label": "Pre-FEC BER (max)",
                   "queryA": "BER ila-2<->roadm-4 a-z",
                   "queryZ": "BER ila-2<->roadm-4 z-a",
-                  "units": "sci"
+                  "units": "sci",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "Q-factor (min)",
@@ -1640,7 +1650,8 @@
                   "label": "Span loss (max)",
                   "queryA": "LOSS roadm-4<->roadm-5 a-z",
                   "queryZ": "LOSS roadm-4<->roadm-5 z-a",
-                  "units": "dB"
+                  "units": "dB",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "OSNR (min)",
@@ -1652,7 +1663,8 @@
                   "label": "Pre-FEC BER (max)",
                   "queryA": "BER roadm-4<->roadm-5 a-z",
                   "queryZ": "BER roadm-4<->roadm-5 z-a",
-                  "units": "sci"
+                  "units": "sci",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "Q-factor (min)",
@@ -1814,7 +1826,8 @@
                   "label": "Span loss (max)",
                   "queryA": "LOSS roadm-5<->ila-3 a-z",
                   "queryZ": "LOSS roadm-5<->ila-3 z-a",
-                  "units": "dB"
+                  "units": "dB",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "OSNR (min)",
@@ -1826,7 +1839,8 @@
                   "label": "Pre-FEC BER (max)",
                   "queryA": "BER roadm-5<->ila-3 a-z",
                   "queryZ": "BER roadm-5<->ila-3 z-a",
-                  "units": "sci"
+                  "units": "sci",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "Q-factor (min)",
@@ -1988,7 +2002,8 @@
                   "label": "Span loss (max)",
                   "queryA": "LOSS ila-3<->roadm-6 a-z",
                   "queryZ": "LOSS ila-3<->roadm-6 z-a",
-                  "units": "dB"
+                  "units": "dB",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "OSNR (min)",
@@ -2000,7 +2015,8 @@
                   "label": "Pre-FEC BER (max)",
                   "queryA": "BER ila-3<->roadm-6 a-z",
                   "queryZ": "BER ila-3<->roadm-6 z-a",
-                  "units": "sci"
+                  "units": "sci",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "Q-factor (min)",
@@ -2162,7 +2178,8 @@
                   "label": "Span loss (max)",
                   "queryA": "LOSS roadm-6<->roadm-1 a-z",
                   "queryZ": "LOSS roadm-6<->roadm-1 z-a",
-                  "units": "dB"
+                  "units": "dB",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "OSNR (min)",
@@ -2174,7 +2191,8 @@
                   "label": "Pre-FEC BER (max)",
                   "queryA": "BER roadm-6<->roadm-1 a-z",
                   "queryZ": "BER roadm-6<->roadm-1 z-a",
-                  "units": "sci"
+                  "units": "sci",
+                  "valueMappingMode": "max"
                 },
                 {
                   "label": "Q-factor (min)",

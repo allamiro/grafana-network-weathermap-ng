@@ -328,9 +328,9 @@ Each link is one span, the fiber pair between two amplifier sites (a ROADM or an
 1. Use the **Optical** icons: `optical/roadm` for the add/drop sites and `optical/amplifier` for the in-line amplifier (ILA) huts. See the [Icon Reference](../icons.md).
 2. Point every span the same way round the ring (**A** sends to **Z**). Bind **A Side Query** to the per-channel receive power at **Z** (the light A sent) and **Z Side Query** to the receive power at **A**. Name the sides after where the light is read: **Direction Label** = `Rx at ILA-1` on A and `Rx at ROADM-1` on Z. Bandwidth isn't used; leave it at `0`.
 3. **Signed Values** = on, **Default Link Units** = `dBm`, **Link Value Decimal Places** = `1`, and **Color Scale Mode = Absolute Value** with thresholds for an amplifier's input: below `-25 dBm` red (out of OSNR margin), `-25` to `-22 dBm` orange (low margin), `-22` to `-8 dBm` green, `-8 dBm` and above purple (preamplifier overload). See [use case 14](#14-optical-level-maps-dbm) for how signed values and the thresholds behave.
-4. **Value Display Mode** = `Min`. Each span then shows the lowest receive power it had in the window, not the last sample, so a span that sagged for a minute an hour ago is still orange when you look. The mode applies to every series on the panel, status included: a span that lost its light at any time in the window reads **DOWN** until the event leaves the window. Turn on the **Timeline Slider** to scrub to the moment it happened.
+4. **Value Display Mode** = `Min`. Each span then shows the lowest receive power it had in the window, not the last sample, so a span that sagged for a minute an hour ago is still orange when you look. The mode applies to every series on the panel that has no mode of its own, status included: a span that lost its light at any time in the window reads **DOWN** until the event leaves the window. Turn on the **Timeline Slider** to scrub to the moment it happened.
 5. Give each span a **Status Query** on the line system's loss-of-signal state (`1` = light on both fibers, `0` = LOS). With **Enable Traffic Animation** on, a span in LOS reads **DOWN** with ✕ badges, which is not the same as **n/a** (no reading collected). The ✕ badges are hidden in edit mode and when the viewer's system asks for reduced motion; **DOWN** still shows. The spans have no bandwidth, so no dots move; turn **Show Animation Legend** off, since there is no traffic for it to explain.
-6. Add four **Tooltip Extra Metrics** per span, one series per direction: span loss (Tx at A minus Rx at Z, **Units** = `dB`), OSNR (`dB`), pre-FEC BER (`sci`, scientific notation, so it reads `1.6e-3`) and Q-factor (`dB`). For span loss and BER the worst is the highest value, but **Value Display Mode = Min** would give the lowest. The better fix is to set those two metrics' own **Metric N Value Display Mode** to `Max` in the link editor, and label them that way, e.g. *Span loss (max)*; they then use plain range queries and follow the timeline. The demo uses the older workaround below: instant queries that take the worst over the range themselves (`max_over_time` for loss and BER, `min_over_time` for OSNR and Q). An instant query returns one value for the whole window, so these readings stay the same while you scrub the timeline.
+6. Add four **Tooltip Extra Metrics** per span, one series per direction: span loss (Tx at A minus Rx at Z, **Units** = `dB`), OSNR (`dB`), pre-FEC BER (`sci`, scientific notation, so it reads `1.6e-3`) and Q-factor (`dB`). For OSNR and Q the worst is the lowest value, which the panel's **Value Display Mode = Min** already gives. For span loss and BER the worst is the highest, so set those two metrics' own **Metric N Value Display Mode** to `Max` in the link editor, and label them that way, e.g. *Span loss (max)*. All four are plain range queries, so they follow the timeline when you scrub it. A range query is sampled once per panel step, so a peak shorter than one step can be missed; if you need the exact worst value in the window, use an instant `max_over_time(…[$__range])` query instead, which doesn't follow the timeline.
 7. Hover a span: the mini graph under the tooltip plots both directions' receive power over the window. Launch power is held constant, so a falling line is the span loss rising, and its slope tells you how long until it crosses the red threshold.
 
 The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
@@ -339,10 +339,10 @@ The Prometheus queries, each with its **Legend** so the link fields can pick the
 |---|---|---|
 | `wm_dwdm_rx_dbm` | `RX {{span}} {{direction}}` | A/Z Side Query |
 | `wm_dwdm_span_status` | `LOS {{span}}` | Status Query |
-| `max_over_time(wm_dwdm_span_loss_db[$__range])` (instant) | `LOSS {{span}} {{direction}}` | Tooltip: Span loss (max) |
-| `min_over_time(wm_dwdm_osnr_db[$__range])` (instant) | `OSNR {{span}} {{direction}}` | Tooltip: OSNR (min) |
-| `max_over_time(wm_dwdm_prefec_ber[$__range])` (instant) | `BER {{span}} {{direction}}` | Tooltip: Pre-FEC BER (max) |
-| `min_over_time(wm_dwdm_q_db[$__range])` (instant) | `Q {{span}} {{direction}}` | Tooltip: Q-factor (min) |
+| `wm_dwdm_span_loss_db` | `LOSS {{span}} {{direction}}` | Tooltip: Span loss (max), metric mode Max |
+| `wm_dwdm_osnr_db` | `OSNR {{span}} {{direction}}` | Tooltip: OSNR (min) |
+| `wm_dwdm_prefec_ber` | `BER {{span}} {{direction}}` | Tooltip: Pre-FEC BER (max), metric mode Max |
+| `wm_dwdm_q_db` | `Q {{span}} {{direction}}` | Tooltip: Q-factor (min) |
 
 In production the span loss is usually a recording rule over the line system's own Tx and Rx readings, e.g. `wm_dwdm_tx_dbm - on(span, direction) wm_dwdm_rx_dbm`, and loss of signal comes from the amplifier's LOS alarm.
 
@@ -350,6 +350,44 @@ In production the span loss is usually a recording rule over the line system's o
 
 - ROADM-2 → ROADM-3 degrades in one fiber only, as a bend or a dirty connector would, compressed from weeks into 50 minutes. Its loss climbs from 17.5 to 28 dB, the receive power at ROADM-3 falls from about `-15` to `-25.5 dBm` (green, then orange, then red), OSNR drops to about 17.5 dB and BER rises past `1e-2`. Then the fiber is repaired and the span returns to normal.
 - At minute 20, ROADM-6 ↔ ROADM-1 is cut for 3 minutes. Both receivers read their `-40 dBm` floor and the span reads **DOWN** with ✕ badges, not `-40 dBm` and not **n/a**. Its loss, OSNR, BER and Q series stop, because without light there is nothing to measure, so the tooltip keeps the worst values from before the cut and the graph drops to the floor.
+
+---
+
+## 17. Data-center and campus optics (SFP DOM)
+
+**Goal:** one map of the switch-to-switch fiber in a data center and across a campus, colored by how much light each receiver has to spare. It shows which links are running out of margin, which one has lost its light, and each transceiver's own readings: receive and transmit power, laser bias and temperature.
+
+![SFP DOM demo](../img/use-cases/wm-sfp-dom.png)
+
+Every SFP, SFP+ and QSFP optic with digital optical monitoring (DOM, SFF-8472) reports these readings, and also carries its own alarm and warning thresholds. Switches expose both, over SNMP (vendor MIBs such as Cisco's `CISCO-ENTITY-SENSOR-MIB` or Juniper's `JUNIPER-DOM-MIB`; the standard `ENTITY-SENSOR-MIB` carries the readings but no thresholds), gNMI/OpenConfig (`/components/component/transceiver`) or the CLI (`show interfaces transceiver detail`). The thresholds differ by optic: a 10GBASE-SR receiver is in trouble at `-11 dBm`, a 10GBASE-ZR receiver is fine at `-20 dBm`. So color each receiver by its **margin**, the receive power minus the optic's own low-warning threshold, and one color scale fits every optic on the map.
+
+1. Point every link from the core out (**A** = the core switch). Each side is one transceiver: bind **A Side Query** to the margin at the **Z** end (the light A sent) and **Z Side Query** to the margin at the **A** end. Name the sides after the transceiver: **Direction Label** = `at LEAF-1` on A and `at CORE-1` on Z. Bandwidth isn't used; leave it at `0`.
+2. **Signed Values** = on, **Default Link Units** = `dB`, **Link Value Decimal Places** = `1`, and **Color Scale Mode = Absolute Value** with thresholds on the margin: below `0 dB` red (under the optic's rated sensitivity: DOM warning, errors likely), `0` to `3 dB` orange (no room for one more dirty connector or patch panel), `3 dB` and above green. Rename the legend title (e.g. *Rx margin*). The low-warning threshold is usually the optic's rated receiver sensitivity (`-11.1 dBm` for 10GBASE-SR, `-14.4` for LR, `-15.8` for ER, about `-24` for ZR).
+3. **Value Display Mode** = `Min`, so each receiver shows the least margin it had in the window, and the **Timeline Slider** to scrub back to when it happened (see [use case 16](#16-dwdm-transport-ring-span-loss-osnr-los)).
+4. Give each link a **Status Query** that compares the receive power at both ends with each optic's DOM **low-alarm** threshold: `1` while both are above it, `0` once either falls below. Loss of signal (the receiver reads its `-40 dBm` floor) is the extreme case. With **Enable Traffic Animation** on, the link then reads **DOWN**, dashed, with ✕ badges. A margin below `0 dB` is a warning; below the alarm threshold the link is down. Turn **Show Animation Legend** off, since there is no traffic for it to explain.
+5. Add **Tooltip Extra Metrics**, one series per transceiver: **Rx power (min)** and **Tx power (min)** (`dBm`), the DOM **Rx low warning** and **Rx low alarm** thresholds (`dBm`), **Laser bias (max)** (`mamp`, *Milliampere*) and **Temperature (max)** (`celsius`). For bias and temperature the worst is the highest value, so, as for span loss in use case 16, set their **Metric N Value Display Mode** to `Max`.
+6. A link without DOM, such as a passive copper DAC, has no readings: it shows **n/a** in the plain link color. Leave its **Status Query** empty, since no reading is not a fault. A **Status Query** whose series is missing reads **DOWN**.
+
+The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_sfp_rx_dbm - wm_sfp_rx_low_warn_dbm` | `MARGIN {{link}} {{device}}` | A/Z Side Query |
+| `min by (link) (wm_sfp_rx_dbm > bool wm_sfp_rx_low_alarm_dbm)` | `DOM {{link}}` | Status Query |
+| `wm_sfp_rx_dbm` | `RX {{link}} {{device}}` | Tooltip: Rx power (min) |
+| `wm_sfp_rx_low_warn_dbm` | `WARN {{link}} {{device}}` | Tooltip: Rx low warning (DOM) |
+| `wm_sfp_rx_low_alarm_dbm` | `ALARM {{link}} {{device}}` | Tooltip: Rx low alarm (DOM) |
+| `wm_sfp_tx_dbm` | `TX {{link}} {{device}}` | Tooltip: Tx power (min) |
+| `wm_sfp_bias_ma` | `BIAS {{link}} {{device}}` | Tooltip: Laser bias (max), metric mode Max |
+| `wm_sfp_temp_c` | `TEMP {{link}} {{device}}` | Tooltip: Temperature (max), metric mode Max |
+
+Each threshold series carries the same labels as the reading it belongs to, so the subtraction and the `> bool` comparison match them one to one. `> bool` returns `1` or `0` instead of dropping the series, and `min by (link)` takes the worse of the two ends. With other exporters, rename the metrics and labels: the SNMP exporter's `entSensorValue` and `entSensorThresholdValue` from `CISCO-ENTITY-SENSOR-MIB`, for instance, after a recording rule that joins them by sensor (`entPhysicalIndex`).
+
+**Demo:** *SFP DOM Demo — DC and campus optics (Rx margin, DOM alarms, LOS)*. Two core switches uplink three leaves over 10GBASE-SR multimode fiber, and reach a campus building over 10GBASE-LR (6 km), a second building over 10GBASE-ER (38 km) and the DR site over 10GBASE-ZR (72 km). Most receivers have 6 to 10 dB of margin. CORE-1 to LEAF-3 runs through old patch cords and keeps only about 2.3 dB (orange). The LEAF-1/LEAF-2 MLAG peer link is a copper DAC and reads **n/a**. Every hour:
+
+- A contaminated connector at BLDG-B adds up to 8.2 dB of loss over 45 minutes. The ER receiver there falls from about `-9.3` to `-17.5 dBm`, its margin from `6.5` to about `-1.7 dB` (green, orange, then red), but it stays above its `-19.8 dBm` alarm threshold, so the link stays up. Then the connector is cleaned.
+- At minute 40, the CORE-2 to LEAF-3 fiber is pulled during patch-panel work for 2 minutes. Both receivers read their `-40 dBm` floor, below the `-15.1 dBm` alarm threshold, and the link reads **DOWN**.
+- A fan fails in LEAF-2's rack. Its optics warm from about 38 to 72 °C over 40 minutes, past the usual 70 °C warning. Their laser bias climbs from about 7 to 10.5 mA to hold the output power, and the transmit power still sags about 0.7 dB. Hover a LEAF-2 uplink to see it. Then the fan is replaced and they cool down.
 
 ---
 

@@ -89,17 +89,20 @@ const links = L.map(([a, z]) => {
   delete l.sides.Z.portLabel;
   l.units = 'dBm';
   l.stroke = 5;
-  // The worst of each reading over the window (instant queries, see below).
+  // The worst of each reading over the window: the panel's Value Display
+  // Mode (Min) for OSNR and Q, and a per-metric Max for span loss and BER,
+  // whose worst is the highest reading.
   l.tooltipMetrics = [
-    ['Span loss (max)', 'LOSS', 'dB'],
+    ['Span loss (max)', 'LOSS', 'dB', 'max'],
     ['OSNR (min)', 'OSNR', 'dB'],
-    ['Pre-FEC BER (max)', 'BER', 'sci'],
+    ['Pre-FEC BER (max)', 'BER', 'sci', 'max'],
     ['Q-factor (min)', 'Q', 'dB'],
-  ].map(([label, key, units]) => ({
+  ].map(([label, key, units, mode]) => ({
     label,
     queryA: `${key} ${span} a-z`,
     queryZ: `${key} ${span} z-a`,
     units,
+    ...(mode ? { valueMappingMode: mode } : {}),
   }));
   l.statusQuery = `LOS ${span}`;
   l.statusDownColor = '#F2495C';
@@ -118,18 +121,16 @@ panel.title = 'DWDM ring: receive power per span (dBm), worst over the window';
 panel.gridPos = { h: 26, w: 24, x: 0, y: 0 };
 const range = { instant: false, range: true };
 // Value Display Mode = Min (below) takes the lowest receive power of each fiber,
-// and the lowest status, so a span that lost its light reads DOWN until the
-// event leaves the window. For the tooltip readings the worst is the highest
-// loss and BER but the lowest OSNR and Q, so they are instant queries that
-// take that worst over the whole range themselves.
-const instant = { instant: true, range: false };
+// the lowest OSNR and Q, and the lowest status, so a span that lost its light
+// reads DOWN until the event leaves the window. Span loss and BER override it
+// with Max in their tooltip metrics.
 panel.targets = [
   { expr: 'wm_dwdm_rx_dbm', legendFormat: 'RX {{span}} {{direction}}', ...range },
   { expr: 'wm_dwdm_span_status', legendFormat: 'LOS {{span}}', ...range },
-  { expr: 'max_over_time(wm_dwdm_span_loss_db[$__range])', legendFormat: 'LOSS {{span}} {{direction}}', ...instant },
-  { expr: 'min_over_time(wm_dwdm_osnr_db[$__range])', legendFormat: 'OSNR {{span}} {{direction}}', ...instant },
-  { expr: 'max_over_time(wm_dwdm_prefec_ber[$__range])', legendFormat: 'BER {{span}} {{direction}}', ...instant },
-  { expr: 'min_over_time(wm_dwdm_q_db[$__range])', legendFormat: 'Q {{span}} {{direction}}', ...instant },
+  { expr: 'wm_dwdm_span_loss_db', legendFormat: 'LOSS {{span}} {{direction}}', ...range },
+  { expr: 'wm_dwdm_osnr_db', legendFormat: 'OSNR {{span}} {{direction}}', ...range },
+  { expr: 'wm_dwdm_prefec_ber', legendFormat: 'BER {{span}} {{direction}}', ...range },
+  { expr: 'wm_dwdm_q_db', legendFormat: 'Q {{span}} {{direction}}', ...range },
 ].map((t, i) => ({
   ...panelT.targets[0],
   refId: String.fromCharCode(65 + i),

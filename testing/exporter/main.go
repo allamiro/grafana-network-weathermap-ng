@@ -347,6 +347,7 @@ func main() {
 			simulateBGP(i, now)
 			simulatePON(p, i, now)
 			simulateDWDM(p, i, now)
+			simulateSFP(p, i, now)
 
 			i++
 			time.Sleep(updateDelay)
