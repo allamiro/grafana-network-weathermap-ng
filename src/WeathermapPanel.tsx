@@ -87,6 +87,7 @@ import {
   Box,
 } from 'utils';
 import MapNode from './components/MapNode';
+import { EditPanelButton } from './components/EditPanelButton';
 import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
 import ColorScale from 'components/ColorScale';
 import { LinkTooltipGraph } from './components/LinkTooltipGraph';
@@ -3569,10 +3570,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     );
   } else {
     // A panel with no map saved yet (added by API or provisioning, or saved
-    // before the editor opened): say what to do instead of showing nothing.
+    // before the editor opened): say what to do instead of showing nothing,
+    // and give someone who can edit the dashboard a way to do it. A viewer
+    // keeps the plain message; in the panel editor the editor is already open.
     return (
       <div data-testid="weathermap-empty" className={styles.empty}>
-        No map yet. Edit the panel to add nodes and links.
+        <span>No map yet. Edit the panel to add nodes and links.</span>
+        {!isEditMode && <EditPanelButton panelId={props.id} dashboardUid={interpolate('${__dashboard.uid}')} />}
       </div>
     );
   }
@@ -3617,6 +3621,8 @@ const getStyles = (theme: GrafanaTheme2) => {
     // Styled like Grafana's own panel message (PanelDataErrorView).
     empty: css`
       display: flex;
+      flex-direction: column;
+      gap: ${theme.spacing(1)};
       align-items: center;
       justify-content: center;
       height: 100%;

@@ -7,8 +7,8 @@ import {
   PanelProps,
   toDataFrame,
 } from '@grafana/data';
-import { locationService } from '@grafana/runtime';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { BackendSrv, config, locationService, setBackendSrv } from '@grafana/runtime';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { WeathermapPanel } from 'WeathermapPanel';
 import { SimpleOptions } from 'types';
 import { handleVersionedStateUpdates } from 'utils';
@@ -2015,5 +2015,185 @@ describe('a panel with no map yet', () => {
     render(<WeathermapPanel {...mPanelProps} options={{ weathermap }} onOptionsChange={jest.fn()} />);
     expect(screen.queryByText(message)).toBeNull();
     expect(screen.getAllByTestId('link').length).toBeGreaterThan(0);
+  });
+});
+
+// #550: the empty-state message named an action but gave no way to take it.
+// Someone who can edit the dashboard now gets an Edit panel button that opens
+// the panel editor; anyone else keeps the plain message. "Can edit" is the
+// dashboard's own answer (meta.canEdit, and editable), read once from the
+// dashboard API; the org role is only the fallback when that can't be read.
+describe('the empty state Edit panel button (#550)', () => {
+  const asUser = (user: Partial<typeof config.bootData.user>) => {
+    const saved = config.bootData.user;
+    config.bootData.user = { ...saved, ...user };
+    return () => {
+      config.bootData.user = saved;
+    };
+  };
+  const UID = 'wan-core';
+  // A saved dashboard: ${__dashboard.uid} resolves. Without replaceVariables
+  // (and no template service in tests) it stays unresolved, as on a
+  // dashboard that isn't saved yet.
+  const savedDashboard = { replaceVariables: (s: string) => s.split('${__dashboard.uid}').join(UID) };
+  const renderEmpty = (extra: Partial<PanelProps<SimpleOptions>> = {}) =>
+    render(<WeathermapPanel {...mPanelProps} {...extra} options={{} as SimpleOptions} />);
+  // Lets the dashboard request settle inside act().
+  const settle = () => act(async () => {});
+  const editButton = () => screen.queryByRole('button', { name: /Edit panel/ });
+
+  let get: jest.Mock;
+  const answer = (res: unknown) => {
+    get = jest.fn(() => Promise.resolve(res));
+    setBackendSrv({ get } as unknown as BackendSrv);
+  };
+  const fail = () => {
+    get = jest.fn(() => Promise.reject({ status: 500 }));
+    setBackendSrv({ get } as unknown as BackendSrv);
+  };
+  const dashboard = (canEdit: boolean, editable = true) => ({ dashboard: { uid: UID, editable }, meta: { canEdit } });
+
+  describe('on a dashboard not saved yet, by org role', () => {
+    beforeEach(() => fail());
+
+    test.each([
+      ['an org Admin', { orgRole: 'Admin', isGrafanaAdmin: false }],
+      ['an Editor', { orgRole: 'Editor', isGrafanaAdmin: false }],
+    ] as const)('%s gets it, and it opens this panel in the editor', (_, user) => {
+      const restore = asUser(user as Partial<typeof config.bootData.user>);
+      const partial = jest.spyOn(locationService, 'partial').mockImplementation(() => undefined);
+      try {
+        renderEmpty();
+        fireEvent.click(screen.getByRole('button', { name: /Edit panel/ }));
+        expect(partial).toHaveBeenCalledWith({ editPanel: mPanelProps.id });
+        expect(get).not.toHaveBeenCalled();
+      } finally {
+        partial.mockRestore();
+        restore();
+      }
+    });
+
+    test.each([
+      ['a viewer', { orgRole: 'Viewer', isGrafanaAdmin: false }],
+      // A server admin is a Viewer in this org: Grafana won't let them edit it.
+      ['a Grafana server admin who is a Viewer in this org', { orgRole: 'Viewer', isGrafanaAdmin: true }],
+    ] as const)('%s keeps the plain message', (_, user) => {
+      const restore = asUser(user as Partial<typeof config.bootData.user>);
+      try {
+        renderEmpty();
+        expect(screen.getByTestId('weathermap-empty')).toHaveTextContent('No map yet.');
+        expect(editButton()).toBeNull();
+      } finally {
+        restore();
+      }
+    });
+  });
+
+  describe("on a saved dashboard, by the dashboard's own permissions", () => {
+    test('an Editor whose permission on this dashboard is View only gets no button', async () => {
+      const restore = asUser({ orgRole: 'Editor', isGrafanaAdmin: false } as Partial<typeof config.bootData.user>);
+      answer(dashboard(false));
+      try {
+        renderEmpty(savedDashboard);
+        await settle();
+        expect(get).toHaveBeenCalledWith(`/api/dashboards/uid/${UID}`, undefined, undefined, {
+          showErrorAlert: false,
+        });
+        expect(editButton()).toBeNull();
+      } finally {
+        restore();
+      }
+    });
+
+    test('an org Admin gets no button on a dashboard saved with editable: false', async () => {
+      const restore = asUser({ orgRole: 'Admin', isGrafanaAdmin: false } as Partial<typeof config.bootData.user>);
+      answer(dashboard(true, false));
+      try {
+        renderEmpty(savedDashboard);
+        await settle();
+        expect(editButton()).toBeNull();
+      } finally {
+        restore();
+      }
+    });
+
+    test('a Viewer granted Edit on this dashboard gets it', async () => {
+      const restore = asUser({ orgRole: 'Viewer', isGrafanaAdmin: false } as Partial<typeof config.bootData.user>);
+      answer(dashboard(true));
+      const partial = jest.spyOn(locationService, 'partial').mockImplementation(() => undefined);
+      try {
+        renderEmpty(savedDashboard);
+        fireEvent.click(await screen.findByRole('button', { name: /Edit panel/ }));
+        expect(partial).toHaveBeenCalledWith({ editPanel: mPanelProps.id });
+      } finally {
+        partial.mockRestore();
+        restore();
+      }
+    });
+
+    test('an Editor gets it once the dashboard says so, and not before', async () => {
+      const restore = asUser({ orgRole: 'Editor', isGrafanaAdmin: false } as Partial<typeof config.bootData.user>);
+      let reply: (res: unknown) => void = () => {};
+      get = jest.fn(() => new Promise((resolve) => (reply = resolve)));
+      setBackendSrv({ get } as unknown as BackendSrv);
+      try {
+        renderEmpty(savedDashboard);
+        // No button while the answer is pending, so it never shows and then goes.
+        expect(editButton()).toBeNull();
+        await act(async () => reply(dashboard(true)));
+        expect(editButton()).not.toBeNull();
+      } finally {
+        restore();
+      }
+    });
+
+    test('the dashboard is read once, not on every render', async () => {
+      const restore = asUser({ orgRole: 'Editor', isGrafanaAdmin: false } as Partial<typeof config.bootData.user>);
+      answer(dashboard(true));
+      try {
+        const { rerender } = renderEmpty(savedDashboard);
+        await settle();
+        for (const width of [500, 640, 720]) {
+          rerender(
+            <WeathermapPanel {...mPanelProps} {...savedDashboard} width={width} options={{} as SimpleOptions} />
+          );
+        }
+        await settle();
+        expect(get).toHaveBeenCalledTimes(1);
+        expect(editButton()).not.toBeNull();
+      } finally {
+        restore();
+      }
+    });
+
+    test.each([
+      ['an Editor gets it', 'Editor', true],
+      ['a Viewer keeps the plain message', 'Viewer', false],
+    ] as const)('when the request fails, the org role decides: %s', async (_, orgRole, shown) => {
+      const restore = asUser({ orgRole, isGrafanaAdmin: false } as Partial<typeof config.bootData.user>);
+      fail();
+      try {
+        renderEmpty(savedDashboard);
+        await settle();
+        expect(get).toHaveBeenCalledTimes(1);
+        expect(editButton() !== null).toBe(shown);
+      } finally {
+        restore();
+      }
+    });
+  });
+
+  test('in the panel editor, where the editor is already open, there is no button', async () => {
+    const restore = asUser({ orgRole: 'Admin', isGrafanaAdmin: false } as Partial<typeof config.bootData.user>);
+    answer(dashboard(true));
+    getSearchSpy = jest.spyOn(locationService, 'getSearch').mockReturnValue(new URLSearchParams('editPanel=1'));
+    try {
+      renderEmpty(savedDashboard);
+      await settle();
+      expect(editButton()).toBeNull();
+      expect(get).not.toHaveBeenCalled();
+    } finally {
+      restore();
+    }
   });
 });
