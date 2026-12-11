@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StandardEditorProps } from '@grafana/data';
 import { ColorForm } from './ColorForm';
 import { Weathermap } from 'types';
 import { getData, theme } from '../testData';
 import { deepFreeze } from '../test/deepFreeze';
 import { richMap, sweepEditor } from '../test/editorSweep';
+import { cancelDelete, confirmDelete } from '../test/confirmDelete';
 
 // The shared react-inlinesvg mock (.config/jest/mocks) drops every prop but
 // src, so the threshold trash <Icon onClick> cannot be clicked in jsdom. Keep
@@ -178,6 +179,49 @@ test('threshold color change delivers a new weathermap (#233)', async () => {
   expect(spy).toHaveBeenCalledTimes(1);
   expect(spy.mock.calls[0][0]).not.toBe(initial);
   expect(spy.mock.calls[0][0].scale[0].color).toBe('#F2495C');
+});
+
+// UX review: Clear All deleted the whole color scale on one click. It now
+// asks first, with the count, and Cancel deletes nothing.
+describe('Clear All scale values asks first', () => {
+  test('it names how many scale values go, and Cancel keeps them', async () => {
+    const initial = getData(theme);
+    initial.scale = [
+      { percent: 0, color: '#73BF69' },
+      { percent: 50, color: '#FADE2A' },
+      { percent: 80, color: '#F2495C' },
+    ];
+    const spy = jest.fn();
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Clear color scale')).toBeInTheDocument();
+    expect(within(dialog).getByText('Clear 3 scale values?')).toBeInTheDocument();
+    cancelDelete();
+    expect(spy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    await confirmDelete();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0].scale).toEqual([]);
+  });
+
+  test('after the delete, focus moves to Add Scale Value', async () => {
+    const initial = getData(theme);
+    initial.scale = [{ percent: 0, color: '#73BF69' }];
+    render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    await confirmDelete();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Add Scale Value/ })).toHaveFocus());
+  });
+
+  test('it has nothing to delete on an empty scale', () => {
+    const initial = getData(theme);
+    initial.scale = [];
+    render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
+    expect(screen.getByRole('button', { name: /Clear All/ })).toBeDisabled();
+  });
 });
 
 // Every control in the form, driven once against a deep-frozen value: none may

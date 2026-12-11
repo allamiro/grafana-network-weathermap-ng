@@ -29,6 +29,7 @@ import { Weathermap } from 'types';
 import { generateBasicLink, handleVersionedStateUpdates } from 'utils';
 import { getData, theme } from '../testData';
 import { deepFreeze } from './deepFreeze';
+import { confirmDelete } from './confirmDelete';
 
 type EditorProps = StandardEditorProps<Weathermap, { placeholder: string }>;
 type Delivery = { prev: Weathermap; next: Weathermap };
@@ -156,6 +157,13 @@ const waitForAll = async (selector: string) => {
 const drive = async ({ kind, el }: Control) => {
   switch (kind) {
     case 'button':
+      fireEvent.click(el);
+      // Delete buttons ask first in a ConfirmModal (portaled outside the
+      // form, so it is not one of the form's controls): confirm it.
+      if (document.querySelector('[role="dialog"]')) {
+        await confirmDelete();
+      }
+      return;
     case 'toggle':
     case 'radio':
       fireEvent.click(el);

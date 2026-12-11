@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DataFrame, FieldType, StandardEditorProps, toDataFrame } from '@grafana/data';
 import { NodeForm } from './NodeForm';
 import { Anchor, Weathermap } from 'types';
@@ -7,6 +7,7 @@ import { generateBasicLink, generateBasicNode } from 'utils';
 import { getData, theme } from '../testData';
 import { deepFreeze } from '../test/deepFreeze';
 import { openSections, pickOption, richMap, sweepEditor } from '../test/editorSweep';
+import { cancelDelete, confirmDelete } from '../test/confirmDelete';
 
 // Stateful harness: the editor only re-renders when onChange delivers a new
 // options object, which is exactly the behavior under test (#162).
@@ -413,11 +414,11 @@ test('the status query dropdown offers the frame-prefixed names the map binds (#
   expect(options).toEqual(['Prometheus value', 'ClickHouse value']);
 });
 
-// #390: Remove Node deletes the links attached to the node, and must release
+// #390: Delete Node deletes the links attached to the node, and must release
 // the anchor slots those links held on the nodes that survive, the same way
 // LinkForm's removeLink does. Links are spread across an anchor by numLinks,
 // so a stale count keeps the old spacing.
-describe('Remove Node releases anchor slots on the surviving nodes (#390)', () => {
+describe('Delete Node releases anchor slots on the surviving nodes (#390)', () => {
   // A, B and C with links A-B, A-C and B-C. generateBasicLink puts side A on
   // the Right anchor and side Z on the Left anchor.
   const triangle = () => {
@@ -436,7 +437,8 @@ describe('Remove Node releases anchor slots on the surviving nodes (#390)', () =
     const picker = screen.getAllByRole('combobox')[0];
     fireEvent.keyDown(picker, { key: 'ArrowDown' });
     fireEvent.click(await screen.findByText(label));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Node' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Node' }));
+    await confirmDelete();
   };
 
   const counts = (wm: Weathermap) =>
@@ -501,7 +503,7 @@ describe('Remove Node releases anchor slots on the surviving nodes (#390)', () =
   });
 });
 
-// Remove Node and Clear All rebuild both the node and the link lists. The
+// Delete Node and Clear All rebuild both the node and the link lists. The
 // harness freezes props.value, so a write into it throws, and the frozen
 // original must come out unchanged.
 describe('removing nodes', () => {
@@ -516,14 +518,15 @@ describe('removing nodes', () => {
   };
   const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
 
-  test('Remove Node deletes the node and only the links attached to it', async () => {
+  test('Delete Node deletes the node and only the links attached to it', async () => {
     const initial = threeNodeMap();
     const spy = jest.fn();
     render(<Harness initial={initial} onChangeSpy={spy} />);
     fireEvent.keyDown(screen.getAllByRole('combobox')[0], { key: 'ArrowDown' });
     fireEvent.click(await screen.findByText('Node A'));
 
-    fireEvent.click(screen.getByRole('button', { name: /Remove Node/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete Node/ }));
+    await confirmDelete();
 
     expect(spy).toHaveBeenCalledTimes(1);
     const updated = lastValue(spy);
@@ -535,12 +538,13 @@ describe('removing nodes', () => {
     expect(initial.links.map((l) => l.id)).toEqual(['nw-link-0', 'link-b-c', 'link-a-c']);
   });
 
-  test('Clear All removes every node and link', () => {
+  test('Clear All removes every node and link', async () => {
     const initial = threeNodeMap();
     const spy = jest.fn();
     render(<Harness initial={initial} onChangeSpy={spy} />);
 
     fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    await confirmDelete();
 
     expect(spy).toHaveBeenCalledTimes(1);
     const updated = lastValue(spy);
@@ -550,6 +554,157 @@ describe('removing nodes', () => {
     expect(updated.settings).toEqual(initial.settings);
     expect(initial.nodes).toHaveLength(3);
     expect(initial.links).toHaveLength(3);
+  });
+});
+
+// UX review: Clear All deleted every node and link, and Remove Node (now Delete Node) a node and
+// its links, on one click with nothing to say so. Both now ask first, saying
+// exactly what goes, and Cancel deletes nothing. A deleted node no longer
+// lingers in the node picker.
+describe('deleting nodes asks first', () => {
+  const threeNodeMap = () => {
+    const wm = getData(theme);
+    const [a, b] = wm.nodes;
+    const c = generateBasicNode('Node C', [300, 450], theme);
+    wm.nodes.push(c);
+    wm.links.push({ ...generateBasicLink([b, c]), id: 'link-b-c' }, { ...generateBasicLink([a, c]), id: 'link-a-c' });
+    return wm;
+  };
+  const selectNode = async (label: string) => {
+    fireEvent.keyDown(screen.getAllByRole('combobox')[0], { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByText(label));
+  };
+
+  test('Clear All names the node and link counts, and Cancel keeps everything', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={threeNodeMap()} onChangeSpy={spy} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Clear all nodes')).toBeInTheDocument();
+    expect(within(dialog).getByText('Clear 3 nodes and 3 links?')).toBeInTheDocument();
+    cancelDelete();
+    expect(spy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    await confirmDelete();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0].nodes).toEqual([]);
+  });
+
+  test('Clear All on a map with nodes but no links counts only the nodes', () => {
+    const wm = getData(theme);
+    wm.links = [];
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    expect(within(screen.getByRole('dialog')).getByText('Clear 2 nodes?')).toBeInTheDocument();
+  });
+
+  test('Clear All has nothing to delete on an empty map', () => {
+    const wm = getData(theme);
+    wm.nodes = [];
+    wm.links = [];
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} />);
+    expect(screen.getByRole('button', { name: /Clear All/ })).toBeDisabled();
+  });
+
+  test('Delete Node names the node and how many links go with it, and Cancel keeps them', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={threeNodeMap()} onChangeSpy={spy} />);
+    await selectNode('Node A');
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete Node/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Delete node')).toBeInTheDocument();
+    expect(within(dialog).getByText('Delete Node A and its 2 links?')).toBeInTheDocument();
+    cancelDelete();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  test('Delete Node on a node without links names only the node', async () => {
+    const wm = threeNodeMap();
+    wm.links = [];
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} />);
+    await selectNode('Node C');
+    fireEvent.click(screen.getByRole('button', { name: /Delete Node/ }));
+    expect(within(screen.getByRole('dialog')).getByText('Delete Node C?')).toBeInTheDocument();
+  });
+
+  test.each([
+    ['Delete Node', /Delete Node/],
+    ['Clear All', /Clear All/],
+  ])('after %s the node picker no longer shows the deleted node (#552)', async (_, button) => {
+    render(<Harness initial={threeNodeMap()} onChangeSpy={jest.fn()} />);
+    await selectNode('Node A');
+    expect(screen.getByText('Node A')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    await confirmDelete();
+
+    expect(screen.queryByText('Node A')).not.toBeInTheDocument();
+    expect(screen.getByText('Select a node')).toBeInTheDocument();
+  });
+
+  // The map can lose a node without the node editor, as when a VIA is removed
+  // by right-clicking it on the map. The picker follows the map.
+  test('a node removed outside the node editor leaves the picker too', async () => {
+    const wm = threeNodeMap();
+    const props = (value: Weathermap) =>
+      ({
+        value,
+        onChange: jest.fn(),
+        context: { data: [] },
+        item: { settings: { placeholder: '' } },
+      }) as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
+    const { rerender } = render(<NodeForm {...props(wm)} />);
+    await selectNode('Node A');
+    expect(screen.getByText('Node A')).toBeInTheDocument();
+
+    rerender(<NodeForm {...props({ ...wm, nodes: wm.nodes.filter((n) => n.label !== 'Node A'), links: [] })} />);
+
+    expect(screen.queryByText('Node A')).not.toBeInTheDocument();
+    expect(screen.getByText('Select a node')).toBeInTheDocument();
+  });
+});
+
+// UX review: when a confirm dialog closed, focus fell to the page body. It
+// returns to the button that opened the dialog after Cancel or Escape, and
+// moves to Add Node after a delete (the button is then disabled or gone).
+describe('focus after a delete dialog', () => {
+  const selectNode = async (label: string) => {
+    fireEvent.keyDown(screen.getAllByRole('combobox')[0], { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByText(label));
+  };
+
+  test('Cancel returns focus to Clear All', async () => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    cancelDelete();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Clear All/ })).toHaveFocus());
+  });
+
+  test('Escape returns focus to Delete Node and keeps the node', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} />);
+    await selectNode('Node A');
+    fireEvent.click(screen.getByRole('button', { name: /Delete Node/ }));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(spy).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Delete Node/ })).toHaveFocus());
+  });
+
+  test.each([
+    ['Clear All', /Clear All/, false],
+    ['Delete Node', /Delete Node/, true],
+  ])('after %s, focus moves to Add Node', async (_, button, select) => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} />);
+    if (select) {
+      await selectNode('Node A');
+    }
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    await confirmDelete();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Add Node/ })).toHaveFocus());
   });
 });
 

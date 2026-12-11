@@ -3,13 +3,14 @@
 // and selecting an option must store the frame's full display name (the
 // stored value is what the panel matches series by).
 import React, { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StandardEditorProps, toDataFrame } from '@grafana/data';
 import { LinkForm } from './LinkForm';
 import { Anchor, Weathermap } from 'types';
 import { getData, theme } from '../testData';
 import { deepFreeze } from '../test/deepFreeze';
 import { openSections, pickOption, richMap, sweepEditor } from '../test/editorSweep';
+import { cancelDelete, confirmDelete } from '../test/confirmDelete';
 
 const promFrame = (refId: string, displayName: string, fieldName = 'Value') =>
   toDataFrame({
@@ -116,7 +117,7 @@ test('short custom legends appear verbatim in the dropdown', async () => {
 describe('link anchor accounting (#202)', () => {
   const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
 
-  test('removing_self_link_restores_anchor_counts', () => {
+  test('removing_self_link_restores_anchor_counts', async () => {
     const initial = getData(theme);
     const before = initial.nodes[0].anchors[Anchor.Center].numLinks;
     const spy = jest.fn();
@@ -126,7 +127,8 @@ describe('link anchor accounting (#202)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
     expect(lastValue(spy).nodes[0].anchors[Anchor.Center].numLinks).toBe(before + 2);
 
-    fireEvent.click(screen.getByRole('button', { name: /Remove Link/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
     expect(lastValue(spy).nodes[0].anchors[Anchor.Center].numLinks).toBe(before);
   });
 
@@ -147,7 +149,8 @@ describe('link anchor accounting (#202)', () => {
     openSelectShowing('Select a link');
     fireEvent.click(await screen.findByText('Node A <> Node A'));
 
-    fireEvent.click(screen.getByRole('button', { name: /Remove Link/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
     const updated = lastValue(spy);
     expect(updated.links).toHaveLength(0);
     expect(updated.nodes[0].anchors[Anchor.Center].numLinks).toBe(0);
@@ -168,7 +171,8 @@ describe('link anchor accounting (#202)', () => {
     render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
     await selectFirstLink();
 
-    fireEvent.click(screen.getByRole('button', { name: /Remove Link/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
     const updated = lastValue(spy);
     expect(updated.nodes.find((n) => n.id === idA)!.anchors[anchorA].numLinks).toBe(beforeA - 1);
     expect(updated.nodes.find((n) => n.id === idZ)!.anchors[anchorZ].numLinks).toBe(beforeZ - 1);
@@ -336,7 +340,8 @@ describe('partial saved links (#392)', () => {
     render(<Harness initial={withPartialLinks()} onChangeSpy={spy} frames={[]} />);
     openSelectShowing('Select a link');
     fireEvent.click(await screen.findByText('Node A <> undefined'));
-    fireEvent.click(screen.getByRole('button', { name: /Remove Link/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
 
     const next: Weathermap = spy.mock.calls[spy.mock.calls.length - 1][0];
     expect(next.links.map((l) => l.id)).toEqual([getData(theme).links[0].id, 'no-endpoints']);
@@ -399,9 +404,165 @@ describe('partial saved links (#392)', () => {
     render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
     openSelectShowing('Select a link');
     fireEvent.click(await screen.findByText('Node B <> Node A'));
-    fireEvent.click(screen.getByRole('button', { name: /Remove Link/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
 
     expect(lastValue(spy).links.map((l) => l.id)).toEqual([initial.links[0].id]);
+  });
+});
+
+// UX review: with fewer than two nodes Add Link threw (with none) or made a
+// self-link (with one), and nothing on screen said why. It now waits for two
+// nodes and says so.
+describe('Add Link needs two nodes', () => {
+  test.each([0, 1])('with %i nodes it is disabled, explains why, and adds nothing', async (count) => {
+    const wm = getData(theme);
+    wm.nodes = wm.nodes.slice(0, count);
+    wm.links = [];
+    const spy = jest.fn();
+    const errors: unknown[] = [];
+    const onError = (e: ErrorEvent) => {
+      errors.push(e.error);
+      e.preventDefault();
+    };
+    window.addEventListener('error', onError);
+    try {
+      render(<Harness initial={wm} onChangeSpy={spy} frames={[]} />);
+      const add = screen.getByRole('button', { name: /Add Link/ });
+      expect(add).toBeDisabled();
+
+      fireEvent.click(add);
+      expect(spy).not.toHaveBeenCalled();
+      expect(errors).toEqual([]);
+
+      // A disabled button gets no hover or focus on any Grafana version, so
+      // the reason is on a focusable wrapper around it.
+      const reason = screen.getByTestId('nwm-add-link-disabled');
+      expect(reason).toContainElement(add);
+      expect(reason).toHaveAttribute('tabindex', '0');
+      fireEvent.mouseEnter(reason);
+      expect(await screen.findByText('A link needs two nodes')).toBeInTheDocument();
+    } finally {
+      window.removeEventListener('error', onError);
+    }
+  });
+
+  test('with two nodes it adds a link (control)', () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={[]} />);
+    const add = screen.getByRole('button', { name: /Add Link/ });
+    expect(add).toBeEnabled();
+    expect(screen.queryByTestId('nwm-add-link-disabled')).toBeNull();
+    fireEvent.click(add);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0].links).toHaveLength(2);
+  });
+});
+
+// UX review: Clear All deleted every link on one click. It now asks first,
+// with the count, and Cancel deletes nothing. A deleted link no longer
+// lingers in the link picker.
+describe('Clear All links asks first', () => {
+  const twoLinks = () => {
+    const wm = getData(theme);
+    wm.links.push({ ...wm.links[0], id: 'second-link' });
+    return wm;
+  };
+
+  test('it names how many links go, and Cancel keeps them', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={twoLinks()} onChangeSpy={spy} frames={[]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Clear all links')).toBeInTheDocument();
+    expect(within(dialog).getByText('Clear 2 links?')).toBeInTheDocument();
+    cancelDelete();
+    expect(spy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    await confirmDelete();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0].links).toEqual([]);
+  });
+
+  test('it has nothing to delete without links', () => {
+    const wm = getData(theme);
+    wm.links = [];
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={[]} />);
+    expect(screen.getByRole('button', { name: /Clear All/ })).toBeDisabled();
+  });
+
+  test('afterwards the link picker no longer shows the deleted link', async () => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} frames={[]} />);
+    await selectFirstLink();
+    expect(screen.getByText('Node A <> Node B')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    await confirmDelete();
+
+    expect(screen.queryByText('Node A <> Node B')).not.toBeInTheDocument();
+    expect(screen.getByText('Select a link')).toBeInTheDocument();
+  });
+});
+
+// UX review: Remove Link deleted the link at once from a full-size red button
+// right above Add Link. It is now a small outlined Delete Link that asks first.
+// Focus returns to the button after Cancel or Escape, and moves to Add Link
+// after the delete.
+describe('Delete Link', () => {
+  test('names the link, and Cancel keeps it', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={[]} />);
+    await selectFirstLink();
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Delete link')).toBeInTheDocument();
+    expect(within(dialog).getByText('Delete the link Node A <> Node B?')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    cancelDelete();
+    expect(spy).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Delete Link/ })).toHaveFocus());
+  });
+
+  test('Escape keeps the link and returns focus to Delete Link', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={[]} />);
+    await selectFirstLink();
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(spy).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Delete Link/ })).toHaveFocus());
+  });
+
+  test('after the delete, focus moves to Add Link', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={[]} />);
+    await selectFirstLink();
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
+    expect(spy.mock.calls[0][0].links).toEqual([]);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Add Link/ })).toHaveFocus());
+  });
+
+  // #552: the picker kept showing a deleted item's name.
+  test('afterwards the link picker no longer shows the deleted link (#552)', async () => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} frames={[]} />);
+    await selectFirstLink();
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
+    expect(screen.queryByText('Node A <> Node B')).not.toBeInTheDocument();
+    expect(screen.getByText('Select a link')).toBeInTheDocument();
+  });
+
+  test('after Clear All links, focus moves to Add Link', async () => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} frames={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Clear all' })).toBeInTheDocument();
+    await confirmDelete();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Add Link/ })).toHaveFocus());
   });
 });
 

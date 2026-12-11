@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { css } from '@emotion/css';
 import { Button, Input, ColorPicker, Icon, useStyles2, RadioButtonGroup, UnitPicker } from '@grafana/ui';
 import { GrafanaTheme2, SelectableValue, StandardEditorProps } from '@grafana/data';
 import { finiteOrFallback } from 'utils';
 import { Weathermap } from 'types';
+import { ConfirmDeleteButton, countOf } from './ConfirmDeleteButton';
 
 interface Settings {
   placeholder: string;
@@ -13,6 +14,8 @@ interface Props extends StandardEditorProps<Weathermap, Settings> {}
 
 export const ColorForm = (props: Props) => {
   const styles = useStyles2(getStyles);
+  // Where focus goes after the scale is cleared.
+  const addValueButton = useRef<HTMLButtonElement>(null);
 
   const { value, onChange } = props;
 
@@ -165,12 +168,32 @@ export const ColorForm = (props: Props) => {
         />
       ))}
 
-      <Button variant="secondary" icon="plus" size="md" onClick={addNewValue} className={styles.addNew}>
+      <Button
+        ref={addValueButton}
+        variant="secondary"
+        icon="plus"
+        size="md"
+        onClick={addNewValue}
+        className={styles.addNew}
+      >
         Add Scale Value
       </Button>
-      <Button variant="secondary" icon="trash-alt" size="md" onClick={clearValues} className={styles.clearAll}>
-        Clear All
-      </Button>
+      {/* Away from Add, and it asks first. */}
+      <div className={styles.clearAllRow}>
+        <ConfirmDeleteButton
+          fill="outline"
+          icon="trash-alt"
+          size="sm"
+          disabled={value.scale.length === 0}
+          title="Clear color scale"
+          body={`Clear ${countOf(value.scale.length, 'scale value')}?`}
+          confirmText="Clear all"
+          onConfirm={clearValues}
+          focusAfterDelete={addValueButton}
+        >
+          Clear All
+        </ConfirmDeleteButton>
+      </div>
     </React.Fragment>
   );
 };
@@ -181,16 +204,14 @@ const getStyles = (theme: GrafanaTheme2) => {
       margin: 0px 0px;
     `,
     addNew: css`
-      width: calc(50% - 10px);
+      width: 100%;
       justify-content: center;
-      margin: 10px 0px;
-      margin-right: 5px;
+      margin: ${theme.spacing(1.25)} 0 0;
     `,
-    clearAll: css`
-      width: calc(50% - 10px);
-      justify-content: center;
-      margin: 10px 0px;
-      margin-left: 5px;
+    clearAllRow: css`
+      display: flex;
+      justify-content: flex-end;
+      margin: ${theme.spacing(1)} 0 ${theme.spacing(1.25)};
     `,
     nodeSelect: css`
       margin: 5px 0px;

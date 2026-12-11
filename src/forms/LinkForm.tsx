@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { css } from '@emotion/css';
 import {
   Button,
@@ -10,12 +10,14 @@ import {
   InlineSwitch,
   Input,
   Select,
+  Tooltip,
   useStyles2,
   UnitPicker,
 } from '@grafana/ui';
 import { SelectableValue, StandardEditorProps } from '@grafana/data';
 import { v4 as uuidv4 } from 'uuid';
 import { Weathermap, Node, Link, Anchor, LinkSide, LinkTooltipMetric, ValueMappingMode } from 'types';
+import { ConfirmDeleteButton, countOf } from './ConfirmDeleteButton';
 import { VALUE_DISPLAY_MODES, isValueMappingMode, valueDisplayModeLabel } from 'valueDisplayModes';
 import { EditorSlider } from './EditorSlider';
 import { FormDivider } from './FormDivider';
@@ -35,6 +37,9 @@ const overrideFrom = (v: SelectableValue<string> | null): ValueMappingMode | und
 export const LinkForm = (props: Props) => {
   const { value, onChange, context } = props;
   const styles = useStyles2(getStyles);
+  // Where focus goes after a delete in this section: Add Link, or the
+  // wrapper that explains why it is disabled.
+  const addLinkButton = useRef<HTMLElement>(null);
 
   const findNodeIndex = (n1: Node): number => {
     let nodeIndex = -1;
@@ -199,9 +204,14 @@ export const LinkForm = (props: Props) => {
       };
     }
     props.onChange(weathermap);
+    setCurrentLink(null);
   };
 
-  const [currentLink, setCurrentLink] = useState('null' as unknown as Link);
+  const [currentLink, setCurrentLink] = useState<Link | null>(null);
+  // The picker shows the selected link only while it still exists, so a link
+  // deleted anywhere (Clear All here, or with its node in the node editor)
+  // never lingers in it.
+  const selectedLink = value.links.find((l) => l.id === currentLink?.id) ?? null;
 
   // Logic for disallowing more than two links (one in, one out) from connection nodes.
   let usedConnectionSourceNodes: string[] = [];
@@ -255,7 +265,7 @@ export const LinkForm = (props: Props) => {
         onChange={(v) => {
           setCurrentLink(v as Link);
         }}
-        value={currentLink}
+        value={selectedLink}
         options={value.links}
         getOptionLabel={(link) => (link.nodes?.length > 0 ? `${link.nodes[0]?.label} <> ${link.nodes[1]?.label}` : '')}
         getOptionValue={(link) => link.id}
@@ -728,8 +738,8 @@ export const LinkForm = (props: Props) => {
                   onClick={() => {
                     let weathermap: Weathermap = structuredClone(value);
                     for (let link of weathermap.links) {
-                      link.arrows = { ...currentLink.arrows };
-                      link.stroke = currentLink.stroke;
+                      link.arrows = { ...currentLink!.arrows };
+                      link.stroke = currentLink!.stroke;
                     }
                     onChange(weathermap);
                   }}
@@ -909,23 +919,66 @@ export const LinkForm = (props: Props) => {
               >
                 Add Metric
               </Button>
-              <InlineFieldRow className={styles.row}>
-                <Button variant="destructive" icon="trash-alt" size="md" onClick={() => removeLink(i)} className={''}>
-                  Remove Link
-                </Button>
-              </InlineFieldRow>
+              {/* Small and outlined, spaced away from Add Link below, and it
+                  asks first. */}
+              <div className={styles.linkActions}>
+                <ConfirmDeleteButton
+                  fill="outline"
+                  icon="trash-alt"
+                  size="sm"
+                  title="Delete link"
+                  body={`Delete the link ${link.nodes?.[0]?.label || 'No label'} <> ${link.nodes?.[1]?.label || 'No label'}?`}
+                  onConfirm={() => removeLink(i)}
+                  focusAfterDelete={addLinkButton}
+                >
+                  Delete Link
+                </ConfirmDeleteButton>
+              </div>
             </React.Fragment>
           );
         }
         return;
       })}
 
-      <Button variant="secondary" icon="plus" size="md" onClick={addNewLink} className={styles.addNew}>
-        Add Link
-      </Button>
-      <Button variant="secondary" icon="trash-alt" size="md" onClick={clearLinks} className={styles.clearAll}>
-        Clear All
-      </Button>
+      {value.nodes.length < 2 ? (
+        // A link joins two nodes: until there are two, say so instead of
+        // failing silently. A disabled button gets no hover or focus, so the
+        // reason sits on a focusable wrapper around it.
+        <Tooltip content="A link needs two nodes" placement="top">
+          <span ref={addLinkButton} className={styles.disabledAddWrap} tabIndex={0} data-testid="nwm-add-link-disabled">
+            <Button variant="secondary" icon="plus" size="md" className={styles.addNew} disabled>
+              Add Link
+            </Button>
+          </span>
+        </Tooltip>
+      ) : (
+        <Button
+          ref={addLinkButton as React.RefObject<HTMLButtonElement>}
+          variant="secondary"
+          icon="plus"
+          size="md"
+          onClick={addNewLink}
+          className={styles.addNew}
+        >
+          Add Link
+        </Button>
+      )}
+      {/* Away from Add, and it asks first. */}
+      <div className={styles.clearAllRow}>
+        <ConfirmDeleteButton
+          fill="outline"
+          icon="trash-alt"
+          size="sm"
+          disabled={value.links.length === 0}
+          title="Clear all links"
+          body={`Clear ${countOf(value.links.length, 'link')}?`}
+          confirmText="Clear all"
+          onConfirm={clearLinks}
+          focusAfterDelete={addLinkButton}
+        >
+          Clear All
+        </ConfirmDeleteButton>
+      </div>
     </React.Fragment>
   );
 };
@@ -936,16 +989,20 @@ const getStyles = () => {
       margin: 0px 0px;
     `,
     addNew: css`
-      width: calc(50% - 10px);
+      width: 100%;
       justify-content: center;
-      margin: 10px 0px;
-      margin-right: 5px;
+      margin: 10px 0px 0px;
     `,
-    clearAll: css`
-      width: calc(50% - 10px);
-      justify-content: center;
-      margin: 10px 0px;
-      margin-left: 5px;
+    disabledAddWrap: css`
+      display: block;
+      & button {
+        pointer-events: none;
+      }
+    `,
+    clearAllRow: css`
+      display: flex;
+      justify-content: flex-end;
+      margin: 8px 0px 10px;
     `,
     nodeSelect: css`
       margin: 0px 0px;
@@ -956,9 +1013,10 @@ const getStyles = () => {
     querySelect: css`
       margin: 0px 0px;
     `,
-    row: css`
-      margin-top: 5px;
-      max-width: 100%;
+    linkActions: css`
+      display: flex;
+      justify-content: flex-end;
+      margin: 5px 0px 24px;
       padding-top: 10px;
       border-top: 1px solid var(--in-content-button-background);
     `,

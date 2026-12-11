@@ -6,6 +6,7 @@ import { Weathermap } from 'types';
 import { CURRENT_VERSION, handleVersionedStateUpdates } from 'utils';
 import { getData, legacyWeathermap, theme } from 'testData';
 import { deepFreeze } from '../test/deepFreeze';
+import { confirmDelete } from '../test/confirmDelete';
 
 const renderBuilder = (value: Weathermap | undefined) => {
   const onChange = jest.fn();
@@ -232,4 +233,31 @@ describe('default tooltip colors for a new map (T1)', () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(saved.settings.tooltip.textColor).toBe('white');
   });
+});
+
+// UX review: after Clear All under Nodes, the link picker kept showing the
+// deleted "Node A <> Node B", which read as if the delete had not happened.
+test('clearing every node also empties the link picker', async () => {
+  const Stateful = () => {
+    const [wm, setWm] = React.useState<Weathermap>(handleVersionedStateUpdates(getData(theme), theme));
+    const props = {
+      value: wm,
+      onChange: setWm,
+      context: { data: [] },
+      item: { settings: { placeholder: '' } },
+    } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
+    return <WeathermapBuilder {...props} />;
+  };
+  render(<Stateful />);
+
+  fireEvent.keyDown(document.getElementById('nwm-link-picker')!, { key: 'ArrowDown' });
+  fireEvent.click(await screen.findByText('Node A <> Node B'));
+  expect(screen.getByText('Node A <> Node B')).toBeInTheDocument();
+
+  // The first Clear All is the node list's.
+  fireEvent.click(screen.getAllByRole('button', { name: /Clear All/ })[0]);
+  await confirmDelete();
+
+  expect(screen.queryByText('Node A <> Node B')).not.toBeInTheDocument();
+  expect(screen.getByText('Select a link')).toBeInTheDocument();
 });

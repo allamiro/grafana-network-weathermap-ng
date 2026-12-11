@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { css } from '@emotion/css';
 import {
   Button,
@@ -36,6 +36,7 @@ import {
 import { EditorSlider } from './EditorSlider';
 import { finiteOrFallback, getDataFrameName, sanitizeUrl } from 'utils';
 import { isValueMappingMode, VALUE_DISPLAY_MODES, valueDisplayModeLabel } from '../valueDisplayModes';
+import { ConfirmDeleteButton, countOf } from './ConfirmDeleteButton';
 
 interface Settings {
   placeholder: string;
@@ -47,6 +48,8 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   const [lockAspectRatio, setLockAspectRatio] = useState(false);
+  // Where focus goes after a delete in this section.
+  const addNodeButton = useRef<HTMLButtonElement>(null);
   const valueDisplayModeOptions = (nodeStatus = false) => [
     {
       label: `Panel default (${valueDisplayModeLabel(nodeStatus ? 'last' : value.settings.link.valueMappingMode)})`,
@@ -121,7 +124,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
   const applyNodeColorToAll = () => {
     onChange({
       ...value,
-      nodes: value.nodes.map((n) => ({ ...n, colors: { ...currentNode.colors } })),
+      nodes: value.nodes.map((n) => ({ ...n, colors: { ...currentNode!.colors } })),
     });
   };
 
@@ -289,6 +292,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
     });
     weathermap.nodes.splice(i, 1);
     onChange(weathermap);
+    setCurrentNode(null);
   };
 
   const clearNodes = () => {
@@ -296,9 +300,16 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
     weathermap.nodes = [];
     weathermap.links = [];
     onChange(weathermap);
+    setCurrentNode(null);
   };
 
-  const [currentNode, setCurrentNode] = useState('null' as unknown as Node);
+  const [currentNode, setCurrentNode] = useState<Node | null>(null);
+  // The picker shows the selected node only while it still exists, so a
+  // node deleted anywhere (Clear All, Delete Node) never lingers in it.
+  const selectedNode = value.nodes.find((n) => n.id === currentNode?.id) ?? null;
+  // The links that go with a node when it is removed.
+  const linksOf = (node: Node) =>
+    value.links.filter((l) => l.nodes?.[0]?.id === node.id || l.nodes?.[1]?.id === node.id).length;
 
   const ciscoIconsFormatted = CiscoIcons.map((t) => {
     return { label: t, value: 'cisco/' + t };
@@ -368,7 +379,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
         onChange={(v) => {
           setCurrentNode(v as unknown as Node);
         }}
-        value={currentNode}
+        value={selectedNode}
         options={value.nodes as unknown as Array<SelectableValue<Node>>}
         getOptionLabel={(node) => node.label}
         getOptionValue={(node) => node.id}
@@ -906,38 +917,64 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </Button>
                 </ControlledCollapse>
               </InlineFieldRow>
-              <InlineFieldRow className={styles.inlineRow} style={{ flexDirection: 'row', gap: '8px' }}>
-                <Button
-                  variant="secondary"
-                  icon="copy"
-                  size="md"
-                  onClick={() => duplicateNode(i)}
-                  style={{ justifyContent: 'center', flex: 1 }}
-                >
+              {/* Delete is small and outlined, at the far end from Duplicate and
+                  spaced away from Add Node below, and it asks first. */}
+              <div className={styles.nodeActions}>
+                <Button variant="secondary" icon="copy" size="sm" onClick={() => duplicateNode(i)}>
                   Duplicate
                 </Button>
-                <Button
-                  variant="destructive"
+                <ConfirmDeleteButton
+                  fill="outline"
                   icon="trash-alt"
-                  size="md"
-                  onClick={() => removeNode(i)}
-                  style={{ justifyContent: 'center', flex: 1 }}
+                  size="sm"
+                  title="Delete node"
+                  body={
+                    linksOf(node) > 0
+                      ? `Delete ${node.label || 'this node'} and its ${countOf(linksOf(node), 'link')}?`
+                      : `Delete ${node.label || 'this node'}?`
+                  }
+                  onConfirm={() => removeNode(i)}
+                  focusAfterDelete={addNodeButton}
                 >
-                  Remove Node
-                </Button>
-              </InlineFieldRow>
+                  Delete Node
+                </ConfirmDeleteButton>
+              </div>
             </React.Fragment>
           );
         }
         return;
       })}
 
-      <Button variant="secondary" icon="plus" size="md" onClick={addNewNode} className={styles.addNew}>
+      <Button
+        ref={addNodeButton}
+        variant="secondary"
+        icon="plus"
+        size="md"
+        onClick={addNewNode}
+        className={styles.addNew}
+      >
         Add Node
       </Button>
-      <Button variant="secondary" icon="trash-alt" size="md" onClick={clearNodes} className={styles.clearAll}>
-        Clear All
-      </Button>
+      {/* Away from Add, and it asks first: it takes every link with it. */}
+      <div className={styles.clearAllRow}>
+        <ConfirmDeleteButton
+          fill="outline"
+          icon="trash-alt"
+          size="sm"
+          disabled={value.nodes.length === 0 && value.links.length === 0}
+          title="Clear all nodes"
+          body={
+            value.links.length > 0
+              ? `Clear ${countOf(value.nodes.length, 'node')} and ${countOf(value.links.length, 'link')}?`
+              : `Clear ${countOf(value.nodes.length, 'node')}?`
+          }
+          confirmText="Clear all"
+          onConfirm={clearNodes}
+          focusAfterDelete={addNodeButton}
+        >
+          Clear All
+        </ConfirmDeleteButton>
+      </div>
     </React.Fragment>
   );
 };
@@ -948,16 +985,20 @@ const getStyles = () => {
       margin: 0px 0px;
     `,
     addNew: css`
-      width: calc(50% - 10px);
+      width: 100%;
       justify-content: center;
-      margin: 10px 0px;
-      margin-right: 5px;
+      margin: 10px 0px 0px;
     `,
-    clearAll: css`
-      width: calc(50% - 10px);
-      justify-content: center;
-      margin: 10px 0px;
-      margin-left: 5px;
+    nodeActions: css`
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 8px 0px 24px;
+    `,
+    clearAllRow: css`
+      display: flex;
+      justify-content: flex-end;
+      margin: 8px 0px 10px;
     `,
     nodeSelect: css`
       margin: 5px 0px;

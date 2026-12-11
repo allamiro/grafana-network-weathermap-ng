@@ -10,8 +10,8 @@
 // last node pointed past the end of the array.
 //
 // The editor here is the panel and the real NodeForm sharing one options
-// object, the way Grafana's panel editor wires them, so Remove Node and
-// Clear All run exactly as a user clicks them.
+// object, the way Grafana's panel editor wires them, so Delete Node and
+// Clear All run exactly as a user clicks and confirms them.
 import React, { useState } from 'react';
 import fs from 'fs';
 import path from 'path';
@@ -23,6 +23,7 @@ import { NodeForm } from './forms/NodeForm';
 import { Anchor, Link, Node, SimpleOptions, Weathermap } from './types';
 import { generateBasicLink, generateBasicNode, handleVersionedStateUpdates } from './utils';
 import { getData, theme } from './testData';
+import { confirmDelete } from './test/confirmDelete';
 
 let getSearchSpy: jest.SpyInstance | undefined;
 let panelErrors: string[] = [];
@@ -95,15 +96,14 @@ const renderEditor = (initial: Weathermap) => {
   return render(<Editor initial={initial} />);
 };
 
-// Pick a node in the editor's node picker, then press Remove Node.
+// Pick a node in the editor's node picker, then press Delete Node and confirm.
 const removeNode = async (label: string) => {
   fireEvent.keyDown(screen.getAllByRole('combobox')[0], { key: 'ArrowDown' });
   // The label shows on the map too; click the picker's option.
   const option = (await screen.findAllByText(label)).find((el) => el.closest('[role="option"]'));
   fireEvent.click(option!);
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Node' }));
-  });
+  fireEvent.click(screen.getByRole('button', { name: 'Delete Node' }));
+  await confirmDelete();
 };
 
 // The drawn map: its device labels (a VIA's label shows in edit mode too, so
@@ -229,9 +229,8 @@ describe('Remove Node in the editor', () => {
   test('Clear All', async () => {
     renderEditor(chainLast());
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
-    });
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    await confirmDelete();
 
     expect(panelErrors).toEqual([]);
     expect(current.nodes).toEqual([]);
