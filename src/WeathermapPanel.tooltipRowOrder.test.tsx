@@ -88,14 +88,13 @@ describe('link tooltip rows list the two ends in one order (#571)', () => {
     }
   );
 
-  test('without direction labels each side keeps its own fallback word, A first', () => {
+  test('without direction labels each side is named after its end, A first (#596)', () => {
     renderMap((wm) => {
       wm.links[0].sides.A.directionLabel = '';
       wm.links[0].sides.Z.directionLabel = '';
     });
-    // The hovered side is the outbound one, as before; only the order changed.
-    expect(hover('A')[0]).toBe('Usage - Outbound: 100  b/s, Inbound: 300  b/s');
-    expect(hover('Z')[0]).toBe('Usage - Inbound: 100  b/s, Outbound: 300  b/s');
+    expect(hover('A')[0]).toBe('Usage - at Node A: 100  b/s, at Node B: 300  b/s');
+    expect(hover('Z')[0]).toBe('Usage - at Node A: 100  b/s, at Node B: 300  b/s');
   });
 
   test('the graph legend lists A then Z too', () => {

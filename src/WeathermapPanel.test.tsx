@@ -1643,8 +1643,8 @@ describe.each([false, true])('extra metric missing values (scrubbing=%s)', (scru
       const target = screen.getByTestId('link').firstChild!;
       fireEvent.mouseMove(target);
       const row = screen.getByText(/^Extra -/);
-      expect(row).toHaveTextContent(`Inbound: ${expected}`);
-      expect(row).toHaveTextContent(`Outbound: ${expected}`);
+      expect(row).toHaveTextContent(`at Node A: ${expected}`);
+      expect(row).toHaveTextContent(`at Node B: ${expected}`);
       if (expected !== 'n/a') {
         expect(row).not.toHaveTextContent('n/a');
       }

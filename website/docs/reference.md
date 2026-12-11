@@ -257,7 +257,7 @@ Each `sides.A` / `sides.Z` object is a `LinkSide`:
 | `portLabel?`         | string                   | Interface/port text near this endpoint; absent means none.                                                                           |
 | `portLabelOffset?`   | number                   | Signed percentage of link length added to port-label placement: positive toward the midpoint, negative toward the node; default `0`. |
 | `portLabelDistance?` | number                   | Signed pixels perpendicular to the line, in the label's natural direction; positive moves away, negative closer/across; default `0`. |
-| `directionLabel?`    | string                   | Tooltip wording for this direction, such as `To WAN`; empty/unset uses generic Inbound/Outbound text.                                |
+| `directionLabel?`    | string                   | Tooltip wording for this direction, such as `To WAN`; empty/unset names the side's end node, such as `at CORE-A`.                    |
 
 Query bindings use the display names shown by the editor, not Prometheus
 expressions or Grafana query ref IDs. `$var` and `${var}` substitutions apply to

@@ -168,7 +168,7 @@ export interface LinkSide {
   portLabelDistance?: number;
   // Optional explicit direction label for this side (e.g. "Inbound", "Outbound",
   // "To WAN"). When set, the hover tooltip labels this side's value with it
-  // instead of the generic Inbound/Outbound wording.
+  // instead of the end it was measured at ("at CORE-A", #596).
   directionLabel?: string;
 }
 
@@ -296,6 +296,9 @@ export interface HoveredLink {
   side: 'A' | 'Z';
   mouseX: number;
   mouseY: number;
+  // The nodes each side's reading comes from (#596): the link's own ends, or
+  // across a VIA the first link's A node and the last link's Z node.
+  ends: { A: DrawnNode; Z: DrawnNode };
 }
 
 export interface HoveredNode {

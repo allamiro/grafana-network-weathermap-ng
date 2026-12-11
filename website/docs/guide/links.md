@@ -74,9 +74,9 @@ Link values are treated as throughput by default: a negative reading shows as `0
 
 ## Direction labels (inbound / outbound)
 
-By default the tooltip labels values as generic *Inbound / Outbound*. Set an explicit **Direction Label** per side (e.g. `TX-UPLINK`, `RX-DOWNLINK`, `To WAN`) and the tooltip uses your wording instead — removing the implicit A/Z ambiguity. Because each value is labeled by its own side, the naming stays correct no matter which side you hover.
+By default the tooltip names each value after the end it was measured at: the A side's reading is `at <A node>` and the Z side's is `at <Z node>`, for example `Usage - at CORE-A: 1.2 Gb/s, at CORE-B: 3.4 Gb/s`. Every row (Usage, Bandwidth, Throughput, the extra metrics) and the graph legend use the same names, whichever half of the link you hover. A link through [VIAs](#vias-waypoints) names its real end nodes, and a node without a label reads `A side` or `Z side`.
 
-Leave the fields blank to keep the classic Inbound/Outbound behavior.
+Set an explicit **Direction Label** per side (e.g. `TX-UPLINK`, `RX-DOWNLINK`, `To WAN`) and the tooltip uses your wording instead. Leave a field blank to name that side after its end.
 
 ---
 
@@ -181,7 +181,7 @@ Animation uses this link's existing A/Z values and bandwidths — no extra queri
 
 ## Tooltip extra metrics
 
-Add extra rows to the link's hover tooltip (errors, discards, drops, latency, …). In the link's **Tooltip Extra Metrics** section, **Add Metric** with a **Label**, an optional **Inbound Query** and **Outbound Query**, and a **Units** formatter. These rows use your [direction labels](#direction-labels-inbound-outbound) when set. Each metric can also set its own **Value Display Mode**; the default follows the [panel's](panel-options.md#value-display-mode).
+Add extra rows to the link's hover tooltip (errors, discards, drops, latency, …). In the link's **Tooltip Extra Metrics** section, **Add Metric** with a **Label**, an optional **Inbound Query** (the A side's reading) and **Outbound Query** (the Z side's), and a **Units** formatter. These rows name each reading like the rest of the tooltip: your [direction labels](#direction-labels-inbound-outbound) when set, otherwise the end it was measured at. Each metric can also set its own **Value Display Mode**; the default follows the [panel's](panel-options.md#value-display-mode).
 
 ---
 

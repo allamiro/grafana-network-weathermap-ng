@@ -1164,6 +1164,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Opens the link tooltip at a point in client coordinates: the cursor on
   // hover, the link itself on keyboard focus.
   const openLinkTooltip = (d: DrawnLink, side: 'A' | 'Z', clientX: number, clientY: number) => {
+    // The nodes each side's reading comes from, which the tooltip names (#596).
+    const ends = { A: d.source, Z: d.target };
     if (tempNodes[d.source.index].isConnection) {
       // If this link is coming from a connection, we want
       // to take the link to that connection's data
@@ -1179,6 +1181,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       // Check there is only one connection (otherwise this doesn't work)
       if (prevLinks.length === 1) {
         d = withSideData(d, 'A', prevLinks[0].sides.A);
+        ends.A = prevLinks[0].source;
       } else {
         warnMissingConnection(d.source, 'input');
       }
@@ -1199,6 +1202,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       // Check there is only one connection (otherwise this doesn't work)
       if (forwardLinks.length === 1) {
         d = withSideData(d, 'Z', forwardLinks[0].sides.Z);
+        ends.Z = forwardLinks[0].target;
       } else {
         warnMissingConnection(d.target, 'output');
       }
@@ -1211,7 +1215,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       mouseX = clientX - rect.left;
       mouseY = clientY - rect.top;
     }
-    setHoveredLink({ link: d, side, mouseX, mouseY });
+    setHoveredLink({ link: d, side, mouseX, mouseY, ends });
   };
 
   const handleLinkHoverLoss = (e: React.MouseEvent<SVGElement>) => {
@@ -1973,18 +1977,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     setHoveredNode(null as unknown as HoveredNode);
   };
 
-  // Resolve the tooltip label for a given link side, preferring an explicit
-  // per-side direction label (#70) and falling back to the generic wording.
-  const sideDirectionLabel = (link: DrawnLink, side: 'A' | 'Z', fallback: string): string => {
-    const label = link.sides[side].directionLabel;
-    return label && label.trim() !== '' ? label : fallback;
+  // The tooltip's name for one side of the hovered link: its direction label
+  // (#70) when set, otherwise the end it was measured at, "at CORE-A" (#596).
+  // Every row and the graph legend use it, so a side reads the same
+  // everywhere. A node without a label reads "A side" or "Z side".
+  const tooltipSideName = (hovered: HoveredLink, side: 'A' | 'Z'): string => {
+    const label = hovered.link.sides[side].directionLabel;
+    if (label && label.trim() !== '') {
+      return label;
+    }
+    const end = (hovered.ends[side].label ?? '').replace(/\s+/g, ' ').trim();
+    return end ? `at ${end}` : `${side} side`;
   };
 
   // Every row of a link tooltip lists the A side, then the Z side, whichever
-  // half is hovered (#571), so a value never moves between columns. Without a
-  // direction label the hovered side reads "Outbound" and the other "Inbound".
+  // half is hovered (#571), so a value never moves between columns.
   const TOOLTIP_SIDES = ['A', 'Z'] as const;
-  const hoverFallback = (side: 'A' | 'Z', hoveredSide: 'A' | 'Z') => (side === hoveredSide ? 'Outbound' : 'Inbound');
 
   const tooltipCapacitySides = (link: DrawnLink) =>
     (signedValues ? [] : TOOLTIP_SIDES).filter((side) => link.sides[side].bandwidth > 0);
@@ -2299,8 +2307,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
               Usage -{' '}
               {TOOLTIP_SIDES.map(
-                (side) =>
-                  `${sideDirectionLabel(hoveredLink.link, side, hoverFallback(side, hoveredLink.side))}: ${hoveredLink.link.sides[side].currentValueText}`
+                (side) => `${tooltipSideName(hoveredLink, side)}: ${hoveredLink.link.sides[side].currentValueText}`
               ).join(', ')}
             </div>
             {tooltipCapacitySides(hoveredLink.link).length > 0 && (
@@ -2310,7 +2317,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   {tooltipCapacitySides(hoveredLink.link)
                     .map(
                       (side) =>
-                        `${sideDirectionLabel(hoveredLink.link, side, hoverFallback(side, hoveredLink.side))}: ${hoveredLink.link.sides[side].currentBandwidthText}`
+                        `${tooltipSideName(hoveredLink, side)}: ${hoveredLink.link.sides[side].currentBandwidthText}`
                     )
                     .join(', ')}
                 </div>
@@ -2320,7 +2327,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     .map(
                       (side) =>
                         // A side with no reading: "n/a", not the map label's "n/a%".
-                        `${sideDirectionLabel(hoveredLink.link, side, hoverFallback(side, hoveredLink.side))}: ${hoveredLink.link.sides[side].hasValue ? hoveredLink.link.sides[side].currentPercentageText : 'n/a'}`
+                        `${tooltipSideName(hoveredLink, side)}: ${hoveredLink.link.sides[side].hasValue ? hoveredLink.link.sides[side].currentPercentageText : 'n/a'}`
                     )
                     .join(', ')}
                 </div>
@@ -2354,10 +2361,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   };
                   const parts: string[] = [];
                   if (metric.queryA !== undefined && metric.queryA !== '') {
-                    parts.push(`${sideDirectionLabel(hoveredLink.link, 'A', 'Inbound')}: ${fmtVal(inboundVal)}`);
+                    parts.push(`${tooltipSideName(hoveredLink, 'A')}: ${fmtVal(inboundVal)}`);
                   }
                   if (metric.queryZ !== undefined && metric.queryZ !== '') {
-                    parts.push(`${sideDirectionLabel(hoveredLink.link, 'Z', 'Outbound')}: ${fmtVal(outboundVal)}`);
+                    parts.push(`${tooltipSideName(hoveredLink, 'Z')}: ${fmtVal(outboundVal)}`);
                   }
                   return (
                     <div key={idx} style={{ fontSize: wm.settings.tooltip.fontSize }}>
@@ -2380,8 +2387,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               settings={tooltipSettings}
               bandwidth={hoveredLink.link.sides[hoveredLink.side].bandwidth}
               units={hoveredLink.link.units || wm.settings.link.defaultUnits || 'bps'}
-              inboundLabel={sideDirectionLabel(hoveredLink.link, 'Z', 'Inbound')}
-              outboundLabel={sideDirectionLabel(hoveredLink.link, 'A', 'Outbound')}
+              inboundLabel={tooltipSideName(hoveredLink, 'Z')}
+              outboundLabel={tooltipSideName(hoveredLink, 'A')}
             />
           </div>
         ) : (

@@ -83,7 +83,7 @@ test('a link tooltip extra metric with unit none shows bare numbers (#380)', () 
     wm.links[0].tooltipMetrics = [{ label: 'Errors', queryA: 'reading', queryZ: 'reading', units: 'none' }];
   });
   hoverLink();
-  expect(screen.getByText(/^Errors - /)).toHaveTextContent(/^Errors - \S+: 5, \S+: 5$/);
+  expect(screen.getByText(/^Errors - /)).toHaveTextContent(/^Errors - at Node A: 5, at Node B: 5$/);
 });
 
 test('link labels and the link tooltip with unit none never show "undefined" (#380)', () => {
@@ -94,7 +94,7 @@ test('link labels and the link tooltip with unit none never show "undefined" (#3
   });
   expect(container).not.toHaveTextContent('undefined');
   hoverLink();
-  expect(screen.getByText(/^Usage - /)).toHaveTextContent(/^Usage - \S+: 5, \S+: 5$/);
+  expect(screen.getByText(/^Usage - /)).toHaveTextContent(/^Usage - at Node A: 5, at Node B: 5$/);
   expect(container).not.toHaveTextContent('undefined');
 });
 
@@ -127,7 +127,7 @@ describe('value text at every call site (#380)', () => {
       wm.links[0].sides.Z.query = 'big';
     });
     hoverLink();
-    expect(line('Usage')).toBe(`Usage - Outbound: ${reading}, Inbound: ${big}`);
+    expect(line('Usage')).toBe(`Usage - at Node A: ${reading}, at Node B: ${big}`);
   });
 
   // [units, bandwidth 0, bandwidth 5]
@@ -146,7 +146,7 @@ describe('value text at every call site (#380)', () => {
       wm.links[0].sides.Z.bandwidth = 0;
     });
     hoverLink();
-    expect(line('Bandwidth')).toBe(`Bandwidth - Outbound: ${five}`);
+    expect(line('Bandwidth')).toBe(`Bandwidth - at Node A: ${five}`);
   });
 
   test('link values clamp negative throughput to 0 and keep the suffix', () => {
@@ -156,7 +156,7 @@ describe('value text at every call site (#380)', () => {
       wm.links[0].sides.Z.query = 'negative';
     });
     hoverLink();
-    expect(line('Usage')).toBe('Usage - Outbound: 0  b/s, Inbound: 0  b/s');
+    expect(line('Usage')).toBe('Usage - at Node A: 0  b/s, at Node B: 0  b/s');
   });
 
   test('a link side whose query matches nothing still shows n/a', () => {
@@ -166,7 +166,7 @@ describe('value text at every call site (#380)', () => {
       wm.links[0].sides.Z.query = 'missing';
     });
     hoverLink();
-    expect(line('Usage')).toBe('Usage - Outbound: 5, Inbound: n/a');
+    expect(line('Usage')).toBe('Usage - at Node A: 5, at Node B: n/a');
     expect(container).not.toHaveTextContent('undefined');
   });
 
@@ -179,7 +179,7 @@ describe('value text at every call site (#380)', () => {
     });
     expect(container).toHaveTextContent('50.00%');
     hoverLink();
-    expect(line('Throughput \\(%\\)')).toMatch(/Outbound: 50\.00%$/);
+    expect(line('Throughput \\(%\\)')).toMatch(/at Node A: 50\.00%$/);
   });
 
   test('link decimals still apply', () => {
@@ -189,7 +189,7 @@ describe('value text at every call site (#380)', () => {
       wm.links[0].sides.A.query = 'reading';
     });
     hoverLink();
-    expect(line('Usage')).toMatch(/^Usage - Outbound: 5\.00 {2}b\/s, /);
+    expect(line('Usage')).toMatch(/^Usage - at Node A: 5\.00 {2}b\/s, /);
   });
 
   // Extra metrics keep negatives (#370) and show n/a for a missing series
@@ -227,7 +227,7 @@ describe('value text at every call site (#380)', () => {
     hoverLink();
     // A metric without units falls back to the link's units, which default to bps.
     const [r, n] = units === undefined ? ['5  b/s', '-5  b/s'] : [reading, negative];
-    expect(line('R')).toBe(`R - Inbound: ${r}, Outbound: ${n}`);
-    expect(line('M')).toBe(`M - Inbound: n/a, Outbound: ${r}`);
+    expect(line('R')).toBe(`R - at Node A: ${r}, at Node B: ${n}`);
+    expect(line('M')).toBe(`M - at Node A: n/a, at Node B: ${r}`);
   });
 });
