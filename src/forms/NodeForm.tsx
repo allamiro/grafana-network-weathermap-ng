@@ -414,7 +414,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                 </InlineField>
                 <InlineField grow label={'Label'}>
                   <Input
-                    value={node.label}
+                    value={node.label ?? ''}
                     onChange={(e) => handleChange(e, i)}
                     placeholder={'Node Label'}
                     type={'text'}
@@ -424,7 +424,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                 </InlineField>
                 <InlineField grow label={'Dashboard Link'}>
                   <Input
-                    value={node.dashboardLink}
+                    value={node.dashboardLink ?? ''}
                     onChange={(e) => handleDashboardLinkChange(e, i)}
                     placeholder={'Node Dashboard Link'}
                     type={'text'}
