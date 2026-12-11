@@ -14,7 +14,8 @@ import {
   PanelProps,
   toDataFrame,
 } from '@grafana/data';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { locationService } from '@grafana/runtime';
 import { WeathermapPanel } from 'WeathermapPanel';
 import { SimpleOptions, Weathermap } from 'types';
 import { getData, theme } from 'testData';
@@ -63,7 +64,7 @@ const panelProps = (data: PanelData, weathermap: Weathermap) =>
     title: 'T',
     eventBus: {},
     onOptionsChange: jest.fn(),
-  } as unknown as PanelProps<SimpleOptions>);
+  }) as unknown as PanelProps<SimpleOptions>;
 
 describe('frame value resolution is not repeated per link or per geometry change (#47, #48)', () => {
   // #48 (0753727): values used to be resolved by scanning every frame inside
@@ -102,5 +103,72 @@ describe('frame value resolution is not repeated per link or per geometry change
     getValueSeriesMock.mockClear();
     rerender(<WeathermapPanel {...panelProps(data, moved)} />);
     expect(getValueSeriesMock).not.toHaveBeenCalled();
+  });
+});
+
+// #553: the drawn nodes and links are state that the panel rebuilds when the
+// options, data or drawn nodes change. Their useState initial values were
+// built eagerly, so every render generated every link and node again and
+// threw the result away, including every mouse move of a node drag. Template
+// variables resolve through the panel's replaceVariables while a link or node
+// is generated, so counting calls for one link query and one node label counts
+// generations.
+describe('a render rebuilds links and nodes only when what they are built from changes (#553)', () => {
+  const LINK_QUERY = 'q-link';
+  const NODE_LABEL = 'Node A';
+  const probe = () => {
+    const calls: string[] = [];
+    const replaceVariables = (s: string) => {
+      calls.push(s);
+      return s;
+    };
+    return {
+      replaceVariables,
+      links: () => calls.filter((s) => s === LINK_QUERY).length,
+      nodes: () => calls.filter((s) => s === NODE_LABEL).length,
+      reset: () => (calls.length = 0),
+    };
+  };
+  const props = (p: ReturnType<typeof probe>, width = 600) => {
+    const wm = handleVersionedStateUpdates(getData(theme), theme);
+    wm.links[0].sides.A.query = LINK_QUERY;
+    const data = {
+      state: LoadingState.Done,
+      series: [],
+      timeRange: getDefaultRelativeTimeRange(),
+    } as unknown as PanelData;
+    return { ...panelProps(data, wm), width, replaceVariables: p.replaceVariables } as PanelProps<SimpleOptions>;
+  };
+
+  test('a render where only the panel width changes generates no link or node', () => {
+    const p = probe();
+    const first = props(p);
+    const { rerender } = render(<WeathermapPanel {...first} />);
+    p.reset();
+    rerender(<WeathermapPanel {...{ ...first, width: 640 }} />);
+    expect(p.links()).toBe(0);
+    expect(p.nodes()).toBe(0);
+  });
+
+  test('each move of a node drag generates its links once', () => {
+    const getSearch = jest.spyOn(locationService, 'getSearch').mockReturnValue(new URLSearchParams('editPanel=1'));
+    try {
+      const p = probe();
+      render(<WeathermapPanel {...props(p)} />);
+      const nodeA = screen.getByText('Node A').closest('g')!;
+      fireEvent.mouseDown(nodeA, { clientX: 100, clientY: 100 });
+      p.reset();
+      const moves = 10;
+      for (let i = 1; i <= moves; i++) {
+        fireEvent.mouseMove(document, { clientX: 100 + 5 * i, clientY: 100 });
+      }
+      // The drag changes the drawn nodes, so the links are rebuilt on each
+      // move, once; the drawn nodes themselves are moved, not regenerated.
+      expect(p.links()).toBe(moves);
+      expect(p.nodes()).toBe(0);
+      fireEvent.mouseUp(document, { clientX: 150, clientY: 100 });
+    } finally {
+      getSearch.mockRestore();
+    }
   });
 });

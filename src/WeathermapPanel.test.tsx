@@ -1869,6 +1869,41 @@ describe('interaction and persistence regressions (audit)', () => {
     expect(weathermap.nodes[0].position).toEqual(originalPosition);
   });
 
+  // #553: while a node is dragged, its links follow it on every move, before
+  // the drop commits the new position. The panel rebuilds the links when the
+  // drawn nodes change; nothing else checked that during the drag itself.
+  test('#553 links follow a dragged node during the drag, before the drop', () => {
+    editMode();
+    const weathermap = handleVersionedStateUpdates(getData(theme), theme);
+    const spy = jest.fn();
+    render(<WeathermapPanel {...{ ...mPanelProps, options: { weathermap }, onOptionsChange: spy }} />);
+    const nodeA = screen.getByText('Node A').closest('g')!;
+    const nodeX = () => Number(/translate\(\s*([-\d.]+)/.exec(nodeA.getAttribute('transform') ?? '')![1]);
+    // The A half of the link starts at Node A.
+    const linkX = () =>
+      Number(
+        screen
+          .getAllByTestId('link')[0]
+          .querySelector('polyline')!
+          .getAttribute('points')!
+          .trim()
+          .split(/[\s,]+/)[0]
+      );
+    const [node0, link0] = [nodeX(), linkX()];
+
+    fireEvent.mouseDown(nodeA, { clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(document, { clientX: 140, clientY: 130 });
+
+    // Not dropped yet: nothing persisted, but the node and its link moved together.
+    expect(spy).not.toHaveBeenCalled();
+    expect(nodeX() - node0).toBeGreaterThan(0);
+    expect(linkX() - link0).toBeCloseTo(nodeX() - node0);
+
+    fireEvent.mouseMove(document, { clientX: 180, clientY: 130 });
+    expect(linkX() - link0).toBeCloseTo(nodeX() - node0);
+    fireEvent.mouseUp(document, { clientX: 180, clientY: 130 });
+  });
+
   // #225 (d398da3): ctrl-click selection must hand React a new array; mutating
   // and returning the same one makes React skip the re-render, so the node
   // never shows its selected (font-coloured) border.

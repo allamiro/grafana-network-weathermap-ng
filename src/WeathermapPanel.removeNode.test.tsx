@@ -211,12 +211,19 @@ describe('Remove Node in the editor', () => {
     wm.nodes.push(v1, v2, d, e);
     wm.links.push(link(a, v1, 'a-v1'), link(v1, v2, 'v1-v2'), link(v2, d, 'v2-d'), link(b, e, 'b-e'));
     renderEditor(handleVersionedStateUpdates(wm, theme));
+    // V2 is left without an input link, which the panel reports once (#512).
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await removeNode('V1');
+    try {
+      await removeNode('V1');
 
-    expect(panelErrors).toEqual([]);
-    expect(current.nodes.map((n) => n.label)).toEqual(['Node A', 'Node B', 'V2', 'Node D', 'Node E']);
-    expect(drawnLinks()).toBe(2);
+      expect(panelErrors).toEqual([]);
+      expect(current.nodes.map((n) => n.label)).toEqual(['Node A', 'Node B', 'V2', 'Node D', 'Node E']);
+      expect(drawnLinks()).toBe(2);
+      expect(warn.mock.calls).toEqual([['Connection node "V2" missing input connection.']]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test('Clear All', async () => {
