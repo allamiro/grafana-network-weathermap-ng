@@ -2,8 +2,8 @@
 // report NaN via valueAsNumber, and NaN must never reach the saved options —
 // it propagates into the panel viewBox and SVG geometry.
 import React, { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { StandardEditorProps } from '@grafana/data';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { createTheme, StandardEditorProps } from '@grafana/data';
 import { PanelForm } from './PanelForm';
 import { Weathermap } from 'types';
 import { getData, theme } from '../testData';
@@ -145,7 +145,7 @@ test('scale font color and background controls appear and clear (#278)', async (
   expect(screen.getByText(/Scale Font Color/)).not.toBeNull();
   expect(screen.getByText(/Scale Background/)).not.toBeNull();
   // No override set: the clear buttons are absent (auto behavior active).
-  expect(screen.queryByRole('button', { name: 'Auto' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Reset to Auto' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'None' })).toBeNull();
 });
 
@@ -156,7 +156,7 @@ test('clearing a configured scale font color restores auto contrast (#278)', asy
   initial.settings.scale.backgroundColor = '#181b1f';
   render(<Harness initial={initial} onChangeSpy={spy} />);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Auto' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reset to Auto' }));
   expect(lastValue(spy).settings.scale.fontColor).toBeUndefined();
   // The background override is untouched by the font clear.
   expect(lastValue(spy).settings.scale.backgroundColor).toBe('#181b1f');
@@ -394,5 +394,72 @@ describe('layer visibility switches (#269)', () => {
     const after = JSON.parse(JSON.stringify(lastValue(spy)));
     delete after.settings.layers;
     expect(after).toEqual(before);
+  });
+});
+
+// UX review: the tooltip section heading read "Tootlip Options", an "Arrow
+// Options" heading had nothing under it, and the background confirm was
+// missing a word.
+describe('editor copy', () => {
+  test('the tooltip heading is spelt right and no empty Arrow Options heading is left', () => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} />);
+    expect(screen.getByText('Tooltip Options')).toBeInTheDocument();
+    expect(screen.queryByText('Tootlip Options')).toBeNull();
+    expect(screen.queryByText('Arrow Options')).toBeNull();
+    // The section that followed it is still there.
+    expect(screen.getByText('Link Visualization')).toBeInTheDocument();
+  });
+
+  test('removing the background image asks a whole sentence', () => {
+    const initial = getData(theme);
+    initial.settings.panel.backgroundImage = { url: 'https://example.com/bg.png', fit: 'contain' };
+    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
+      fireEvent.click(screen.getByTestId('bg-image-remove'));
+      expect(confirmSpy).toHaveBeenCalledWith('Are you sure you want to remove the background image?');
+    } finally {
+      confirmSpy.mockRestore();
+    }
+  });
+});
+
+// UX review: with Scale Font Color on Auto the swatch showed #ffffff, but on
+// a light background the scale draws dark text. The swatch now shows the
+// color the scale draws with, and an "Auto" chip says it is automatic.
+describe('Scale Font Color on Auto', () => {
+  const scaleFontColor = () => within(screen.getByText(/Scale Font Color/).closest('label')!);
+  const swatch = (color: string) => scaleFontColor().queryByRole('button', { name: `${color} color` });
+
+  test.each([
+    ['a light background', '#ffffff'],
+    ['a dark background', '#111217'],
+    ['a background image over a light color', 'image|#f4f5f5|https://example.com/bg.png'],
+  ])('on %s it shows the color the scale draws with', (_, background) => {
+    const initial = getData(theme);
+    initial.settings.panel.backgroundColor = background;
+    delete initial.settings.scale.fontColor;
+    render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
+
+    const base = background.startsWith('image') ? background.split('|')[1] : background;
+    // The editor renders with Grafana's default theme, as ColorScale does.
+    const drawn = createTheme().colors.getContrastText(base);
+    expect(swatch(drawn)).toBeInTheDocument();
+    // Plain text, not a button: it is already automatic.
+    expect(scaleFontColor().getByText('Auto').closest('button')).toBeNull();
+    expect(scaleFontColor().queryByRole('button', { name: 'Reset to Auto' })).toBeNull();
+    if (drawn.toLowerCase() !== '#ffffff') {
+      expect(swatch('#ffffff')).toBeNull();
+    }
+  });
+
+  test('a chosen color is shown as chosen, with Reset to Auto to go back (control)', () => {
+    const initial = getData(theme);
+    initial.settings.scale.fontColor = '#ff00cc';
+    render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
+    expect(swatch('#ff00cc')).toBeInTheDocument();
+    // The way back, and no "Auto" state text.
+    expect(scaleFontColor().getByRole('button', { name: 'Reset to Auto' })).toBeInTheDocument();
+    expect(scaleFontColor().queryByText('Auto')).toBeNull();
   });
 });

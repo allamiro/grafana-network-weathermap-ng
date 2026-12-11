@@ -181,7 +181,7 @@ Animation uses this link's existing A/Z values and bandwidths — no extra queri
 
 ## Tooltip extra metrics
 
-Add extra rows to the link's hover tooltip (errors, discards, drops, latency, …). In the link's **Tooltip Extra Metrics** section, **Add Metric** with a **Label**, an optional **Inbound Query** and **Outbound Query**, and a **Units** formatter. These rows use your [direction labels](#direction-labels-inbound-outbound) when set. Each metric can also set its own **Value Display Mode**; the default follows the [panel's](panel-options.md#value-display-mode).
+Add extra rows to the link's hover tooltip (errors, discards, drops, latency, …). In the link's **Tooltip Extra Metrics** section, **Add Metric** with a **Label**, an optional **A Side Query** and **Z Side Query**, and a **Units** formatter. These rows use your [direction labels](#direction-labels-inbound-outbound) when set. Each metric can also set its own **Value Display Mode**; the default follows the [panel's](panel-options.md#value-display-mode).
 
 ---
 

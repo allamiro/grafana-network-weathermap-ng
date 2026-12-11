@@ -13,13 +13,22 @@ import {
   useStyles2,
   UnitPicker,
 } from '@grafana/ui';
-import { SelectableValue, StandardEditorProps } from '@grafana/data';
+import { GrafanaTheme2, SelectableValue, StandardEditorProps } from '@grafana/data';
 import { v4 as uuidv4 } from 'uuid';
 import { Weathermap, Node, Link, Anchor, LinkSide, LinkTooltipMetric, ValueMappingMode } from 'types';
 import { VALUE_DISPLAY_MODES, isValueMappingMode, valueDisplayModeLabel } from 'valueDisplayModes';
 import { EditorSlider } from './EditorSlider';
 import { FormDivider } from './FormDivider';
-import { buildQueryOptions, finiteOrFallback, parseOptionalFiniteNumber, sanitizeUrl, sanitizeWaypoints } from 'utils';
+import { formatQueryOptionLabel } from './queryOptionLabel';
+import {
+  buildQueryOptions,
+  finiteOrFallback,
+  formatValueText,
+  getUnitFormatter,
+  parseOptionalFiniteNumber,
+  sanitizeUrl,
+  sanitizeWaypoints,
+} from 'utils';
 
 interface Settings {
   placeholder: string;
@@ -31,6 +40,37 @@ interface Props extends StandardEditorProps<Weathermap, Settings> {}
 const PANEL_DEFAULT = 'panel-default';
 const overrideFrom = (v: SelectableValue<string> | null): ValueMappingMode | undefined =>
   v && isValueMappingMode(v.value) ? v.value : undefined;
+
+// A bandwidth is typed raw, in the link's own unit (bits per second by
+// default). The suffix says what the typed number means: "bps", or the
+// unit's own symbol when its formatter shows a raw 1 as "1 <symbol>" ("%",
+// "B/s", "ms"). A unit whose formatter rescales the number does not lend its
+// symbol: Percent (0.0-1.0) shows a raw 1 as "100%", so its suffix is its raw
+// meaning, and other rescaling units get none. The hint under the field shows
+// the formatted result either way.
+const RAW_UNIT_NAMES: Record<string, string> = { bps: 'bps', percentunit: 'fraction (0–1)' };
+const rawUnitSuffix = (unit: string): string | undefined => {
+  if (RAW_UNIT_NAMES[unit]) {
+    return RAW_UNIT_NAMES[unit];
+  }
+  const one = getUnitFormatter(unit)(1);
+  return one.text === '1' ? one.suffix?.trim() || undefined : undefined;
+};
+// The bandwidth as the tooltip shows it ("= 10 Gb/s"), when that says more
+// than the raw number.
+const bandwidthHint = (bandwidth: number, unit: string, decimals: number | undefined) => {
+  const text = formatValueText(getUnitFormatter(unit)(bandwidth, decimals));
+  return text === String(bandwidth) ? undefined : `= ${text}`;
+};
+
+// The direction label the tooltip prints for a metric's side query, with the
+// same fallbacks the tooltip uses.
+const tooltipSideLabel = (link: Link, side: 'A' | 'Z') =>
+  link.sides[side].directionLabel?.trim() || (side === 'A' ? 'Inbound' : 'Outbound');
+const sideQueryHelp = (link: Link, side: 'A' | 'Z') =>
+  link.sides[side].directionLabel?.trim()
+    ? `Shown in the tooltip as "${tooltipSideLabel(link, side)}", the ${side} side's Direction Label.`
+    : `Shown in the tooltip as "${tooltipSideLabel(link, side)}". Set the ${side} side's Direction Label to rename it.`;
 
 export const LinkForm = (props: Props) => {
   const { value, onChange, context } = props;
@@ -220,6 +260,8 @@ export const LinkForm = (props: Props) => {
   let availableNodes = value.nodes.filter((n) => !usedConnectionNodes.includes(n.id));
 
   const dataWithIds = buildQueryOptions(context.data);
+  // The unit a link's values and bandwidth are shown in, as the panel picks it.
+  const linkUnit = (link: Link) => link.units || value.settings.link.defaultUnits || 'bps';
 
   // Per-metric Value Display Mode overrides: "Panel default" (no saved field)
   // or one of the panel option's own modes. The default names the mode it
@@ -303,6 +345,7 @@ export const LinkForm = (props: Props) => {
                           }}
                           value={dataWithIds.find((p) => p.value === side.query)}
                           options={dataWithIds}
+                          formatOptionLabel={formatQueryOptionLabel}
                           className={styles.querySelect}
                           placeholder={`Select ${sName} Side Query`}
                           isClearable
@@ -324,8 +367,17 @@ export const LinkForm = (props: Props) => {
                             type={'number'}
                             className={styles.nodeLabel}
                             name={`${sName}bandwidth`}
+                            suffix={rawUnitSuffix(linkUnit(link))}
                           />
                         </InlineField>
+                        {side.bandwidth > 0 &&
+                          !side.bandwidthQuery &&
+                          bandwidthHint(side.bandwidth, linkUnit(link), value.settings.link.linkDecimals) && (
+                            // Not with a Bandwidth Query: the query's value is used instead.
+                            <div className={styles.fieldHint} data-testid={`nwm-bandwidth-hint-${sName}`}>
+                              {bandwidthHint(side.bandwidth, linkUnit(link), value.settings.link.linkDecimals)}
+                            </div>
+                          )}
                         <InlineField
                           grow
                           label={`${sName} Bandwidth Query`}
@@ -338,6 +390,7 @@ export const LinkForm = (props: Props) => {
                             }}
                             value={dataWithIds.find((p) => p.value === side.bandwidthQuery)}
                             options={dataWithIds}
+                            formatOptionLabel={formatQueryOptionLabel}
                             className={styles.bandwidthSelect}
                             placeholder={'Select Bandwidth'}
                             isClearable
@@ -748,6 +801,7 @@ export const LinkForm = (props: Props) => {
                   }}
                   value={dataWithIds.find((p) => p.value === link.statusQuery) ?? null}
                   options={dataWithIds}
+                  formatOptionLabel={formatQueryOptionLabel}
                   placeholder="Select query (value < 1 = down)"
                   isClearable
                   menuShouldPortal
@@ -815,7 +869,12 @@ export const LinkForm = (props: Props) => {
                       />
                     </InlineField>
                   </InlineFieldRow>
-                  <InlineField grow label={`Metric ${mi + 1} Inbound Query`} style={{ width: '100%' }}>
+                  <InlineField
+                    grow
+                    label={`Metric ${mi + 1} A Side Query`}
+                    tooltip={sideQueryHelp(link, 'A')}
+                    style={{ width: '100%' }}
+                  >
                     <Select
                       onChange={(v) => {
                         let wm = structuredClone(value);
@@ -824,12 +883,18 @@ export const LinkForm = (props: Props) => {
                       }}
                       value={dataWithIds.find((p) => p.value === metric.queryA) ?? null}
                       options={dataWithIds}
-                      placeholder={'Select inbound query'}
+                      formatOptionLabel={formatQueryOptionLabel}
+                      placeholder={'Select A side query'}
                       isClearable
                       menuShouldPortal
                     />
                   </InlineField>
-                  <InlineField grow label={`Metric ${mi + 1} Outbound Query`} style={{ width: '100%' }}>
+                  <InlineField
+                    grow
+                    label={`Metric ${mi + 1} Z Side Query`}
+                    tooltip={sideQueryHelp(link, 'Z')}
+                    style={{ width: '100%' }}
+                  >
                     <Select
                       onChange={(v) => {
                         let wm = structuredClone(value);
@@ -838,7 +903,8 @@ export const LinkForm = (props: Props) => {
                       }}
                       value={dataWithIds.find((p) => p.value === metric.queryZ) ?? null}
                       options={dataWithIds}
-                      placeholder={'Select outbound query'}
+                      formatOptionLabel={formatQueryOptionLabel}
+                      placeholder={'Select Z side query'}
                       isClearable
                       menuShouldPortal
                     />
@@ -930,7 +996,7 @@ export const LinkForm = (props: Props) => {
   );
 };
 
-const getStyles = () => {
+const getStyles = (theme: GrafanaTheme2) => {
   return {
     nodeLabel: css`
       margin: 0px 0px;
@@ -967,5 +1033,11 @@ const getStyles = () => {
       max-width: 100%;
     `,
     inlineField: css``,
+    fieldHint: css`
+      margin: -${theme.spacing(0.25)} ${theme.spacing(0.5)} ${theme.spacing(0.5)} 0;
+      text-align: right;
+      color: ${theme.colors.text.secondary};
+      font-size: ${theme.typography.bodySmall.fontSize};
+    `,
   };
 };

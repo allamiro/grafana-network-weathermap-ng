@@ -98,6 +98,13 @@ export const PanelForm = ({ value, onChange }: Props) => {
     });
   };
 
+  // The scale's automatic font color: the text color that reads on the panel
+  // background color, as the scale itself picks it (ColorScale).
+  const autoScaleFontColor = (wm: Weathermap) => {
+    const background = wm.settings.panel.backgroundColor;
+    return theme.colors.getContrastText(background.startsWith('image') ? background.split('|', 3)[1] : background);
+  };
+
   const handleColorChange = (color: string) => {
     let options = structuredClone(value);
     if (!color.startsWith('image') && options.settings.panel.backgroundColor.startsWith('image')) {
@@ -136,7 +143,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
               data-testid="bg-image-remove"
               aria-label="Remove background image"
               onClick={() => {
-                if (!confirm('Are you sure you want remove the background image?')) {
+                if (!confirm('Are you sure you want to remove the background image?')) {
                   return;
                 }
                 let options = structuredClone(value);
@@ -600,8 +607,6 @@ export const PanelForm = ({ value, onChange }: Props) => {
             }}
           />
         </InlineLabel>
-        <FormDivider title="Arrow Options" />
-
         <FormDivider title="Link Visualization" />
         <InlineField
           grow
@@ -1000,7 +1005,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         ) : (
           ''
         )}
-        <FormDivider title="Tootlip Options" />
+        <FormDivider title="Tooltip Options" />
         <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
           Background Color:
           <ColorPicker
@@ -1165,30 +1170,35 @@ export const PanelForm = ({ value, onChange }: Props) => {
             or light map content. Unset = previous automatic behavior. */}
         <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
           Scale Font Color:
-          <ColorPicker
-            color={value.settings.scale.fontColor || '#ffffff'}
-            onChange={(color) => {
-              let options = structuredClone(value);
-              options.settings.scale.fontColor = color;
-              onChange(options);
-            }}
-          />
-          {value.settings.scale.fontColor ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              style={{ marginLeft: '8px' }}
-              onClick={() => {
+          {/* The swatch stays at the right edge, like the other swatches. It
+              comes first in the markup so the label still names it (and a
+              click on the label opens it, not Reset to Auto). */}
+          <span className={styles.swatchWithState}>
+            <ColorPicker
+              // Unset is Auto: show the color the scale actually draws with.
+              color={value.settings.scale.fontColor || autoScaleFontColor(value)}
+              onChange={(color) => {
                 let options = structuredClone(value);
-                options.settings.scale.fontColor = undefined;
+                options.settings.scale.fontColor = color;
                 onChange(options);
               }}
-            >
-              Auto
-            </Button>
-          ) : (
-            ''
-          )}
+            />
+            {value.settings.scale.fontColor ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  let options = structuredClone(value);
+                  options.settings.scale.fontColor = undefined;
+                  onChange(options);
+                }}
+              >
+                Reset to Auto
+              </Button>
+            ) : (
+              <span className={styles.autoState}>Auto</span>
+            )}
+          </span>
         </InlineLabel>
         <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
           Scale Background:
@@ -1320,6 +1330,16 @@ const getStyles = (theme: GrafanaTheme2) => {
     `,
     inlineRow: css`
       flex-flow: column;
+    `,
+    swatchWithState: css`
+      display: inline-flex;
+      flex-direction: row-reverse;
+      align-items: center;
+      gap: ${theme.spacing(1)};
+    `,
+    autoState: css`
+      color: ${theme.colors.text.secondary};
+      font-weight: ${theme.typography.fontWeightRegular};
     `,
   };
 };

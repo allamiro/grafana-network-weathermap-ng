@@ -481,3 +481,111 @@ describe('Value Display Mode overrides', () => {
     expect(screen.getAllByText('Panel default (Last)')).toHaveLength(2);
   });
 });
+
+// UX review: a tooltip metric's two queries were called "Inbound Query" and
+// "Outbound Query", but the tooltip prints them under the A and Z sides'
+// direction labels: in the WAN demo an "Errors" query set as "Inbound Query"
+// shows as "Errors - Out". They are now named by side, and their help says
+// what the tooltip prints (LinkForm.sideQueryHelp.test.tsx).
+// UX review: a long series name ran past the pane, or was cut at the end,
+// which hides what tells two series apart ("… tx" / "… rx"). The selected
+// name is cut in the middle instead, and the full name is its title.
+test('a long selected series name keeps its end in view and its full name as the title', async () => {
+  const wm = getData(theme);
+  const name = MULTI_SERIES[0].fields[1].config.displayNameFromDS!;
+  wm.links[0].sides.A.query = name;
+  render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+  await selectFirstLink();
+  const shown = screen.getByTitle(name);
+  expect(shown.textContent).toBe(name);
+  expect(shown.lastElementChild!.textContent).toBe(name.slice(-12));
+});
+
+test('tooltip metric side queries are named by side', async () => {
+  const wm = getData(theme);
+  wm.links[0].tooltipMetrics = [{ label: 'Errors', queryA: undefined, queryZ: undefined }];
+  render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+  await selectFirstLink();
+  expect(screen.getByText('Metric 1 A Side Query')).toBeInTheDocument();
+  expect(screen.getByText('Metric 1 Z Side Query')).toBeInTheDocument();
+  expect(screen.queryByText(/Inbound Query|Outbound Query/)).toBeNull();
+});
+
+// UX review: a bandwidth was a bare number of bits per second
+// ("10000000000"), easy to get wrong by 1000x. The field now names its unit
+// and shows the number as the tooltip will.
+describe('bandwidth names its unit', () => {
+  const bandwidthField = (side: 'A' | 'Z') =>
+    document.querySelector(`input[name="${side}bandwidth"]`)!.closest('[class*="input-wrapper"]') as HTMLElement;
+
+  test('a bits per second bandwidth says bps and shows "= 10 Gb/s"', async () => {
+    const wm = getData(theme);
+    wm.links[0].sides.A.bandwidth = 10000000000;
+    wm.links[0].sides.Z.bandwidth = 0;
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(within(bandwidthField('A')).getByText('bps')).toBeInTheDocument();
+    expect(screen.getByTestId('nwm-bandwidth-hint-A')).toHaveTextContent('= 10 Gb/s');
+    // Nothing to spell out for an unset bandwidth.
+    expect(screen.queryByTestId('nwm-bandwidth-hint-Z')).toBeNull();
+  });
+
+  test('a link in another unit uses that unit', async () => {
+    const wm = getData(theme);
+    wm.links[0].units = 'percent';
+    wm.links[0].sides.A.bandwidth = 100;
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(within(bandwidthField('A')).getByText('%')).toBeInTheDocument();
+    expect(screen.getByTestId('nwm-bandwidth-hint-A')).toHaveTextContent('= 100 %');
+  });
+
+  // Percent (0.0-1.0) formats a raw 1 as "100%", so its symbol must not
+  // label the raw number. Nor may "ms" label a raw number of timeticks
+  // (hundredths of a second), which formats a raw 1 as "10 ms".
+  test.each([
+    ['percentunit', 1, 'fraction (0–1)', '= 100 %'],
+    ['percent', 100, '%', '= 100 %'],
+    ['bps', 10000000000, 'bps', '= 10 Gb/s'],
+    ['timeticks', 1, undefined, '= 10 ms'],
+    ['none', 1000, undefined, undefined],
+  ])('in %s, a raw %s is labelled %s and shown as %s', async (unit, bandwidth, suffix, hint) => {
+    const wm = getData(theme);
+    wm.links[0].units = unit;
+    wm.links[0].sides.A.bandwidth = bandwidth;
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    const field = bandwidthField('A');
+    if (suffix) {
+      expect(within(field).getByText(suffix)).toBeInTheDocument();
+    } else {
+      // Only the number: nothing after the input.
+      expect(field.textContent).toBe('');
+    }
+    if (hint) {
+      expect(screen.getByTestId('nwm-bandwidth-hint-A')).toHaveTextContent(hint);
+    } else {
+      expect(screen.queryByTestId('nwm-bandwidth-hint-A')).toBeNull();
+    }
+  });
+
+  test('no hint while a Bandwidth Query sets the bandwidth', async () => {
+    const wm = getData(theme);
+    // A hand-edited map can carry both; the query's value is the one used.
+    wm.links[0].sides.A.bandwidth = 10000000000;
+    wm.links[0].sides.A.bandwidthQuery = 'capacity';
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(screen.queryByTestId('nwm-bandwidth-hint-A')).toBeNull();
+  });
+
+  test('the panel default unit applies to a link without its own', async () => {
+    const wm = getData(theme);
+    wm.settings.link.defaultUnits = 'Bps';
+    wm.links[0].sides.A.bandwidth = 1250000000;
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(within(bandwidthField('A')).getByText('B/s')).toBeInTheDocument();
+    expect(screen.getByTestId('nwm-bandwidth-hint-A')).toHaveTextContent('= 1.25 GB/s');
+  });
+});
