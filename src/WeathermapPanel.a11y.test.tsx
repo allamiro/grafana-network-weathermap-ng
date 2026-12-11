@@ -121,7 +121,7 @@ describe('keyboard and screen-reader access to the map (view mode)', () => {
       'Edge, down',
       'Site',
       'Core to Edge, 20 b/s; Edge to Core, 40 b/s',
-      'Edge to Site, DOWN, n/a; Site to Edge, n/a',
+      'Edge to Site, DOWN',
     ]);
     // Order comes from the DOM, never from positive tabindex values, which
     // would pull the map ahead of the rest of the dashboard.
@@ -138,9 +138,11 @@ describe('keyboard and screen-reader access to the map (view mode)', () => {
     expect(target('Site')).toBeTruthy();
     // Values as the link's value labels show them (runs of spaces read as one).
     const labels = screen.getAllByTestId('link-value-label').map((g) => g.textContent!.replace(/\s+/g, ' '));
-    expect(labels).toEqual(['20 b/s', 'n/a', '40 b/s', 'n/a']);
+    // A down link's labels read DOWN with or without animation (#506), and the
+    // name says DOWN once rather than repeating it per direction.
+    expect(labels).toEqual(['20 b/s', 'DOWN', '40 b/s', 'DOWN']);
     expect(target('Core to Edge, 20 b/s; Edge to Core, 40 b/s')).toBeTruthy();
-    expect(target('Edge to Site, DOWN, n/a; Site to Edge, n/a')).toBeTruthy();
+    expect(target('Edge to Site, DOWN')).toBeTruthy();
     // Targets with a drill-down are links; the rest are named graphics.
     expect(target('Edge, down').getAttribute('role')).toBe('link');
     expect(target('Core to Edge, 20 b/s; Edge to Core, 40 b/s').getAttribute('role')).toBe('link');
