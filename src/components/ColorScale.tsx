@@ -9,13 +9,74 @@ import { getUnitFormatter, safeCssColor, safeCssNumber, sortThresholds } from 'u
 // route the raw number through the panel's unit formatter so it inherits the
 // same automatic prefixing (Kb/s, Mb/s, Gb/s…) the link labels use (#327), and
 // the same plain dBm (#466). Without a unit, keep the raw number — the pre-#327
-// behavior.
-const formatScaleValue = (value: number, unit?: string): string => {
+// behavior. The number and the unit after it come apart for the compact
+// legend (#545), which writes a shared unit once.
+export const scaleValueParts = (value: number, unit?: string): { text: string; suffix: string } => {
   if (!unit) {
-    return String(value);
+    return { text: String(value), suffix: '' };
   }
   const formatted = getUnitFormatter(unit)(value);
-  return `${formatted.text}${formatted.suffix ?? ''}`;
+  return { text: formatted.text, suffix: formatted.suffix ?? '' };
+};
+
+export const formatScaleValue = (value: number, unit?: string): string => {
+  const { text, suffix } = scaleValueParts(value, unit);
+  return `${text}${suffix}`;
+};
+
+/**
+ * The range a band covers, as the legend writes it: "25% - 50%", "75% -
+ * 100%" or "100%+" in percent mode, "1 Mb/s – 1 Gb/s" or "1 Gb/s+" in value
+ * mode, and "-41 dBm to -36 dBm" or "≥ 0 dBm" with signed values. Shared
+ * with the compact legend (#545), which shows it on hover.
+ */
+export const scaleBandLabel = (
+  thresholds: Threshold[],
+  i: number,
+  isValueMode: boolean,
+  signedValues: boolean,
+  unit?: string
+): string => {
+  const threshold = thresholds[i];
+  if (isValueMode && signedValues) {
+    // "-41 dBm to -36 dBm" rather than "-41 dBm – -36 dBm": an en dash
+    // next to a minus sign reads as a subtraction (#461). The top band
+    // is open-ended, so it reads "≥ 0 dBm".
+    const current = formatScaleValue(threshold.percent, unit);
+    return thresholds[i + 1] === undefined
+      ? '≥ ' + current
+      : current + ' to ' + formatScaleValue(thresholds[i + 1].percent, unit);
+  } else if (isValueMode) {
+    const current = formatScaleValue(threshold.percent, unit);
+    return thresholds[i + 1] === undefined
+      ? current + '+'
+      : current + ' – ' + formatScaleValue(thresholds[i + 1].percent, unit);
+  }
+  return (
+    threshold.percent +
+    '%' +
+    (thresholds[i + 1] === undefined
+      ? threshold.percent >= 100
+        ? '+'
+        : ' - 100%'
+      : ' - ' + thresholds[i + 1].percent + '%')
+  );
+};
+
+/**
+ * The legend's text color: the scale's font color when one is set (#278),
+ * otherwise automatic contrast against the panel background color (best
+ * effort: it cannot see background images or the map underneath).
+ */
+export const legendFontColor = (settings: WeathermapSettings, theme: GrafanaTheme2): string => {
+  const contrastColor = theme.colors.getContrastText(
+    settings.panel.backgroundColor.startsWith('image')
+      ? settings.panel.backgroundColor.split('|', 3)[1]
+      : settings.panel.backgroundColor
+  );
+  // Checked before it is written into the scale's rules, so a hand-edited
+  // value cannot close a rule and style the rest of the page.
+  return settings.scale.fontColor ? safeCssColor(settings.scale.fontColor, contrastColor) : contrastColor;
 };
 
 interface ColorScaleProps {
@@ -77,18 +138,12 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
   }
 
   if (settings.scale && settings.scale.fontSizing) {
-    // Explicit font color wins (#278); otherwise keep the automatic contrast
-    // against the panel background color (best effort — it cannot see
-    // background images or the map content underneath).
-    const contrastColor = theme.colors.getContrastText(
-      settings.panel.backgroundColor.startsWith('image')
-        ? settings.panel.backgroundColor.split('|', 3)[1]
-        : settings.panel.backgroundColor
-    );
+    // Explicit font color wins (#278); otherwise automatic contrast against
+    // the panel background color.
+    const fontColor = legendFontColor(settings, theme);
     // Saved values below are checked before they are written into the scale's
     // rules, so a hand-edited value cannot close a rule and style the rest of
     // the page. Valid values pass through unchanged.
-    const fontColor = settings.scale.fontColor ? safeCssColor(settings.scale.fontColor, contrastColor) : contrastColor;
     const titleSize = safeCssNumber(settings.scale.fontSizing.title, 16);
     const thresholdSize = safeCssNumber(settings.scale.fontSizing.threshold, 12);
     const boxWidth = safeCssNumber(settings.scale.size.width, 50);
@@ -137,32 +192,7 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
           {scale ? scale.title : settings.scale.title}
         </div>
         {thresholds.map((threshold, i) => {
-          let label: string;
-          if (isValueMode && signedValues) {
-            // "-41 dBm to -36 dBm" rather than "-41 dBm – -36 dBm": an en dash
-            // next to a minus sign reads as a subtraction (#461). The top band
-            // is open-ended, so it reads "≥ 0 dBm".
-            const current = formatScaleValue(threshold.percent, unit);
-            label =
-              thresholds[i + 1] === undefined
-                ? '≥ ' + current
-                : current + ' to ' + formatScaleValue(thresholds[i + 1].percent, unit);
-          } else if (isValueMode) {
-            const current = formatScaleValue(threshold.percent, unit);
-            label =
-              thresholds[i + 1] === undefined
-                ? current + '+'
-                : current + ' – ' + formatScaleValue(thresholds[i + 1].percent, unit);
-          } else {
-            label =
-              threshold.percent +
-              '%' +
-              (thresholds[i + 1] === undefined
-                ? threshold.percent >= 100
-                  ? '+'
-                  : ' - 100%'
-                : ' - ' + thresholds[i + 1].percent + '%');
-          }
+          const label = scaleBandLabel(thresholds, i, isValueMode, signedValues, unit);
           return (
             <div className={styles.colorScaleItem} key={i} data-testid="scale-item">
               <span

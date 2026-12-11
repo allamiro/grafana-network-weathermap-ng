@@ -179,6 +179,12 @@ const legendStackOf = (panelEl: HTMLElement) => {
   return stack instanceof HTMLElement ? stack : null;
 };
 
+// The part of an element that shows, where it is laid out in the panel.
+const shownBox = (el: Element | null, panelEl: HTMLElement): Box | undefined => {
+  const box = el instanceof HTMLElement ? offsetBox(el, panelEl) : undefined;
+  return box && visible(el as HTMLElement, box);
+};
+
 /** Measures the panel's overlays and works out the shifts. */
 export const measureBottomOverlays = (
   panelEl: HTMLElement,
@@ -186,10 +192,7 @@ export const measureBottomOverlays = (
   gap: number
 ): BottomOverlayShifts => {
   const panel = { width: panelEl.offsetWidth, height: panelEl.offsetHeight };
-  const boxOf = (el: Element | null) => {
-    const box = el instanceof HTMLElement ? offsetBox(el, panelEl) : undefined;
-    return box && visible(el as HTMLElement, box);
-  };
+  const boxOf = (el: Element | null) => shownBox(el, panelEl);
   const fixed: Box[] = [];
   const add = (b?: Box) => b && fixed.push(b);
   // Color-scale legends. With scale profiles they share one scrolling stack,
@@ -268,4 +271,50 @@ export const useBottomOverlayShifts = (
     return () => stack.removeEventListener('scroll', onScroll);
   });
   return shifts;
+};
+
+/**
+ * What the compact legend (#545) docks clear of besides the nodes: the
+ * animation legend, the status legend and the corner timestamp, each where it
+ * is laid out (a CSS transform does not count, so moving one never moves the
+ * legend), the part of it that shows; and the data notice at the top while
+ * it shows, with the translation that centers it.
+ */
+export const measureLegendObstacles = (panelEl: HTMLElement, timestampEl: HTMLElement | null): Box[] => {
+  const notice = panelEl.querySelector(':scope > [data-testid="weathermap-data-notice"]');
+  const noticeBox = shownBox(notice, panelEl);
+  return [
+    shownBox(panelEl.querySelector(':scope > [data-testid="animation-legend"]'), panelEl),
+    shownBox(panelEl.querySelector(':scope > [data-testid="status-legend"]'), panelEl),
+    shownBox(timestampEl, panelEl),
+    noticeBox && moved(noticeBox, ownTranslation(notice as HTMLElement)),
+  ].filter((b): b is Box => b !== undefined);
+};
+
+const sameBoxes = (a: Box[], b: Box[]) =>
+  a.length === b.length &&
+  a.every((x, i) => x.left === b[i].left && x.top === b[i].top && x.width === b[i].width && x.height === b[i].height);
+
+/**
+ * The boxes measureLegendObstacles finds, measured after every render while
+ * `enabled` (the compact legend shows), before paint. None otherwise. State
+ * is set only when a box changes, as useBottomOverlayShifts does: a panel
+ * with the full legend never renders again for this, and one with the
+ * compact legend only when an overlay moved.
+ */
+export const useLegendObstacles = (
+  panelRef: RefObject<HTMLElement | null>,
+  timestampRef: RefObject<HTMLElement | null>,
+  enabled: boolean
+): Box[] => {
+  const [boxes, setBoxes] = useState<Box[]>([]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- measures after every render, as useBottomOverlayShifts does
+  useLayoutEffect(() => {
+    const panelEl = panelRef.current;
+    const next = enabled && panelEl ? measureLegendObstacles(panelEl, timestampRef.current) : [];
+    if (!sameBoxes(boxes, next)) {
+      setBoxes(next);
+    }
+  });
+  return boxes;
 };

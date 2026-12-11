@@ -116,9 +116,15 @@ test.describe('Network Weathermap Panel', () => {
   test('color scale updates when a threshold is changed', async ({ panelEditPage, page }) => {
     await setupPanel(panelEditPage, page);
 
-    // Add a threshold (defaults to 0%) — the in-panel legend shows it.
+    // Add a threshold (defaults to 0%) — the in-panel legend shows it. In an
+    // editor preview narrower than the map's 600 px (Grafana 13 at this
+    // viewport) the legend is the compact bar (#545), whose edge labels
+    // read "0%" and "100%", so look inside the legend rather than for one
+    // matching element.
+    const legend = panelEditPage.panel.locator.getByTestId('color-scale');
     await page.getByRole('button', { name: 'Add Scale Value' }).click();
-    await expect(panelEditPage.panel.locator.getByText('0%', { exact: false })).toBeVisible();
+    await expect(legend).toBeVisible();
+    await expect(legend).toContainText('0%');
 
     // Change the threshold; the legend follows on commit (blur). Locate by
     // the stable element id — the aria-label embeds the current percent and
@@ -126,6 +132,6 @@ test.describe('Network Weathermap Panel', () => {
     const threshold = page.locator('#nwm-scale-threshold-0');
     await threshold.fill('42');
     await threshold.blur();
-    await expect(panelEditPage.panel.locator.getByText('42%', { exact: false })).toBeVisible();
+    await expect(legend).toContainText('42%');
   });
 });

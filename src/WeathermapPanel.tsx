@@ -93,7 +93,9 @@ import {
 import MapNode from './components/MapNode';
 import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
 import ColorScale from 'components/ColorScale';
-import { shiftStyle, useBottomOverlayShifts } from 'bottomOverlays';
+import CompactColorScale from 'components/CompactColorScale';
+import { shiftStyle, useBottomOverlayShifts, useLegendObstacles } from 'bottomOverlays';
+import { mapBoxToPanel, showsCompactLegend } from 'compactLegend';
 import { LinkTooltipGraph } from './components/LinkTooltipGraph';
 import { A11yHandlers, isA11yLinkStart, LinkFocusRing, linkChainFrom, MapA11yLayer } from './components/MapA11yLayer';
 import { mapLabel } from './a11y';
@@ -1315,6 +1317,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // then (#544). Declared after the stack is fitted, so it measures the stack
   // where it ends up.
   const overlayShifts = useBottomOverlayShifts(wrapperRef, timestampRef, theme.spacing.gridSize / 2);
+  // On a narrow panel drawing the map shrunk, the legend turns compact
+  // (#545): see compactLegend.ts for when, and why only then. It docks clear
+  // of the other overlays too, measured while it shows.
+  const compactLegend = wm ? showsCompactLegend(width2, wm.settings.panel.panelSize.width) : false;
+  const legendObstacles = useLegendObstacles(wrapperRef, timestampRef, compactLegend);
 
   // VIA-chain data collection for rendering (#201): a segment leaving a
   // connection node displays the incoming link's A-side data. Resolved once
@@ -2272,6 +2279,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const hoveredLinkBorder = hoveredLink
       ? safeCssColor(getSideColor(hoveredLink.link.sides[hoveredLink.side]), theme.colors.border.medium)
       : '';
+    // Where a box on the map is drawn in the panel, in the map's saved view,
+    // for docking the compact legend (#545).
+    const onPanel = (b: { x1: number; y1: number; x2: number; y2: number }) =>
+      mapBoxToPanel(
+        b,
+        { panelSize: wm.settings.panel.panelSize, zoomScale: savedZoomScale, offset: wm.settings.panel.offset },
+        { width: width2, height: height2 }
+      );
     // Pan and zoom: centers the zoomed viewBox on the panel, then pans.
     const mapTransform = `translate(${
       (wm.settings.panel.panelSize.width * Math.pow(1.2, renderedZoomScale) - wm.settings.panel.panelSize.width) / 2 +
@@ -2505,7 +2520,27 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ) : (
           ''
         )}
-        {profileLegends.length === 0 ? (
+        {compactLegend ? (
+          // One bar per block, docked where it covers no node (#545). Docked
+          // against the map's saved view, so it stays put while a viewer pans
+          // or zooms.
+          <CompactColorScale
+            scales={[scales.fallback, ...profileLegends]}
+            settings={wm.settings}
+            stacked={profileLegends.length > 0}
+            panel={{ width: width2, height: height2 }}
+            nodes={nodes.flatMap((n) => boxesOf(n)).map(onPanel)}
+            avoid={legendObstacles}
+            map={onPanel({
+              x1: 0,
+              y1: 0,
+              x2: wm.settings.panel.panelSize.width,
+              y2: wm.settings.panel.panelSize.height,
+            })}
+            bottomReserve={timelineEnabled && timeToMs > timeFromMs ? theme.spacing.gridSize * 6 : 0}
+            stackBacking={legendBacking}
+          />
+        ) : profileLegends.length === 0 ? (
           <ColorScale thresholds={wm.scale} settings={wm.settings} />
         ) : (
           // Scale profiles in use (#469): their blocks stack below the default

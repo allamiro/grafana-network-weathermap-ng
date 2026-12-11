@@ -294,6 +294,16 @@ Define the **Color Scale** — a list of `threshold → color` stops. Depending 
 
 Each threshold colors values **at or above** it, up to the next one; a value below the lowest threshold keeps the plain link color. Thresholds can be negative in Absolute Value mode, which is how optical maps work: `-100 → red`, `-41 → orange`, `-36 → green`, `0 → purple`. With [Signed Values](#signed-values-optical-levels-dbm) on, the legend lists the bands low to high and reads `-41 dBm to -36 dBm`, with the top band as `≥ 0 dBm`.
 
+### The legend on narrow panels
+
+The legend has a fixed size while the map shrinks to fit its panel, so on a narrow panel it would cover much of the map. When the panel is **narrower than 700 px** and **narrower than the map's Viewbox Width**, the legend turns compact:
+
+- Each legend block is one horizontal bar of its bands. Under the bar, each band's start value marks where it begins, and in percentage mode `100%` marks the end. A unit every value shares is written once, on the last label (`-100  -41  -36  0 dBm`). A label that would run into another is left out; hover over a band to read its full range, as the full legend writes it.
+- The legend sits at a corner or edge of the panel where it covers no node, the nearest one to its **Scale Position**. It stays above the timeline bar, and keeps clear of the animation legend, the status legend and the timestamp when it can. On a map drawn with empty space above and below it, it goes there rather than over the map.
+- [Scale profile](#scale-profiles-mixed-traffic-and-optical-maps) blocks stack below the default block, in the same place. A stack taller than the panel scrolls.
+
+The size, font and position settings apply to the full legend. A wide panel, and a map shown at (or wider than) its Viewbox Width, keeps the legend exactly as set. Edit mode follows the same rule, so a narrow edit preview shows the compact legend; widen the preview to see the full one.
+
 ---
 
 ## Scale profiles (mixed traffic and optical maps)

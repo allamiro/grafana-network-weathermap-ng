@@ -228,3 +228,75 @@ describe('the legend stack fits the panel (#469)', () => {
     expect(backing('#123456')).toBe('#123456');
   });
 });
+
+describe('the compact legend costs no extra render (#545)', () => {
+  // Designed 1250 px wide, drawn in this 600 px panel: the legend is compact.
+  const compactMap = (withProfile: boolean) => {
+    const wm = baseMap(withProfile);
+    wm.settings.panel.panelSize = { width: 1250, height: 870 };
+    wm.scale = [
+      { percent: 0, color: '#73BF69' },
+      { percent: 50, color: '#F2495C' },
+    ];
+    return wm;
+  };
+
+  test.each([
+    ['without profiles', false],
+    ['with a profile in use', true],
+  ])('%s: 10 hovers are 10 renders of the panel', (_, withProfile) => {
+    render(<WeathermapPanel {...panelProps(compactMap(withProfile))} />);
+    expect(screen.getAllByTestId('scale-band').length).toBeGreaterThan(0);
+    expect(hoverTenTimes()).toBe(10);
+  });
+
+  // The overlays the compact legend docks clear of are measured only while
+  // it shows: a panel with the full legend renders exactly as before, even
+  // with those overlays laid out.
+  test('a full legend with an overlay laid out: 10 hovers are 10 renders', () => {
+    const wm = baseMap(false);
+    wm.settings.animation = { enabled: true, respectReducedMotion: false };
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    const anim = screen.getByTestId('animation-legend');
+    const laidOut = {
+      offsetLeft: 6,
+      offsetTop: 252,
+      offsetWidth: 470,
+      offsetHeight: 44,
+      offsetParent: anim.parentElement,
+    };
+    Object.entries(laidOut).forEach(([name, value]) =>
+      Object.defineProperty(anim, name, { value, configurable: true })
+    );
+    expect(screen.queryByTestId('scale-band')).toBeNull();
+    expect(hoverTenTimes()).toBe(10);
+  });
+
+  test('with an overlay it docks clear of measured, still one render per hover once settled', () => {
+    const wm = compactMap(false);
+    // Placed bottom-left, where the animation legend is.
+    wm.settings.scale.position = { x: 0, y: 95 };
+    wm.settings.animation = { enabled: true, respectReducedMotion: false };
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    const legend = screen.getByTestId('color-scale');
+    const anim = screen.getByTestId('animation-legend');
+    // The animation legend's layout box, as a browser gives it.
+    const laidOut = {
+      offsetLeft: 6,
+      offsetTop: 252,
+      offsetWidth: 470,
+      offsetHeight: 44,
+      offsetParent: legend.parentElement,
+    };
+    Object.entries(laidOut).forEach(([name, value]) =>
+      Object.defineProperty(anim, name, { value, configurable: true })
+    );
+    // One render measures it and docks the legend clear of it...
+    const polyline = screen.getAllByTestId('link')[0].querySelector('polyline')!;
+    fireEvent.mouseMove(polyline, { clientX: 10, clientY: 10 });
+    fireEvent.mouseOut(polyline);
+    expect(parseFloat(legend.style.top) + parseFloat(legend.style.height)).toBeLessThanOrEqual(252);
+    // ...after which a hover that moves nothing costs no second render.
+    expect(hoverTenTimes()).toBe(10);
+  });
+});

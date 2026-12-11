@@ -403,7 +403,7 @@ JSON retains configured URLs; it does not fetch and embed all remote resources.
 
 | Field              | Type     | Meaning / default                                                                                          |
 | ------------------ | -------- | ---------------------------------------------------------------------------------------------------------- |
-| `position`         | Position | Panel-percent `x` and `y`, both default `0`.                                                               |
+| `position`         | Position | Panel-percent `x` and `y`, both default `0`. On a narrow panel the compact legend docks nearest here.     |
 | `size`             | AreaSize | Color-box `width` (`50`) and `height` (`200`) in pixels.                                                   |
 | `title`            | string   | Legend title, default `Traffic Load`.                                                                      |
 | `fontSizing`       | object   | Numeric `title` (`16`) and `threshold` (`12`) text sizes in pixels.                                        |
