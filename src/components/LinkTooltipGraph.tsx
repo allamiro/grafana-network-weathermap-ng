@@ -85,6 +85,40 @@ const warnUnreadableFrame = (frame: DataFrame, e: unknown) => {
   }
 };
 
+// The default In and Out line colours, for a saved one that is not a colour.
+const DEFAULT_INBOUND = '#00cf00';
+const DEFAULT_OUTBOUND = '#fade2a';
+
+// A saved In or Out colour in a form Grafana's graph can draw. Grafana's
+// colour helpers throw on CSS colour names ("orange", "transparent"), so the
+// graph threw on every draw and drew no line at all. A colour Grafana reads
+// is kept exactly as saved. Any other the browser reads as a colour is
+// handed over as the canvas reads it (#rrggbb or rgba()); one it doesn't
+// read draws in the default colour.
+const graphLineColor = (saved: unknown, fallback: string): string => {
+  if (typeof saved !== 'string' || saved.trim() === '') {
+    return fallback;
+  }
+  try {
+    const channels: unknown[] = Array.from(colorManipulator.decomposeColor(saved).values);
+    if (channels.length >= 3 && channels.every((v) => Number.isFinite(Number(v)))) {
+      return saved;
+    }
+  } catch {
+    // Not a colour Grafana reads: let the canvas read it.
+  }
+  const ctx = document.createElement('canvas').getContext('2d')!;
+  // The canvas keeps its last colour for a value it can't read: set the
+  // value over two different colours, and a real colour reads back the same.
+  const readOver = (start: string) => {
+    ctx.fillStyle = start;
+    ctx.fillStyle = saved.trim().toLowerCase();
+    return String(ctx.fillStyle);
+  };
+  const read = readOver('#010203');
+  return read === readOver('#040506') && /^(?:#[0-9a-f]{6}|rgba?\()/i.test(read) ? read : fallback;
+};
+
 // Cursor position belongs to the tooltip wrapper. Keep the chart's inputs
 // independent of it so pointer movement cannot rebuild Grafana's plot (#365).
 export const LinkTooltipGraph = memo(function LinkTooltipGraph({
@@ -106,6 +140,12 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
     // Only colours change the theme; cursor and other tooltip settings do not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [theme, settings.textColor, settings.backgroundColor]
+  );
+  // The graph's lines and the key below draw in the same colours.
+  const inboundColor = useMemo(() => graphLineColor(settings.inboundColor, DEFAULT_INBOUND), [settings.inboundColor]);
+  const outboundColor = useMemo(
+    () => graphLineColor(settings.outboundColor, DEFAULT_OUTBOUND),
+    [settings.outboundColor]
   );
   // Depend on the data snapshot, too: a refresh can reuse its series array.
   const { series } = data;
@@ -176,7 +216,7 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
         timeRange={timeRange}
         timeZone={timeZone}
         frames={filteredGraphSeries.map(({ frame, isInbound }) => {
-          const lineColor = isInbound ? settings.inboundColor : settings.outboundColor;
+          const lineColor = isInbound ? inboundColor : outboundColor;
           // Spread each field and drop its `state` so <TimeSeries> never writes into
           // data.series. A plain spread still shares the state object, and Grafana's
           // outerJoinDataFrames deletes and recomputes state.displayName against only
@@ -247,7 +287,7 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
           style={{
             width: '10px',
             height: '3px',
-            background: settings.inboundColor,
+            background: inboundColor,
             paddingLeft: '5px',
             marginRight: '4px',
           }}
@@ -257,7 +297,7 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
           style={{
             width: '10px',
             height: '3px',
-            background: settings.outboundColor,
+            background: outboundColor,
             marginLeft: '10px',
             marginRight: '4px',
           }}

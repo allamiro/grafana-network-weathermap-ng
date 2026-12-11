@@ -10,7 +10,7 @@ import {
   toDataFrame,
 } from '@grafana/data';
 import * as grafanaUi from '@grafana/ui';
-import { render } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { LinkTooltipGraph } from './LinkTooltipGraph';
 
 describe('LinkTooltipGraph', () => {
@@ -232,6 +232,98 @@ describe('LinkTooltipGraph', () => {
     test('without a tooltip text colour the axes keep the theme text colour', () => {
       const { axes } = renderGraph(undefined);
       axes.forEach((a) => expect(a.stroke).toBe(lightTheme.colors.text.primary));
+    });
+  });
+
+  // A saved In or Out colour went to Grafana's graph as saved. Grafana's
+  // colour helpers reject CSS colour names ("orange", "transparent"): the
+  // graph's draw threw "Unsupported 'orange' color" and drew no line at all.
+  describe('saved In and Out colours that are CSS names still draw their lines', () => {
+    const renderGraph = async (inboundColor: string, outboundColor: string) => {
+      const frame = toDataFrame({
+        name: 'Traffic',
+        refId: 'Traffic',
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1000, 2000] },
+          { name: 'value', type: FieldType.number, values: [10, 20], labels: { metric: 'in' } },
+          { name: 'value', type: FieldType.number, values: [30, 40], labels: { metric: 'out' } },
+        ],
+      });
+      const timeRange = { from: dateTime(1000), to: dateTime(2000), raw: { from: 'now-1h', to: 'now' } };
+      const data: PanelData = { state: LoadingState.Done, series: [frame], timeRange };
+      // The graph is drawn after the render, so its errors reach the console
+      // as uncaught errors rather than failing the render.
+      const errors: string[] = [];
+      const consoleError = jest.spyOn(console, 'error').mockImplementation((...args) => {
+        errors.push(String(args[0]?.detail ?? args[0]));
+      });
+      let config: any;
+      const tooltipSpy = jest.spyOn(grafanaUi, 'TooltipPlugin').mockImplementation((props: any) => {
+        config = props.config;
+        return null;
+      });
+      try {
+        render(
+          <LinkTooltipGraph
+            data={data}
+            queryA="value out"
+            queryZ="value in"
+            timeRange={timeRange}
+            timeZone={getTimeZone()}
+            settings={{ inboundColor, outboundColor, fontSize: 10, scaleToBandwidth: false } as any}
+            bandwidth={1000}
+            units="bps"
+            inboundLabel="In"
+            outboundLabel="Out"
+          />
+        );
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 50));
+        });
+      } finally {
+        tooltipSpy.mockRestore();
+        consoleError.mockRestore();
+      }
+      const strokes = (config.getConfig().series as Array<{ stroke?: unknown }>).slice(1).map((s) => s.stroke);
+      const key = (label: string) => (screen.getByText(label).previousElementSibling as HTMLElement).style.background;
+      return { errors, strokes, inKey: key('In'), outKey: key('Out') };
+    };
+
+    test.each([
+      ['orange', '#ffa500', 'rgb(255, 165, 0)'],
+      ['white', '#ffffff', 'rgb(255, 255, 255)'],
+      ['rebeccapurple', '#663399', 'rgb(102, 51, 153)'],
+      ['Orange', '#ffa500', 'rgb(255, 165, 0)'],
+    ])('%s draws as %s, and the key shows the same colour', async (saved, drawn, key) => {
+      const inbound = await renderGraph(saved, '#fade2a');
+      expect(inbound.errors).toEqual([]);
+      expect(inbound.strokes).toEqual(expect.arrayContaining([drawn, '#fade2a']));
+      expect(inbound.inKey).toBe(key);
+      cleanup();
+      const outbound = await renderGraph('#00cf00', saved);
+      expect(outbound.errors).toEqual([]);
+      expect(outbound.strokes).toEqual(expect.arrayContaining(['#00cf00', drawn]));
+      expect(outbound.outKey).toBe(key);
+    });
+
+    test('transparent draws an invisible line, and nothing throws', async () => {
+      const { errors, strokes } = await renderGraph('transparent', '#fade2a');
+      expect(errors).toEqual([]);
+      expect(strokes).toEqual(expect.arrayContaining(['rgba(0, 0, 0, 0)', '#fade2a']));
+    });
+
+    test('a value that is not a colour draws in the default colour, in the line and the key', async () => {
+      const { errors, strokes, inKey, outKey } = await renderGraph('not-a-colour', 'nope');
+      expect(errors).toEqual([]);
+      expect(strokes).toEqual(expect.arrayContaining(['#00cf00', '#fade2a']));
+      expect([inKey, outKey]).toEqual(['rgb(0, 207, 0)', 'rgb(250, 222, 42)']);
+    });
+
+    test('hex colours are drawn exactly as saved, as before', async () => {
+      const { errors, strokes, inKey, outKey } = await renderGraph('#00CF00', '#fade2a');
+      expect(errors).toEqual([]);
+      expect(strokes).toEqual(expect.arrayContaining(['#00CF00', '#fade2a']));
+      expect([inKey, outKey]).toEqual(['rgb(0, 207, 0)', 'rgb(250, 222, 42)']);
     });
   });
 });
