@@ -54,6 +54,7 @@ import {
   safeCssColor,
   safeCssNumber,
   isLayerVisible,
+  templatedStrings,
   aggregateFieldValues,
   getTimeField,
   sampleAtTime,
@@ -168,6 +169,13 @@ function generateDrawnNode(d: Node, i: number, wm: Weathermap, interpolate: (s: 
 // Every node of the map, drawn.
 function generateDrawnNodes(wm: Weathermap | undefined, interpolate: (s: string) => string): DrawnNode[] {
   return wm ? wm.nodes.map((d, i) => generateDrawnNode(d, i, wm, interpolate)) : [];
+}
+
+// One template string through the panel's replaceVariables, or the global
+// template service on hosts without one: the same lookup as the panel's
+// `interpolate`, usable outside the component (#566).
+function resolveTemplate(replaceVariables: ((s: string) => string) | undefined, s: string): string {
+  return replaceVariables ? replaceVariables(s) : (getTemplateSrv()?.replace(s) ?? s);
 }
 
 // Format link values as the proper prefix of bits
@@ -506,6 +514,21 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     let v2 = { x: _p2.x - h * vec1.x - w * vec2.x, y: _p2.y - h * vec1.y - w * vec2.y };
     return { p1: v1, p2: v2 };
   }
+
+  // What the map's template variables resolve to right now (#566). The drawn
+  // nodes and links hold interpolated strings (labels, drill-down links,
+  // queries), so they are rebuilt when this changes, not only when the
+  // options or data do: Grafana 12.4 renders the panel again after a
+  // variable change with the same options and data (and possibly the same
+  // replaceVariables function), when no query uses the variable.
+  const mapTemplates = useMemo(() => (wm ? Array.from(new Set(templatedStrings([wm.nodes, wm.links]))) : []), [wm]);
+  // Resolved once per render from Grafana, which passes a new props object
+  // (on 12.4 a variable change sends only a new renderCounter), and not on
+  // the panel's own hover, drag and pan renders, which keep the same props.
+  const variablesKey = useMemo(
+    () => mapTemplates.map((s) => resolveTemplate(props.replaceVariables, s)).join('\u0000'),
+    [mapTemplates, props]
+  );
 
   // The initial drawn nodes are built lazily, on the mount render only.
   // Passed as a value, the argument was evaluated on every render, so each
@@ -966,7 +989,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return { dataFrameMap: values, rawFrameMap: rawValues, signedFrameMap: signedLinkValues, valueWithMode };
   }, [data, linkValueMappingMode, useTimeline, effectiveScrub]);
 
-  // Rebuild the drawn nodes when the options or data change. Done while
+  // Rebuild the drawn nodes when the options, the data or the resolved
+  // template variables (variablesKey, #566) change. Done while
   // rendering (React's pattern for state that follows props), not in an
   // effect, so no frame is committed with nodes from the previous options.
   // The mount render already built them in useState above.
@@ -977,9 +1001,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // against the new one (React re-runs the render with the new state) point
   // one node off after a removed node, and past the end of the list for the
   // last node, which crashed the panel on Remove Node.
-  const [nodesBuiltFrom, setNodesBuiltFrom] = useState({ options, data });
-  if (nodesBuiltFrom.options !== options || nodesBuiltFrom.data !== data) {
-    setNodesBuiltFrom({ options, data });
+  const [nodesBuiltFrom, setNodesBuiltFrom] = useState({ options, data, variablesKey });
+  if (
+    nodesBuiltFrom.options !== options ||
+    nodesBuiltFrom.data !== data ||
+    nodesBuiltFrom.variablesKey !== variablesKey
+  ) {
+    setNodesBuiltFrom({ options, data, variablesKey });
     if (wm) {
       nodes = generateDrawnNodes(wm, interpolate);
       setNodes(nodes);
@@ -989,9 +1017,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   tempNodes = nodes.slice();
 
   // Rebuild the drawn links when the options, data, nodes or resolved values
-  // change, the same way, and draw them in this render too. The mount render
-  // built them before any values were resolved, so the first pass always
-  // rebuilds.
+  // change, the same way, and draw them in this render too. A template
+  // variable change rebuilds the nodes above, so it rebuilds the links too.
+  // The mount render built them before any values were resolved, so the
+  // first pass always rebuilds.
   const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap };
   const [linksBuiltFrom, setLinksBuiltFrom] = useState<typeof linkInputs | null>(null);
   if (

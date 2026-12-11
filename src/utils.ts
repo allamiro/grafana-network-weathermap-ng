@@ -485,6 +485,28 @@ export function handleFileUploadErrors(files: FileList | null): void {
 }
 
 /**
+ * Every string in a saved value that can hold a Grafana template variable
+ * (`$var`, `${var}`, `[[var]]`), in a stable order (#566). The panel resolves
+ * these on each render Grafana asks for (not on its own hover renders) and
+ * rebuilds what it drew from them when the result changes, so a variable
+ * change is shown even when the host keeps the same options, data and
+ * replaceVariables function. Collected once per options change; strings
+ * without a variable never need resolving again.
+ */
+export function templatedStrings(value: unknown, out: string[] = [], depth = 0): string[] {
+  if (typeof value === 'string') {
+    if (value.includes('$') || value.includes('[[')) {
+      out.push(value);
+    }
+  } else if (value && typeof value === 'object' && depth < 8) {
+    for (const v of Array.isArray(value) ? value : Object.values(value)) {
+      templatedStrings(v, out, depth + 1);
+    }
+  }
+  return out;
+}
+
+/**
  * Is a display layer visible? (#269) Absent settings, an absent block, and an
  * absent field all mean VISIBLE, so a saved map without any layer config —
  * i.e. every map that existed before this feature — renders unchanged.
