@@ -176,7 +176,11 @@ A `Position` is `{ "x": number, "y": number }`. An `AreaSize` is
 `{ "width": number, "height": number }`. Node `position` is instead the tuple
 `[x, y]`. Node positions, link waypoints, dimensions and offsets use map/SVG
 coordinates unless a table explicitly says percent. Scale and status-legend
-positions use percentages of the panel.
+positions use percentages of the panel. Where a legend doesn't fit at its saved
+position (a narrow panel, the edit preview), the panel draws it the least
+distance away that keeps it inside the panel and above the timeline bar, and
+moves the status legend clear of the color scale. The saved position doesn't
+change, so the legend goes back to it once the panel is big enough.
 
 The numeric `Anchor` enum is serialized as `0` = Center, `1` = Top,
 `2` = Bottom, `3` = Left, `4` = Right. JSON object keys for anchors are strings

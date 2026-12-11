@@ -3,6 +3,7 @@ import { GrafanaTheme2 } from '@grafana/data';
 import { css, cx } from '@emotion/css';
 import React from 'react';
 import { Threshold, WeathermapSettings } from 'types';
+import { Spot } from 'legendPlacement';
 import { getUnitFormatter, safeCssColor, safeCssNumber, sortThresholds } from 'utils';
 
 // Format an absolute threshold value for the legend. With a scale unit set,
@@ -21,6 +22,9 @@ const formatScaleValue = (value: number, unit?: string): string => {
 interface ColorScaleProps {
   thresholds: Threshold[];
   settings: WeathermapSettings;
+  // Where the panel moved the legend to keep it inside the panel (#620), in
+  // pixels, in place of its saved position. Unset while it fits there.
+  spot?: Spot;
 }
 
 // TODO: Fix auto-updating to scale that happens before we've had onBlur called on the ColorForm.
@@ -79,6 +83,7 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
     return (
       <div
         data-testid="color-scale"
+        style={props.spot}
         className={cx(
           styles.colorScaleContainer,
           css`

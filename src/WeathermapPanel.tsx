@@ -89,6 +89,7 @@ import {
 import MapNode from './components/MapNode';
 import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
 import ColorScale from 'components/ColorScale';
+import { useLegendSpots } from 'legendPlacement';
 import { LinkTooltipGraph } from './components/LinkTooltipGraph';
 import { A11yHandlers, isA11yLinkStart, LinkFocusRing, linkChainFrom, MapA11yLayer } from './components/MapA11yLayer';
 import { mapLabel } from './a11y';
@@ -1136,6 +1137,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   };
 
   const wrapperRef = useRef<HTMLDivElement>(null);
+  // The user-placed legends, kept inside the panel and above the timeline bar
+  // when they don't fit where they were put (#620).
+  const legendSpots = useLegendSpots(wrapperRef, wm?.settings, theme.spacing.gridSize / 2);
   const [hoveredLink, setHoveredLink] = useState(null as unknown as HoveredLink);
 
   // VIA-chain data resolution: return a copy of `link` whose given side
@@ -2437,7 +2441,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ) : (
           ''
         )}
-        <ColorScale thresholds={wm.scale} settings={wm.settings} />
+        <ColorScale thresholds={wm.scale} settings={wm.settings} spot={legendSpots.colorScale} />
         {/*
           Built-in animation legend (#273): explains the animation glyphs and
           renders ONLY while animation is active on this panel, so maps
@@ -2515,6 +2519,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               pointer-events: none;
             `}
             data-testid="status-legend"
+            style={legendSpots.statusLegend}
           >
             {wm.settings.statusLegend.items.map((item, i) => (
               <div key={i} className={legendRowClass}>
