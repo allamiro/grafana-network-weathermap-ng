@@ -3,7 +3,7 @@
 // and selecting an option must store the frame's full display name (the
 // stored value is what the panel matches series by).
 import React, { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { StandardEditorProps, toDataFrame } from '@grafana/data';
 import { LinkForm } from './LinkForm';
 import { Anchor, Weathermap } from 'types';
@@ -321,7 +321,7 @@ describe('partial saved links (#392)', () => {
     const wm = getData(theme);
     const base = wm.links[0];
     const partial = (id: string, nodes: unknown[]) =>
-      ({ ...JSON.parse(JSON.stringify(base)), id, nodes } as Weathermap['links'][number]);
+      ({ ...JSON.parse(JSON.stringify(base)), id, nodes }) as Weathermap['links'][number];
     wm.links.push(partial('no-endpoints', []), partial('one-endpoint', [wm.nodes[0]]));
     return wm;
   };
@@ -424,5 +424,60 @@ test('every LinkForm control delivers new state without mutating props.value', a
   // removed one lowers the count, and a new one has to be classified here.
   // The link picker only chooses which link to edit; the section button only expands.
   expect(silent).toEqual(['select "nwm-link-picker"', 'button "Stroke and Arrow"']);
-  expect(changed).toHaveLength(52);
+  // 52, plus the Status Value Display Mode and Metric 1 Value Display Mode selects.
+  expect(changed).toHaveLength(54);
 }, 30000);
+
+// Per-metric Value Display Mode: each tooltip metric and the status query can
+// override the panel's mode. "Panel default" saves nothing.
+describe('Value Display Mode overrides', () => {
+  const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
+  const mapWithMetric = () => {
+    const wm = getData(theme);
+    wm.settings.link.valueMappingMode = 'min';
+    wm.links[0].tooltipMetrics = [{ label: 'Span loss', queryA: undefined, queryZ: undefined }];
+    return wm;
+  };
+  const pick = async (ariaLabel: string, option: string) => {
+    fireEvent.keyDown(screen.getByLabelText(ariaLabel), { key: 'ArrowDown' });
+    const menu = await screen.findByLabelText('Select options menu');
+    fireEvent.click(within(menu).getByText(option));
+  };
+
+  test('a tooltip metric defaults to the panel mode and saves only a chosen override', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={mapWithMetric()} onChangeSpy={spy} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+
+    expect(screen.getByText('Metric 1 Value Display Mode')).toBeInTheDocument();
+    expect(screen.getAllByText('Panel default (Min)')).toHaveLength(2); // metric and status
+
+    await pick('Metric 1 Value Display Mode', 'Max');
+    expect(lastValue(spy).links[0].tooltipMetrics![0].valueMappingMode).toBe('max');
+
+    await pick('Metric 1 Value Display Mode', 'Panel default (Min)');
+    expect(lastValue(spy).links[0].tooltipMetrics![0]).not.toHaveProperty('valueMappingMode');
+  });
+
+  test('the status query has its own override', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={mapWithMetric()} onChangeSpy={spy} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+
+    await pick('Status Value Display Mode', 'Last');
+    expect(lastValue(spy).links[0].statusValueMappingMode).toBe('last');
+    expect(lastValue(spy).links[0].tooltipMetrics![0]).not.toHaveProperty('valueMappingMode');
+
+    await pick('Status Value Display Mode', 'Panel default (Min)');
+    expect(lastValue(spy).links[0]).not.toHaveProperty('statusValueMappingMode');
+  });
+
+  test('the default names the panel mode it follows', async () => {
+    const wm = mapWithMetric();
+    delete wm.settings.link.valueMappingMode;
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+
+    expect(screen.getAllByText('Panel default (Last)')).toHaveLength(2);
+  });
+});

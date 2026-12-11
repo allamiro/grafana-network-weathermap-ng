@@ -24,7 +24,9 @@ import {
   HoveredNode,
   NodeTooltipMetric,
   Threshold,
+  ValueMappingMode,
 } from 'types';
+import { isValueMappingMode } from 'valueDisplayModes';
 import { css, cx, keyframes } from '@emotion/css';
 import { Button, Slider, useStyles2, useTheme2 } from '@grafana/ui';
 import { getTemplateSrv, locationService } from '@grafana/runtime';
@@ -117,6 +119,13 @@ function animationEligible(wm: Weathermap, link: Pick<Link, 'animation'>): boole
   const override = link.animation ?? 'inherit';
   return (wm.settings.animation?.enabled ?? false) ? override !== 'disabled' : override === 'enabled';
 }
+
+// Resolves one series with a per-metric Value Display Mode override.
+type ValueWithMode = (
+  name: string,
+  override: ValueMappingMode | undefined,
+  preserveNegative: boolean
+) => number | undefined;
 
 // Calculate node position, width, etc.
 function generateDrawnNode(d: Node, i: number, wm: Weathermap, interpolate: (s: string) => string): DrawnNode {
@@ -609,7 +618,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   function generateDrawnLinks(
     linkList: Link[],
     frameMap: Map<string, number>,
-    signedMap: Map<string, number | undefined>
+    signedMap: Map<string, number | undefined>,
+    withMode?: ValueWithMode
   ): DrawnLink[] {
     // Reset the per-anchor fill counters once per pass. Resetting inside
     // generateDrawnLink at index 0 was skipped whenever the first saved link
@@ -625,7 +635,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       };
     });
     return linkList.filter(isDrawableLink).flatMap((d, i) => {
-      const drawn = generateDrawnLink(d, i, frameMap, signedMap);
+      const drawn = generateDrawnLink(d, i, frameMap, signedMap, withMode);
       return drawn ? [drawn] : [];
     });
   }
@@ -634,7 +644,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     d: Link,
     i: number,
     frameMap: Map<string, number>,
-    signedMap: Map<string, number | undefined>
+    signedMap: Map<string, number | undefined>,
+    withMode?: ValueWithMode
   ): DrawnLink | null {
     // Callers pass drawable links only; keep the guard so a partial saved
     // link (#392) can never reach the dereferences below.
@@ -830,7 +841,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     toReturn.pathPointsZ = subPath(pathPoints, distEndZ, totalLen).reverse();
 
     if (d.statusQuery) {
-      const sv = frameMap.get(d.statusQuery);
+      const sv =
+        withMode && d.statusValueMappingMode
+          ? withMode(d.statusQuery, d.statusValueMappingMode, false)
+          : frameMap.get(d.statusQuery);
       toReturn.isDown = sv === undefined || sv < 1;
     } else {
       toReturn.isDown = false;
@@ -858,11 +872,19 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // signedFrameMap is rawFrameMap for signed link values (#461), except that
   // a scrubbed time before a series' first sample is "no data" rather than
   // that later sample.
-  const { dataFrameMap, rawFrameMap, signedFrameMap } = useMemo(() => {
+  //
+  // valueWithMode resolves one series with a link's own Value Display Mode
+  // (a tooltip metric's or the status query's override). With no override, or
+  // an unknown one, it is the map lookup above; so it is while the timeline is
+  // scrubbed, because a scrubbed value is the sample at that time in every
+  // mode.
+  const { dataFrameMap, signedFrameMap, valueWithMode } = useMemo(() => {
     const mode = wm?.settings?.link?.valueMappingMode;
     const values = new Map<string, number>();
     const rawValues = new Map<string, number | undefined>();
     const signedLinkValues = new Map<string, number | undefined>();
+    const seriesValues = new Map<string, Array<number | null | undefined>>();
+    const scrubbing = useTimeline && effectiveScrub !== null;
     data.series.forEach((frame) => {
       if (frame.fields.length < 2) {
         return;
@@ -896,13 +918,29 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             values.set(name, resolvedValue);
             rawValues.set(name, rawValue);
             signedLinkValues.set(name, signedValue);
+            seriesValues.set(name, fieldValues);
           }
         }
       } catch (e) {
         console.warn('Network Weathermap: Error while attempting to access query data.', e);
       }
     });
-    return { dataFrameMap: values, rawFrameMap: rawValues, signedFrameMap: signedLinkValues };
+    // preserveNegative picks the map it stands in for: rawFrameMap (tooltip
+    // metrics) or dataFrameMap (status).
+    const valueWithMode = (
+      name: string,
+      override: ValueMappingMode | undefined,
+      preserveNegative: boolean
+    ): number | undefined => {
+      const series = seriesValues.get(name);
+      if (!isValueMappingMode(override) || scrubbing || !series) {
+        return preserveNegative ? rawValues.get(name) : values.get(name);
+      }
+      return preserveNegative
+        ? aggregateFieldValues(series, override, { preserveNegative: true })
+        : aggregateFieldValues(series, override);
+    };
+    return { dataFrameMap: values, rawFrameMap: rawValues, signedFrameMap: signedLinkValues, valueWithMode };
   }, [data, wm?.settings?.link?.valueMappingMode, useTimeline, effectiveScrub]);
 
   // Rebuild the drawn nodes when the options or data change. Done while
@@ -934,7 +972,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   ) {
     setLinksBuiltFrom(linkInputs);
     if (wm) {
-      setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap));
+      setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode));
     }
   }
 
@@ -2268,8 +2306,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           : 'bps')
                   );
                   const linkDecimals = wm.settings.link.linkDecimals;
-                  const inboundVal = metric.queryA ? rawFrameMap.get(metric.queryA) : undefined;
-                  const outboundVal = metric.queryZ ? rawFrameMap.get(metric.queryZ) : undefined;
+                  const inboundVal = metric.queryA
+                    ? valueWithMode(metric.queryA, metric.valueMappingMode, true)
+                    : undefined;
+                  const outboundVal = metric.queryZ
+                    ? valueWithMode(metric.queryZ, metric.valueMappingMode, true)
+                    : undefined;
                   const fmtVal = (v: number | undefined) => {
                     if (v === undefined) {
                       return 'n/a';
@@ -2350,7 +2392,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             </div>
             {hoveredNode.node.tooltipMetrics.map((metric: NodeTooltipMetric, idx: number) => {
               const fmt = getlinkValueFormatter(metric.units || 'none');
-              const raw = metric.query ? rawFrameMap.get(metric.query) : undefined;
+              const raw = metric.query ? valueWithMode(metric.query, metric.valueMappingMode, true) : undefined;
               let valueText = 'n/a';
               if (raw !== undefined) {
                 valueText = formatValueText(fmt(raw, wm.settings.link.linkDecimals));
@@ -3330,7 +3372,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                             generateDrawnLinks(
                               wm.links.map((l) => (l.id === d.id ? { ...l, waypoints: next } : l)),
                               dataFrameMap,
-                              signedFrameMap
+                              signedFrameMap,
+                              valueWithMode
                             )
                           );
                         }}
@@ -3358,7 +3401,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           wpPointerRef.current = null;
                           wpDragRef.current = null;
                           setWpDrag(null);
-                          setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap));
+                          setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode));
                         }}
                         onContextMenu={(e) => {
                           e.preventDefault();

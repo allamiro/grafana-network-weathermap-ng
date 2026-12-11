@@ -169,6 +169,8 @@ Controls how each metric is resolved from the data points **across the selected 
 
 Use **Average / 95th Percentile** for capacity-planning views where a single-point snapshot is misleading; **Max** to catch peaks.
 
+Node and link tooltip extra metrics, and a link's Status Query, can each override this in the node or link editor (**Metric N Value Display Mode**, **Status Value Display Mode**). The default, **Panel default**, follows this option. Node status has its own override too; its default preserves the historical Last-sample behavior. Use it when a metric's worst reading is at the other end of the range, such as span loss (worst = Max) on a map showing receive power at Min.
+
 ---
 
 ## Timeline Slider
