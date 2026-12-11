@@ -9,7 +9,7 @@ import { LinkForm } from './LinkForm';
 import { Anchor, Weathermap } from 'types';
 import { getData, theme } from '../testData';
 import { deepFreeze } from '../test/deepFreeze';
-import { openSections, pickOption, richMap, sweepEditor } from '../test/editorSweep';
+import { openSections, pickOption, richMap, sweepInParts, SWEEP_PART_TIMEOUT } from '../test/editorSweep';
 
 const promFrame = (refId: string, displayName: string, fieldName = 'Value') =>
   toDataFrame({
@@ -408,25 +408,38 @@ describe('partial saved links (#392)', () => {
 // Every control in the form, driven once against a deep-frozen value: none may
 // throw, and each onChange must carry a new object that differs from the one
 // it replaced (#225, #233). The count is how many controls must deliver a
-// change, so a handler that stops calling onChange fails too. See
-// src/test/editorSweep.tsx.
-test('every LinkForm control delivers new state without mutating props.value', async () => {
-  const { problems, changed, silent } = await sweepEditor({
-    Form: LinkForm,
-    initial: richMap,
-    setup: async () => {
-      await pickOption('Select a link', /Node A <> Node B/);
-      openSections('Stroke and Arrow');
+// change, so a handler that stops calling onChange fails too. The sweep runs
+// in parts so each fits its timeout (#621). See src/test/editorSweep.tsx.
+describe('every LinkForm control delivers new state without mutating props.value', () => {
+  const sweep = sweepInParts(
+    {
+      Form: LinkForm,
+      initial: richMap,
+      setup: async () => {
+        await pickOption('Select a link', /Node A <> Node B/);
+        openSections('Stroke and Arrow');
+      },
     },
+    4
+  );
+  test.each(sweep.parts)(
+    'controls, part %i of 4',
+    async (n) => {
+      expect(await sweep.run(n)).toEqual([]);
+    },
+    SWEEP_PART_TIMEOUT
+  );
+
+  test('each control delivers a change, or is one of the known silent ones', () => {
+    const { changed, silent } = sweep.totals();
+    // Pinned exactly: a control that stops delivering moves into `silent`, a
+    // removed one lowers the count, and a new one has to be classified here.
+    // The link picker only chooses which link to edit; the section button only expands.
+    expect(silent).toEqual(['select "nwm-link-picker"', 'button "Stroke and Arrow"']);
+    // 52, plus the Status Value Display Mode and Metric 1 Value Display Mode selects.
+    expect(changed).toHaveLength(54);
   });
-  expect(problems).toEqual([]);
-  // Pinned exactly: a control that stops delivering moves into `silent`, a
-  // removed one lowers the count, and a new one has to be classified here.
-  // The link picker only chooses which link to edit; the section button only expands.
-  expect(silent).toEqual(['select "nwm-link-picker"', 'button "Stroke and Arrow"']);
-  // 52, plus the Status Value Display Mode and Metric 1 Value Display Mode selects.
-  expect(changed).toHaveLength(54);
-}, 30000);
+});
 
 // Per-metric Value Display Mode: each tooltip metric and the status query can
 // override the panel's mode. "Panel default" saves nothing.

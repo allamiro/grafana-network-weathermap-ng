@@ -8,7 +8,7 @@ import { PanelForm } from './PanelForm';
 import { Weathermap } from 'types';
 import { getData, theme } from '../testData';
 import { deepFreeze } from '../test/deepFreeze';
-import { richMap, sweepEditor } from '../test/editorSweep';
+import { richMap, sweepInParts, SWEEP_PART_TIMEOUT } from '../test/editorSweep';
 
 const Harness = ({ initial, onChangeSpy }: { initial: Weathermap; onChangeSpy: jest.Mock }) => {
   const [wm, setWm] = useState(initial);
@@ -304,40 +304,67 @@ test('display timestamp toggle delivers a new weathermap (#233)', () => {
 // Every control in the form, driven once against a deep-frozen value: none may
 // throw, and each onChange must carry a new object that differs from the one
 // it replaced (#225, #233). The count is how many controls must deliver a
-// change, so a handler that stops calling onChange fails too. See
-// src/test/editorSweep.tsx.
+// change, so a handler that stops calling onChange fails too. Each sweep runs
+// in parts so each fits its timeout (#621). See src/test/editorSweep.tsx.
 describe('every PanelForm control delivers new state without mutating props.value', () => {
-  test('default sections', async () => {
-    const { problems, changed, silent } = await sweepEditor({ Form: PanelForm, initial: richMap });
-    expect(problems).toEqual([]);
-    // Pinned exactly: a control that stops delivering moves into `silent`, a
-    // removed one lowers the count, and a new one has to be classified here.
-    expect(silent).toEqual([]);
-    expect(changed).toHaveLength(56);
-  }, 30000);
+  describe('default sections', () => {
+    const sweep = sweepInParts({ Form: PanelForm, initial: richMap }, 4);
+    test.each(sweep.parts)(
+      'controls, part %i of 4',
+      async (n) => {
+        expect(await sweep.run(n)).toEqual([]);
+      },
+      SWEEP_PART_TIMEOUT
+    );
+
+    test('each control delivers a change', () => {
+      const { changed, silent } = sweep.totals();
+      // Pinned exactly: a control that stops delivering moves into `silent`, a
+      // removed one lowers the count, and a new one has to be classified here.
+      expect(silent).toEqual([]);
+      expect(changed).toHaveLength(56);
+    });
+  });
 
   // Sections PanelForm only shows once their feature is in use.
-  test('every optional section shown', async () => {
-    const { problems, changed, silent } = await sweepEditor({
-      Form: PanelForm,
-      initial: () => {
-        const wm = richMap();
-        const { settings } = wm;
-        settings.panel.backgroundImage = { url: 'https://example.com/bg.png', fit: 'contain' };
-        settings.panel.grid = { ...settings.panel.grid, enabled: true };
-        settings.link.flowAnimation = { enabled: true, speed: 2 };
-        settings.link.dynamicStroke = { enabled: true, minWidth: 1, maxWidth: 10 };
-        settings.statusLegend = { enabled: true, position: { x: 1, y: 1 }, items: [{ color: '#73BF69', label: 'up' }] };
-        settings.scale = { ...settings.scale, fontColor: '#FFFFFF', backgroundColor: '#000000' };
-        return wm;
+  describe('every optional section shown', () => {
+    const sweep = sweepInParts(
+      {
+        Form: PanelForm,
+        initial: () => {
+          const wm = richMap();
+          const { settings } = wm;
+          settings.panel.backgroundImage = { url: 'https://example.com/bg.png', fit: 'contain' };
+          settings.panel.grid = { ...settings.panel.grid, enabled: true };
+          settings.link.flowAnimation = { enabled: true, speed: 2 };
+          settings.link.dynamicStroke = { enabled: true, minWidth: 1, maxWidth: 10 };
+          settings.statusLegend = {
+            enabled: true,
+            position: { x: 1, y: 1 },
+            items: [{ color: '#73BF69', label: 'up' }],
+          };
+          settings.scale = { ...settings.scale, fontColor: '#FFFFFF', backgroundColor: '#000000' };
+          return wm;
+        },
       },
+      4
+    );
+    test.each(sweep.parts)(
+      'controls, part %i of 4',
+      async (n) => {
+        expect(await sweep.run(n)).toEqual([]);
+      },
+      SWEEP_PART_TIMEOUT
+    );
+
+    test('each control delivers a change', () => {
+      const { changed, silent } = sweep.totals();
+      // Pinned exactly: a control that stops delivering moves into `silent`, a
+      // removed one lowers the count, and a new one has to be classified here.
+      expect(silent).toEqual([]);
+      expect(changed).toHaveLength(72);
     });
-    expect(problems).toEqual([]);
-    // Pinned exactly: a control that stops delivering moves into `silent`, a
-    // removed one lowers the count, and a new one has to be classified here.
-    expect(silent).toEqual([]);
-    expect(changed).toHaveLength(72);
-  }, 30000);
+  });
 });
 
 describe('layer visibility switches (#269)', () => {

@@ -6,7 +6,7 @@ import { Anchor, Weathermap } from 'types';
 import { generateBasicLink, generateBasicNode } from 'utils';
 import { getData, theme } from '../testData';
 import { deepFreeze } from '../test/deepFreeze';
-import { openSections, pickOption, richMap, sweepEditor } from '../test/editorSweep';
+import { openSections, pickOption, richMap, sweepInParts, SWEEP_PART_TIMEOUT } from '../test/editorSweep';
 
 // Stateful harness: the editor only re-renders when onChange delivers a new
 // options object, which is exactly the behavior under test (#162).
@@ -556,34 +556,47 @@ describe('removing nodes', () => {
 // Every control in the form, driven once against a deep-frozen value: none may
 // throw, and each onChange must carry a new object that differs from the one
 // it replaced (#225, #233). The count is how many controls must deliver a
-// change, so a handler that stops calling onChange fails too. See
-// src/test/editorSweep.tsx.
-test('every NodeForm control delivers new state without mutating props.value', async () => {
-  const { problems, changed, silent } = await sweepEditor({
-    Form: NodeForm,
-    initial: richMap,
-    setup: async () => {
-      await pickOption('Select a node', 'Node A');
-      openSections('Icon', 'Padding', 'Status', 'Tooltip', 'Advanced', 'Colors');
+// change, so a handler that stops calling onChange fails too. The sweep runs
+// in parts so each fits its timeout (#621). See src/test/editorSweep.tsx.
+describe('every NodeForm control delivers new state without mutating props.value', () => {
+  const sweep = sweepInParts(
+    {
+      Form: NodeForm,
+      initial: richMap,
+      setup: async () => {
+        await pickOption('Select a node', 'Node A');
+        openSections('Icon', 'Padding', 'Status', 'Tooltip', 'Advanced', 'Colors');
+      },
     },
+    4
+  );
+  test.each(sweep.parts)(
+    'controls, part %i of 4',
+    async (n) => {
+      expect(await sweep.run(n)).toEqual([]);
+    },
+    SWEEP_PART_TIMEOUT
+  );
+
+  test('each control delivers a change, or is one of the known silent ones', () => {
+    const { changed, silent } = sweep.totals();
+    // Pinned exactly: a control that stops delivering moves into `silent`, a
+    // removed one lowers the count, and a new one has to be classified here.
+    // The node picker only chooses which node to edit, the section buttons only expand, and Lock Aspect Ratio is local UI state.
+    expect(silent).toEqual([
+      'select "nwm-node-picker"',
+      'button "Icon"',
+      'toggle "Lock Aspect Ratio"',
+      'button "Padding"',
+      'button "Status"',
+      'button "Tooltip"',
+      'button "Advanced"',
+      'button "Colors"',
+    ]);
+    // Two new override selects, one for status and one for the fixture metric.
+    expect(changed).toHaveLength(47);
   });
-  expect(problems).toEqual([]);
-  // Pinned exactly: a control that stops delivering moves into `silent`, a
-  // removed one lowers the count, and a new one has to be classified here.
-  // The node picker only chooses which node to edit, the section buttons only expand, and Lock Aspect Ratio is local UI state.
-  expect(silent).toEqual([
-    'select "nwm-node-picker"',
-    'button "Icon"',
-    'toggle "Lock Aspect Ratio"',
-    'button "Padding"',
-    'button "Status"',
-    'button "Tooltip"',
-    'button "Advanced"',
-    'button "Colors"',
-  ]);
-  // Two new override selects, one for status and one for the fixture metric.
-  expect(changed).toHaveLength(47);
-}, 30000);
+});
 
 test('node metric and status Value Display Mode overrides save independently and clear to default', async () => {
   const spy = jest.fn();
