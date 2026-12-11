@@ -729,6 +729,30 @@ export function needsMigration(wm: Weathermap | undefined | null): boolean {
   );
 }
 
+/**
+ * The map-wide link width and arrow size of a map saved before schema v7 of
+ * the original plugin (#585), where they are finite numbers.
+ */
+function preV7LinkSizes(settings: unknown): {
+  oldWidth: number | undefined;
+  oldArrows: Partial<Record<'width' | 'height' | 'offset', number>> | undefined;
+} {
+  const st = (settings && typeof settings === 'object' ? settings : {}) as {
+    link?: { stroke?: { width?: unknown } };
+    linkArrow?: Record<string, unknown>;
+  };
+  const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const width = st.link && typeof st.link === 'object' ? st.link.stroke?.width : undefined;
+  const arrow = st.linkArrow && typeof st.linkArrow === 'object' ? st.linkArrow : {};
+  const oldArrows = Object.fromEntries(
+    (['width', 'height', 'offset'] as const).filter((k) => finite(arrow[k])).map((k) => [k, arrow[k] as number])
+  );
+  return {
+    oldWidth: finite(width) ? width : undefined,
+    oldArrows: Object.keys(oldArrows).length > 0 ? oldArrows : undefined,
+  };
+}
+
 export function handleVersionedStateUpdates(wm: Weathermap, theme: GrafanaTheme2): Weathermap {
   const modelWeathermap: Weathermap = {
     version: CURRENT_VERSION,
@@ -808,8 +832,28 @@ export function handleVersionedStateUpdates(wm: Weathermap, theme: GrafanaTheme2
   const migrated: Weathermap = { ...wm };
   // Never lower the version marker of a map saved by a newer release.
   migrated.version = isNewerSchema(wm) ? wm.version : CURRENT_VERSION;
+  const preV7 = !(typeof wm.version === 'number' && wm.version >= 7);
+  const { oldWidth, oldArrows } = preV7LinkSizes(wm.settings);
   migrated.nodes = (wm.nodes ?? []).map((n) => merge(generateBasicNode('Node A', [200, 300], theme), n));
-  migrated.links = (wm.links ?? []).map((l) => merge(generateBasicLink(), l));
+  migrated.links = (wm.links ?? []).map((l) => {
+    const link = merge(generateBasicLink(), l);
+    // Before schema v7 of the original plugin one link width and one arrow
+    // size served the whole map (settings.link.stroke.width and
+    // settings.linkArrow). v7 moved both into each link, and nothing carried
+    // them over, so such maps drew every link at the defaults (#585). A link
+    // that has its own keeps them (a saved null is none, as Grafana 12 loads
+    // it). The old settings stay where they are:
+    // nothing reads them once the map is at the current version.
+    if (preV7 && l && typeof l === 'object') {
+      if ((l.stroke === undefined || l.stroke === null) && oldWidth !== undefined) {
+        link.stroke = oldWidth;
+      }
+      if ((l.arrows === undefined || l.arrows === null) && oldArrows) {
+        link.arrows = { ...generateBasicLink().arrows, ...oldArrows };
+      }
+    }
+    return link;
+  });
   if (!(migrated.scale instanceof Array)) {
     const oldScale = (migrated.scale ?? {}) as unknown as Record<string, string>;
     migrated.scale = Object.keys(oldScale).map((key: string) => {
