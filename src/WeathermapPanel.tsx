@@ -2931,6 +2931,109 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               })}
             </g>
             <g>
+              {/*
+                Traffic-flow particles (#264/#273). Opt-in at every level:
+                panel master switch (or per-link 'enabled' override), gated by
+                prefers-reduced-motion, edit-mode pause, timeline-scrub pause
+                (animation reflects live motion; scrubbing is a replay), link
+                down state, and the max-animated-links cap. Dots are SMIL
+                animateMotion elements — the compositor animates them with no
+                React re-renders and no requestAnimationFrame.
+
+                Paint order (#617): this layer, dots and ✕ badges, is drawn
+                over the link lines but before the value and port labels
+                below, so the labels' digits stay on top of the moving dots.
+                Only the order is set here; positions come from the links.
+              */}
+              {(() => {
+                const anim = wm.settings.animation;
+                // Same gate the legend uses (reduced motion, edit mode,
+                // timeline scrub) — keep the two in lockstep so the legend
+                // never advertises motion that isn't painted.
+                if (!animationActive) {
+                  return null;
+                }
+                const animated = resolvedLinks
+                  .filter((d) => animationEligible(wm, d))
+                  .slice(0, Math.max(0, anim?.maxAnimatedLinks ?? 100));
+                return animated.map((d) => {
+                  // Down link (#273): traffic cannot flow, so instead of dots
+                  // the link gets static ✕ markers in its down color — never
+                  // animated, on both halves plus the middle.
+                  if (d.isDown) {
+                    return downBadges(d, `${d.id}-anim-down`);
+                  }
+                  // Dots travel the full drawn path (#332): the straight chord
+                  // for ordinary links, the polyline for waypointed ones.
+                  const fullPath = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
+                  const dirs: Array<{ key: string; path: Position[]; value: number; bandwidth: number }> = [
+                    {
+                      key: 'A',
+                      path: fullPath,
+                      value: d.sides.A.currentValue,
+                      bandwidth: d.sides.A.bandwidth,
+                    },
+                  ];
+                  if (!d.singleDirection) {
+                    dirs.push({
+                      key: 'Z',
+                      path: [...fullPath].reverse(),
+                      value: d.sides.Z.currentValue,
+                      bandwidth: d.sides.Z.bandwidth,
+                    });
+                  }
+                  return dirs.map((dir) => {
+                    // Zero, missing, NaN, or negative traffic — and a missing
+                    // or zero bandwidth — all resolve to "no dots".
+                    const utilization =
+                      dir.bandwidth > 0 ? clampUtilization(Math.max(0, dir.value) / dir.bandwidth) : 0;
+                    const dotCount = utilizationToDotCount(utilization);
+                    const speed = utilizationToSpeed(utilization);
+                    if (dotCount === 0 || speed === 0) {
+                      return null;
+                    }
+                    const length = pathTotalLength(dir.path);
+                    if (!Number.isFinite(length) || length === 0) {
+                      return null;
+                    }
+                    const dur = length / speed;
+                    const color = getScaleColor(dir.value, dir.bandwidth);
+                    return (
+                      <g key={`${d.id}-anim-${dir.key}`} pointerEvents="none">
+                        {Array.from({ length: dotCount }, (_, dotIndex) => (
+                          <circle
+                            key={dotIndex}
+                            data-testid="link-anim-dot"
+                            r={Math.max(1.5, d.stroke / 4)}
+                            fill={color}
+                            opacity={0.9}
+                          >
+                            <animateMotion
+                              path={pathToSvg(dir.path)}
+                              dur={`${dur}s`}
+                              begin={`${-((dotIndex * dur) / dotCount)}s`}
+                              repeatCount="indefinite"
+                            />
+                          </circle>
+                        ))}
+                      </g>
+                    );
+                  });
+                });
+              })()}
+              {/*
+                Static down state for links without traffic animation: the
+                same ✕ badges, drawn after the animated ones so those keep
+                their spots. Edit mode leaves them out, as it does for animated
+                links while animation pauses there, so labels and nodes stay
+                easy to grab.
+              */}
+              {!isEditMode &&
+                resolvedLinks
+                  .filter((d) => d.isDown && d.nodes[0].id !== d.nodes[1].id && !animationEligible(wm, d))
+                  .map((d) => downBadges(d, `${d.id}-static-down`))}
+            </g>
+            <g>
               {resolvedLinks.map((d, i) => {
                 if (d.nodes[0].id === d.nodes[1].id || hideValueLabels) {
                   return;
@@ -3111,104 +3214,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   </React.Fragment>
                 );
               })}
-            </g>
-            <g>
-              {/*
-                Traffic-flow particles (#264/#273). Opt-in at every level:
-                panel master switch (or per-link 'enabled' override), gated by
-                prefers-reduced-motion, edit-mode pause, timeline-scrub pause
-                (animation reflects live motion; scrubbing is a replay), link
-                down state, and the max-animated-links cap. Dots are SMIL
-                animateMotion elements — the compositor animates them with no
-                React re-renders and no requestAnimationFrame.
-              */}
-              {(() => {
-                const anim = wm.settings.animation;
-                // Same gate the legend uses (reduced motion, edit mode,
-                // timeline scrub) — keep the two in lockstep so the legend
-                // never advertises motion that isn't painted.
-                if (!animationActive) {
-                  return null;
-                }
-                const animated = resolvedLinks
-                  .filter((d) => animationEligible(wm, d))
-                  .slice(0, Math.max(0, anim?.maxAnimatedLinks ?? 100));
-                return animated.map((d) => {
-                  // Down link (#273): traffic cannot flow, so instead of dots
-                  // the link gets static ✕ markers in its down color — never
-                  // animated, on both halves plus the middle.
-                  if (d.isDown) {
-                    return downBadges(d, `${d.id}-anim-down`);
-                  }
-                  // Dots travel the full drawn path (#332): the straight chord
-                  // for ordinary links, the polyline for waypointed ones.
-                  const fullPath = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
-                  const dirs: Array<{ key: string; path: Position[]; value: number; bandwidth: number }> = [
-                    {
-                      key: 'A',
-                      path: fullPath,
-                      value: d.sides.A.currentValue,
-                      bandwidth: d.sides.A.bandwidth,
-                    },
-                  ];
-                  if (!d.singleDirection) {
-                    dirs.push({
-                      key: 'Z',
-                      path: [...fullPath].reverse(),
-                      value: d.sides.Z.currentValue,
-                      bandwidth: d.sides.Z.bandwidth,
-                    });
-                  }
-                  return dirs.map((dir) => {
-                    // Zero, missing, NaN, or negative traffic — and a missing
-                    // or zero bandwidth — all resolve to "no dots".
-                    const utilization =
-                      dir.bandwidth > 0 ? clampUtilization(Math.max(0, dir.value) / dir.bandwidth) : 0;
-                    const dotCount = utilizationToDotCount(utilization);
-                    const speed = utilizationToSpeed(utilization);
-                    if (dotCount === 0 || speed === 0) {
-                      return null;
-                    }
-                    const length = pathTotalLength(dir.path);
-                    if (!Number.isFinite(length) || length === 0) {
-                      return null;
-                    }
-                    const dur = length / speed;
-                    const color = getScaleColor(dir.value, dir.bandwidth);
-                    return (
-                      <g key={`${d.id}-anim-${dir.key}`} pointerEvents="none">
-                        {Array.from({ length: dotCount }, (_, dotIndex) => (
-                          <circle
-                            key={dotIndex}
-                            data-testid="link-anim-dot"
-                            r={Math.max(1.5, d.stroke / 4)}
-                            fill={color}
-                            opacity={0.9}
-                          >
-                            <animateMotion
-                              path={pathToSvg(dir.path)}
-                              dur={`${dur}s`}
-                              begin={`${-((dotIndex * dur) / dotCount)}s`}
-                              repeatCount="indefinite"
-                            />
-                          </circle>
-                        ))}
-                      </g>
-                    );
-                  });
-                });
-              })()}
-              {/*
-                Static down state for links without traffic animation: the
-                same ✕ badges, drawn after the animated ones so those keep
-                their spots. Edit mode leaves them out, as it does for animated
-                links while animation pauses there, so labels and nodes stay
-                easy to grab.
-              */}
-              {!isEditMode &&
-                resolvedLinks
-                  .filter((d) => d.isDown && d.nodes[0].id !== d.nodes[1].id && !animationEligible(wm, d))
-                  .map((d) => downBadges(d, `${d.id}-static-down`))}
             </g>
             <g>
               {/*

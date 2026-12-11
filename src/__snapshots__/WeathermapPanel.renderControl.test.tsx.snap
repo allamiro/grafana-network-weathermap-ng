@@ -97,6 +97,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) Abs
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -155,7 +156,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) Abs
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -394,6 +394,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a b
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -452,7 +453,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) a b
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -666,6 +666,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a l
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -748,7 +749,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) a l
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -1002,6 +1002,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -1112,7 +1113,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -1360,6 +1360,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -1470,7 +1471,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -1711,91 +1711,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
       </g>
       <g>
         <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          style="cursor: pointer;"
-          transform="translate(259.05,293.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="17.5"
-            x="-8.75"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            60  b/s
-          </text>
-        </g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          transform="translate(259.05,306.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="17.5"
-            x="-8.75"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            90  b/s
-          </text>
-        </g>
-      </g>
-      <g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          style="cursor: pointer;"
-          transform="translate(340.95,293.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="17.5"
-            x="-8.75"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            10  b/s
-          </text>
-        </g>
-      </g>
-      <g />
-      <g>
-        <g
           pointer-events="none"
         >
           <circle
@@ -1990,6 +1905,91 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           </circle>
         </g>
       </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,293.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="17.5"
+            x="-8.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            60  b/s
+          </text>
+        </g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          transform="translate(259.05,306.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="17.5"
+            x="-8.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            90  b/s
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,293.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="17.5"
+            x="-8.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            10  b/s
+          </text>
+        </g>
+      </g>
+      <g />
       <g>
         <g
           cursor=""
@@ -2215,6 +2215,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) per
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -2325,7 +2326,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) per
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -2543,6 +2543,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -2599,7 +2600,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -2817,6 +2817,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -2873,7 +2874,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -3196,117 +3196,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
       </g>
       <g>
         <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          style="cursor: pointer;"
-          transform="translate(259.05,293.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="17.5"
-            x="-8.75"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            60  b/s
-          </text>
-        </g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          transform="translate(259.05,306.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="14.5"
-            x="-7.25"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            DOWN
-          </text>
-        </g>
-      </g>
-      <g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          style="cursor: pointer;"
-          transform="translate(340.95,293.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="17.5"
-            x="-8.75"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            10  b/s
-          </text>
-        </g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          transform="translate(340.95,306.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="14.5"
-            x="-7.25"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            DOWN
-          </text>
-        </g>
-      </g>
-      <g />
-      <g>
-        <g
           pointer-events="none"
         >
           <circle
@@ -3482,6 +3371,117 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           </g>
         </g>
       </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,293.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="17.5"
+            x="-8.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            60  b/s
+          </text>
+        </g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          transform="translate(259.05,306.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="14.5"
+            x="-7.25"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            DOWN
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,293.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="17.5"
+            x="-8.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            10  b/s
+          </text>
+        </g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          transform="translate(340.95,306.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="14.5"
+            x="-7.25"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            DOWN
+          </text>
+        </g>
+      </g>
+      <g />
       <g>
         <g
           cursor=""
@@ -3694,6 +3694,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -3804,7 +3805,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -3987,6 +3987,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -4045,7 +4046,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -4272,6 +4272,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -4414,7 +4415,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           </text>
         </g>
       </g>
-      <g />
       <g>
         <g
           cursor=""
