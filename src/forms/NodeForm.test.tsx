@@ -299,6 +299,61 @@ test('a newly added node gets its own colors object (#281)', () => {
   expect(newNode.colors).not.toBe(updated.nodes[0].colors);
 });
 
+// UX review: Add Node made a node called "Test Label" in the middle of the
+// view, on top of the link between the two default nodes. A new node is now
+// "Node 3", "Node 4", …, placed beside the selected (else the last) node, and
+// more clicks spread round that node rather than stacking in a column.
+describe('Add Node', () => {
+  const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
+  const clearOfOthers = (wm: Weathermap, added: Weathermap['nodes'][number]) =>
+    wm.nodes
+      .filter((n) => n.id !== added.id)
+      .every((n) => Math.hypot(n.position[0] - added.position[0], n.position[1] - added.position[1]) >= 60);
+
+  const distance = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+  test('names the node "Node 3" and places it beside the last node, not in the middle', () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} />); // Node A (200, 300), Node B (400, 300)
+    fireEvent.click(screen.getByText('Add Node'));
+
+    const added = lastValue(spy).nodes[2];
+    expect(added.label).toBe('Node 3');
+    // One step from Node B, on its side away from Node A.
+    expect(added.position).toEqual([500, 300]);
+    expect(clearOfOthers(lastValue(spy), added)).toBe(true);
+  });
+
+  test('more clicks spread "Node 4" and "Node 5" round the same node, not in a column', () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} />);
+    fireEvent.click(screen.getByText('Add Node'));
+    fireEvent.click(screen.getByText('Add Node'));
+    fireEvent.click(screen.getByText('Add Node'));
+
+    const wm = lastValue(spy);
+    const [, b, n3, n4, n5] = wm.nodes;
+    expect([n4.label, n5.label]).toEqual(['Node 4', 'Node 5']);
+    for (const added of [n3, n4, n5]) {
+      expect(distance(added.position, b.position)).toBeCloseTo(100, 0);
+      expect(clearOfOthers(wm, added)).toBe(true);
+    }
+    // Three different directions from Node B.
+    const direction = (n: typeof b) =>
+      Math.round((Math.atan2(n.position[1] - b.position[1], n.position[0] - b.position[0]) * 4) / Math.PI);
+    expect(new Set([n3, n4, n5].map(direction)).size).toBe(3);
+  });
+
+  test('goes beside the selected node', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} />);
+    await pickOption('Select a node', 'Node A');
+    fireEvent.click(screen.getByText('Add Node'));
+    // One step from Node A, on its side away from Node B.
+    expect(lastValue(spy).nodes[2].position).toEqual([100, 300]);
+  });
+});
+
 test('node padding sliders allow values above the old 50 cap (#279)', async () => {
   const spy = jest.fn();
   const initial = getData(theme);

@@ -7,6 +7,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { StandardEditorProps, toDataFrame } from '@grafana/data';
 import { LinkForm } from './LinkForm';
 import { Anchor, Weathermap } from 'types';
+import { generateBasicNode } from 'utils';
 import { getData, theme } from '../testData';
 import { deepFreeze } from '../test/deepFreeze';
 import { openSections, pickOption, richMap, sweepEditor } from '../test/editorSweep';
@@ -111,21 +112,29 @@ test('short custom legends appear verbatim in the dropdown', async () => {
   expect(screen.getByText('BKB-CARPINA to SW-CORE')).toBeInTheDocument();
 });
 
-// Anchor accounting regressions (#202): addNewLink creates a self-link and
-// increments the center anchor by 2, so removeLink must decrement both
-// endpoint sides independently — an else-if between them drifts the count.
+// Anchor accounting regressions (#202): a self-link counts twice on its
+// node's anchor (older releases' Add Link made one on the first node, so saved
+// maps can hold it), so removeLink must decrement both endpoint sides
+// independently — an else-if between them drifts the count.
 describe('link anchor accounting (#202)', () => {
   const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
 
   test('removing_self_link_restores_anchor_counts', async () => {
     const initial = getData(theme);
-    const before = initial.nodes[0].anchors[Anchor.Center].numLinks;
+    const node = initial.nodes[0];
+    const before = node.anchors[Anchor.Center].numLinks;
+    const [template] = initial.links;
+    initial.links.push({
+      ...template,
+      id: 'self-link',
+      nodes: [node, node],
+      sides: { A: { ...template.sides.A, anchor: Anchor.Center }, Z: { ...template.sides.Z, anchor: Anchor.Center } },
+    });
+    node.anchors[Anchor.Center].numLinks = before + 2;
     const spy = jest.fn();
     render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
-
-    // Add Link creates a self-link on nodes[0] and selects it.
-    fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
-    expect(lastValue(spy).nodes[0].anchors[Anchor.Center].numLinks).toBe(before + 2);
+    openSelectShowing('Select a link');
+    fireEvent.click(await screen.findByText('Node A <> Node A'));
 
     fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
     await confirmDelete();
@@ -180,6 +189,45 @@ describe('link anchor accounting (#202)', () => {
 });
 
 // #200: clearing the bandwidth input must not write NaN into link options.
+// UX review: Add Link made a self-link ("Node A <> Node A") on the first
+// node. A new link goes from the selected (else the last) node to the next
+// one, never to itself (the node editor's selection is covered in
+// WeathermapBuilder.test.tsx).
+describe('Add Link', () => {
+  const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
+  const threeNodes = () => {
+    const wm = getData(theme); // Node A, Node B and the A-B link
+    wm.nodes.push(generateBasicNode('Node C', [300, 450], theme));
+    return wm;
+  };
+
+  test('goes from the last node to the next one it is not linked to yet, never a self-link', () => {
+    const initial = threeNodes();
+    const spy = jest.fn();
+    render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
+
+    const updated = lastValue(spy);
+    const added = updated.links[updated.links.length - 1];
+    expect(added.nodes.map((n) => n.label)).toEqual(['Node C', 'Node A']);
+    // One end on each node's center anchor.
+    const center = (label: string, wm: Weathermap) => wm.nodes.find((n) => n.label === label)!.anchors[Anchor.Center];
+    expect(center('Node C', updated).numLinks).toBe(center('Node C', initial).numLinks + 1);
+    expect(center('Node A', updated).numLinks).toBe(center('Node A', initial).numLinks + 1);
+    expect(center('Node B', updated).numLinks).toBe(center('Node B', initial).numLinks);
+  });
+
+  test('with a single node it adds nothing', () => {
+    const initial = getData(theme);
+    initial.nodes = initial.nodes.slice(0, 1);
+    initial.links = [];
+    const spy = jest.fn();
+    render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
+
 describe('number inputs do not store NaN (#200)', () => {
   const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
 

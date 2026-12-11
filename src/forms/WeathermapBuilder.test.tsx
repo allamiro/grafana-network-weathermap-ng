@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { colorManipulator, createTheme, StandardEditorProps, ThemeContext } from '@grafana/data';
 import { WeathermapBuilder } from './WeathermapBuilder';
 import { Weathermap } from 'types';
-import { CURRENT_VERSION, handleVersionedStateUpdates } from 'utils';
+import { CURRENT_VERSION, getSolidFromAlphaColor, handleVersionedStateUpdates } from 'utils';
 import { getData, legacyWeathermap, theme } from 'testData';
 import { deepFreeze } from '../test/deepFreeze';
 import { confirmDelete } from '../test/confirmDelete';
@@ -57,6 +57,113 @@ test('initializes and renders the default weathermap when no value is saved', ()
   // Previously the builder rendered nothing on the first pass; now the forms
   // render immediately with the initialized value.
   expect(screen.getByText('Tooltip Font Size')).toBeInTheDocument();
+});
+
+// UX review: a new map's color scale was empty, so its legend showed a title
+// with no bands. A new map now starts with the demos' five steps; a saved
+// map keeps the scale it has.
+describe('first-run defaults', () => {
+  test('a new map starts with the five-step scale (0/40/60/80/95)', () => {
+    const onChange = renderBuilder(undefined);
+    expect(onChange.mock.calls[0][0].scale).toEqual([
+      { percent: 0, color: '#73BF69' },
+      { percent: 40, color: '#FADE2A' },
+      { percent: 60, color: '#FF9830' },
+      { percent: 80, color: '#F2495C' },
+      { percent: 95, color: '#C4162A' },
+    ]);
+  });
+
+  // UX review (Q8): new links were drawn in secondary.main, about 1.2:1
+  // against the map, and the legend took about 250 px of a default panel.
+  test.each(['dark', 'light'] as const)(
+    'in the %s theme, a new map draws its links at 3:1 or more against the background',
+    (mode) => {
+      const onChange = jest.fn();
+      const props = {
+        value: undefined,
+        onChange,
+        context: { data: [] },
+        item: { settings: { placeholder: '' } },
+      } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
+      render(
+        <ThemeContext.Provider value={createTheme({ colors: { mode } })}>
+          <WeathermapBuilder {...props} />
+        </ThemeContext.Provider>
+      );
+      const wm: Weathermap = onChange.mock.calls[0][0];
+      // The map draws the link color over its background (getSolidFromAlphaColor).
+      const drawn = getSolidFromAlphaColor(wm.settings.link.stroke.color, wm.settings.panel.backgroundColor);
+      expect(colorManipulator.getContrastRatio(drawn, wm.settings.panel.backgroundColor)).toBeGreaterThanOrEqual(3);
+    }
+  );
+
+  test('a new map has a compact legend', () => {
+    const { size, fontSizing } = renderBuilder(undefined).mock.calls[0][0].settings.scale;
+    expect(size).toEqual({ width: 30, height: 120 });
+    // On Grafana's type scale: body (14) and small (12) text.
+    expect(fontSizing).toEqual({ title: 14, threshold: 12 });
+  });
+
+  test('a saved map keeps its link color and legend size (control)', () => {
+    const saved = handleVersionedStateUpdates(getData(theme), theme);
+    saved.settings.link.stroke.color = 'rgba(204, 204, 220, 0.10)';
+    saved.settings.scale.size = { width: 50, height: 200 };
+    const onChange = renderBuilder(saved);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(saved.settings.link.stroke.color).toBe('rgba(204, 204, 220, 0.10)');
+    expect(saved.settings.scale.size).toEqual({ width: 50, height: 200 });
+  });
+
+  test('a saved map with no scale keeps it empty, and nothing is written (control)', () => {
+    const saved = handleVersionedStateUpdates(getData(theme), theme);
+    saved.scale = [];
+    const onChange = renderBuilder(saved);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(saved.scale).toEqual([]);
+    expect(document.querySelectorAll('[id^="nwm-scale-threshold-"]')).toHaveLength(0);
+  });
+
+  // The node editor's selection reaches the link editor.
+  test('on a new map, Add Node then Add Link joins the new node to the next one, and a picked node starts the next link', async () => {
+    const Stateful = () => {
+      const [wm, setWm] = React.useState<Weathermap | undefined>(undefined);
+      const props = {
+        value: wm,
+        onChange: setWm,
+        context: { data: [] },
+        item: { settings: { placeholder: '' } },
+      } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
+      return (
+        <>
+          <WeathermapBuilder {...props} />
+          <output data-testid="links">
+            {JSON.stringify((wm?.links ?? []).map((l) => l.nodes.map((n) => n.label)))}
+          </output>
+        </>
+      );
+    };
+    render(<Stateful />);
+    const links = () => JSON.parse(screen.getByTestId('links').textContent!);
+
+    // Node 3 right of Node B; Node 4 also beside Node B, below and to the left.
+    fireEvent.click(screen.getByText('Add Node'));
+    fireEvent.click(screen.getByText('Add Node')); // Node 4, now selected
+    fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
+    // Node 4's nearest node is the one it was placed from.
+    expect(links()).toEqual([
+      ['Node A', 'Node B'],
+      ['Node 4', 'Node B'],
+    ]);
+
+    fireEvent.keyDown(document.getElementById('nwm-node-picker')!, { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByText('Node A'));
+    fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
+    // Node A's nearest node it is not linked to yet.
+    expect(links()[2]).toEqual(['Node A', 'Node 4']);
+    // It drives the whole editor (every section re-renders on each click), so
+    // it gets the editor sweeps' time limit, not Jest's 5 s.
+  }, 30000);
 });
 
 // #224: the editor must also repair current-version maps with missing nested

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { css } from '@emotion/css';
+import { newLinkEnds } from './newItemDefaults';
 import {
   Button,
   ColorPicker,
@@ -27,7 +28,10 @@ interface Settings {
   placeholder: string;
 }
 
-interface Props extends StandardEditorProps<Weathermap, Settings> {}
+interface Props extends StandardEditorProps<Weathermap, Settings> {
+  /** The node selected in the node editor: a new link starts from it. */
+  selectedNodeId?: string;
+}
 
 // The "no override" choice of a Value Display Mode select.
 const PANEL_DEFAULT = 'panel-default';
@@ -35,7 +39,7 @@ const overrideFrom = (v: SelectableValue<string> | null): ValueMappingMode | und
   v && isValueMappingMode(v.value) ? v.value : undefined;
 
 export const LinkForm = (props: Props) => {
-  const { value, onChange, context } = props;
+  const { value, onChange, context, selectedNodeId } = props;
   const styles = useStyles2(getStyles);
   // Where focus goes after a delete in this section: Add Link, or the
   // wrapper that explains why it is disabled.
@@ -127,13 +131,16 @@ export const LinkForm = (props: Props) => {
   };
 
   const addNewLink = () => {
-    if (value.nodes.length === 0) {
-      throw new Error('There must be >= 1 Nodes to create a link.');
+    // From the selected (else the last) node to the next one: never a
+    // self-link, so with fewer than two nodes there is nothing to add.
+    const ends = newLinkEnds(value.nodes, value.links, selectedNodeId);
+    if (!ends) {
+      return;
     }
     let weathermap: Weathermap = structuredClone(value);
     const link: Link = {
       id: uuidv4(),
-      nodes: [value.nodes[0], value.nodes[0]],
+      nodes: ends,
       sides: {
         A: {
           bandwidth: 0,
@@ -161,7 +168,12 @@ export const LinkForm = (props: Props) => {
       },
       showThroughputPercentage: false,
     };
-    weathermap.nodes[0].anchors[Anchor.Center].numLinks += 2;
+    for (const end of ends) {
+      const slot = weathermap.nodes[findNodeIndex(end)]?.anchors?.[Anchor.Center];
+      if (slot) {
+        slot.numLinks++;
+      }
+    }
     weathermap.links.push(link);
     onChange(weathermap);
     setCurrentLink(link);

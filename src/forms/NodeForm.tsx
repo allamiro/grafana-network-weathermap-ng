@@ -17,6 +17,7 @@ import {
 } from '@grafana/ui';
 import { SelectableValue, StandardEditorProps } from '@grafana/data';
 import { v4 as uuidv4 } from 'uuid';
+import { lastPlacedNode, newNodePosition, nextNodeLabel } from './newItemDefaults';
 import { Anchor, Weathermap, Node, NodeStatusValueMapping, NodeTooltipMetric } from 'types';
 import {
   CiscoIcons,
@@ -42,14 +43,19 @@ interface Settings {
   placeholder: string;
 }
 
-interface Props extends StandardEditorProps<Weathermap, Settings> {}
+interface Props extends StandardEditorProps<Weathermap, Settings> {
+  /** Told which node is selected, so Add Link can start from it. */
+  onSelectNode?: (nodeId: string | undefined) => void;
+}
 
-export const NodeForm = ({ value, onChange, context }: Props) => {
+export const NodeForm = ({ value, onChange, context, onSelectNode }: Props) => {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   const [lockAspectRatio, setLockAspectRatio] = useState(false);
   // Where focus goes after a delete in this section.
   const addNodeButton = useRef<HTMLButtonElement>(null);
+  // The node Add Node last made, and the node it was placed from.
+  const lastAdded = useRef<{ id: string; fromId?: string } | null>(null);
   const valueDisplayModeOptions = (nodeStatus = false) => [
     {
       label: `Panel default (${valueDisplayModeLabel(nodeStatus ? 'last' : value.settings.link.valueMappingMode)})`,
@@ -191,13 +197,17 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
 
   const addNewNode = () => {
     let weathermap: Weathermap = structuredClone(value);
+    // "Node 3", placed next to the selected (else the last) node instead of on
+    // top of whatever sits in the middle of the view.
+    // Clicking Add Node again while the node just added is still selected
+    // fans the next one out round the same node, instead of chaining.
+    const fromId =
+      lastAdded.current && lastAdded.current.id === currentNode?.id ? lastAdded.current.fromId : currentNode?.id;
+    const from = weathermap.nodes.find((n) => n.id === fromId) ?? lastPlacedNode(weathermap.nodes);
     const node: Node = {
       id: uuidv4(),
-      position: [
-        -weathermap.settings.panel.offset.x + weathermap.settings.panel.panelSize.width / 2,
-        -weathermap.settings.panel.offset.y + weathermap.settings.panel.panelSize.height / 2,
-      ],
-      label: 'Test Label',
+      position: newNodePosition(weathermap.nodes, from, weathermap.settings.panel),
+      label: nextNodeLabel(weathermap.nodes),
       anchors: {
         0: { numLinks: 0, numFilledLinks: 0 },
         1: { numLinks: 0, numFilledLinks: 0 },
@@ -240,6 +250,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
     weathermap.nodes.push(node);
     onChange(weathermap);
     setCurrentNode(node);
+    lastAdded.current = { id: node.id, fromId: from?.id };
   };
 
   const duplicateNode = (i: number) => {
@@ -351,6 +362,10 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
     return { label: t, value: 'optical/' + t };
   });
 
+  React.useEffect(() => {
+    onSelectNode?.(currentNode?.id);
+  }, [currentNode, onSelectNode]);
+
   let dataWithIds: string[] = [];
   context.data.forEach((d, i) => {
     try {
@@ -378,6 +393,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
         inputId="nwm-node-picker"
         onChange={(v) => {
           setCurrentNode(v as unknown as Node);
+          lastAdded.current = null;
         }}
         value={selectedNode}
         options={value.nodes as unknown as Array<SelectableValue<Node>>}
