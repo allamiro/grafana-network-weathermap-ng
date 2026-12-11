@@ -432,7 +432,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           grow
           label={'Signed Values'}
           tooltip={
-            'For readings that are not throughput, such as optical power in dBm or temperatures. Link values keep their sign (live and timeline), thresholds are applied low to high, and a side with no data shows n/a in the plain link color instead of the color of 0. Pair with Color Scale Mode = Absolute Value. Off: negative values show as 0, as for traffic.'
+            'For readings that are not throughput, such as optical power in dBm or temperatures. Link values keep their sign (live and timeline), thresholds are applied low to high, and a side with no data shows n/a in the plain link color instead of the color of 0. Pair with Color Scale Mode = Absolute Value. Off: negative values show as 0, as for traffic. Applies to links on the default Color Scale; a scale profile has its own Signed Values switch.'
           }
         >
           <InlineSwitch

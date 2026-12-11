@@ -273,6 +273,8 @@ It applies to every value display mode (Last, Average, Min, Max, 95th Percentile
 
 Bandwidth and link status queries are unaffected. Existing maps don't have the option, so they render exactly as before. See the [optical level map recipe](use-cases.md#14-optical-level-maps-dbm).
 
+This switch applies to links on the default Color Scale. To mix signed optical links into a traffic map, leave it off and put the optical links on a [scale profile](#scale-profiles-mixed-traffic-and-optical-maps) with its own Signed Values switch.
+
 ---
 
 ## Coloring behavior
@@ -291,6 +293,35 @@ Bandwidth and link status queries are unaffected. Existing maps don't have the o
 Define the **Color Scale** — a list of `threshold → color` stops. Depending on **Color Scale Mode**, thresholds are matched against utilization **percent** or the raw **value**. The legend at the bottom of the panel reflects these bands. Thresholds above 100% are supported for oversubscribed links.
 
 Each threshold colors values **at or above** it, up to the next one; a value below the lowest threshold keeps the plain link color. Thresholds can be negative in Absolute Value mode, which is how optical maps work: `-100 → red`, `-41 → orange`, `-36 → green`, `0 → purple`. With [Signed Values](#signed-values-optical-levels-dbm) on, the legend lists the bands low to high and reads `-41 dBm to -36 dBm`, with the top band as `≥ 0 dBm`.
+
+---
+
+## Scale profiles (mixed traffic and optical maps)
+
+The Color Scale, Color Scale Mode, Scale Unit and Signed Values above apply to the whole panel. A **scale profile** is an extra, named color scale that individual links can use instead, so one map can show:
+
+- traffic links colored by utilization **and** optical links colored by receive power in dBm;
+- optics with different budgets side by side, each with its own thresholds: LR and ZR, or PON class B+ and C+.
+
+Each profile has its own **Scale Mode** (Percentage or Absolute Value), **Scale Unit**, **Signed Values** switch and thresholds, plus a **Legend Title** (its name if blank) and a **Show in Legend** switch.
+
+**Set one up:**
+
+1. Under **Scale Profiles** (below Color Scale), click **Add Scale Profile**, or **Duplicate Default** to start from the panel scale. Open the profile and give it a name such as `Optical Rx`.
+2. For receive power: **Scale Mode** = Absolute Value, **Scale Unit** = `dBm`, **Signed Values** on, and thresholds such as `-100` red, `-41` orange, `-36` green, `0` purple. A profile always applies its thresholds low to high.
+3. In **Links**, pick an optical link and set **Link Options → Color Scale** to the profile. Set its **Link Units** to `dBm` too. The select appears once the map has a profile.
+
+A link on a profile takes its side colors, its label sign and its no-data handling (`n/a` in the plain link color on a signed profile) from the profile. Its bandwidth, its status (**DOWN**), the number and speed of its animation dots, and the dynamic stroke work as before; the dots take the profile's colors. On a profile in Absolute Value mode, a link shows its value even with **Toggle all as Percentage** on, since a percentage of an optical level means nothing; the link editor greys out its **Show Throughput as Percentage** switch. A signed profile's link shows no Bandwidth or Throughput rows in its tooltip, like a link on a signed panel.
+
+**Legend:** the default legend stays where it is. Each profile that at least one link uses gets its own block below it, in one column, with the same width, fonts and colors, its own title and its own unit. Profile blocks are compact: every band is one label high. While profiles are in use, the column has a backing in the panel background color, so links under it don't cross its text. A profile no link uses, or with **Show in Legend** off, adds no block. The column stays inside the panel and above the timeline bar and the animation legend: when it doesn't fit below the legend position, it scrolls, and its bottom edge fades while more blocks are hidden below. If the legend is placed so close to the bottom or right edge that not even one block fits, the column moves up or left until the first block does. A long profile title is cut with an ellipsis; hover over it to read it in full. The legend is an overlay outside the map's SVG, so **Export SVG** doesn't include it (for the default block either).
+
+**Units:** a link on a profile in Absolute Value mode that has no **Link Units** of its own reads in the profile's **Scale Unit**, then the panel's Default Link Units: its value labels, its tooltip rows (including extra metrics without units of their own) and the tooltip graph. So an optical link on a `dBm` profile reads `-26.4 dBm` without setting its units; the link editor says so under **Link Units** (*From profile (dBm)*).
+
+**Deleting a profile** that links use asks first in a dialog (*Delete "Optical Rx"? 4 links go back to the Default scale.*), then puts those links back on the default scale. Each segment of a VIA chain has its own Color Scale setting, so set a profile on every segment. A link whose profile is missing, for example after editing the JSON by hand, also uses the default scale, and its Color Scale select reads **Missing profile**.
+
+**Not per profile:** **Value Display Mode** (Last, Min, …) still applies to every link on the panel.
+
+Maps without profiles are unchanged: every link uses the default scale, which is the Color Scale, Color Scale Mode, Scale Unit and Signed Values above. Nothing is migrated or rewritten.
 
 ---
 

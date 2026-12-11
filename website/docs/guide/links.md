@@ -42,6 +42,14 @@ With bandwidth set, the tooltip and coloring can express **throughput %** (curre
 
 Link values are treated as throughput by default: a negative reading shows as `0`. For signed readings such as optical receive power in dBm, turn on the panel's [Signed Values](panel-options.md#signed-values-optical-levels-dbm) option **and** set **Color Scale Mode = Absolute Value** (otherwise thresholds are still matched against a percentage of bandwidth). Labels then keep the sign (`-23 dBm`), thresholds can be negative and are matched against the reading itself, and a side with no data shows `n/a` in the plain link color instead of looking like a reading of `0`.
 
+## Color scale (scale profiles)
+
+**Link Options → Color Scale** picks the color scale this link is colored by. **Default (panel scale)** is the panel's Color Scale; any other choice is one of the map's [scale profiles](panel-options.md#scale-profiles-mixed-traffic-and-optical-maps), for example an `Optical Rx` profile in dBm on an otherwise traffic map. The select appears once the map has at least one profile.
+
+The profile decides the link's side colors, whether its values keep their sign, and how a side with no data looks. Bandwidth, link status and the animation dot count don't change. Choosing **Default (panel scale)** removes the setting from the link. On a profile in Absolute Value mode the link always shows its value, so **Show Throughput as Percentage** is greyed out for it, and a link without its own **Link Units** reads in the profile's Scale Unit.
+
+Each segment of a VIA chain is a link of its own with its own **Color Scale**. Adding or removing a VIA keeps the profile on every segment, but if you change it later, set it on each segment of the chain.
+
 ---
 
 ## Labels and label offset

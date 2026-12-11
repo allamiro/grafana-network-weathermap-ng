@@ -19,7 +19,18 @@ import { v4 as uuidv4 } from 'uuid';
 import { Weathermap, Node, Link, Anchor, LinkSide, LinkTooltipMetric, ValueMappingMode } from 'types';
 import { VALUE_DISPLAY_MODES, isValueMappingMode, valueDisplayModeLabel } from 'valueDisplayModes';
 import { FormDivider } from './FormDivider';
-import { buildQueryOptions, finiteOrFallback, parseOptionalFiniteNumber, sanitizeUrl, sanitizeWaypoints } from 'utils';
+import {
+  buildQueryOptions,
+  finiteOrFallback,
+  parseOptionalFiniteNumber,
+  sanitizeUrl,
+  resolveScales,
+  sanitizeWaypoints,
+  profileLinkUnit,
+  savedScaleProfiles,
+  scaleForLink,
+  unitSymbol,
+} from 'utils';
 
 interface Settings {
   placeholder: string;
@@ -29,6 +40,8 @@ interface Props extends StandardEditorProps<Weathermap, Settings> {}
 
 // The "no override" choice of a Value Display Mode select.
 const PANEL_DEFAULT = 'panel-default';
+// The "default scale" choice of the Color Scale select (#469).
+const DEFAULT_SCALE = 'default-scale';
 const overrideFrom = (v: SelectableValue<string> | null): ValueMappingMode | undefined =>
   v && isValueMappingMode(v.value) ? v.value : undefined;
 
@@ -233,6 +246,47 @@ export const LinkForm = (props: Props) => {
     },
     ...VALUE_DISPLAY_MODES,
   ];
+  // Color Scale choices (#469): the default scale, then each profile.
+  const scaleProfiles = savedScaleProfiles(value);
+  const scaleProfileOptions = (link: Link): Array<SelectableValue<string>> => {
+    const options: Array<SelectableValue<string>> = [
+      {
+        label: 'Default (panel scale)',
+        value: DEFAULT_SCALE,
+        description: value.settings.scale?.title ? `Color Scale: ${value.settings.scale.title}` : 'Color Scale',
+      },
+      ...scaleProfiles.map((p) => ({
+        label: p.name || 'Unnamed profile',
+        value: p.id,
+        description: [
+          p.mode === 'value' ? 'Absolute Value' : 'Percentage',
+          p.mode === 'value' && typeof p.unit === 'string' && p.unit !== '' ? unitSymbol(p.unit) : undefined,
+          p.signedValues ? 'signed' : undefined,
+        ]
+          .filter(Boolean)
+          .join(', '),
+      })),
+    ];
+    const id = link.scaleProfile;
+    if (typeof id === 'string' && id !== '' && !scaleProfiles.some((p) => p.id === id)) {
+      options.push({
+        label: 'Missing profile',
+        value: id,
+        description: 'Uses the Default scale until you pick another one.',
+      });
+    }
+    return options;
+  };
+  // A link on a value-mode profile ignores the percentage switches (#469);
+  // the same rule the panel applies.
+  const scales = resolveScales(value);
+  const valueOnlyProfile = (link: Link) => {
+    const scale = scaleForLink(scales, link);
+    return scale.key !== undefined && scale.mode === 'value';
+  };
+  // The unit a link without Link Units reads in from its profile, the same
+  // rule the panel applies; undefined when it doesn't lend one.
+  const profileUnit = (link: Link) => (link.units ? undefined : profileLinkUnit(scaleForLink(scales, link)));
   const valueDisplayModeTooltip = (what: string) =>
     `How ${what} is resolved over the dashboard time range. Panel default follows Panel Options → Value Display Mode.`;
 
@@ -451,6 +505,41 @@ export const LinkForm = (props: Props) => {
                 );
               })}
               <FormDivider title="Link Options" />
+              {/* Scale profiles (#469): shown once the map has a profile, or
+                  when this link names one that is gone, so it can be cleared. */}
+              {(scaleProfiles.length > 0 || link.scaleProfile !== undefined) && (
+                <InlineFieldRow className={styles.row2}>
+                  <InlineField
+                    grow
+                    label={'Color Scale'}
+                    style={{ width: '100%' }}
+                    className={styles.shrinkField}
+                    tooltip={
+                      'The color scale this link is colored by. Default is the panel Color Scale; profiles are set up under Scale Profiles.'
+                    }
+                  >
+                    <Select
+                      inputId="nwm-link-scale-profile"
+                      options={scaleProfileOptions(link)}
+                      value={
+                        typeof link.scaleProfile === 'string' && link.scaleProfile !== ''
+                          ? link.scaleProfile
+                          : DEFAULT_SCALE
+                      }
+                      onChange={(v) => {
+                        let wm = structuredClone(value);
+                        if (v?.value && v.value !== DEFAULT_SCALE) {
+                          wm.links[i].scaleProfile = v.value;
+                        } else {
+                          // Back on the default: no key, as before profiles.
+                          delete wm.links[i].scaleProfile;
+                        }
+                        onChange(wm);
+                      }}
+                    />
+                  </InlineField>
+                </InlineFieldRow>
+              )}
               <InlineFieldRow className={styles.row2}>
                 <InlineField grow label={`Link Units`} style={{ width: '100%' }}>
                   <UnitPicker
@@ -463,8 +552,30 @@ export const LinkForm = (props: Props) => {
                   />
                 </InlineField>
               </InlineFieldRow>
-              <InlineField grow label={'Show Throughput as Percentage'}>
+              {/* The unit picker's placeholder is fixed ("Choose"), so say
+                  here which unit the link reads in from its profile. */}
+              {profileUnit(link) && (
+                <div className={styles.hint} data-testid="nwm-link-units-from-profile">
+                  From profile ({unitSymbol(profileUnit(link)!)}). Pick a unit to override it.
+                </div>
+              )}
+              {/* A link on a value-mode scale profile always shows its value
+                  (#469): a percentage of, say, an optical level means nothing.
+                  The switch says so instead of doing nothing. */}
+              <InlineField
+                grow
+                label={'Show Throughput as Percentage'}
+                disabled={valueOnlyProfile(link)}
+                className={valueOnlyProfile(link) ? styles.disabledField : undefined}
+                tooltip={
+                  valueOnlyProfile(link)
+                    ? 'Not available: this link uses a scale profile in Absolute Value mode, so it always shows its value.'
+                    : undefined
+                }
+              >
                 <InlineSwitch
+                  aria-label="Show Throughput as Percentage"
+                  disabled={valueOnlyProfile(link)}
                   value={link.showThroughputPercentage}
                   onChange={(e) => {
                     let wm = structuredClone(value);
@@ -934,6 +1045,26 @@ const getStyles = () => {
   return {
     nodeLabel: css`
       margin: 0px 0px;
+    `,
+    // A select whose chosen text can be long (a profile name): the field
+    // shrinks to the pane and the text is cut, instead of running past it.
+    shrinkField: css`
+      min-width: 0;
+      & > div:last-child {
+        min-width: 0;
+        flex-shrink: 1;
+      }
+    `,
+    hint: css`
+      font-size: 12px;
+      opacity: 0.75;
+      margin: -4px 0 8px;
+    `,
+    // A switch that doesn't apply to this link: label and switch look
+    // disabled, not only the switch.
+    disabledField: css`
+      opacity: 0.5;
+      cursor: not-allowed;
     `,
     addNew: css`
       width: calc(50% - 10px);

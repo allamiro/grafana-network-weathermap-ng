@@ -1,0 +1,330 @@
+// The Scale Profiles editor (#469): add, edit, duplicate and delete the extra
+// color scales of a map. Every change must arrive as a new options object
+// (the harness deep-freezes what it renders, so an in-place write throws),
+// and deleting a profile that links use must leave those links on the
+// default scale with no dangling id.
+import React, { useState } from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StandardEditorProps } from '@grafana/data';
+import { ScaleProfilesForm } from './ScaleProfilesForm';
+import { ScaleProfile, Weathermap } from 'types';
+import { getData2, theme } from '../testData';
+import { handleVersionedStateUpdates } from 'utils';
+import { deepFreeze } from '../test/deepFreeze';
+import { sweepEditor } from '../test/editorSweep';
+import { emotionStyle } from '../test/renderSnapshot';
+
+// Keep the threshold trash icon's handler, as ColorForm.test.tsx does, so it
+// can be clicked and swept.
+jest.mock('react-inlinesvg', () => {
+  const { createElement } = jest.requireActual('react');
+  return {
+    __esModule: true,
+    default: ({ src, onClick }: { src: string; onClick?: () => void }) =>
+      createElement('svg', {
+        'data-testid': src.replace(/(.+)\/(.+)\.svg$/, '$2'),
+        'data-clickable': onClick ? 'true' : undefined,
+        onClick,
+      }),
+  };
+});
+
+const Harness = ({ initial, onChangeSpy }: { initial: Weathermap; onChangeSpy: jest.Mock }) => {
+  const [wm, setWm] = useState(initial);
+  const props = {
+    value: deepFreeze(wm),
+    onChange: (v: Weathermap) => {
+      onChangeSpy(v);
+      setWm(v);
+    },
+    context: { data: [] },
+    item: { settings: { placeholder: '' } },
+  } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
+  return <ScaleProfilesForm {...props} />;
+};
+
+const optical = (): ScaleProfile => ({
+  id: 'rx',
+  name: 'Optical Rx',
+  mode: 'value',
+  unit: 'dBm',
+  signedValues: true,
+  thresholds: [
+    { percent: -100, color: '#ff0000' },
+    { percent: -36, color: '#00ff00' },
+  ],
+});
+const pon = (): ScaleProfile => ({
+  id: 'pon',
+  name: 'PON B+',
+  thresholds: [{ percent: 0, color: '#00ff00' }],
+});
+
+// Two links; the second one uses "rx" when asked.
+const baseMap = (profiles?: ScaleProfile[], linkProfiles: Array<string | undefined> = []) => {
+  const wm = handleVersionedStateUpdates(getData2(theme), theme);
+  if (profiles) {
+    wm.scaleProfiles = profiles;
+  }
+  linkProfiles.forEach((id, i) => {
+    if (id !== undefined) {
+      wm.links[i].scaleProfile = id;
+    }
+  });
+  return wm;
+};
+
+const last = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
+// A profile's group header: its name, then a one-line summary.
+const header = (name: string) => screen.getByRole('button', { name: (n) => n.startsWith(`${name} `) });
+const openProfile = (name: string) => fireEvent.click(header(name));
+
+describe('Scale Profiles editor (#469)', () => {
+  test('a map without profiles shows the add buttons and writes nothing', () => {
+    const spy = jest.fn();
+    render(<Harness initial={baseMap()} onChangeSpy={spy} />);
+    expect(screen.getByRole('button', { name: 'Add Scale Profile' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Duplicate Default' })).toBeInTheDocument();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  test('Add Scale Profile adds an open profile with a unique name', () => {
+    const spy = jest.fn();
+    const initial = baseMap([{ ...pon(), name: 'Scale profile 1' }]);
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Scale Profile' }));
+
+    const next = last(spy);
+    expect(next).not.toBe(initial);
+    expect(next.scaleProfiles).toHaveLength(2);
+    const added = next.scaleProfiles![1];
+    expect(added.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(added.name).toBe('Scale profile 2');
+    expect(added.mode).toBe('value');
+    expect(added.thresholds.length).toBeGreaterThan(0);
+    // The rest of the map is untouched.
+    expect(next.links).toBe(initial.links);
+    expect(next.scale).toBe(initial.scale);
+    // Opened, so its name can be typed straight away.
+    expect(screen.getByDisplayValue('Scale profile 2')).toBeInTheDocument();
+  });
+
+  test('edits the name, mode, unit switch, signed values, legend and thresholds of a profile', () => {
+    const spy = jest.fn();
+    const initial = baseMap([optical(), pon()]);
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+    openProfile('Optical Rx');
+    const group = () => screen.getByTestId('scale-profile-rx');
+
+    fireEvent.change(within(group()).getByLabelText('Name'), { target: { value: 'ZR optics' } });
+    expect(last(spy).scaleProfiles![0].name).toBe('ZR optics');
+    expect(last(spy).scaleProfiles![1]).toEqual(pon());
+
+    fireEvent.change(within(group()).getByLabelText('Legend Title'), { target: { value: 'Rx power (ZR)' } });
+    expect(last(spy).scaleProfiles![0].legend).toEqual({ title: 'Rx power (ZR)' });
+
+    fireEvent.click(within(group()).getByRole('switch', { name: /^Show in Legend/ }));
+    expect(last(spy).scaleProfiles![0].legend).toEqual({ title: 'Rx power (ZR)', show: false });
+
+    fireEvent.click(within(group()).getByRole('switch', { name: /^Signed Values/ }));
+    expect(last(spy).scaleProfiles![0]).not.toHaveProperty('signedValues');
+
+    fireEvent.click(within(group()).getByRole('radio', { name: 'Percentage' }));
+    expect(last(spy).scaleProfiles![0].mode).toBe('percent');
+    expect(within(group()).getByRole('radio', { name: 'Percentage' })).toBeChecked();
+
+    // Thresholds: edit one (kept sorted), add one, delete one.
+    const input = within(group()).getByLabelText('ZR optics threshold -36');
+    fireEvent.change(input, { target: { value: '-120' } });
+    fireEvent.blur(input);
+    expect(last(spy).scaleProfiles![0].thresholds).toEqual([
+      { percent: -120, color: '#00ff00' },
+      { percent: -100, color: '#ff0000' },
+    ]);
+    fireEvent.click(within(group()).getByRole('button', { name: 'Add Scale Value' }));
+    expect(last(spy).scaleProfiles![0].thresholds).toHaveLength(3);
+    // The default scale and the links never change.
+    expect(last(spy).scale).toBe(initial.scale);
+    expect(last(spy).links).toBe(initial.links);
+  });
+
+  test('a collapsed profile says what it is and how many links use it', () => {
+    const wm = baseMap([optical(), { ...pon(), legend: { show: false } }], ['rx', 'rx']);
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} />);
+    expect(header('Optical Rx')).toHaveTextContent('Optical Rx Absolute Value · dBm · signed · 2 links');
+    expect(header('PON B+')).toHaveTextContent('PON B+ Percentage · no links · not in legend');
+  });
+
+  test('a collapsed profile names its unit by symbol, not by id', () => {
+    const temp = { id: 'temp', name: 'Chassis', mode: 'value' as const, unit: 'celsius', thresholds: [] };
+    render(<Harness initial={baseMap([temp])} onChangeSpy={jest.fn()} />);
+    expect(header('Chassis')).toHaveTextContent('Chassis Absolute Value · °C · no links');
+    // The section explains itself in one line; the rest is in a tooltip.
+    expect(screen.getByText(/^Extra color scales that links can use\./)).toBeInTheDocument();
+    expect(screen.getByLabelText('About scale profiles')).toBeInTheDocument();
+  });
+
+  test('Delete stands apart from the other actions, as an outline destructive button', () => {
+    render(<Harness initial={baseMap([optical()])} onChangeSpy={jest.fn()} />);
+    openProfile('Optical Rx');
+    const group = screen.getByTestId('scale-profile-rx');
+    const remove = within(group).getByRole('button', { name: 'Delete' });
+    const duplicate = within(group).getByRole('button', { name: 'Duplicate' });
+    // Same row, Duplicate first and Delete pushed to the far end; never next
+    // to an Add button.
+    expect(remove.parentElement).toBe(duplicate.parentElement);
+    expect(remove.parentElement!.lastElementChild).toBe(remove);
+    expect(emotionStyle(remove.parentElement!)['justify-content']).toBe('space-between');
+    expect(within(remove.parentElement!).queryByRole('button', { name: /Add/ })).toBeNull();
+  });
+
+  test('a duplicate name shows a warning beside the name field', () => {
+    render(<Harness initial={baseMap([optical(), { ...pon(), name: 'Optical Rx' }])} onChangeSpy={jest.fn()} />);
+    const headers = screen.getAllByRole('button', { name: (n) => n.startsWith('Optical Rx ') });
+    fireEvent.click(headers[0]);
+    expect(
+      within(screen.getByTestId('scale-profile-rx')).getByText(/Another profile has this name/)
+    ).toBeInTheDocument();
+  });
+
+  test('Duplicate copies a profile under a new id and name', () => {
+    const spy = jest.fn();
+    render(<Harness initial={baseMap([optical()])} onChangeSpy={spy} />);
+    openProfile('Optical Rx');
+    fireEvent.click(within(screen.getByTestId('scale-profile-rx')).getByRole('button', { name: 'Duplicate' }));
+    const [original, copy] = last(spy).scaleProfiles!;
+    expect(original).toEqual(optical());
+    expect(copy).toEqual({ ...optical(), id: copy.id, name: 'Optical Rx copy' });
+    expect(copy.id).not.toBe('rx');
+  });
+
+  test('Duplicate Default copies the panel scale into a new profile', () => {
+    const spy = jest.fn();
+    const initial = baseMap();
+    initial.settings.colorScaleMode = 'value';
+    initial.settings.scale.scaleUnit = 'dBm';
+    initial.settings.link.signedValues = true;
+    initial.scale = [
+      { percent: 0, color: '#aa0000' },
+      { percent: -40, color: '#00aa00' },
+    ];
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate Default' }));
+    const [copy] = last(spy).scaleProfiles!;
+    expect(copy).toEqual({
+      id: copy.id,
+      name: 'Traffic Load copy',
+      mode: 'value',
+      unit: 'dBm',
+      signedValues: true,
+      thresholds: [
+        { percent: -40, color: '#00aa00' },
+        { percent: 0, color: '#aa0000' },
+      ],
+    });
+    // The default itself is unchanged.
+    expect(last(spy).scale).toBe(initial.scale);
+    expect(last(spy).settings).toBe(initial.settings);
+  });
+
+  test('deleting a profile no link uses asks nothing; removing the last one removes the list', () => {
+    const spy = jest.fn();
+    render(<Harness initial={baseMap([pon()])} onChangeSpy={spy} />);
+    openProfile('PON B+');
+    fireEvent.click(within(screen.getByTestId('scale-profile-pon')).getByRole('button', { name: 'Delete' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(last(spy)).not.toHaveProperty('scaleProfiles');
+  });
+
+  test('deleting a profile links use asks first, then moves those links back to the default', async () => {
+    const spy = jest.fn();
+    const initial = baseMap([optical(), pon()], ['rx', 'rx']);
+    initial.links.push({ ...structuredClone(initial.links[0]), id: 'pon-link', scaleProfile: 'pon' });
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+    openProfile('Optical Rx');
+    const remove = () =>
+      fireEvent.click(within(screen.getByTestId('scale-profile-rx')).getByRole('button', { name: 'Delete' }));
+
+    // Asked in Grafana's confirm dialog, which names what happens to the links.
+    remove();
+    let dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Delete scale profile');
+    expect(dialog).toHaveTextContent('Delete "Optical Rx"? 2 links go back to the Default scale.');
+    // Cancelled: nothing changes.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+
+    remove();
+    dialog = await screen.findByRole('dialog');
+    // Grafana's dialog confirms through an async form submit.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(spy).toHaveBeenCalledTimes(1);
+    const next = last(spy);
+    expect(next.scaleProfiles).toEqual([pon()]);
+    // The key is removed, not left empty or dangling.
+    expect('scaleProfile' in next.links[0]).toBe(false);
+    expect('scaleProfile' in next.links[1]).toBe(false);
+    expect(next.links[2].scaleProfile).toBe('pon');
+  });
+
+  test('the Scale Unit picker sits in a labelled field, and only in value mode', () => {
+    render(<Harness initial={baseMap([optical(), pon()])} onChangeSpy={jest.fn()} />);
+    openProfile('Optical Rx');
+    openProfile('PON B+');
+    // The nearest element holding both the "Scale Unit" <label> and an input.
+    const field = (id: string) => {
+      const label = within(screen.getByTestId(`scale-profile-${id}`)).queryByText('Scale Unit');
+      let el = label?.closest('label')?.parentElement ?? null;
+      while (el && !el.querySelector('input')) {
+        el = el.parentElement;
+      }
+      return el;
+    };
+    // The value-mode profile: a <label> beside the picker, in one field.
+    expect(field('rx')!.querySelector('input[placeholder="Choose"]')).not.toBeNull();
+    // The percent-mode profile has no unit.
+    expect(field('pon')).toBeNull();
+  });
+
+  test('two open profiles: every control id on the page is unique', () => {
+    const { container } = render(<Harness initial={baseMap([optical(), pon()])} onChangeSpy={jest.fn()} />);
+    openProfile('Optical Rx');
+    openProfile('PON B+');
+    const ids = Array.from(container.querySelectorAll('[id]')).map((el) => el.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(container.querySelector('#nwm-scale-profile-rx-threshold-0')).not.toBeNull();
+    expect(container.querySelector('#nwm-scale-profile-pon-threshold-0')).not.toBeNull();
+    // The default scale's ids belong to the Color Scale section, never here.
+    expect(container.querySelector('#nwm-scale-threshold-0')).toBeNull();
+  });
+
+  test('malformed saved profiles still open the editor', () => {
+    const wm = baseMap();
+    (wm as unknown as Record<string, unknown>).scaleProfiles = [null, 'x', { name: 'no id' }, { ...pon(), legend: 7 }];
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} />);
+    openProfile('PON B+');
+    expect(screen.getByTestId('scale-profile-pon')).toBeInTheDocument();
+  });
+
+  test('every control delivers a new options object and never writes into props.value', async () => {
+    const { problems, silent } = await sweepEditor({
+      Form: ScaleProfilesForm,
+      initial: () => baseMap([optical(), pon()], [undefined, 'rx']),
+      setup: async () => {
+        openProfile('Optical Rx');
+        openProfile('PON B+');
+      },
+    });
+    expect(problems).toEqual([]);
+    // The two group headers only change what is open, and deleting the
+    // profile a link uses only opens the confirm dialog.
+    expect(silent).toEqual([
+      'button "Optical Rx Absolute Value · dBm · signed · 1 link"',
+      'button "Delete"',
+      'button "PON B+ Percentage · no links"',
+    ]);
+  }, 60000);
+});
