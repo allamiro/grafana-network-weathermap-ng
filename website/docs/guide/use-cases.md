@@ -436,6 +436,46 @@ Many radio MIBs report the modulation as an enumeration (`qpsk(1)`, `qam16(2)`, 
 
 ---
 
+## 20. SD-WAN overlay (tunnels over MPLS, internet and LTE)
+
+**Goal:** one map of an SD-WAN: the hub data centre, every branch, and each branch's circuits with the overlay tunnel that runs over them. It shows how full each circuit is, which tunnels are down, and each tunnel's latency, jitter, loss and SLA class, so a carrier brownout, traffic steered to broadband, a branch running on LTE and a dead tunnel all show at a glance.
+
+![SD-WAN overlay demo](../img/use-cases/wm-sdwan-overlay.png)
+
+An SD-WAN edge builds an IPsec tunnel to the hub over each of its circuits and probes every tunnel (BFD) for latency, jitter and loss in each direction. App-aware routing places each application on a tunnel that meets its SLA class, and moves it when the tunnel stops meeting it. In a hub-and-spoke design each branch has one tunnel per circuit, so draw each branch's circuit to its transport (a cloud for the MPLS carrier, the internet and the LTE carrier) and bind that tunnel's metrics to it: the link is the circuit and the tunnel over it. The plugin draws a link between two nodes; it can't draw the tunnel as a path of its own over the circuits.
+
+1. Use `cisco/branch-office` for the branches, `cisco/router` for the hub's SD-WAN edges, `cisco/layer-3-switch` for the data centre's core, and `networking/mpls`, `networking/cloud` and `cisco/radio-tower` for the transports. See the [Icon Reference](../icons.md).
+2. Draw one link per branch and transport, with **A** = the branch. Bind **A Side Query** to the tunnel's traffic toward the hub and **Z Side Query** to its traffic toward the branch, and set each side's **Bandwidth** to the circuit's rate in that direction. Broadband is asymmetric (`500M/50M`), so its upload side fills long before its download side. Name the sides with **Direction Label** = `to the hub` on A and `to BR-NYC` on Z, and put the circuit's rate in A's **Port Label**.
+3. Leave **Color Scale Mode** on **Percentage**, so a link is colored by how full its circuit is, and keep **Value Display Mode** = `Last` to see the current state. Turn on the **Timeline Slider** to replay an hour, and **Panel Options → Label Collision Avoidance**, since eight links meet at each transport.
+4. Give each link a **Status Query** on the tunnel's BFD state (`1` = up). A tunnel that is down reads **DOWN**, dashed, with ✕ badges, whether its circuit failed or only the tunnel did (an IPsec rekey failure, a BFD timeout). Set **Down Color** to a color that isn't on the utilization scale (the demo uses purple, `#8F3BB8`), so a dead tunnel never looks like a full one.
+5. Add four **Tooltip Extra Metrics**, each with **A** = the reading toward the hub and **Z** = the reading toward the branch: **Latency** (`ms`), **Jitter** (`ms`), **Loss** (`percent`) and the **SLA class** the tunnel meets that way (`none`). The demo codes the class as a number, `2` = voice, `1` = business, `0` = default only; a tooltip metric shows numbers, so say what they mean in its label.
+6. Draw the hub's own circuits (its MPLS port, internet port and the LTE carrier's private APN) and its LAN links the same way, each bound to the sum of the tunnels over it. Route a circuit around a node in its way with waypoints, as the demo does for the LTE circuit under the INTERNET cloud (see [Polyline links](links.md)).
+7. On each branch and hub edge add a node **Tooltip Extra Metric** with how many of its tunnels are up.
+
+The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_sdwan_tunnel_bps` | `{{tunnel}} {{direction}}` | A/Z Side Query of a branch link (`br-nyc/mpls to-hub`, `br-nyc/mpls to-branch`) |
+| `wm_sdwan_tunnel_up` | `BFD {{tunnel}}` | Status Query of a branch link |
+| `wm_sdwan_tunnel_latency_ms` | `LAT {{tunnel}} {{direction}}` | Tooltip: Latency |
+| `wm_sdwan_tunnel_jitter_ms` | `JIT {{tunnel}} {{direction}}` | Tooltip: Jitter |
+| `wm_sdwan_tunnel_loss_pct` | `LOSS {{tunnel}} {{direction}}` | Tooltip: Loss |
+| `wm_sdwan_tunnel_sla_class` | `SLA {{tunnel}} {{direction}}` | Tooltip: SLA class |
+| `wm_sdwan_link_bps` | `{{link}} {{direction}}` | A/Z Side Query of the hub's circuits and LAN links |
+| `wm_sdwan_link_up` | `LINK {{link}}` | Status Query of the hub's circuits and LAN links |
+| `wm_sdwan_tunnels_up` | `TUNNELS {{device}}` | Node tooltip: Tunnels up |
+
+In production these come from the SD-WAN controller's API (per-tunnel BFD state and the probes' latency, jitter and loss, as Cisco Catalyst SD-WAN Manager reports them in its app-route statistics) through an exporter, and from the edges' tunnel interface counters over SNMP or gNMI. A down tunnel reports 100 % loss and no latency or jitter, as the demo's do.
+
+**Demo:** *SD-WAN Demo — Hub and branches over MPLS, internet and LTE*, and the same map with traffic animation off, *(static)*. The hub's DC-EDGE-1 terminates the MPLS L3VPN and DC-EDGE-2 the internet and the LTE carrier's private APN. Eight branches have an MPLS circuit (50 to 200 Mb/s) and, all but BR-PHX, broadband (300 Mb/s to 1 Gb/s down); BR-SEA and BR-PHX also have an LTE router as a last resort, whose tunnel carries only probes while it waits. Voice, video and ERP (45 % of a branch's traffic) prefer MPLS and the rest goes over broadband. A tunnel meets the voice SLA class with at most 100 ms latency, 1 % loss and 30 ms jitter one way, and the business class with 200 ms, 3 % and 50 ms. Internet traffic is backhauled through the hub's firewalls, so a branch circuit carries only its tunnel. One hour is one business day: branches are quiet at night, back up to the hub over MPLS between 01:00 and 03:00, and are busy from 08:00 to 17:00. Every hour:
+
+- Minutes 14 to 19: BR-CHI's broadband tunnel fails an IPsec rekey and goes down while the circuit stays up. Its link reads **DOWN** with 100 % loss in the tooltip, and BR-CHI's MPLS link carries all its traffic.
+- Minutes 24 to 34: a brownout on the MPLS carrier's east PE. The MPLS tunnels of BR-NYC, BR-BOS, BR-PHL and BR-ATL lose up to 4.5 % of their packets and gain up to 140 ms of latency and 38 ms of jitter; their SLA class drops to `0`. From minute 25.5 app-aware routing steers their voice and business traffic to broadband: the four MPLS links empty to a trickle, their broadband links fill, and so does the hub's internet port. The traffic moves back at minute 36.5, once the MPLS tunnels have met their SLA for a while.
+- Minutes 38 to 45: a backhoe cuts the fiber into BR-SEA's building, and its MPLS and broadband circuits, which share the conduit, both go down. BR-SEA runs on LTE alone: its MPLS and broadband links read **DOWN**, and its LTE link fills to its 100 Mb/s, red at first, with higher latency and jitter and only the business SLA class.
+
+---
+
 ## Tips that apply everywhere
 
 - **Template variables** (`$var`, `${var}`) are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries — build one panel that serves many sites.

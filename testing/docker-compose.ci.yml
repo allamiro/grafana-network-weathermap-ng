@@ -1,7 +1,7 @@
 # Override for the data-source check (.github/workflows/datasources.yml):
 #   docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d --build
 # Carbon creates at most 50 new Graphite series a minute by default, so the
-# stack's ~450 series take about eleven minutes to appear in Graphite. The demo
+# stack's ~660 series take about sixteen minutes to appear in Graphite. The demo
 # keeps that default (the Data Sources guide explains it); the check lifts the
 # limit so Graphite is ready as soon as the other backends.
 services:

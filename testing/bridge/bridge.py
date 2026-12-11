@@ -13,12 +13,13 @@ and writes identical values to:
 One source of truth -> every datasource in sync, so the per-datasource demo
 dashboards render the same map from the same numbers.
 
-The optical demos' series (#468) go to a sink of their own in every backend,
-tagged with their scenario, so the WAN dashboards' "every series" queries
-read exactly what they did before:
+The optical demos' series (#468), and those of the SD-WAN overlay demo
+(#557), go to a sink of their own in every backend, tagged with their
+scenario, so the WAN dashboards' "every series" queries read exactly what
+they did before:
   - InfluxDB      measurement "wm_optical", tags "scenario" and "series"
   - Elasticsearch index wm-optical (@timestamp, scenario, series, value)
-  - Zabbix        one host per scenario: wm-pon, wm-dwdm
+  - Zabbix        one host per scenario: wm-pon, wm-dwdm, wm-sdwan
   - PostgreSQL / MySQL table wm_optical (time, scenario, series, value)
   - Graphite      wm_optical;scenario=<scenario>;series=<name>
 """
@@ -84,6 +85,16 @@ OPTICAL = {
     "wm_dwdm_prefec_ber": ("dwdm", lambda l: f"BER {l.get('span','')} {l.get('direction','')}"),
     "wm_dwdm_q_db": ("dwdm", lambda l: f"Q {l.get('span','')} {l.get('direction','')}"),
     "wm_dwdm_span_status": ("dwdm", lambda l: f"LOS {l.get('span','')}"),
+    # SD-WAN overlay demo (#557).
+    "wm_sdwan_tunnel_bps": ("sdwan", lambda l: f"{l.get('tunnel','')} {l.get('direction','')}"),
+    "wm_sdwan_tunnel_latency_ms": ("sdwan", lambda l: f"LAT {l.get('tunnel','')} {l.get('direction','')}"),
+    "wm_sdwan_tunnel_loss_pct": ("sdwan", lambda l: f"LOSS {l.get('tunnel','')} {l.get('direction','')}"),
+    "wm_sdwan_tunnel_jitter_ms": ("sdwan", lambda l: f"JIT {l.get('tunnel','')} {l.get('direction','')}"),
+    "wm_sdwan_tunnel_sla_class": ("sdwan", lambda l: f"SLA {l.get('tunnel','')} {l.get('direction','')}"),
+    "wm_sdwan_tunnel_up": ("sdwan", lambda l: f"BFD {l.get('tunnel','')}"),
+    "wm_sdwan_link_bps": ("sdwan", lambda l: f"{l.get('link','')} {l.get('direction','')}"),
+    "wm_sdwan_link_up": ("sdwan", lambda l: f"LINK {l.get('link','')}"),
+    "wm_sdwan_tunnels_up": ("sdwan", lambda l: f"TUNNELS {l.get('device','')}"),
 }
 OPTICAL_MEASUREMENT = "wm_optical"  # InfluxDB measurement, SQL table, Graphite name
 OPTICAL_INDEX = "wm-optical"  # Elasticsearch index

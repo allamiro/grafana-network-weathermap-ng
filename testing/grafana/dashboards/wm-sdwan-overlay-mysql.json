@@ -1,0 +1,4947 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "graphTooltip": 0,
+  "links": [],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": [
+    "weathermap",
+    "demo",
+    "sdwan",
+    "scenario",
+    "animation",
+    "mysql"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "",
+  "title": "MySQL \u00b7 SD-WAN Demo \u2014 Hub and branches over MPLS, internet and LTE",
+  "description": "A hub data centre and eight branches over an MPLS L3VPN, broadband internet and LTE. Each branch link is its circuit and its IPsec tunnel to the hub: colored by utilization, labelled with the tunnel traffic, with one-way latency, jitter, loss and the SLA class met in the tooltip and BFD as the link status. One hour is one business day. Every hour: BR-CHI loses its broadband tunnel (minutes 14 to 19), a brownout on the carrier east PE degrades the MPLS tunnels of BR-NYC, BR-BOS, BR-PHL and BR-ATL and app-aware routing steers their voice and business traffic to broadband (minutes 24 to 36), and a fiber cut leaves BR-SEA on LTE alone (minutes 38 to 45).",
+  "uid": "wm-sdwan-overlay-mysql",
+  "version": 1,
+  "panels": [
+    {
+      "datasource": {
+        "uid": "mysql-wm"
+      },
+      "gridPos": {
+        "h": 26,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "title": "SD-WAN overlay: tunnel traffic per circuit, BFD state, latency, jitter and loss",
+      "type": "tamirsuliman-weathermap-panel",
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT `time`, value, series AS metric\nFROM wm_optical\nWHERE $__timeFilter(`time`) AND scenario = 'sdwan'\nORDER BY `time`",
+          "format": "time_series",
+          "datasource": {
+            "uid": "mysql-wm"
+          }
+        }
+      ],
+      "options": {
+        "weathermap": {
+          "version": 14,
+          "id": "wm-sdwan-overlay",
+          "nodes": [
+            {
+              "id": "node-dc-edge-1",
+              "position": [
+                110,
+                70
+              ],
+              "label": "DC-EDGE-1",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                "name": "cisco/router",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Tunnels up",
+                  "query": "TUNNELS dc-edge-1",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "node-dc-core",
+              "position": [
+                110,
+                390
+              ],
+              "label": "DC-CORE",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/layer-3-switch.svg",
+                "name": "cisco/layer-3-switch",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-dc-edge-2",
+              "position": [
+                110,
+                690
+              ],
+              "label": "DC-EDGE-2",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 3,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                "name": "cisco/router",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Tunnels up",
+                  "query": "TUNNELS dc-edge-2",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "node-mpls",
+              "position": [
+                750,
+                70
+              ],
+              "label": "MPLS",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 9,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/mpls.svg",
+                "name": "networking/mpls",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-inet",
+              "position": [
+                690,
+                690
+              ],
+              "label": "INTERNET",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 8,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                "name": "networking/cloud",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-lte",
+              "position": [
+                1110,
+                690
+              ],
+              "label": "LTE",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 3,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/radio-tower.svg",
+                "name": "cisco/radio-tower",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false
+            },
+            {
+              "id": "node-br-nyc",
+              "position": [
+                330,
+                390
+              ],
+              "label": "BR-NYC",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                "name": "cisco/branch-office",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Tunnels up",
+                  "query": "TUNNELS br-nyc",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "node-br-bos",
+              "position": [
+                450,
+                390
+              ],
+              "label": "BR-BOS",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                "name": "cisco/branch-office",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Tunnels up",
+                  "query": "TUNNELS br-bos",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "node-br-phl",
+              "position": [
+                570,
+                390
+              ],
+              "label": "BR-PHL",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                "name": "cisco/branch-office",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Tunnels up",
+                  "query": "TUNNELS br-phl",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "node-br-atl",
+              "position": [
+                690,
+                390
+              ],
+              "label": "BR-ATL",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                "name": "cisco/branch-office",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Tunnels up",
+                  "query": "TUNNELS br-atl",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "node-br-chi",
+              "position": [
+                810,
+                390
+              ],
+              "label": "BR-CHI",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                "name": "cisco/branch-office",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Tunnels up",
+                  "query": "TUNNELS br-chi",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "node-br-dal",
+              "position": [
+                930,
+                390
+              ],
+              "label": "BR-DAL",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                "name": "cisco/branch-office",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Tunnels up",
+                  "query": "TUNNELS br-dal",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "node-br-sea",
+              "position": [
+                1050,
+                390
+              ],
+              "label": "BR-SEA",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 3,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                "name": "cisco/branch-office",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Tunnels up",
+                  "query": "TUNNELS br-sea",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "node-br-phx",
+              "position": [
+                1170,
+                390
+              ],
+              "label": "BR-PHX",
+              "showLabel": true,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                "name": "cisco/branch-office",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": false,
+              "tooltipMetrics": [
+                {
+                  "label": "Tunnels up",
+                  "query": "TUNNELS br-phx",
+                  "units": "none"
+                }
+              ]
+            }
+          ],
+          "links": [
+            {
+              "id": "link-dc-core<->dc-edge-1",
+              "nodes": [
+                {
+                  "id": "node-dc-core",
+                  "position": [
+                    110,
+                    390
+                  ],
+                  "label": "DC-CORE",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/layer-3-switch.svg",
+                    "name": "cisco/layer-3-switch",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-dc-edge-1",
+                  "position": [
+                    110,
+                    70
+                  ],
+                  "label": "DC-EDGE-1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS dc-edge-1",
+                      "units": "none"
+                    }
+                  ]
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 10000000000,
+                  "query": "dc-core<->dc-edge-1 to-branch",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "Eth1/1",
+                  "directionLabel": "to branches"
+                },
+                "Z": {
+                  "bandwidth": 10000000000,
+                  "query": "dc-core<->dc-edge-1 to-hub",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to the hub",
+                  "portLabel": "Te0/0/0"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK dc-core<->dc-edge-1",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true
+            },
+            {
+              "id": "link-dc-core<->dc-edge-2",
+              "nodes": [
+                {
+                  "id": "node-dc-core",
+                  "position": [
+                    110,
+                    390
+                  ],
+                  "label": "DC-CORE",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/layer-3-switch.svg",
+                    "name": "cisco/layer-3-switch",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-dc-edge-2",
+                  "position": [
+                    110,
+                    690
+                  ],
+                  "label": "DC-EDGE-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS dc-edge-2",
+                      "units": "none"
+                    }
+                  ]
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 10000000000,
+                  "query": "dc-core<->dc-edge-2 to-branch",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "Eth1/2",
+                  "directionLabel": "to branches"
+                },
+                "Z": {
+                  "bandwidth": 10000000000,
+                  "query": "dc-core<->dc-edge-2 to-hub",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to the hub",
+                  "portLabel": "Te0/0/0"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK dc-core<->dc-edge-2",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true
+            },
+            {
+              "id": "link-dc-edge-1<->mpls",
+              "nodes": [
+                {
+                  "id": "node-dc-edge-1",
+                  "position": [
+                    110,
+                    70
+                  ],
+                  "label": "DC-EDGE-1",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS dc-edge-1",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-mpls",
+                  "position": [
+                    750,
+                    70
+                  ],
+                  "label": "MPLS",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 9,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/mpls.svg",
+                    "name": "networking/mpls",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 1000000000,
+                  "query": "dc-edge-1<->mpls to-branch",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "Gi0/0/1",
+                  "directionLabel": "to branches"
+                },
+                "Z": {
+                  "bandwidth": 1000000000,
+                  "query": "dc-edge-1<->mpls to-hub",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to the hub"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK dc-edge-1<->mpls",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true
+            },
+            {
+              "id": "link-dc-edge-2<->inet",
+              "nodes": [
+                {
+                  "id": "node-dc-edge-2",
+                  "position": [
+                    110,
+                    690
+                  ],
+                  "label": "DC-EDGE-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS dc-edge-2",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-inet",
+                  "position": [
+                    690,
+                    690
+                  ],
+                  "label": "INTERNET",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                    "name": "networking/cloud",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 2000000000,
+                  "query": "dc-edge-2<->inet to-branch",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "Gi0/0/1",
+                  "directionLabel": "to branches"
+                },
+                "Z": {
+                  "bandwidth": 2000000000,
+                  "query": "dc-edge-2<->inet to-hub",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to the hub"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK dc-edge-2<->inet",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true
+            },
+            {
+              "id": "link-dc-edge-2<->lte",
+              "nodes": [
+                {
+                  "id": "node-dc-edge-2",
+                  "position": [
+                    110,
+                    690
+                  ],
+                  "label": "DC-EDGE-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/router.svg",
+                    "name": "cisco/router",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS dc-edge-2",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-lte",
+                  "position": [
+                    1110,
+                    690
+                  ],
+                  "label": "LTE",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/radio-tower.svg",
+                    "name": "cisco/radio-tower",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 1000000000,
+                  "query": "dc-edge-2<->lte to-branch",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "Gi0/0/2",
+                  "directionLabel": "to branches"
+                },
+                "Z": {
+                  "bandwidth": 1000000000,
+                  "query": "dc-edge-2<->lte to-hub",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to the hub"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "LINK dc-edge-2<->lte",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "waypoints": [
+                {
+                  "x": 230,
+                  "y": 760
+                },
+                {
+                  "x": 1040,
+                  "y": 760
+                }
+              ],
+              "cornerRadius": 24
+            },
+            {
+              "id": "link-br-nyc/mpls",
+              "nodes": [
+                {
+                  "id": "node-br-nyc",
+                  "position": [
+                    330,
+                    390
+                  ],
+                  "label": "BR-NYC",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-nyc",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-mpls",
+                  "position": [
+                    750,
+                    70
+                  ],
+                  "label": "MPLS",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 9,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/mpls.svg",
+                    "name": "networking/mpls",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 200000000,
+                  "query": "br-nyc/mpls to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "200M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 200000000,
+                  "query": "br-nyc/mpls to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-NYC"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-nyc/mpls",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-nyc/mpls to-hub",
+                  "queryZ": "LAT br-nyc/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-nyc/mpls to-hub",
+                  "queryZ": "JIT br-nyc/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-nyc/mpls to-hub",
+                  "queryZ": "LOSS br-nyc/mpls to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-nyc/mpls to-hub",
+                  "queryZ": "SLA br-nyc/mpls to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-bos/mpls",
+              "nodes": [
+                {
+                  "id": "node-br-bos",
+                  "position": [
+                    450,
+                    390
+                  ],
+                  "label": "BR-BOS",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-bos",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-mpls",
+                  "position": [
+                    750,
+                    70
+                  ],
+                  "label": "MPLS",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 9,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/mpls.svg",
+                    "name": "networking/mpls",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000,
+                  "query": "br-bos/mpls to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "100M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 100000000,
+                  "query": "br-bos/mpls to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-BOS"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-bos/mpls",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-bos/mpls to-hub",
+                  "queryZ": "LAT br-bos/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-bos/mpls to-hub",
+                  "queryZ": "JIT br-bos/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-bos/mpls to-hub",
+                  "queryZ": "LOSS br-bos/mpls to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-bos/mpls to-hub",
+                  "queryZ": "SLA br-bos/mpls to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-phl/mpls",
+              "nodes": [
+                {
+                  "id": "node-br-phl",
+                  "position": [
+                    570,
+                    390
+                  ],
+                  "label": "BR-PHL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-phl",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-mpls",
+                  "position": [
+                    750,
+                    70
+                  ],
+                  "label": "MPLS",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 9,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/mpls.svg",
+                    "name": "networking/mpls",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000,
+                  "query": "br-phl/mpls to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "100M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 100000000,
+                  "query": "br-phl/mpls to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-PHL"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-phl/mpls",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-phl/mpls to-hub",
+                  "queryZ": "LAT br-phl/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-phl/mpls to-hub",
+                  "queryZ": "JIT br-phl/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-phl/mpls to-hub",
+                  "queryZ": "LOSS br-phl/mpls to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-phl/mpls to-hub",
+                  "queryZ": "SLA br-phl/mpls to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-atl/mpls",
+              "nodes": [
+                {
+                  "id": "node-br-atl",
+                  "position": [
+                    690,
+                    390
+                  ],
+                  "label": "BR-ATL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-atl",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-mpls",
+                  "position": [
+                    750,
+                    70
+                  ],
+                  "label": "MPLS",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 9,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/mpls.svg",
+                    "name": "networking/mpls",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000,
+                  "query": "br-atl/mpls to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "100M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 100000000,
+                  "query": "br-atl/mpls to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-ATL"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-atl/mpls",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-atl/mpls to-hub",
+                  "queryZ": "LAT br-atl/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-atl/mpls to-hub",
+                  "queryZ": "JIT br-atl/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-atl/mpls to-hub",
+                  "queryZ": "LOSS br-atl/mpls to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-atl/mpls to-hub",
+                  "queryZ": "SLA br-atl/mpls to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-chi/mpls",
+              "nodes": [
+                {
+                  "id": "node-br-chi",
+                  "position": [
+                    810,
+                    390
+                  ],
+                  "label": "BR-CHI",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-chi",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-mpls",
+                  "position": [
+                    750,
+                    70
+                  ],
+                  "label": "MPLS",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 9,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/mpls.svg",
+                    "name": "networking/mpls",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 200000000,
+                  "query": "br-chi/mpls to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "200M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 200000000,
+                  "query": "br-chi/mpls to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-CHI"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-chi/mpls",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-chi/mpls to-hub",
+                  "queryZ": "LAT br-chi/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-chi/mpls to-hub",
+                  "queryZ": "JIT br-chi/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-chi/mpls to-hub",
+                  "queryZ": "LOSS br-chi/mpls to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-chi/mpls to-hub",
+                  "queryZ": "SLA br-chi/mpls to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-dal/mpls",
+              "nodes": [
+                {
+                  "id": "node-br-dal",
+                  "position": [
+                    930,
+                    390
+                  ],
+                  "label": "BR-DAL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-dal",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-mpls",
+                  "position": [
+                    750,
+                    70
+                  ],
+                  "label": "MPLS",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 9,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/mpls.svg",
+                    "name": "networking/mpls",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000,
+                  "query": "br-dal/mpls to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "100M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 100000000,
+                  "query": "br-dal/mpls to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-DAL"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-dal/mpls",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-dal/mpls to-hub",
+                  "queryZ": "LAT br-dal/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-dal/mpls to-hub",
+                  "queryZ": "JIT br-dal/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-dal/mpls to-hub",
+                  "queryZ": "LOSS br-dal/mpls to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-dal/mpls to-hub",
+                  "queryZ": "SLA br-dal/mpls to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-sea/mpls",
+              "nodes": [
+                {
+                  "id": "node-br-sea",
+                  "position": [
+                    1050,
+                    390
+                  ],
+                  "label": "BR-SEA",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-sea",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-mpls",
+                  "position": [
+                    750,
+                    70
+                  ],
+                  "label": "MPLS",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 9,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/mpls.svg",
+                    "name": "networking/mpls",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000,
+                  "query": "br-sea/mpls to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "100M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 100000000,
+                  "query": "br-sea/mpls to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-SEA"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-sea/mpls",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-sea/mpls to-hub",
+                  "queryZ": "LAT br-sea/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-sea/mpls to-hub",
+                  "queryZ": "JIT br-sea/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-sea/mpls to-hub",
+                  "queryZ": "LOSS br-sea/mpls to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-sea/mpls to-hub",
+                  "queryZ": "SLA br-sea/mpls to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-phx/mpls",
+              "nodes": [
+                {
+                  "id": "node-br-phx",
+                  "position": [
+                    1170,
+                    390
+                  ],
+                  "label": "BR-PHX",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-phx",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-mpls",
+                  "position": [
+                    750,
+                    70
+                  ],
+                  "label": "MPLS",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 9,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/mpls.svg",
+                    "name": "networking/mpls",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 50000000,
+                  "query": "br-phx/mpls to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "50M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 50000000,
+                  "query": "br-phx/mpls to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-PHX"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-phx/mpls",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-phx/mpls to-hub",
+                  "queryZ": "LAT br-phx/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-phx/mpls to-hub",
+                  "queryZ": "JIT br-phx/mpls to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-phx/mpls to-hub",
+                  "queryZ": "LOSS br-phx/mpls to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-phx/mpls to-hub",
+                  "queryZ": "SLA br-phx/mpls to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-nyc/inet",
+              "nodes": [
+                {
+                  "id": "node-br-nyc",
+                  "position": [
+                    330,
+                    390
+                  ],
+                  "label": "BR-NYC",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-nyc",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-inet",
+                  "position": [
+                    690,
+                    690
+                  ],
+                  "label": "INTERNET",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                    "name": "networking/cloud",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 100000000,
+                  "query": "br-nyc/inet to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "1G/100M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 1000000000,
+                  "query": "br-nyc/inet to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-NYC"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-nyc/inet",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-nyc/inet to-hub",
+                  "queryZ": "LAT br-nyc/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-nyc/inet to-hub",
+                  "queryZ": "JIT br-nyc/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-nyc/inet to-hub",
+                  "queryZ": "LOSS br-nyc/inet to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-nyc/inet to-hub",
+                  "queryZ": "SLA br-nyc/inet to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-bos/inet",
+              "nodes": [
+                {
+                  "id": "node-br-bos",
+                  "position": [
+                    450,
+                    390
+                  ],
+                  "label": "BR-BOS",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-bos",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-inet",
+                  "position": [
+                    690,
+                    690
+                  ],
+                  "label": "INTERNET",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                    "name": "networking/cloud",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 50000000,
+                  "query": "br-bos/inet to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "500M/50M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 500000000,
+                  "query": "br-bos/inet to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-BOS"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-bos/inet",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-bos/inet to-hub",
+                  "queryZ": "LAT br-bos/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-bos/inet to-hub",
+                  "queryZ": "JIT br-bos/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-bos/inet to-hub",
+                  "queryZ": "LOSS br-bos/inet to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-bos/inet to-hub",
+                  "queryZ": "SLA br-bos/inet to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-phl/inet",
+              "nodes": [
+                {
+                  "id": "node-br-phl",
+                  "position": [
+                    570,
+                    390
+                  ],
+                  "label": "BR-PHL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-phl",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-inet",
+                  "position": [
+                    690,
+                    690
+                  ],
+                  "label": "INTERNET",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                    "name": "networking/cloud",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 30000000,
+                  "query": "br-phl/inet to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "300M/30M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 300000000,
+                  "query": "br-phl/inet to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-PHL"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-phl/inet",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-phl/inet to-hub",
+                  "queryZ": "LAT br-phl/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-phl/inet to-hub",
+                  "queryZ": "JIT br-phl/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-phl/inet to-hub",
+                  "queryZ": "LOSS br-phl/inet to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-phl/inet to-hub",
+                  "queryZ": "SLA br-phl/inet to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-atl/inet",
+              "nodes": [
+                {
+                  "id": "node-br-atl",
+                  "position": [
+                    690,
+                    390
+                  ],
+                  "label": "BR-ATL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-atl",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-inet",
+                  "position": [
+                    690,
+                    690
+                  ],
+                  "label": "INTERNET",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                    "name": "networking/cloud",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 50000000,
+                  "query": "br-atl/inet to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "500M/50M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 500000000,
+                  "query": "br-atl/inet to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-ATL"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-atl/inet",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-atl/inet to-hub",
+                  "queryZ": "LAT br-atl/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-atl/inet to-hub",
+                  "queryZ": "JIT br-atl/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-atl/inet to-hub",
+                  "queryZ": "LOSS br-atl/inet to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-atl/inet to-hub",
+                  "queryZ": "SLA br-atl/inet to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-chi/inet",
+              "nodes": [
+                {
+                  "id": "node-br-chi",
+                  "position": [
+                    810,
+                    390
+                  ],
+                  "label": "BR-CHI",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-chi",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-inet",
+                  "position": [
+                    690,
+                    690
+                  ],
+                  "label": "INTERNET",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                    "name": "networking/cloud",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 50000000,
+                  "query": "br-chi/inet to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "500M/50M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 500000000,
+                  "query": "br-chi/inet to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-CHI"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-chi/inet",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-chi/inet to-hub",
+                  "queryZ": "LAT br-chi/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-chi/inet to-hub",
+                  "queryZ": "JIT br-chi/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-chi/inet to-hub",
+                  "queryZ": "LOSS br-chi/inet to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-chi/inet to-hub",
+                  "queryZ": "SLA br-chi/inet to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-dal/inet",
+              "nodes": [
+                {
+                  "id": "node-br-dal",
+                  "position": [
+                    930,
+                    390
+                  ],
+                  "label": "BR-DAL",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-dal",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-inet",
+                  "position": [
+                    690,
+                    690
+                  ],
+                  "label": "INTERNET",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                    "name": "networking/cloud",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 50000000,
+                  "query": "br-dal/inet to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "500M/50M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 500000000,
+                  "query": "br-dal/inet to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-DAL"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-dal/inet",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-dal/inet to-hub",
+                  "queryZ": "LAT br-dal/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-dal/inet to-hub",
+                  "queryZ": "JIT br-dal/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-dal/inet to-hub",
+                  "queryZ": "LOSS br-dal/inet to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-dal/inet to-hub",
+                  "queryZ": "SLA br-dal/inet to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-sea/inet",
+              "nodes": [
+                {
+                  "id": "node-br-sea",
+                  "position": [
+                    1050,
+                    390
+                  ],
+                  "label": "BR-SEA",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-sea",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-inet",
+                  "position": [
+                    690,
+                    690
+                  ],
+                  "label": "INTERNET",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 8,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/networking/cloud.svg",
+                    "name": "networking/cloud",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 50000000,
+                  "query": "br-sea/inet to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "500M/50M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 500000000,
+                  "query": "br-sea/inet to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-SEA"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-sea/inet",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-sea/inet to-hub",
+                  "queryZ": "LAT br-sea/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-sea/inet to-hub",
+                  "queryZ": "JIT br-sea/inet to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-sea/inet to-hub",
+                  "queryZ": "LOSS br-sea/inet to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-sea/inet to-hub",
+                  "queryZ": "SLA br-sea/inet to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-sea/lte",
+              "nodes": [
+                {
+                  "id": "node-br-sea",
+                  "position": [
+                    1050,
+                    390
+                  ],
+                  "label": "BR-SEA",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-sea",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-lte",
+                  "position": [
+                    1110,
+                    690
+                  ],
+                  "label": "LTE",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/radio-tower.svg",
+                    "name": "cisco/radio-tower",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 30000000,
+                  "query": "br-sea/lte to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "100M/30M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 100000000,
+                  "query": "br-sea/lte to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-SEA"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-sea/lte",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-sea/lte to-hub",
+                  "queryZ": "LAT br-sea/lte to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-sea/lte to-hub",
+                  "queryZ": "JIT br-sea/lte to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-sea/lte to-hub",
+                  "queryZ": "LOSS br-sea/lte to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-sea/lte to-hub",
+                  "queryZ": "SLA br-sea/lte to-branch",
+                  "units": "none"
+                }
+              ]
+            },
+            {
+              "id": "link-br-phx/lte",
+              "nodes": [
+                {
+                  "id": "node-br-phx",
+                  "position": [
+                    1170,
+                    390
+                  ],
+                  "label": "BR-PHX",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/branch-office.svg",
+                    "name": "cisco/branch-office",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "Tunnels up",
+                      "query": "TUNNELS br-phx",
+                      "units": "none"
+                    }
+                  ]
+                },
+                {
+                  "id": "node-lte",
+                  "position": [
+                    1110,
+                    690
+                  ],
+                  "label": "LTE",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 3,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/radio-tower.svg",
+                    "name": "cisco/radio-tower",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 30000000,
+                  "query": "br-phx/lte to-hub",
+                  "labelOffset": 45,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "100M/30M",
+                  "directionLabel": "to the hub",
+                  "portLabelDistance": 6
+                },
+                "Z": {
+                  "bandwidth": 100000000,
+                  "query": "br-phx/lte to-branch",
+                  "labelOffset": 95,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "directionLabel": "to BR-PHX"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false,
+              "statusQuery": "BFD br-phx/lte",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "tooltipMetrics": [
+                {
+                  "label": "Latency",
+                  "queryA": "LAT br-phx/lte to-hub",
+                  "queryZ": "LAT br-phx/lte to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Jitter",
+                  "queryA": "JIT br-phx/lte to-hub",
+                  "queryZ": "JIT br-phx/lte to-branch",
+                  "units": "ms"
+                },
+                {
+                  "label": "Loss",
+                  "queryA": "LOSS br-phx/lte to-hub",
+                  "queryZ": "LOSS br-phx/lte to-branch",
+                  "units": "percent"
+                },
+                {
+                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "queryA": "SLA br-phx/lte to-hub",
+                  "queryZ": "SLA br-phx/lte to-branch",
+                  "units": "none"
+                }
+              ]
+            }
+          ],
+          "scale": [
+            {
+              "percent": 0,
+              "color": "#73BF69"
+            },
+            {
+              "percent": 40,
+              "color": "#FADE2A"
+            },
+            {
+              "percent": 60,
+              "color": "#FF9830"
+            },
+            {
+              "percent": 80,
+              "color": "#F2495C"
+            },
+            {
+              "percent": 95,
+              "color": "#C4162A"
+            }
+          ],
+          "settings": {
+            "link": {
+              "spacing": {
+                "horizontal": 10,
+                "vertical": 5
+              },
+              "stroke": {
+                "color": "rgba(204, 204, 220, 0.16)"
+              },
+              "label": {
+                "background": "#181b1f",
+                "border": "rgba(204, 204, 220, 0.25)",
+                "font": "rgb(204, 204, 220)"
+              },
+              "showAllWithPercentage": false,
+              "valueMappingMode": "last",
+              "defaultUnits": "bps",
+              "linkDecimals": 1,
+              "dynamicStroke": {
+                "enabled": false,
+                "minWidth": 1,
+                "maxWidth": 10
+              },
+              "flowAnimation": {
+                "enabled": false,
+                "speed": 2
+              },
+              "gradientColor": false,
+              "labelCollision": true,
+              "timeline": {
+                "enabled": true
+              }
+            },
+            "fontSizing": {
+              "node": 10,
+              "link": 8
+            },
+            "colorScaleMode": "percent",
+            "panel": {
+              "backgroundColor": "#111217",
+              "showTimestamp": true,
+              "panelSize": {
+                "width": 1250,
+                "height": 850
+              },
+              "zoomScale": 0,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "grid": {
+                "enabled": false,
+                "size": 10,
+                "guidesEnabled": false
+              }
+            },
+            "tooltip": {
+              "fontSize": 10,
+              "textColor": "white",
+              "backgroundColor": "black",
+              "inboundColor": "#00cf00",
+              "outboundColor": "#fade2a",
+              "scaleToBandwidth": true
+            },
+            "scale": {
+              "position": {
+                "x": 84,
+                "y": 3
+              },
+              "size": {
+                "width": 30,
+                "height": 130
+              },
+              "title": "Circuit use",
+              "fontSizing": {
+                "title": 14,
+                "threshold": 11
+              }
+            },
+            "animation": {
+              "enabled": true,
+              "respectReducedMotion": true,
+              "maxAnimatedLinks": 100,
+              "pauseInEditMode": true
+            }
+          }
+        }
+      }
+    }
+  ]
+}
