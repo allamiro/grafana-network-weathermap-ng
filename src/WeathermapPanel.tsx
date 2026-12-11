@@ -315,8 +315,21 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // nothing is visually stale while the write is pending. Once it lands,
   // options.weathermap.version === CURRENT_VERSION and this effect goes quiet.
   const needsMigrationPersist = Boolean(options.weathermap && needsMigration(options.weathermap) && !newerSchema);
+  // The map this panel last wrote back. Grafana hands a write back as the
+  // panel's new options: if those are exactly what was written and there is
+  // nothing new to add, the migration could not finish that map, and writing
+  // it again would only start the next round of an endless loop (#584). A
+  // rebind that became possible since (the queries finished loading after
+  // the migration was written) is new, and is written once.
+  const lastWrite = useRef<string | null>(null);
   useEffect(() => {
     if (needsMigrationPersist || reboundWm) {
+      const next = JSON.stringify(wm);
+      const handedBack = lastWrite.current !== null && JSON.stringify(options.weathermap) === lastWrite.current;
+      if (handedBack && (!reboundWm || next === lastWrite.current)) {
+        return;
+      }
+      lastWrite.current = next;
       onOptionsChange({ weathermap: wm });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

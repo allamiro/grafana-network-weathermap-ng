@@ -126,11 +126,18 @@ export const WeathermapBuilder = (props: Props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, theme]);
 
+  // The map last written back: if Grafana hands exactly that back and it
+  // still needs migrating, writing it again would never end (#584).
+  const lastWrite = React.useRef<string | null>(null);
   React.useEffect(() => {
     // Only persist when render had to substitute a default or migrated copy.
     // Once the write lands, wm === value and this effect goes quiet. A map
     // saved by a newer plugin release is never written back on its own.
     if (wm !== value && !isNewerSchema(value)) {
+      if (lastWrite.current !== null && JSON.stringify(value) === lastWrite.current) {
+        return;
+      }
+      lastWrite.current = JSON.stringify(wm);
       props.onChange(wm);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

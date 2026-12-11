@@ -678,6 +678,38 @@ export function isNewerSchema(wm: Weathermap | undefined | null): boolean {
 }
 
 /**
+ * The settings render code reads directly, and the type each must have
+ * (#224, #232). needsMigration() asks for every one of them, and
+ * handleVersionedStateUpdates() makes sure of every one (#584).
+ */
+const REQUIRED_SETTINGS: ReadonlyArray<readonly [string[], 'number' | 'string']> = [
+  [['link', 'spacing', 'horizontal'], 'number'],
+  [['link', 'spacing', 'vertical'], 'number'],
+  [['link', 'stroke', 'color'], 'string'],
+  [['link', 'label', 'background'], 'string'],
+  [['link', 'label', 'border'], 'string'],
+  [['link', 'label', 'font'], 'string'],
+  [['fontSizing', 'node'], 'number'],
+  [['fontSizing', 'link'], 'number'],
+  [['panel', 'panelSize', 'width'], 'number'],
+  [['panel', 'panelSize', 'height'], 'number'],
+  [['panel', 'offset', 'x'], 'number'],
+  [['panel', 'offset', 'y'], 'number'],
+  [['panel', 'zoomScale'], 'number'],
+  [['panel', 'backgroundColor'], 'string'],
+  [['tooltip', 'fontSize'], 'number'],
+  [['scale', 'position', 'x'], 'number'],
+  [['scale', 'position', 'y'], 'number'],
+  [['scale', 'size', 'width'], 'number'],
+  [['scale', 'size', 'height'], 'number'],
+  [['scale', 'fontSizing', 'title'], 'number'],
+  [['scale', 'fontSizing', 'threshold'], 'number'],
+];
+
+const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
  * Whether a saved weathermap needs the defaults deep-merge before render.
  * True for old/missing schema versions AND for current-or-newer maps whose
  * nested settings are incomplete (hand-edited or provisioned JSON) — render
@@ -692,41 +724,54 @@ export function needsMigration(wm: Weathermap | undefined | null): boolean {
   if (typeof wm.version !== 'number' || !Number.isFinite(wm.version) || wm.version < CURRENT_VERSION) {
     return true;
   }
-  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
-  const str = (v: unknown) => typeof v === 'string';
-  const get = (o: unknown, ...keys: string[]): unknown =>
+  const get = (o: unknown, keys: string[]): unknown =>
     keys.reduce(
       (acc: unknown, k) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[k] : undefined),
       o
     );
   const st = wm.settings as unknown;
-  // Validate the numeric leaves render code dereferences — presence of an
-  // empty object (e.g. panelSize: {}) must also trigger repair.
+  // Validate the leaves render code dereferences — presence of an empty
+  // object (e.g. panelSize: {}) must also trigger repair.
   return !(
     st &&
-    num(get(st, 'link', 'spacing', 'horizontal')) &&
-    num(get(st, 'link', 'spacing', 'vertical')) &&
-    str(get(st, 'link', 'stroke', 'color')) &&
-    str(get(st, 'link', 'label', 'background')) &&
-    str(get(st, 'link', 'label', 'border')) &&
-    str(get(st, 'link', 'label', 'font')) &&
-    num(get(st, 'fontSizing', 'node')) &&
-    num(get(st, 'fontSizing', 'link')) &&
-    num(get(st, 'panel', 'panelSize', 'width')) &&
-    num(get(st, 'panel', 'panelSize', 'height')) &&
-    num(get(st, 'panel', 'offset', 'x')) &&
-    num(get(st, 'panel', 'offset', 'y')) &&
-    num(get(st, 'panel', 'zoomScale')) &&
-    str(get(st, 'panel', 'backgroundColor')) &&
-    get(st, 'panel', 'grid') &&
-    num(get(st, 'tooltip', 'fontSize')) &&
-    num(get(st, 'scale', 'position', 'x')) &&
-    num(get(st, 'scale', 'position', 'y')) &&
-    num(get(st, 'scale', 'size', 'width')) &&
-    num(get(st, 'scale', 'size', 'height')) &&
-    num(get(st, 'scale', 'fontSizing', 'title')) &&
-    num(get(st, 'scale', 'fontSizing', 'threshold'))
+    REQUIRED_SETTINGS.every(([keys, type]) =>
+      type === 'number' ? isFiniteNumber(get(st, keys)) : typeof get(st, keys) === 'string'
+    ) &&
+    get(st, ['panel', 'grid'])
   );
+}
+
+/**
+ * Gives every setting in REQUIRED_SETTINGS the type render code needs, in
+ * place (#584). Saved JSON can hold a number or a string where a settings
+ * block belongs ("fontSizing": "fixed", "stroke": 5), a number saved as a
+ * string ("width": "600"), or a value of the wrong type. The defaults merge
+ * keeps all of these, because a saved primitive wins over a default object,
+ * so the map still needed migrating after it was migrated, and the panel
+ * wrote it back again every time Grafana handed it over. A number saved as a
+ * string becomes that number; anything else that is not of the right type
+ * becomes the default.
+ */
+function repairRequiredSettings(settings: Record<string, unknown>, defaults: Record<string, unknown>): void {
+  for (const [keys, type] of REQUIRED_SETTINGS) {
+    let target = settings;
+    let fallback = defaults;
+    for (const k of keys.slice(0, -1)) {
+      if (!isPlainObject(target[k])) {
+        target[k] = JSON.parse(JSON.stringify(fallback[k]));
+      }
+      target = target[k] as Record<string, unknown>;
+      fallback = fallback[k] as Record<string, unknown>;
+    }
+    const leaf = keys[keys.length - 1];
+    const value = target[leaf];
+    if (type === 'number' && !isFiniteNumber(value)) {
+      const parsed = typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+      target[leaf] = Number.isFinite(parsed) ? parsed : fallback[leaf];
+    } else if (type === 'string' && typeof value !== 'string') {
+      target[leaf] = fallback[leaf];
+    }
+  }
 }
 
 export function handleVersionedStateUpdates(wm: Weathermap, theme: GrafanaTheme2): Weathermap {
@@ -819,7 +864,17 @@ export function handleVersionedStateUpdates(wm: Weathermap, theme: GrafanaTheme2
       };
     });
   }
-  return merge(modelWeathermap, migrated);
+  const defaults = JSON.parse(JSON.stringify(modelWeathermap.settings));
+  const out: Weathermap = merge(modelWeathermap, migrated);
+  if (!isPlainObject(out.settings)) {
+    out.settings = defaults;
+  }
+  const settings = out.settings as unknown as Record<string, Record<string, unknown>>;
+  repairRequiredSettings(settings, defaults);
+  if (!settings.panel.grid) {
+    settings.panel.grid = defaults.panel.grid;
+  }
+  return out;
 }
 
 // Traffic-flow animation mapping (#273). Symbolic scaling, not per-packet:
