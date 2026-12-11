@@ -3,7 +3,10 @@ name: Test
 on:
   push:
     # Everything that can change build/test outcomes must trigger CI on push
-    # (pull_request below has no filter and always runs).
+    # (pull_request below has no filter and always runs). Only main: a PR
+    # branch gets its checks from pull_request, and a push there too ran
+    # every job twice (#660).
+    branches: [main]
     paths:
       - 'src/**'
       - 'tests/**'
@@ -22,6 +25,15 @@ on:
       # changes there alter build/test outcomes too.
       - '.config/**'
   pull_request:
+
+# One run per pull request (#660): a new push cancels the run for the commit
+# it replaced. Every other run (main, tags, schedule, manual) gets a group of
+# its own, so it is never cancelled, nor held behind another run. With a
+# shared group, GitHub keeps only the newest pending run and cancels the rest,
+# even when cancel-in-progress is false.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # CI only reads the repo; least-privilege token per CodeQL
 # actions/missing-workflow-permissions.
