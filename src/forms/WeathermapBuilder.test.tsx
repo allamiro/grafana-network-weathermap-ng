@@ -6,6 +6,8 @@ import { Weathermap } from 'types';
 import { CURRENT_VERSION, handleVersionedStateUpdates } from 'utils';
 import { getData, legacyWeathermap, theme } from 'testData';
 import { deepFreeze } from '../test/deepFreeze';
+import { corpusMap } from '../test/corpusMap';
+import { pickOption } from '../test/editorSweep';
 
 const renderBuilder = (value: Weathermap | undefined) => {
   const onChange = jest.fn();
@@ -17,6 +19,44 @@ const renderBuilder = (value: Weathermap | undefined) => {
   } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
   render(<WeathermapBuilder {...props} />);
   return onChange;
+};
+
+// The editor as Grafana's options pane runs it: every write comes back in as
+// the new value. Returns the writes.
+const openEditor = (saved: Weathermap) => {
+  const writes: Weathermap[] = [];
+  const Host = () => {
+    const [wm, setWm] = React.useState(saved);
+    const props = {
+      value: wm,
+      onChange: (next: Weathermap) => {
+        writes.push(next);
+        setWm(next);
+      },
+      context: { data: [] },
+      item: { settings: { placeholder: '' } },
+    } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
+    return <WeathermapBuilder {...props} />;
+  };
+  render(<Host />);
+  return writes;
+};
+
+// Pick the first node and link, as a user editing the map would, and open
+// every collapsed section, so each field the forms have is drawn.
+const pickFirstNodeAndLink = async (saved: Weathermap) => {
+  const firstNode = saved.nodes?.find((n) => n);
+  if (firstNode) {
+    await pickOption('Select a node', firstNode.label!);
+  }
+  if (saved.links?.some((l) => l)) {
+    fireEvent.keyDown(document.getElementById('nwm-link-picker')!, { key: 'ArrowDown' });
+    fireEvent.click((await screen.findAllByRole('option'))[0]);
+  }
+  const sections = new Set(['Icon', 'Padding', 'Status', 'Tooltip', 'Advanced', 'Colors', 'Stroke and Arrow', 'Style']);
+  Array.from(document.querySelectorAll('button'))
+    .filter((b) => sections.has(b.textContent?.trim() ?? ''))
+    .forEach((b) => fireEvent.click(b));
 };
 
 // Regression test for #162: opening the panel editor on a dashboard saved
@@ -231,5 +271,134 @@ describe('default tooltip colors for a new map (T1)', () => {
     );
     expect(onChange).not.toHaveBeenCalled();
     expect(saved.settings.tooltip.textColor).toBe('white');
+  });
+});
+
+// #582: a saved map from the upgrade corpus (#559) with no `nodes`/`links`
+// arrays, no top-level `scale` array, or a node saved without an icon
+// (`nodeIcon` null, or missing as Grafana 12 loads it) drew fine in the panel
+// but took down the whole Grafana page when the panel editor opened on it.
+describe('saved maps the panel draws open in the editor too (#582)', () => {
+  test.each([
+    ['missing-nodes-links', 'Grafana 11'],
+    ['missing-scale-array', 'Grafana 11'],
+    ['node-icon-null', 'Grafana 11'],
+    ['node-icon-null', 'Grafana 12'],
+  ] as const)('%s (as %s loads it): every form draws, and opening the editor writes nothing', async (id, loadedBy) => {
+    const saved = corpusMap(id, loadedBy);
+    const writes = openEditor(saved);
+    await pickFirstNodeAndLink(saved);
+
+    for (const heading of ['Nodes', 'Links', 'Color Scale']) {
+      expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    }
+    expect(screen.getByText('Scale Title')).toBeInTheDocument();
+    expect(writes).toEqual([]);
+  });
+
+  test('a map without nodes and links: Add Node saves the new node and nothing else', async () => {
+    const saved = corpusMap('missing-nodes-links');
+    const writes = openEditor(saved);
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Node/ }));
+
+    expect(writes).toHaveLength(1);
+    const { nodes, links, ...rest } = writes[0];
+    expect(nodes).toHaveLength(1);
+    expect(links).toEqual([]);
+    expect(rest).toEqual(saved);
+  });
+
+  test('a map without a scale array: the color scale starts empty, and Add Scale Value saves just that value', async () => {
+    const saved = corpusMap('missing-scale-array');
+    const writes = openEditor(saved);
+    expect(document.querySelectorAll('[id^="nwm-scale-threshold-"]')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Scale Value/ }));
+
+    expect(writes).toHaveLength(1);
+    const { scale, ...rest } = writes[0];
+    expect(scale).toEqual([{ percent: 0, color: '#ffffff' }]);
+    expect(rest).toEqual(saved);
+  });
+
+  // A node saved without an icon shows the icon fields as "no icon", and
+  // changing one saves that node's icon, starting from "no icon", the way a
+  // node made in the editor has it. Every icon field writes through its own
+  // handler, so each one is tried.
+  const noIcon = {
+    src: '',
+    name: '',
+    size: { width: 0, height: 0 },
+    padding: { vertical: 0, horizontal: 0 },
+    drawInside: false,
+  };
+  // The input or switch of the field labelled `label`.
+  const fieldInput = (label: string) =>
+    screen.getByText(label, { selector: 'label' }).parentElement!.querySelector('input')!;
+  const iconEdits: Array<[string, (nodeId: string) => Promise<void>, Partial<typeof noIcon>]> = [
+    [
+      'picking an icon',
+      async (nodeId) => {
+        fireEvent.change(document.getElementById(`nwm-node-icon-${nodeId}`)!, { target: { value: 'roadm' } });
+        fireEvent.click(await screen.findByText('roadm'));
+      },
+      {
+        name: 'optical/roadm',
+        src: 'public/plugins/tamirsuliman-weathermap-panel/icons/optical/roadm.svg',
+        size: { width: 40, height: 40 },
+      },
+    ],
+    [
+      'Width',
+      async () => {
+        fireEvent.change(fieldInput('Width'), { target: { value: '32' } });
+      },
+      { size: { width: 32, height: 0 } },
+    ],
+    [
+      'Padding Horizontal',
+      async () => {
+        const box = fieldInput('Padding Horizontal');
+        fireEvent.change(box, { target: { value: '6' } });
+        fireEvent.blur(box);
+      },
+      { padding: { vertical: 0, horizontal: 6 } },
+    ],
+    [
+      'Draw Inside',
+      async () => {
+        fireEvent.click(fieldInput('Draw Inside'));
+      },
+      { drawInside: true },
+    ],
+  ];
+
+  describe.each(['Grafana 11', 'Grafana 12'] as const)('a node saved without an icon, as %s loads it', (loadedBy) => {
+    test('shows no icon', async () => {
+      const saved = corpusMap('node-icon-null', loadedBy);
+      expect(saved.nodes[0].nodeIcon ?? undefined).toBeUndefined();
+      openEditor(saved);
+      await pickFirstNodeAndLink(saved);
+
+      expect(fieldInput('Width').value).toBe('0');
+      expect(fieldInput('Height').value).toBe('0');
+      expect(fieldInput('Padding Horizontal').value).toBe('0');
+      expect(fieldInput('Draw Inside').checked).toBe(false);
+    });
+
+    test.each(iconEdits)('%s saves its icon, and nothing else changes', async (_name, edit, change) => {
+      const saved = corpusMap('node-icon-null', loadedBy);
+      const writes = openEditor(saved);
+      await pickFirstNodeAndLink(saved);
+
+      await edit(saved.nodes[0].id);
+
+      expect(writes.length).toBeGreaterThan(0);
+      expect(writes[writes.length - 1]).toEqual({
+        ...saved,
+        nodes: saved.nodes.map((n, i) => (i === 0 ? { ...n, nodeIcon: { ...noIcon, ...change } } : n)),
+      });
+    });
   });
 });

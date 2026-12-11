@@ -14,6 +14,7 @@ import {
   handleVersionedStateUpdates,
   isNewerSchema,
   needsMigration,
+  normalizeWeathermap,
 } from 'utils';
 
 interface Settings {
@@ -136,12 +137,17 @@ export const WeathermapBuilder = (props: Props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wm, value]);
 
+  // The forms read the map as the panel draws it (normalizeWeathermap). This
+  // copy is not written back on its own: an edit saves it, opening the editor
+  // doesn't.
+  const formValue = React.useMemo(() => normalizeWeathermap(wm) ?? wm, [wm]);
+
   return (
     <React.Fragment>
-      <NodeForm {...props} value={wm}></NodeForm>
-      <LinkForm {...props} value={wm}></LinkForm>
-      <ColorForm {...props} value={wm}></ColorForm>
-      <PanelForm {...props} value={wm}></PanelForm>
+      <NodeForm {...props} value={formValue}></NodeForm>
+      <LinkForm {...props} value={formValue}></LinkForm>
+      <ColorForm {...props} value={formValue}></ColorForm>
+      <PanelForm {...props} value={formValue}></PanelForm>
     </React.Fragment>
   );
 };

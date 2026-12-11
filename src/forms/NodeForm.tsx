@@ -17,7 +17,7 @@ import {
 } from '@grafana/ui';
 import { SelectableValue, StandardEditorProps } from '@grafana/data';
 import { v4 as uuidv4 } from 'uuid';
-import { Anchor, Weathermap, Node, NodeStatusValueMapping, NodeTooltipMetric } from 'types';
+import { Anchor, Icon, Weathermap, Node, NodeStatusValueMapping, NodeTooltipMetric } from 'types';
 import {
   CiscoIcons,
   NetworkingIcons,
@@ -36,6 +36,25 @@ import {
 import { EditorSlider } from './EditorSlider';
 import { finiteOrFallback, getDataFrameName, sanitizeUrl } from 'utils';
 import { isValueMappingMode, VALUE_DISPLAY_MODES, valueDisplayModeLabel } from '../valueDisplayModes';
+
+// "No icon", as a new node or a cleared icon saves it. A node saved without
+// one (`nodeIcon` null or missing, in hand-written or generated maps; Grafana
+// 12 drops a saved null when it loads the dashboard) shows these values in the
+// icon fields, and an icon field the user changes starts from them, so the
+// node keeps no `nodeIcon` until then.
+const noIcon = (): Icon => ({
+  src: '',
+  name: '',
+  size: {
+    width: 0,
+    height: 0,
+  },
+  padding: {
+    vertical: 0,
+    horizontal: 0,
+  },
+  drawInside: false,
+});
 
 interface Settings {
   placeholder: string;
@@ -129,27 +148,17 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
     let weathermap: Weathermap = structuredClone(value);
 
     if (icon === undefined) {
-      weathermap.nodes[i].nodeIcon = {
-        src: '',
-        name: '',
-        size: {
-          width: 0,
-          height: 0,
-        },
-        padding: {
-          vertical: 0,
-          horizontal: 0,
-        },
-        drawInside: false,
-      };
+      weathermap.nodes[i].nodeIcon = noIcon();
     } else {
-      weathermap.nodes[i].nodeIcon!.src =
+      const nodeIcon = weathermap.nodes[i].nodeIcon ?? noIcon();
+      nodeIcon.src =
         icon === 'custom_icon' ? '' : 'public/plugins/tamirsuliman-weathermap-panel/icons/' + icon + '.svg';
-      weathermap.nodes[i].nodeIcon!.name = icon;
+      nodeIcon.name = icon;
 
-      if (weathermap.nodes[i].nodeIcon!.size.width === 0) {
-        weathermap.nodes[i].nodeIcon!.size = { width: 40, height: 40 };
+      if (nodeIcon.size.width === 0) {
+        nodeIcon.size = { width: 40, height: 40 };
       }
+      weathermap.nodes[i].nodeIcon = nodeIcon;
     }
 
     onChange(weathermap);
@@ -157,7 +166,8 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
 
   const handleIconSizeChange = (amt: number, i: number, type: 'width' | 'height') => {
     let weathermap: Weathermap = structuredClone(value);
-    const icon = weathermap.nodes[i].nodeIcon!;
+    const icon = weathermap.nodes[i].nodeIcon ?? noIcon();
+    weathermap.nodes[i].nodeIcon = icon;
     amt = finiteOrFallback(amt, type === 'width' ? icon.size.width : icon.size.height);
     if (lockAspectRatio && icon.size.width > 0 && icon.size.height > 0) {
       const ratio = icon.size.width / icon.size.height;
@@ -176,13 +186,17 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
 
   const handleIconPaddingChange = (amt: number, i: number, type: 'vertical' | 'horizontal') => {
     let weathermap: Weathermap = structuredClone(value);
-    weathermap.nodes[i].nodeIcon!.padding[type] = amt;
+    const icon = weathermap.nodes[i].nodeIcon ?? noIcon();
+    icon.padding[type] = amt;
+    weathermap.nodes[i].nodeIcon = icon;
     onChange(weathermap);
   };
 
   const handleIconDrawChange = (checked: boolean, i: number) => {
     let weathermap: Weathermap = structuredClone(value);
-    weathermap.nodes[i].nodeIcon!.drawInside = checked;
+    const icon = weathermap.nodes[i].nodeIcon ?? noIcon();
+    icon.drawInside = checked;
+    weathermap.nodes[i].nodeIcon = icon;
     onChange(weathermap);
   };
 
@@ -219,19 +233,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
               border: theme.colors.secondary.border,
               statusDown: '#ff0000',
             },
-      nodeIcon: {
-        src: '',
-        name: '',
-        size: {
-          width: 0,
-          height: 0,
-        },
-        padding: {
-          vertical: 0,
-          horizontal: 0,
-        },
-        drawInside: false,
-      },
+      nodeIcon: noIcon(),
       isConnection: false,
     };
     weathermap.nodes.push(node);
@@ -379,6 +381,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
 
       {value.nodes.map((node, i) => {
         if (currentNode && node.id === currentNode.id) {
+          const nodeIcon = node.nodeIcon ?? noIcon();
           return (
             <React.Fragment key={node.id}>
               <InlineFieldRow className={styles.inlineRow}>
@@ -402,7 +405,13 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                     name={'Y'}
                   />
                 </InlineField>
-                <InlineField grow label={'Z-Index'} tooltip={'Paint order — higher values sit on top of lower ones. Leave blank for the default (creation) order.'}>
+                <InlineField
+                  grow
+                  label={'Z-Index'}
+                  tooltip={
+                    'Paint order — higher values sit on top of lower ones. Leave blank for the default (creation) order.'
+                  }
+                >
                   <Input
                     value={node.zIndex ?? ''}
                     onChange={(e) => handleChange(e, i)}
@@ -522,7 +531,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </InlineField>
                   <InlineField grow label={'Width'}>
                     <Input
-                      value={node.nodeIcon!.size.width}
+                      value={nodeIcon.size.width}
                       onChange={(e) => handleIconSizeChange(e.currentTarget.valueAsNumber, i, 'width')}
                       placeholder={'Width'}
                       type={'number'}
@@ -533,7 +542,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </InlineField>
                   <InlineField grow label={'Height'}>
                     <Input
-                      value={node.nodeIcon!.size.height}
+                      value={nodeIcon.size.height}
                       onChange={(e) => handleIconSizeChange(e.currentTarget.valueAsNumber, i, 'height')}
                       placeholder={'Height'}
                       type={'number'}
@@ -546,7 +555,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                     <EditorSlider
                       min={0}
                       max={40}
-                      value={node.nodeIcon!.padding.horizontal}
+                      value={nodeIcon.padding.horizontal}
                       step={1}
                       onChange={(num) => handleIconPaddingChange(num, i, 'horizontal')}
                     />
@@ -555,14 +564,14 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                     <EditorSlider
                       min={0}
                       max={40}
-                      value={node.nodeIcon!.padding.vertical}
+                      value={nodeIcon.padding.vertical}
                       step={1}
                       onChange={(num) => handleIconPaddingChange(num, i, 'vertical')}
                     />
                   </InlineField>
                   <InlineField grow label={'Draw Inside'}>
                     <InlineSwitch
-                      value={node.nodeIcon!.drawInside}
+                      value={nodeIcon.drawInside}
                       onChange={(e) => handleIconDrawChange(e.currentTarget.checked, i)}
                     />
                   </InlineField>
@@ -662,11 +671,13 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                       // input ids on every render, breaking label/input pairing
                       // and duplicating ids across groups (#162).
                       id={`nwm-status-color-target-${node.id}`}
-                      options={[
-                        { label: 'Border', value: 'border' },
-                        { label: 'Background', value: 'background' },
-                        { label: 'Both', value: 'both' },
-                      ] as Array<{ label: string; value: 'border' | 'background' | 'both' }>}
+                      options={
+                        [
+                          { label: 'Border', value: 'border' },
+                          { label: 'Background', value: 'background' },
+                          { label: 'Both', value: 'both' },
+                        ] as Array<{ label: string; value: 'border' | 'background' | 'both' }>
+                      }
                       value={node.nodeStatusColorTarget ?? 'border'}
                       onChange={(v) => {
                         // Clone instead of mutating props.value so the editor
@@ -680,7 +691,8 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </div>
                   <p style={{ margin: '8px 0 4px', fontSize: '12px', fontWeight: 600 }}>Threshold Mappings</p>
                   <p style={{ margin: '0 0 6px', fontSize: '11px', opacity: 0.7 }}>
-                    When metric value ≥ threshold, apply that color. The highest matching threshold wins. Overrides the default &lt;1 = down rule.
+                    When metric value ≥ threshold, apply that color. The highest matching threshold wins. Overrides the
+                    default &lt;1 = down rule.
                   </p>
                   {(node.statusValueMappings || []).map((mapping, mi) => (
                     <InlineFieldRow key={mi} className={styles.inlineRow}>

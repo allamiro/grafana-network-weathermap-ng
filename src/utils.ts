@@ -822,6 +822,20 @@ export function handleVersionedStateUpdates(wm: Weathermap, theme: GrafanaTheme2
   return merge(modelWeathermap, migrated);
 }
 
+/**
+ * Saved dashboards can carry missing or partial weathermap options
+ * (hand-edited JSON, provisioning, interrupted saves). Normalize the shape so
+ * render code never dereferences a missing array; a missing weathermap stays
+ * undefined and renders the empty state.
+ *
+ * The panel draws from this copy and the editor's forms read it. Neither
+ * writes it back on its own, so the saved map only changes when the user
+ * edits it.
+ */
+export function normalizeWeathermap(raw: Weathermap | undefined | null): Weathermap | undefined {
+  return raw ? { ...raw, nodes: raw.nodes ?? [], links: raw.links ?? [], scale: raw.scale ?? [] } : undefined;
+}
+
 // Traffic-flow animation mapping (#273). Symbolic scaling, not per-packet:
 // sqrt easing keeps low traffic visible without letting high traffic race.
 // Constants are referenced by the docs and demo dashboard — keep them named.

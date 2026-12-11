@@ -39,6 +39,7 @@ import {
   calculateRectangleAutoWidth,
   calculateRectangleAutoHeight,
   needsMigration,
+  normalizeWeathermap,
   resolveTooltipTextColor,
   isNewerSchema,
   CURRENT_VERSION,
@@ -172,15 +173,6 @@ function generateDrawnNodes(wm: Weathermap | undefined, interpolate: (s: string)
 
 // Format link values as the proper prefix of bits
 const getlinkValueFormatter = (fmt_id: string) => getUnitFormatter(fmt_id);
-
-/**
- * Saved dashboards can carry missing or partial weathermap options
- * (hand-edited JSON, provisioning, interrupted saves). Normalize the shape so
- * render code never dereferences a missing array; a missing weathermap stays
- * undefined and renders the empty state.
- */
-const normalizeWeathermap = (raw: Weathermap | undefined | null): Weathermap | undefined =>
-  raw ? { ...raw, nodes: raw.nodes ?? [], links: raw.links ?? [], scale: raw.scale ?? [] } : undefined;
 
 // First path segments of Grafana's own pages. Only these get Grafana's
 // sub-path: a root-relative link to another app on the same host (say
