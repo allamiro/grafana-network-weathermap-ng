@@ -2,6 +2,41 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.7.3](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.7.3) (2026-12-11)
+
+Bug fixes: removing a node no longer crashes the panel, nodes no longer show DOWN on Elasticsearch and Graphite when the last time bucket is still empty, values from untyped data sources read correctly in every mode and on the timeline, and the editor's slider boxes show their whole value. No dashboard migration or new setting is needed.
+
+### Fixed
+
+* **Removing a node no longer crashes the panel** ([#540](https://github.com/allamiro/grafana-network-weathermap-ng/issues/540), [PR #547](https://github.com/allamiro/grafana-network-weathermap-ng/pull/547)). On the WAN demo, picking CORE-A in the node editor and pressing **Remove Node** showed "An unexpected error happened" (`Cannot read properties of undefined (reading 'isConnection')`). The links were rebuilt against the old node list, so every link after the removed node pointed one node off. The panel now builds the links from the nodes it has just rebuilt, in the same render. Removing the last node and Clear All, which never crashed, behave as before. Right-click removal of a VIA node had the same crash and is fixed too.
+* **Nodes no longer show DOWN on Elasticsearch and Graphite when the last time bucket is empty** ([#539](https://github.com/allamiro/grafana-network-weathermap-ng/issues/539), [PR #546](https://github.com/allamiro/grafana-network-weathermap-ng/pull/546)). A date histogram runs to the end of the time range, and Graphite returns a null for the interval it hasn't written yet. Live node status read that empty last sample as "no data", so nodes flickered DOWN. On the WAN demo's Elasticsearch copy, every node showed DOWN on about a third of loads. Node status now skips empty samples at the end of the series, as link status already did. Every other last sample reads exactly as before: text, NaN, ±Infinity and booleans are unchanged, and Prometheus maps are unchanged. A series with only empty buckets, or no series at all, is still DOWN. As with links, a device that stops reporting keeps its last value until that sample leaves the time range.
+* **Untyped and legacy data sources read correctly in every Value Display Mode** ([#554](https://github.com/allamiro/grafana-network-weathermap-ng/issues/554), [PR #563](https://github.com/allamiro/grafana-network-weathermap-ng/pull/563)). Some sources send readings as numeric strings (`"-26"`) or booleans. A Value Display Mode override (Last, Average, Min, Max or 95th Percentile) counted only number-typed samples, so a node status set to Max showed DOWN, a link status override went down, and a tooltip metric read n/a. Numeric strings now count as their number and booleans as 1 and 0. Plain numeric series give exactly the same results as before.
+* **Scrubbing the timeline reads the same values** ([#564](https://github.com/allamiro/grafana-network-weathermap-ng/issues/564), [PR #579](https://github.com/allamiro/grafana-network-weathermap-ng/pull/579)). While the timeline was scrubbed, the same series read as missing: link values showed 0, signed (dBm) values showed n/a, and nodes went DOWN. Scrubbed and live readings now agree for every value type.
+* **Editor slider boxes show their whole value** ([#543](https://github.com/allamiro/grafana-network-weathermap-ng/issues/543), [PR #549](https://github.com/allamiro/grafana-network-weathermap-ng/pull/549)). Grafana's slider number box shrank with the track beside it, so on Grafana 12.4 at 1440 and 1728 px, 24 of the editor's 34 sliders cut their value: Scale Height 220 read "22(". The box now never gets narrower than its longest possible value. With room to spare it keeps Grafana's usual width.
+* **The node editor's Label and Dashboard Link fields no longer show stale text** ([#586](https://github.com/allamiro/grafana-network-weathermap-ng/issues/586), [PR #603](https://github.com/allamiro/grafana-network-weathermap-ng/pull/603)). When the saved map was reloaded or replaced while a node's editor was open, a link or label the map no longer had could stay in the box. Typing the first dashboard link also logged a React warning. Both fields now always show the saved value, empty when there is none.
+* **A panel with no map says what to do, and tooltip wording is clearer** ([PR #537](https://github.com/allamiro/grafana-network-weathermap-ng/pull/537)):
+  * A panel added before any map was saved showed only its title. It now says "No map yet. Edit the panel to add nodes and links."
+  * The link tooltip header reads "CORE-A → CORE-B" instead of "CORE-A ---> CORE-B".
+  * A side with a bandwidth but no reading shows "n/a" in the Throughput (%) row, not "n/a%".
+  * The "Click to see more." row appears only when the hovered side has a drill-down link.
+
+  Configured maps render exactly as before; map labels in percentage mode still read "n/a%".
+
+### Chores
+
+* **The panel builds its nodes and links once, not on every render** ([#553](https://github.com/allamiro/grafana-network-weathermap-ng/issues/553), [PR #562](https://github.com/allamiro/grafana-network-weathermap-ng/pull/562)). Every render, including each mouse move of a node drag, rebuilt every node and link and threw them away. Ten mouse moves of a drag now rebuild the links 10 times instead of 31 and the nodes not at all, instead of 21 times. Nothing changes on screen.
+
+### Documentation
+
+* **Optical demos on more data sources** ([#541](https://github.com/allamiro/grafana-network-weathermap-ng/issues/541), [PR #531](https://github.com/allamiro/grafana-network-weathermap-ng/pull/531)). The FTTx, receive-power and DWDM demos now also run on InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL and Graphite. The WAN demo's Elasticsearch copy, which failed at almost every time range with Elasticsearch's 65,536-bucket limit, now loads.
+* **SFP DOM demo** ([PR #526](https://github.com/allamiro/grafana-network-weathermap-ng/pull/526)): data-centre and campus optics with Rx/Tx power, laser bias and temperature, each receiver coloured by its margin over its own DOM warning threshold, and DOWN below the alarm threshold.
+* **Wireless backhaul demo** ([PR #527](https://github.com/allamiro/grafana-network-weathermap-ng/pull/527), [PR #548](https://github.com/allamiro/grafana-network-weathermap-ng/pull/548), closes [#542](https://github.com/allamiro/grafana-network-weathermap-ng/issues/542)): microwave links with RSL, SNR and a rain fade, plus a re-captured docs screenshot.
+* **Dashed zone boxes that group nodes** ([PR #529](https://github.com/allamiro/grafana-network-weathermap-ng/pull/529)): a step-by-step guide to drawing them with a background image.
+
+### Tests
+
+* **E2E runs reliably with parallel workers** ([#551](https://github.com/allamiro/grafana-network-weathermap-ng/issues/551), [PR #555](https://github.com/allamiro/grafana-network-weathermap-ng/pull/555)). The shared tooltip dashboard is now provisioned once per run, instead of by each test (which failed with 409 or 500 when two workers created it at once).
+
 ## [1.7.2](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.7.2) (2026-12-10)
 
 Keyboard access, a ✕ badge on down nodes, per-metric Value Display Mode overrides, clearer down states and tooltip fixes, plus safer local demos and a dependency inventory for releases. No dashboard migration or new setting is needed. Saved maps keep their settings; the visible changes are described below.
