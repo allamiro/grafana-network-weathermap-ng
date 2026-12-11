@@ -340,7 +340,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const renderedZoomScale = savedZoomScale + viewZoomDelta;
 
   const [draggedNode, setDraggedNode] = useState(null as unknown as DrawnNode);
-  const [selectedNodes, setSelectedNodes] = useState([] as DrawnNode[]);
+  // The nodes selected for a group drag, by node id (#576). Positions in the
+  // node list change when a node is removed, so an index would point at
+  // another node.
+  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  // Is this node being dragged, on its own or as part of the selection?
+  const isNodeDragged = (d: DrawnNode) =>
+    Boolean(draggedNode) && (draggedNode.id === d.id || selectedNodeIds.includes(d.id));
 
   // Background image health (#344). A background that 404s, is refused, or is
   // rejected by the sanitizer renders as nothing at all — the map draws its
@@ -561,18 +567,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     let y = d.y;
 
     // Set x and y to the rounded value if we are using the grid
-    x =
-      wm.settings.panel.grid.enabled &&
-      draggedNode &&
-      (draggedNode.index === d.index || selectedNodes.find((n) => n.index === d.index))
-        ? nearestMultiple(d.x, wm.settings.panel.grid.size)
-        : x;
-    y =
-      wm.settings.panel.grid.enabled &&
-      draggedNode &&
-      (draggedNode.index === d.index || selectedNodes.find((n) => n.index === d.index))
-        ? nearestMultiple(d.y, wm.settings.panel.grid.size)
-        : y;
+    x = wm.settings.panel.grid.enabled && isNodeDragged(d) ? nearestMultiple(d.x, wm.settings.panel.grid.size) : x;
+    y = wm.settings.panel.grid.enabled && isNodeDragged(d) ? nearestMultiple(d.y, wm.settings.panel.grid.size) : y;
 
     // The maximum link width on this anchor point.
     // Math.max(...[]) returns -Infinity for empty arrays, which corrupts
@@ -983,6 +979,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     if (wm) {
       nodes = generateDrawnNodes(wm, interpolate);
       setNodes(nodes);
+      // The selection keeps only nodes that still exist (#576), so a node
+      // removed and later restored (an undo, a reload) is not selected again.
+      const kept = selectedNodeIds.filter((id) => wm.nodes.some((n) => n.id === id));
+      if (kept.length !== selectedNodeIds.length) {
+        setSelectedNodeIds(kept);
+      }
     }
   }
 
@@ -1277,9 +1279,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // The node as drawn: while it is dragged with the grid on, MapNode and its
   // links (getMultiLinkPosition) snap it to the grid.
   const atDrawnPosition = (d: DrawnNode): DrawnNode =>
-    wm.settings.panel.grid.enabled &&
-    draggedNode &&
-    (draggedNode.index === d.index || selectedNodes.find((n) => n.index === d.index))
+    wm.settings.panel.grid.enabled && isNodeDragged(d)
       ? {
           ...d,
           x: nearestMultiple(d.x, wm.settings.panel.grid.size),
@@ -2606,7 +2606,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             });
           }}
           onDoubleClick={() => {
-            setSelectedNodes([]);
+            setSelectedNodeIds([]);
             if (viewInteractions) {
               // Double-click resets the viewer-local zoom/pan to the saved view.
               setViewZoomDelta(0);
@@ -3210,7 +3210,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     {...{
                       node: d,
                       draggedNode: draggedNode,
-                      selectedNodes: selectedNodes,
+                      selectedNodeIds: selectedNodeIds,
                       wm: wm,
                       scrubTimeMs: useTimeline ? effectiveScrub : null,
                       onDrag: (e, position) => {
@@ -3223,7 +3223,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         setDraggedNode(d);
                         setNodes((prevState) =>
                           prevState.map((val, index) => {
-                            if (index === d.index || selectedNodes.find((n) => n.id === nodes[index].id)) {
+                            if (val.id === d.id || selectedNodeIds.includes(val.id)) {
                               const scaledPos = getScaledMousePos({ x: position.deltaX, y: position.deltaY });
                               // Saved position is read back here, so an unreadable
                               // one would otherwise write NaN into the options the
@@ -3251,20 +3251,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         setDraggedNode(null as unknown as DrawnNode);
                         // Build the persisted positions immutably: writing into
                         // wm.nodes[..] hands Grafana the same references (#225).
-                        const movedIndexes = new Set<number>([d.index, ...selectedNodes.map((n) => n.index)]);
-                        const snappedPosition = (index: number): [number, number] => [
+                        // The dragged node and the selection, by id (#576).
+                        const movedIds = new Set<string>([d.id, ...selectedNodeIds]);
+                        const snappedPosition = (drawn: DrawnNode): [number, number] => [
                           wm.settings.panel.grid.enabled
-                            ? nearestMultiple(nodes[index].x, wm.settings.panel.grid.size)
-                            : nodes[index].x,
+                            ? nearestMultiple(drawn.x, wm.settings.panel.grid.size)
+                            : drawn.x,
                           wm.settings.panel.grid.enabled
-                            ? nearestMultiple(nodes[index].y, wm.settings.panel.grid.size)
-                            : nodes[index].y,
+                            ? nearestMultiple(drawn.y, wm.settings.panel.grid.size)
+                            : drawn.y,
                         ];
                         const current: Weathermap = {
                           ...wm,
-                          nodes: wm.nodes.map((n, ni) =>
-                            movedIndexes.has(ni) ? { ...n, position: snappedPosition(ni) } : n
-                          ),
+                          nodes: wm.nodes.map((n) => {
+                            const drawn = movedIds.has(n.id) ? nodes.find((dn) => dn.id === n.id) : undefined;
+                            return drawn ? { ...n, position: snappedPosition(drawn) } : n;
+                          }),
                         };
 
                         onOptionsChange({
@@ -3275,12 +3277,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       onClick: (e) => {
                         const clicked = tempNodes[d.index];
                         if ((e.ctrlKey || e.metaKey) && isEditMode) {
-                          setSelectedNodes((v) => {
+                          setSelectedNodeIds((v) =>
                             // Return a NEW array: mutating and returning the same
                             // reference makes React skip selection re-renders (#225).
-                            const cIndex = v.findIndex((n) => n.id === clicked.id);
-                            return cIndex > -1 ? v.filter((_, vi) => vi !== cIndex) : [...v, clicked];
-                          });
+                            v.includes(clicked.id) ? v.filter((id) => id !== clicked.id) : [...v, clicked.id]
+                          );
                         } else if (!isEditMode && clicked.dashboardLink) {
                           openDashboardLink(clicked.dashboardLink, clicked.openInSameTab);
                         }

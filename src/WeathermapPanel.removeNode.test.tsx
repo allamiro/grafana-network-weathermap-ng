@@ -264,3 +264,145 @@ test('right-clicking a VIA saved before other linked nodes removes it without a 
   // A-V1 and V1-B merged back into one A-B link; C-D unchanged.
   expect(drawnLinks()).toBe(2);
 });
+
+// #576: the editor's node selection belongs to nodes, not to list positions.
+// It was matched by each drawn node's index, so after an earlier node was
+// removed the highlight moved to the next node, a drag moved the selected node
+// on screen without saving it, and saved the node now at its old position
+// instead (snapped, with the grid on).
+describe('the node selection follows the nodes when the list changes (#576)', () => {
+  // A and B from getData, then C and D. D sits off the grid, so writing its
+  // position back snapped would change it.
+  const fourNodes = (grid = false) => {
+    const wm = getData(theme);
+    wm.links = [];
+    wm.nodes.push(generateBasicNode('Node C', [200, 450], theme), generateBasicNode('Node D', [603, 457], theme));
+    const map = handleVersionedStateUpdates(wm, theme);
+    map.settings.panel.grid = { ...map.settings.panel.grid, enabled: grid, size: 10 };
+    return map;
+  };
+  const group = (label: string) => screen.getByText(label, { selector: 'svg text' }).closest('g')!;
+  // A selected node is outlined in its font color, as #225 pins.
+  const isSelected = (label: string) =>
+    group(label).querySelector('rect')!.getAttribute('stroke') === fourNodes().nodes[0].colors.font;
+  const position = (label: string) => current.nodes.find((n) => n.label === label)!.position;
+  const drag = (label: string) => {
+    fireEvent.mouseDown(group(label), { clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(document, { clientX: 140, clientY: 130 });
+    fireEvent.mouseUp(document, { clientX: 140, clientY: 130 });
+  };
+
+  test('select C, remove A, drag B: B and C move and are saved, D stays', async () => {
+    renderEditor(fourNodes());
+    fireEvent.click(group('Node C'), { ctrlKey: true });
+    expect(isSelected('Node C')).toBe(true);
+    const before = { B: [...position('Node B')], C: [...position('Node C')], D: [...position('Node D')] };
+
+    await removeNode('Node A');
+
+    expect(isSelected('Node C')).toBe(true);
+    expect(isSelected('Node D')).toBe(false);
+
+    drag('Node B');
+
+    const delta = (label: string, was: number[]) => [position(label)[0] - was[0], position(label)[1] - was[1]];
+    const moved = delta('Node B', before.B);
+    expect(moved).not.toEqual([0, 0]);
+    expect(delta('Node C', before.C)).toEqual(moved);
+    expect(position('Node D')).toEqual(before.D);
+  });
+
+  test('with the grid on, the selected node snaps with the drag and the node now at its position is not written back', async () => {
+    // C sits off the grid too, so a snap shows, and links to D, so its link
+    // end shows where the panel draws C during the drag.
+    const map = fourNodes(true);
+    const [, , c, d] = map.nodes;
+    c.position = [203, 447];
+    c.anchors[Anchor.Right].numLinks = 1;
+    d.anchors[Anchor.Left].numLinks = 1;
+    map.links = [link(c, d, 'c-d')];
+    renderEditor(map);
+    fireEvent.click(group('Node C'), { ctrlKey: true });
+
+    await removeNode('Node A');
+
+    // Where C is drawn, and where its link to D starts, as numbers.
+    const translate = (label: string) => (group(label).getAttribute('transform') ?? '').match(/-?[\d.]+/g)!.map(Number);
+    const linkStart = () =>
+      screen
+        .getByTestId('link')
+        .querySelector('polyline')!
+        .getAttribute('points')!
+        .split(/[\s,]+/)
+        .slice(0, 2)
+        .map(Number);
+    const offset = () => [linkStart()[0] - translate('Node C')[0], linkStart()[1] - translate('Node C')[1]];
+    const atRest = offset();
+    expect(translate('Node C')).toEqual([203, 447]);
+
+    // B is dragged; C moves with it as part of the selection.
+    fireEvent.mouseDown(group('Node B'), { clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(document, { clientX: 140, clientY: 130 });
+
+    // While the group moves, C is drawn on the grid, as the dragged node is,
+    // and its link end moves with it.
+    const [x, y] = translate('Node C');
+    expect([x, y]).not.toEqual([203, 447]);
+    expect([x % 10, y % 10]).toEqual([0, 0]);
+    expect(offset()).toEqual(atRest);
+
+    fireEvent.mouseUp(document, { clientX: 140, clientY: 130 });
+
+    // C is saved where it was drawn; D was never selected or dragged, so its
+    // off-grid position is kept.
+    expect(position('Node C')).toEqual([x, y]);
+    expect(position('Node D')).toEqual([603, 457]);
+  });
+
+  test('removing a selected node drops it from the selection', async () => {
+    renderEditor(fourNodes());
+    fireEvent.click(group('Node C'), { ctrlKey: true });
+
+    await removeNode('Node C');
+
+    // D takes C's place in the list, but not its selection.
+    expect(isSelected('Node D')).toBe(false);
+    const before = [...position('Node D')];
+    drag('Node B');
+    expect(position('Node D')).toEqual(before);
+  });
+});
+
+// The selection keeps node ids only while those nodes exist: when the map
+// comes back with the node (an undo, a dashboard reload), it is not selected
+// again.
+test('a node removed and restored is not selected again (#576)', () => {
+  const wm = getData(theme);
+  wm.links = [];
+  wm.nodes.push(generateBasicNode('Node C', [200, 450], theme));
+  const full = handleVersionedStateUpdates(wm, theme);
+  const withoutC: Weathermap = { ...full, nodes: full.nodes.filter((n) => n.label !== 'Node C') };
+  const timeRange = getDefaultRelativeTimeRange();
+  const props = (weathermap: Weathermap) =>
+    ({
+      id: 1,
+      data: { state: LoadingState.Done, series: [], timeRange },
+      timeRange,
+      timeZone: getTimeZone(),
+      options: { weathermap },
+      width: 800,
+      height: 600,
+      onOptionsChange: jest.fn(),
+    }) as unknown as PanelProps<SimpleOptions>;
+  const stroke = (label: string) =>
+    screen.getByText(label, { selector: 'svg text' }).closest('g')!.querySelector('rect')!.getAttribute('stroke');
+
+  const { rerender } = render(<WeathermapPanel {...props(full)} />);
+  fireEvent.click(screen.getByText('Node C', { selector: 'svg text' }).closest('g')!, { ctrlKey: true });
+  expect(stroke('Node C')).toBe(full.nodes[0].colors.font);
+
+  rerender(<WeathermapPanel {...props(withoutC)} />);
+  rerender(<WeathermapPanel {...props(full)} />);
+
+  expect(stroke('Node C')).not.toBe(full.nodes[0].colors.font);
+});

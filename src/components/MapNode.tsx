@@ -21,7 +21,8 @@ import { PanelData } from '@grafana/data';
 interface NodeProps {
   node: DrawnNode;
   draggedNode: DrawnNode;
-  selectedNodes: DrawnNode[];
+  // The nodes selected for a group drag, by node id (#576).
+  selectedNodeIds: string[];
   wm: Weathermap;
   onDrag: DragHandler;
   onStop: DragHandler;
@@ -40,7 +41,7 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
   const {
     node,
     draggedNode,
-    selectedNodes,
+    selectedNodeIds,
     wm,
     onDrag,
     onStop,
@@ -78,7 +79,9 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
     nodeStatusColor !== null && (colorTarget === 'border' || colorTarget === 'both') ? nodeStatusColor : null;
 
   // Check if this node is selected for dragging
-  let nodeIsSelected = selectedNodes.find((n) => n.index === node.index);
+  const nodeIsSelected = selectedNodeIds.includes(node.id);
+  // Dragged, on its own or with the selection: snapped to the grid if on.
+  const dragging = Boolean(draggedNode) && (draggedNode.id === node.id || nodeIsSelected);
 
   // A down node says so by shape as well as color: a ✕ badge at the top-right
   // corner of its box (its icon, when it draws no box), in the link down
@@ -132,16 +135,10 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
       onMouseLeave={onMouseLeave}
       onContextMenu={onContextMenu}
       transform={`translate(${
-        wm.settings.panel.grid.enabled &&
-        draggedNode &&
-        (draggedNode.index === node.index || selectedNodes.find((n) => n.index === node.index))
-          ? nearestMultiple(node.x, wm.settings.panel.grid.size)
-          : node.x
+        wm.settings.panel.grid.enabled && dragging ? nearestMultiple(node.x, wm.settings.panel.grid.size) : node.x
       },
                     ${
-                      wm.settings.panel.grid.enabled &&
-                      draggedNode &&
-                      (draggedNode.index === node.index || selectedNodes.find((n) => n.index === node.index))
+                      wm.settings.panel.grid.enabled && dragging
                         ? nearestMultiple(node.y, wm.settings.panel.grid.size)
                         : node.y
                     })`}
