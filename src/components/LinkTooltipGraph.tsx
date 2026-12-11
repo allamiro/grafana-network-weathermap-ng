@@ -69,6 +69,22 @@ const withTooltipColors = (theme: GrafanaTheme2, settings: TooltipOptions): Graf
   };
 };
 
+// A frame the graph can't read is reported once per query and error for this
+// page, as broken connection nodes are (#512): the tooltip renders again on
+// every hover, and repeating the warning buries real errors (#570).
+const warnedFrames = new Set<string>();
+const warnUnreadableFrame = (frame: DataFrame, e: unknown) => {
+  const query = frame.refId ?? frame.name ?? '';
+  const key = `${query}: ${e instanceof Error ? e.message : String(e)}`;
+  if (!warnedFrames.has(key)) {
+    warnedFrames.add(key);
+    console.warn(
+      `Network Weathermap: Error while attempting to access query data${query ? ` (query ${query})` : ''}.`,
+      e
+    );
+  }
+};
+
 // Cursor position belongs to the tooltip wrapper. Keep the chart's inputs
 // independent of it so pointer movement cannot rebuild Grafana's plot (#365).
 export const LinkTooltipGraph = memo(function LinkTooltipGraph({
@@ -100,11 +116,18 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
   const filteredGraphSeries: Array<{ frame: DataFrame; isInbound: boolean }> = [];
   if (queryA || queryZ) {
     for (const frame of series) {
+      // A query that matches nothing comes back as a frame with no fields
+      // (Prometheus), and a frame may hold a time column alone. Neither has a
+      // series to graph, and neither is an error: skipped, as the panel's
+      // other readers of the query data skip them (#570).
+      if (frame.fields.length < 2) {
+        continue;
+      }
       let valueSeries: Array<{ name: string; field: Field }> = [];
       try {
         valueSeries = getValueSeries(frame, series);
       } catch (e) {
-        console.warn('Network Weathermap: Error while attempting to access query data.', e);
+        warnUnreadableFrame(frame, e);
         continue;
       }
       const timeField = getTimeField(frame);
