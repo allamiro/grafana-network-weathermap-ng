@@ -391,6 +391,51 @@ Each threshold series carries the same labels as the reading it belongs to, so t
 
 ---
 
+## 18. Wireless backhaul (RSL, SNR, rain fade)
+
+**Goal:** one map of a microwave backhaul network: a fiber hub feeding point-to-point radio hops to cell sites, every hop colored by its worst received signal level over the window. It shows which hops are fading and which have lost frame sync, and for each hop its SNR, the modulation adaptive modulation has stepped down to, the capacity left, and how hard the transmitters are working to hold it.
+
+![Wireless backhaul demo](../img/use-cases/wm-wireless-backhaul.png)
+
+Licensed microwave (6 to 42 GHz) and E-band (70/80 GHz) radios report the received signal level (RSL, the radio's RSSI) and the demodulator's SNR or MSE at each end. As rain attenuates the path, automatic transmit power control (ATPC) raises the far end's transmit power first. Once it runs out of headroom, adaptive modulation (ACM) steps down, for example from 4096QAM to 1024QAM to QPSK, trading capacity for a link that stays up. Below the lowest step the hop loses frame sync. The higher the band, the more rain it feels: an E-band hop fades many times deeper than an 11 GHz one in the same storm.
+
+1. Point every hop away from the hub (**A** = the hub side). Bind **A Side Query** to the RSL at **Z** (what A sends) and **Z Side Query** to the RSL at **A**, with **Direction Label** = `at SITE-B` on A and `at TOWER-1` on Z. Put the band in the Z side's **Port Label** (`18 GHz`), with **Port Label Distance** = `10`. Bandwidth isn't used; leave it at `0`.
+2. **Signed Values** = on, **Default Link Units** = `dBm`, **Link Value Decimal Places** = `0`, and **Color Scale Mode = Absolute Value** with thresholds on the RSL: below `-75 dBm` red (near the bottom of the modulation ladder, about to lose sync), `-75` to `-52.5 dBm` orange (stepped down from the top modulation), `-52.5` to `-30 dBm` green (4096QAM needs 38 dB SNR, and a 56 MHz channel's noise floor is about `-90.5 dBm`), `-30 dBm` and above purple (receiver overload: the hop needs less power). The bands depend on the radio and channel width; take them from the radio's threshold table (the RSL each modulation needs).
+3. **Value Display Mode** = `Min`, so each hop shows the lowest RSL it had in the window, and turn on the **Timeline Slider** to scrub through a storm as it crosses the network.
+4. Give each hop a **Status Query** on the radio's link state (`1` = frame sync both ways, `0` = unavailable). With **Enable Traffic Animation** on, a hop that lost sync reads **DOWN**, dashed, with ✕ badges, not its last RSL. Turn **Show Animation Legend** off, since there is no traffic for it to explain.
+5. Add **Tooltip Extra Metrics**, one series per receiving end: **SNR (min)** (`dB`), **Modulation (min)** with **Units** = `suffix:QAM` on the radio's current QAM order (`4096`, `1024`, … `4`, so it reads `4096 QAM`; `4 QAM` is QPSK), **Air capacity (min)** (`suffix:Mb/s` on capacity in Mb/s, so a 3.7 Gb/s E-band hop reads `3740 Mb/s` rather than rounding to `4 Gb/s` at no decimals), and **Far-end Tx power (max)** (`dBm`). For transmit power the worst is the highest, so set that metric's own **Metric N Value Display Mode** to `Max`.
+6. Hover a hop: the mini graph under the tooltip plots both directions' RSL over the window, so the shape of the fade (and the flat top where ATPC held it) shows at a glance.
+
+The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_mw_rsl_dbm` | `RSL {{link}} {{device}}` | A/Z Side Query |
+| `wm_mw_link_status` | `SYNC {{link}}` | Status Query |
+| `wm_mw_snr_db` | `SNR {{link}} {{device}}` | Tooltip: SNR (min) |
+| `wm_mw_modulation_qam` | `MOD {{link}} {{device}}` | Tooltip: Modulation (min) |
+| `wm_mw_capacity_mbps` | `CAP {{link}} {{device}}` | Tooltip: Air capacity (min) |
+| `wm_mw_tx_dbm` | `TX {{link}} {{device}}` | Tooltip: Far-end Tx power (max), metric mode Max |
+
+In the demo, `wm_mw_tx_dbm` is the far end's transmit power, labelled with the receiving radio (`device`), so it sits next to the RSL it explains. Real radios report their own transmit power, labelled with the radio that sends. Move it to the receiving end with a join on a static peer table, for example a `radio_peer_info{link, device, peer}` series with value 1:
+
+```promql
+label_replace(
+  radio_tx_power_dbm * on (link, device) group_left (peer) radio_peer_info,
+  "device", "$1", "peer", "(.*)"
+)
+```
+
+Many radio MIBs report the modulation as an enumeration (`qpsk(1)`, `qam16(2)`, …) rather than the QAM order. Map it to the order first, for example with a recording rule, because a tooltip metric shows the number it is given.
+
+**Demo:** *Wireless Demo — Microwave backhaul (RSL, SNR, rain fade)*. A fiber hub feeds an 11 GHz hop (23 km) to TOWER-1, which feeds SITE-B at 18 GHz and SITE-E at 15 GHz, and a 23 GHz hop (5 km) to SITE-C, which feeds SITE-D over an 80 GHz E-band hop (2.8 km, 500 MHz channel). In clear sky the 56 MHz hops run 4096QAM (about 500 Mb/s) at `-40` to `-47 dBm`, and the E-band hop 1024QAM (about 3.7 Gb/s) at `-38 dBm`. TOWER-1 to SITE-E was knocked out of alignment in a storm: it receives about `-63 dBm`, 17 dB below plan, and never gets past 256QAM (orange). Every hour a rain cell crosses the south-east:
+
+- Minutes 10 to 20: the E-band hop SITE-C ↔ SITE-D fades by up to 42 dB. ATPC makes up the first 5 dB, then the modulation steps down from 1024QAM to QPSK, and for about 2 minutes at the peak the hop loses frame sync and reads **DOWN**.
+- Minutes 12 to 22: HUB ↔ SITE-C fades by up to 7 dB. ATPC makes it all up: the RSL stays put and only the far-end transmit power in the tooltip shows the rain.
+- Minutes 16 to 26: TOWER-1 ↔ SITE-B fades by up to 28 dB. After 8 dB of ATPC the RSL falls about 20 dB to `-62 dBm` (orange) and the modulation steps down from 4096QAM to 256QAM.
+
+---
+
 ## Tips that apply everywhere
 
 - **Template variables** (`$var`, `${var}`) are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries — build one panel that serves many sites.
