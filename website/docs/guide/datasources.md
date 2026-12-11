@@ -238,7 +238,7 @@ alias(net.core-a.ge-0_0_1.tx_bps, 'core-a<->core-b/1 tx')
     The carbon plaintext protocol is `<path> <value> <timestamp>`, split on whitespace, so a space in the path or a tag value breaks the line. In untagged paths `.` also starts a new path level. Write names without spaces (the demo uses `__`) and restore them with `aliasSub` in the query, or bind to the space-free names directly.
 
 !!! note "New series appear gradually"
-    Carbon limits how fast it creates new series (`MAX_CREATES_PER_MINUTE`, 50 in the default `carbon.conf`). Points that arrive for a series it hasn't created yet are dropped, and the series is created from a later point once there's room under the limit. On a fresh install with hundreds of series, links therefore show `n/a` at first and fill in over several minutes; the demo's 447 series (the WAN and optical demos) take about eleven. Raise the limit in `carbon.conf` if you onboard many devices at once.
+    Carbon limits how fast it creates new series (`MAX_CREATES_PER_MINUTE`, 50 in the default `carbon.conf`). Points that arrive for a series it hasn't created yet are dropped, and the series is created from a later point once there's room under the limit. On a fresh install with hundreds of series, links therefore show `n/a` at first and fill in over several minutes; the demo's 657 series (the WAN, optical and leaf-spine demos) take about fifteen. Raise the limit in `carbon.conf` if you onboard many devices at once, and lower `TAG_BATCH_SIZE` with it, for example to `10`. Carbon registers each new series' tags with graphite-web in batches of 100 by default, a batch that takes longer than carbon's 5-second timeout is dropped, and its series can stay out of `seriesByTag()` for a long time, reading `n/a`. Smaller batches stay inside it.
 
 **Use cases:** Graphite suits sites that already collect interface counters with collectd, Diamond or a StatsD pipeline into carbon. Point the weathermap at the same series the existing dashboards use and give each one a stable alias. You don't need to move the data to another store.
 
@@ -280,6 +280,8 @@ ORDER BY "time"
 ```
 
 For the PON demos, use `pon` in place of `dwdm` (Zabbix host `wm-pon`).
+
+The leaf-spine fabric demo ([use case 19](use-cases.md#19-data-centre-leaf-spine-fabric-ecmp-mlag-lacp)) has the same six copies, made from its animated dashboard; the static one reads the same series. Its series share the optical store under the scenario `leafspine` (Zabbix host `wm-leafspine`). Its Elasticsearch copy sets **Max data points** to 120: with about 210 series, 250 points would pass Elasticsearch's limit of 65,536 buckets per search, since each series takes up to twice the points plus one.
 
 Notes from running them side by side:
 

@@ -13,12 +13,13 @@ and writes identical values to:
 One source of truth -> every datasource in sync, so the per-datasource demo
 dashboards render the same map from the same numbers.
 
-The optical demos' series (#468) go to a sink of their own in every backend,
-tagged with their scenario, so the WAN dashboards' "every series" queries
-read exactly what they did before:
+The optical demos' series (#468), and the network scenarios' (#557: the
+leaf-spine fabric), go to a sink of their own in every backend, tagged with
+their scenario, so the WAN dashboards' "every series" queries read exactly
+what they did before:
   - InfluxDB      measurement "wm_optical", tags "scenario" and "series"
   - Elasticsearch index wm-optical (@timestamp, scenario, series, value)
-  - Zabbix        one host per scenario: wm-pon, wm-dwdm
+  - Zabbix        one host per scenario: wm-pon, wm-dwdm, wm-leafspine
   - PostgreSQL / MySQL table wm_optical (time, scenario, series, value)
   - Graphite      wm_optical;scenario=<scenario>;series=<name>
 """
@@ -84,6 +85,16 @@ OPTICAL = {
     "wm_dwdm_prefec_ber": ("dwdm", lambda l: f"BER {l.get('span','')} {l.get('direction','')}"),
     "wm_dwdm_q_db": ("dwdm", lambda l: f"Q {l.get('span','')} {l.get('direction','')}"),
     "wm_dwdm_span_status": ("dwdm", lambda l: f"LOS {l.get('span','')}"),
+    # The leaf-spine fabric (#557) shares the scenario sinks.
+    "wm_ls_link_bps": ("leafspine", lambda l: f"{l.get('link','')} {l.get('direction','')}"),
+    "wm_ls_link_status": ("leafspine", lambda l: f"LINK {l.get('link','')}"),
+    "wm_ls_link_errors": ("leafspine", lambda l: f"ERR {l.get('link','')}"),
+    "wm_ls_link_discards": ("leafspine", lambda l: f"DISC {l.get('link','')} {l.get('direction','')}"),
+    "wm_ls_lag_capacity_bps": ("leafspine", lambda l: f"CAP {l.get('link','')}"),
+    "wm_ls_lag_members_up": ("leafspine", lambda l: f"MEMBERS {l.get('link','')}"),
+    "wm_ls_lag_member_bps": ("leafspine", lambda l: f"MEMBER {l.get('link','')} {l.get('member','')} {l.get('direction','')}"),
+    "wm_ls_device_status": ("leafspine", lambda l: f"STATUS {l.get('device','')}"),
+    "wm_ls_bgp_peers_up": ("leafspine", lambda l: f"BGP {l.get('device','')}"),
 }
 OPTICAL_MEASUREMENT = "wm_optical"  # InfluxDB measurement, SQL table, Graphite name
 OPTICAL_INDEX = "wm-optical"  # Elasticsearch index

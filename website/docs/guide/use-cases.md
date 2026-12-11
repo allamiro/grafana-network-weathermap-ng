@@ -436,6 +436,50 @@ Many radio MIBs report the modulation as an enumeration (`qpsk(1)`, `qam16(2)`, 
 
 ---
 
+## 19. Data-centre leaf-spine fabric (ECMP, MLAG, LACP)
+
+**Goal:** one map of a data-centre fabric, every leaf-to-spine uplink colored by its utilization. It shows whether ECMP is spreading the load evenly, which spine is out, which uplink is flapping, which bundle has lost a member, and which border link is running out of room.
+
+![Leaf-spine demo](../img/use-cases/wm-leaf-spine.png)
+
+In a leaf-spine (Clos) fabric every leaf has one uplink to every spine and runs a routing protocol over each, usually eBGP. So every leaf has as many equal-cost paths to every other leaf as there are spines, and hashes each flow onto one of them (ECMP). When a spine fails, the leaves spread its share over the others: with four spines, each remaining uplink carries a third more. The two leaves of a rack pair up as an MLAG (vPC) pair, joined by a peer link, so a server's bundle can span both. Heavy links outside the fabric, such as border leaf to firewall, are LACP bundles of several ports. A bundle that loses a member stays up with less capacity, so the same traffic fills it further.
+
+1. Use the **Cisco** icons `cisco/nexus-7000` for the spines, `cisco/nexus-5000` for the leaves and `cisco/layer-3-switch` for the border leaves, with `vendors/paloalto-firewall` and `networking/cloud` for the firewalls and the internet. See the [Icon Reference](../icons.md). Put the spines in a row at the top and the leaves in a row below, each MLAG pair side by side.
+2. Point every uplink from the leaf (**A**) to the spine (**Z**). **A Side Query** = what the leaf sends up (the leaf interface's transmit rate), **Z Side Query** = what comes down (its receive rate), **Bandwidth** = `400000000000` on both sides. Set **A Side Anchor Point** = *Top* and **Z Side Anchor Point** = *Bottom*, so the uplinks spread along each node's edge instead of meeting in its center. Put both interfaces in the **Direction Label**s, e.g. `Upstream (LEAF-1 Ethernet1/49)` and `Downstream (SPINE-1 Ethernet1/1)`, so the tooltip names them.
+3. Keep 64 value labels readable. Turn on **Toggle all as Percentage Throughput**, set **Link Value Decimal Places** = `0` and **Link Font Size** = `9`. Then give each spine's uplinks their own **Label Offset %**, the same on both sides: `40` for SPINE-1's, `54`, `68` and `82` for SPINE-4's. The labels then stand in one row per spine, four rows near the spines (downstream) and four near the leaves (upstream). Leave **Port Label** off the uplinks: four of them meet at every leaf and eight at every spine, too many for labels. The direction labels carry the interfaces instead.
+4. MLAG peer links: **A Side Anchor Point** = *Right*, **Z Side Anchor Point** = *Left*, **Bandwidth** = `200000000000` (2 x 100G) and **Port Label** = `Po1`.
+5. For each LACP bundle, set **A Bandwidth Query** and **Z Bandwidth Query** to the bundle's live capacity: the members that are up times the member speed. Its utilization then follows the members. A 4 x 100G bundle that loses one is a 300G bundle, and the same 200 Gb/s reads 67% instead of 50%. Without the series, the side has no bandwidth and reads `n/a%`. Add **Tooltip Extra Metrics** for the members up and the bundle capacity, and one row per member, with **Metric N Inbound Query** on the member's transmit and **Metric N Outbound Query** on its receive.
+6. Give every link a **Status Query** on its operational status (`1` = up, `0` = down; a bundle is up while any member is), and every switch a node **Status Query**. With **Enable Traffic Animation** on, a link that goes down reads **DOWN**, dashed, with ✕ badges, and **Blink when down** makes it blink. The demo has a second dashboard with animation off: the down links read **DOWN**, dashed, with ✕ badges just the same, but no dots move and nothing blinks.
+7. Add a node tooltip metric for the established fabric BGP sessions. On a leaf that is its number of ECMP paths, `4` until a spine or an uplink goes down. Add **CRC errors** to every link's tooltip and **Output discards** to the transit links'.
+8. **Value Display Mode** = `Last`, and turn on the **Timeline Slider** to replay a spine reload or a flapping uplink.
+
+The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_ls_link_bps` | `{{link}} {{direction}}` | A/Z Side Query (`tx` = A to Z, `rx` = Z to A) |
+| `wm_ls_link_status` | `LINK {{link}}` | Status Query |
+| `wm_ls_device_status` | `STATUS {{device}}` | Node Status Query |
+| `wm_ls_lag_capacity_bps` | `CAP {{link}}` | A/Z Bandwidth Query (bundles); tooltip: Bundle capacity |
+| `wm_ls_lag_members_up` | `MEMBERS {{link}}` | Tooltip: LACP members up |
+| `wm_ls_lag_member_bps` | `MEMBER {{link}} {{member}} {{direction}}` | Tooltip: one row per member |
+| `wm_ls_link_errors` | `ERR {{link}}` | Tooltip: CRC errors |
+| `wm_ls_link_discards` | `DISC {{link}} {{direction}}` | Tooltip: Output discards (transit links) |
+| `wm_ls_bgp_peers_up` | `BGP {{device}}` | Node tooltip: BGP peers up / ECMP uplinks |
+
+In production the rates come from the interface counters, e.g. `rate(ifHCOutOctets{ifName="Ethernet1/49"}[2m]) * 8` from `snmp_exporter`'s `if_mib`, the status from `ifOperStatus`, and a bundle's capacity from `ifHighSpeed` on the port-channel (in Mb/s, so `* 1e6`), which most switches lower as members drop out. Use the same legends and the links find their series.
+
+**Demo:** *Leaf-spine Demo — DC fabric, ECMP and LACP*, and the same map with animation off, *Leaf-spine Demo — DC fabric, ECMP and LACP (static)*. Four spines and eight leaves: three MLAG pairs of server leaves (LEAF-3 and LEAF-4 are the storage pair) and a pair of border leaves. Every uplink is 400G and runs at about 10 to 50% through the compressed day, with a 40-second microburst on each leaf every 11 minutes. The border leaves hairpin traffic through a firewall each over a 4 x 100G bundle (Po10) and reach the internet over two 100G transit links. Every hour:
+
+- Minutes 5 to 13: BORDER-2 ↔ FW-2's Po10 loses Ethernet1/43. The bundle stays up on 300G and its utilization rises by a third, for example from 50% to 67% (yellow to orange). The tooltip shows 3 members up, a 300 Gb/s capacity and 0 b/s on Ethernet1/43.
+- Minutes 17 to 23: SPINE-3 reloads. The node turns red and its eight uplinks read **DOWN**. Every leaf moves SPINE-3's share to the other three spines, so their uplinks rise by a third (30% becomes 40%), and every leaf's BGP count drops to 3.
+- Minutes 28 to 36: LEAF-4's uplink to SPINE-2 flaps on a failing optic: down for 45 seconds of every 2 minutes, with 120 to 380 CRC errors a second while it is up. Each time it drops, LEAF-4's other three uplinks rise by a third. Scrub the timeline to watch it go down and come back.
+- Minutes 42 to 54: a backup job from the storage leaves fills BORDER-1's transit link. Its egress sits at 95 to 98.5% (dark red) and the output discards climb to about 150,000 packets a second. LEAF-3's uplinks and BORDER-1's downstream carry the extra.
+
+The map draws a bundle as one link, so its members are only in the tooltip, and the four uplinks of a leaf are four separate links. Nothing on the map groups them as one ECMP set.
+
+---
+
 ## Tips that apply everywhere
 
 - **Template variables** (`$var`, `${var}`) are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries — build one panel that serves many sites.

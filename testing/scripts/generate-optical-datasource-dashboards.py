@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Generate the per-datasource copies of the optical demo dashboards (#468):
-FTTx/PON, optical receive power levels and the DWDM ring, each on InfluxDB,
-Elasticsearch, Zabbix, PostgreSQL, MySQL and Graphite.
+FTTx/PON, optical receive power levels and the DWDM ring, and of the network
+scenarios (#557): the leaf-spine fabric, each on InfluxDB, Elasticsearch,
+Zabbix, PostgreSQL, MySQL and Graphite. A scenario with an animated and a
+static map is copied once, from the animated one: both read the same series.
 
 The same trick as the WAN copies (generate-datasource-dashboards.py): the
 bridge writes every optical sample under the display name the Prometheus
@@ -28,11 +30,16 @@ import copy
 import json
 import re
 
-# Prometheus dashboard -> the scenario the bridge tags its series with.
+# Prometheus dashboard -> the scenario the bridge tags its series with, and
+# panel settings of its own per data source suffix.
 SOURCES = [
-    ("wm-fttx-pon.json", "pon"),
-    ("wm-optical-levels.json", "pon"),
-    ("wm-dwdm-ring.json", "dwdm"),
+    ("wm-fttx-pon.json", "pon", {}),
+    ("wm-optical-levels.json", "pon", {}),
+    ("wm-dwdm-ring.json", "dwdm", {}),
+    # About 210 series: at the Elasticsearch copies' usual 250 data points,
+    # 210 x (2 x 250 + 1) buckets is past the 65536-bucket search limit (see
+    # DATASOURCES below), so this one asks for fewer.
+    ("wm-leaf-spine.json", "leafspine", {"elastic": {"maxDataPoints": 120}}),
 ]
 
 OVER_TIME = re.compile(r"^\s*(max|min)_over_time\(")
@@ -191,7 +198,7 @@ def apply_modes(wm, modes):
             node["statusValueMappingMode"] = "last"
 
 
-for src, scenario in SOURCES:
+for src, scenario, own in SOURCES:
     base = json.load(open(f"grafana/dashboards/{src}"))
     for suffix, ds_title, ds_uid, targets, extra in DATASOURCES:
         d = copy.deepcopy(base)
@@ -207,6 +214,7 @@ for src, scenario in SOURCES:
             p["datasource"] = {"uid": ds_uid}
             p["targets"] = targets(scenario)
             p.update(copy.deepcopy(extra))
+            p.update(copy.deepcopy(own.get(suffix, {})))
         name = f"{d['uid']}.json"
         with open(f"grafana/dashboards/{name}", "w") as f:
             json.dump(d, f, indent=2)

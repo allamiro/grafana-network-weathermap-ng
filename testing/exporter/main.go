@@ -349,6 +349,7 @@ func main() {
 			simulateDWDM(p, i, now)
 			simulateSFP(p, i, now)
 			simulateMicrowave(p, i, now)
+			simulateLeafSpine(p, i, now)
 
 			i++
 			time.Sleep(updateDelay)

@@ -1,5 +1,6 @@
-// The optical demos' per-data-source copies (#468) are generated from the
-// Prometheus dashboards by testing/scripts/generate-optical-datasource-dashboards.py.
+// The optical demos' per-data-source copies (#468), and the network
+// scenarios' (#557), are generated from the Prometheus dashboards by
+// testing/scripts/generate-optical-datasource-dashboards.py.
 // They must draw the same map: the weathermap options are copied verbatim,
 // except that a tooltip metric fed by an instant max_over_time/min_over_time
 // query in the original gets that mode as its own Value Display Mode, and a
@@ -12,7 +13,12 @@ const dir = path.join(__dirname, '..', 'testing', 'grafana', 'dashboards');
 const read = (file: string) => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
 
 // Each Prometheus demo and the scenario the bridge tags its series with.
-const SCENARIOS: Record<string, string> = { 'wm-fttx-pon': 'pon', 'wm-optical-levels': 'pon', 'wm-dwdm-ring': 'dwdm' };
+const SCENARIOS: Record<string, string> = {
+  'wm-fttx-pon': 'pon',
+  'wm-optical-levels': 'pon',
+  'wm-dwdm-ring': 'dwdm',
+  'wm-leaf-spine': 'leafspine',
+};
 const SOURCES = Object.keys(SCENARIOS);
 const COPIES: Array<[string, string]> = [
   ['influx', 'influxdb-wm'],
@@ -65,7 +71,8 @@ describe.each(SOURCES)('%s data-source copies', (uid) => {
     const copy = read(`${uid}-${suffix}.json`);
     expect(copy.uid).toBe(`${uid}-${suffix}`);
     // The data source first, so a truncated title still says which one.
-    expect(copy.title).toMatch(new RegExp(`^\\w+ · ${source.title.replace(/[()]/g, '\\$&')}$`));
+    expect(copy.title).toMatch(/^\w+ · /);
+    expect(copy.title.replace(/^\w+ · /, '')).toBe(source.title);
     expect(copy.tags).toEqual([...source.tags, expect.stringMatching(/^[a-z]+$/)]);
     const copied = copy.panels[0];
     expect(copied.datasource).toEqual({ uid: dsUid });
