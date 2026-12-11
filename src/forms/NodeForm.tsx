@@ -12,7 +12,6 @@ import {
   ControlledCollapse,
   InlineLabel,
   ColorPicker,
-  Slider,
   useTheme2,
   UnitPicker,
 } from '@grafana/ui';
@@ -34,6 +33,7 @@ import {
   CloudIcons,
   OpticalIcons,
 } from './iconOptions';
+import { EditorSlider } from './EditorSlider';
 import { finiteOrFallback, getDataFrameName, sanitizeUrl } from 'utils';
 import { isValueMappingMode, VALUE_DISPLAY_MODES, valueDisplayModeLabel } from '../valueDisplayModes';
 
@@ -543,7 +543,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                     />
                   </InlineField>
                   <InlineField grow label={'Padding Horizontal'}>
-                    <Slider
+                    <EditorSlider
                       min={0}
                       max={40}
                       value={node.nodeIcon!.padding.horizontal}
@@ -552,7 +552,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                     />
                   </InlineField>
                   <InlineField grow label={'Padding Vertical'}>
-                    <Slider
+                    <EditorSlider
                       min={0}
                       max={40}
                       value={node.nodeIcon!.padding.vertical}
@@ -582,7 +582,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                 <ControlledCollapse label="Padding">
                   <InlineFieldRow className={styles.inlineRow}>
                     <InlineField grow label={'Horizontal'}>
-                      <Slider
+                      <EditorSlider
                         min={0}
                         // Larger nodes (#279): the old 50 cap also snapped
                         // back typed values; saved maps render any padding.
@@ -593,7 +593,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                       />
                     </InlineField>
                     <InlineField grow label={'Vertical'}>
-                      <Slider
+                      <EditorSlider
                         min={0}
                         max={200}
                         value={node.padding.vertical}

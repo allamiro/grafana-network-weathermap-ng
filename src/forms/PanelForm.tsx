@@ -8,7 +8,6 @@ import {
   InlineSwitch,
   Input,
   Select,
-  Slider,
   useStyles2,
   UnitPicker,
   useTheme2,
@@ -18,6 +17,7 @@ import { Weathermap, ValueMappingMode, LayerVisibility } from 'types';
 import { VALUE_DISPLAY_MODES } from 'valueDisplayModes';
 import { v4 as uuidv4 } from 'uuid';
 import { FormDivider } from './FormDivider';
+import { EditorSlider } from './EditorSlider';
 import { css } from '@emotion/css';
 import {
   finiteOrFallback,
@@ -542,7 +542,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           />
         </InlineLabel>
         <InlineField grow label="Link Spacing Horizontal" className={styles.inlineField}>
-          <Slider
+          <EditorSlider
             min={0}
             max={30}
             value={value.settings.link.spacing.horizontal}
@@ -555,7 +555,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           />
         </InlineField>
         <InlineField grow label="Link Spacing Vertical" className={styles.inlineField}>
-          <Slider
+          <EditorSlider
             min={0}
             max={30}
             value={value.settings.link.spacing.vertical}
@@ -643,7 +643,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
             tooltip="Duration in seconds for one full animation cycle"
             className={styles.inlineField}
           >
-            <Slider
+            <EditorSlider
               min={0.5}
               max={10}
               value={value.settings.link.flowAnimation?.speed ?? 2}
@@ -680,7 +680,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         {value.settings.link.dynamicStroke?.enabled && (
           <>
             <InlineField grow label="Min Stroke Width" className={styles.inlineField}>
-              <Slider
+              <EditorSlider
                 min={1}
                 max={20}
                 value={value.settings.link.dynamicStroke?.minWidth ?? 1}
@@ -693,7 +693,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
               />
             </InlineField>
             <InlineField grow label="Max Stroke Width" className={styles.inlineField}>
-              <Slider
+              <EditorSlider
                 min={1}
                 max={30}
                 value={value.settings.link.dynamicStroke?.maxWidth ?? 10}
@@ -764,7 +764,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           </InlineField>
           {value.settings.panel.grid.enabled ? (
             <InlineField grow label="Grid Size (px)" className={styles.inlineField}>
-              <Slider
+              <EditorSlider
                 min={2}
                 max={50}
                 value={value.settings.panel.grid.size}
@@ -798,7 +798,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         )}
         <FormDivider title="Font Options" />
         <InlineField grow label="Node Font Size" className={styles.inlineField}>
-          <Slider
+          <EditorSlider
             min={2}
             max={40}
             value={value.settings.fontSizing.node}
@@ -811,7 +811,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           />
         </InlineField>
         <InlineField grow label="Link Font Size" className={styles.inlineField}>
-          <Slider
+          <EditorSlider
             min={2}
             max={40}
             value={value.settings.fontSizing.link}
@@ -880,7 +880,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
             'Hide link value labels once the map is zoomed out this many scroll steps or more. 0 always shows labels.'
           }
         >
-          <Slider
+          <EditorSlider
             min={0}
             max={10}
             step={1}
@@ -922,7 +922,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         {value.settings.statusLegend?.enabled ? (
           <React.Fragment>
             <InlineField grow label="Legend Position X (%)" className={styles.inlineField}>
-              <Slider
+              <EditorSlider
                 min={0}
                 max={100}
                 step={1}
@@ -935,7 +935,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
               />
             </InlineField>
             <InlineField grow label="Legend Position Y (%)" className={styles.inlineField}>
-              <Slider
+              <EditorSlider
                 min={0}
                 max={100}
                 step={1}
@@ -1024,7 +1024,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           />
         </InlineLabel>
         <InlineField grow label="Tooltip Font Size" className={styles.inlineField}>
-          <Slider
+          <EditorSlider
             min={2}
             max={40}
             value={value.settings.tooltip.fontSize}
@@ -1083,7 +1083,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           ></Input>
         </InlineField>
         <InlineField grow label="Scale Width" className={styles.inlineField}>
-          <Slider
+          <EditorSlider
             min={10}
             max={200}
             value={value.settings.scale.size.width}
@@ -1096,7 +1096,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           />
         </InlineField>
         <InlineField grow label="Scale Height" className={styles.inlineField}>
-          <Slider
+          <EditorSlider
             min={0}
             max={1000}
             value={value.settings.scale.size.height}
@@ -1109,7 +1109,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           />
         </InlineField>
         <InlineField grow label="Scale Position X" className={styles.inlineField}>
-          <Slider
+          <EditorSlider
             min={0}
             max={100}
             value={value.settings.scale.position.x}
@@ -1122,7 +1122,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           />
         </InlineField>
         <InlineField grow label="Scale Position Y" className={styles.inlineField}>
-          <Slider
+          <EditorSlider
             min={0}
             max={100}
             value={value.settings.scale.position.y}
@@ -1135,7 +1135,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           />
         </InlineField>
         <InlineField grow label="Title Font Size" className={styles.inlineField}>
-          <Slider
+          <EditorSlider
             min={2}
             max={40}
             value={value.settings.scale.fontSizing.title}
@@ -1148,7 +1148,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           />
         </InlineField>
         <InlineField grow label="Threshold Font Size" className={styles.inlineField}>
-          <Slider
+          <EditorSlider
             min={2}
             max={40}
             value={value.settings.scale.fontSizing.threshold}

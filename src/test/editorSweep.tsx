@@ -79,11 +79,12 @@ type Control = { kind: Kind; el: HTMLElement; name: string };
 
 // Grafana's InlineField does not link its label to an InlineSwitch (the
 // switch generates its own id, e.g. "switch-93"), so el.labels is empty. For
-// such controls only, look up to six levels for the field's direct <label>
-// child, so they get a stable, readable name rather than a generated id.
+// such controls only, look up to seven levels (a slider's number box sits
+// that deep) for the field's direct <label> child, so they get a stable,
+// readable name rather than a generated id.
 const fieldLabel = (el: HTMLElement): string | undefined => {
   let p = el.parentElement;
-  for (let depth = 0; p && depth < 6; depth++, p = p.parentElement) {
+  for (let depth = 0; p && depth < 7; depth++, p = p.parentElement) {
     const text = Array.from(p.children)
       .find((c) => c.tagName === 'LABEL' && c.textContent?.trim())
       ?.textContent?.trim();
