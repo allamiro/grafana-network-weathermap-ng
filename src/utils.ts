@@ -86,6 +86,12 @@ function parseColor(input: string) {
   }
 }
 
+// The font family every map label is drawn in (the SVG's font-family). Text
+// is measured in the same family, so label pills and collision boxes fit the
+// text as drawn. Measuring in a different family than the one drawn made them
+// a few pixels too wide or too narrow.
+export const MAP_FONT_FAMILY = 'sans-serif';
+
 // Taken from https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/utils/measureText.ts
 // I want to ensure this function remains available regardless of Grafana version
 let context: CanvasRenderingContext2D;
@@ -101,7 +107,7 @@ function getCanvasContext() {
 }
 
 export function measureText(text: string, fontSize: number): TextMetrics {
-  const fontStyle = `${fontSize}px 'Roboto'`;
+  const fontStyle = `${fontSize}px ${MAP_FONT_FAMILY}`;
   const cacheKey = text + fontStyle;
   const fromCache = cache.get(cacheKey);
 
