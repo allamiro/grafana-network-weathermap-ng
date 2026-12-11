@@ -6,6 +6,8 @@ import { Weathermap } from 'types';
 import { CURRENT_VERSION, handleVersionedStateUpdates } from 'utils';
 import { getData, legacyWeathermap, theme } from 'testData';
 import { deepFreeze } from '../test/deepFreeze';
+import { corpusMap } from '../test/corpusMap';
+import { pickOption } from '../test/editorSweep';
 
 const renderBuilder = (value: Weathermap | undefined) => {
   const onChange = jest.fn();
@@ -17,6 +19,44 @@ const renderBuilder = (value: Weathermap | undefined) => {
   } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
   render(<WeathermapBuilder {...props} />);
   return onChange;
+};
+
+// The editor as Grafana's options pane runs it: every write comes back in as
+// the new value. Returns the writes.
+const openEditor = (saved: Weathermap) => {
+  const writes: Weathermap[] = [];
+  const Host = () => {
+    const [wm, setWm] = React.useState(saved);
+    const props = {
+      value: wm,
+      onChange: (next: Weathermap) => {
+        writes.push(next);
+        setWm(next);
+      },
+      context: { data: [] },
+      item: { settings: { placeholder: '' } },
+    } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
+    return <WeathermapBuilder {...props} />;
+  };
+  render(<Host />);
+  return writes;
+};
+
+// Pick the first node and link, as a user editing the map would, and open
+// every collapsed section, so each field the forms have is drawn.
+const pickFirstNodeAndLink = async (saved: Weathermap) => {
+  const firstNode = saved.nodes?.find((n) => n);
+  if (firstNode) {
+    await pickOption('Select a node', firstNode.label!);
+  }
+  if (saved.links?.some((l) => l)) {
+    fireEvent.keyDown(document.getElementById('nwm-link-picker')!, { key: 'ArrowDown' });
+    fireEvent.click((await screen.findAllByRole('option'))[0]);
+  }
+  const sections = new Set(['Icon', 'Padding', 'Status', 'Tooltip', 'Advanced', 'Colors', 'Stroke and Arrow', 'Style']);
+  Array.from(document.querySelectorAll('button'))
+    .filter((b) => sections.has(b.textContent?.trim() ?? ''))
+    .forEach((b) => fireEvent.click(b));
 };
 
 // Regression test for #162: opening the panel editor on a dashboard saved
@@ -172,6 +212,54 @@ test('editor renders no duplicate element ids (#167)', async () => {
   for (const radio of screen.getAllByRole('radio')) {
     expect(radio.id).not.toBe('');
   }
+});
+
+// #581: a `null` entry in a saved map's `links` crashed the editor too:
+// "Cannot read properties of null (reading 'nodes')". The map is the upgrade
+// corpus's (#559); the other shapes put the null first, and in `nodes`.
+describe('a null entry in the saved nodes or links (#581)', () => {
+  const clean = (): Weathermap => {
+    const wm = corpusMap('null-link');
+    return { ...wm, links: wm.links.filter((l) => l !== null) };
+  };
+  const withNull: Array<[string, () => Weathermap]> = [
+    ['null at the end of links (the corpus map)', () => corpusMap('null-link')],
+    ['null at the start of links', () => ({ ...clean(), links: [null, ...clean().links] as Weathermap['links'] })],
+    ['null at the start of nodes', () => ({ ...clean(), nodes: [null, ...clean().nodes] as Weathermap['nodes'] })],
+  ];
+  const pickerOptions = async (pickerId: string) => {
+    fireEvent.keyDown(document.getElementById(pickerId)!, { key: 'ArrowDown' });
+    const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
+    fireEvent.keyDown(document.getElementById(pickerId)!, { key: 'Escape' });
+    return options;
+  };
+
+  test.each(withNull)(
+    '%s: every form draws, the pickers list the real nodes and links, and opening writes nothing',
+    async (_shape, saved) => {
+      const map = saved();
+      const writes = openEditor(map);
+
+      expect(await pickerOptions('nwm-node-picker')).toEqual(['core-1', 'edge-2', 'edge-3']);
+      expect(await pickerOptions('nwm-link-picker')).toHaveLength(2);
+      await pickFirstNodeAndLink(map);
+      expect(screen.getByText('Scale Title')).toBeInTheDocument();
+      expect(writes).toEqual([]);
+    }
+  );
+
+  test.each(withNull)('%s: an edit saves the map without the null, and nothing else changes', async (_shape, saved) => {
+    const writes = openEditor(saved());
+    await pickOption('Select a node', 'edge-2');
+
+    fireEvent.change(screen.getByPlaceholderText('Node Label'), { target: { value: 'edge-2b' } });
+
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toEqual({
+      ...clean(),
+      nodes: clean().nodes.map((n) => (n.label === 'edge-2' ? { ...n, label: 'edge-2b' } : n)),
+    });
+  });
 });
 
 // T1: a new map's default tooltip text was always white, on a background taken
