@@ -219,22 +219,23 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
           );
         }}
       </TimeSeries>
+      {/* A side (outbound colour) first, then Z, like every row above (#571). */}
       <div style={{ display: 'flex', alignItems: 'center', paddingTop: '10px' }}>
         <div
           style={{
             width: '10px',
             height: '3px',
-            background: settings.inboundColor,
+            background: settings.outboundColor,
             paddingLeft: '5px',
             marginRight: '4px',
           }}
         ></div>
-        <div style={{ fontSize: settings.fontSize }}>{inboundLabel}</div>
+        <div style={{ fontSize: settings.fontSize }}>{outboundLabel}</div>
         <div
           style={{
             width: '10px',
             height: '3px',
-            background: settings.outboundColor,
+            background: settings.inboundColor,
             marginLeft: '10px',
             marginRight: '4px',
           }}
@@ -244,7 +245,7 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
             fontSize: settings.fontSize,
           }}
         >
-          {outboundLabel}
+          {inboundLabel}
         </div>
       </div>
     </ThemeContext.Provider>

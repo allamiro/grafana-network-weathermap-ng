@@ -127,7 +127,7 @@ describe('value text at every call site (#380)', () => {
       wm.links[0].sides.Z.query = 'big';
     });
     hoverLink();
-    expect(line('Usage')).toBe(`Usage - Inbound: ${big}, Outbound: ${reading}`);
+    expect(line('Usage')).toBe(`Usage - Outbound: ${reading}, Inbound: ${big}`);
   });
 
   // [units, bandwidth 0, bandwidth 5]
@@ -156,7 +156,7 @@ describe('value text at every call site (#380)', () => {
       wm.links[0].sides.Z.query = 'negative';
     });
     hoverLink();
-    expect(line('Usage')).toBe('Usage - Inbound: 0  b/s, Outbound: 0  b/s');
+    expect(line('Usage')).toBe('Usage - Outbound: 0  b/s, Inbound: 0  b/s');
   });
 
   test('a link side whose query matches nothing still shows n/a', () => {
@@ -166,7 +166,7 @@ describe('value text at every call site (#380)', () => {
       wm.links[0].sides.Z.query = 'missing';
     });
     hoverLink();
-    expect(line('Usage')).toBe('Usage - Inbound: n/a, Outbound: 5');
+    expect(line('Usage')).toBe('Usage - Outbound: 5, Inbound: n/a');
     expect(container).not.toHaveTextContent('undefined');
   });
 
@@ -189,7 +189,7 @@ describe('value text at every call site (#380)', () => {
       wm.links[0].sides.A.query = 'reading';
     });
     hoverLink();
-    expect(line('Usage')).toMatch(/Outbound: 5\.00 {2}b\/s$/);
+    expect(line('Usage')).toMatch(/^Usage - Outbound: 5\.00 {2}b\/s, /);
   });
 
   // Extra metrics keep negatives (#370) and show n/a for a missing series

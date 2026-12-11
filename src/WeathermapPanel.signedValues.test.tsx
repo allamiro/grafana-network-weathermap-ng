@@ -101,7 +101,7 @@ describe('signed link values (#461)', () => {
   test('1. the hover tooltip shows the signed readings too', () => {
     render(<WeathermapPanel {...baseProps(opticalMap('rx-green', 'rx-orange'))} />);
     fireEvent.mouseMove(screen.getAllByTestId('link')[0].firstChild!, { clientX: 100, clientY: 150 });
-    expect(screen.getByText(/^Usage - /).textContent).toBe('Usage - Inbound: -38.5  dBm, Outbound: -23  dBm');
+    expect(screen.getByText(/^Usage - /).textContent).toBe('Usage - Outbound: -23  dBm, Inbound: -38.5  dBm');
   });
 
   // [A series, Z series, A color, Z color]
@@ -338,7 +338,7 @@ describe('dBm readings near 0 are never SI-scaled (#466)', () => {
   test('the link hover tooltip reads the plain numbers', () => {
     render(<WeathermapPanel {...baseProps(nearZeroMap(), nearZeroSeries())} />);
     fireEvent.mouseMove(screen.getAllByTestId('link')[0].firstChild!, { clientX: 100, clientY: 150 });
-    expect(screen.getByText(/^Usage - /).textContent).toBe('Usage - Inbound: 0.3  dBm, Outbound: -0.5  dBm');
+    expect(screen.getByText(/^Usage - /).textContent).toBe('Usage - Outbound: -0.5  dBm, Inbound: 0.3  dBm');
   });
 
   test('link and node tooltip extra metrics in dBm read the plain numbers', () => {

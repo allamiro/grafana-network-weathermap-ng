@@ -241,7 +241,7 @@ describe('layer visibility and adjacent behaviour (#269)', () => {
     const line = hidden.container.querySelector('g[data-testid="link"] polyline')!;
     fireEvent.mouseMove(line, { clientX: 100, clientY: 100 });
     expect(screen.getByTestId('weathermap-link-tooltip').textContent).toContain(
-      'Usage - Inbound: 20  b/s, Outbound: 20  b/s'
+      'Usage - Outbound: 20  b/s, Inbound: 20  b/s'
     );
   });
 

@@ -75,7 +75,7 @@ describe('link tooltip Bandwidth and Throughput rows', () => {
   test('a signed dBm link with no bandwidth shows no Bandwidth or Throughput row', () => {
     renderMap(signedMap());
     const lines = tooltipLines();
-    expect(lines).toContain('Usage - Inbound: -21.5  dBm, Outbound: -23  dBm');
+    expect(lines).toContain('Usage - Outbound: -23  dBm, Inbound: -21.5  dBm');
     expect(lines.some((l) => l.startsWith('Bandwidth'))).toBe(false);
     expect(lines.some((l) => l.startsWith('Throughput'))).toBe(false);
     expect(lines.join('\n')).not.toContain('n/a%');
@@ -84,7 +84,7 @@ describe('link tooltip Bandwidth and Throughput rows', () => {
   test('a throughput link with no bandwidth on either side shows no Bandwidth or Throughput row', () => {
     renderMap(throughputMap(() => undefined));
     const lines = tooltipLines();
-    expect(lines).toContain('Usage - Inbound: 500  b/s, Outbound: 250  b/s');
+    expect(lines).toContain('Usage - Outbound: 250  b/s, Inbound: 500  b/s');
     expect(lines.some((l) => l.startsWith('Bandwidth'))).toBe(false);
     expect(lines.some((l) => l.startsWith('Throughput'))).toBe(false);
   });
@@ -97,9 +97,9 @@ describe('link tooltip Bandwidth and Throughput rows', () => {
       })
     );
     expect(tooltipLines().slice(1, 4)).toEqual([
-      'Usage - Inbound: 500  b/s, Outbound: 250  b/s',
-      'Bandwidth - Inbound: 1  kb/s, Outbound: 1  kb/s',
-      'Throughput (%) - Inbound: 50.00%, Outbound: 25.00%',
+      'Usage - Outbound: 250  b/s, Inbound: 500  b/s',
+      'Bandwidth - Outbound: 1  kb/s, Inbound: 1  kb/s',
+      'Throughput (%) - Outbound: 25.00%, Inbound: 50.00%',
     ]);
   });
 
@@ -147,8 +147,8 @@ describe('link tooltip Bandwidth and Throughput rows', () => {
       })
     );
     const lines = tooltipLines();
-    expect(lines).toContain('Bandwidth - Inbound: 1  kb/s, Outbound: 1  kb/s');
-    expect(lines).toContain('Throughput (%) - Inbound: 50.00%, Outbound: 25.00%');
+    expect(lines).toContain('Bandwidth - Outbound: 1  kb/s, Inbound: 1  kb/s');
+    expect(lines).toContain('Throughput (%) - Outbound: 25.00%, Inbound: 50.00%');
   });
 
   test('a signed link never shows capacity rows even with saved bandwidth', () => {
@@ -202,7 +202,7 @@ describe('link tooltip copy', () => {
         wm.links[0].sides.Z.bandwidth = 1000;
       })
     );
-    expect(tooltipLines()).toContain('Throughput (%) - Inbound: 50.00%, Outbound: n/a');
+    expect(tooltipLines()).toContain('Throughput (%) - Outbound: n/a, Inbound: 50.00%');
     expect(tooltip().textContent).not.toContain('n/a%');
   });
 

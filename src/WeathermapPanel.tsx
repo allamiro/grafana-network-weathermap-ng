@@ -1980,10 +1980,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return label && label.trim() !== '' ? label : fallback;
   };
 
-  const tooltipCapacitySides = (link: DrawnLink, hoveredSide: 'A' | 'Z') =>
-    (signedValues ? [] : ([hoveredSide === 'A' ? 'Z' : 'A', hoveredSide] as const)).filter(
-      (side) => link.sides[side].bandwidth > 0
-    );
+  // Every row of a link tooltip lists the A side, then the Z side, whichever
+  // half is hovered (#571), so a value never moves between columns. Without a
+  // direction label the hovered side reads "Outbound" and the other "Inbound".
+  const TOOLTIP_SIDES = ['A', 'Z'] as const;
+  const hoverFallback = (side: 'A' | 'Z', hoveredSide: 'A' | 'Z') => (side === hoveredSide ? 'Outbound' : 'Inbound');
+
+  const tooltipCapacitySides = (link: DrawnLink) =>
+    (signedValues ? [] : TOOLTIP_SIDES).filter((side) => link.sides[side].bandwidth > 0);
 
   // Navigate to a user-provided dashboard link only if it passes URL validation.
   // Values may have been produced by template-variable substitution at runtime,
@@ -2293,29 +2297,30 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               {hoveredLink.link.source.label} {hoveredLink.side === 'A' ? '→' : '←'} {hoveredLink.link.target.label}
             </div>
             <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
-              Usage - {sideDirectionLabel(hoveredLink.link, hoveredLink.side === 'A' ? 'Z' : 'A', 'Inbound')}:{' '}
-              {hoveredLink.link.sides[hoveredLink.side === 'A' ? 'Z' : 'A'].currentValueText},{' '}
-              {sideDirectionLabel(hoveredLink.link, hoveredLink.side, 'Outbound')}:{' '}
-              {hoveredLink.link.sides[hoveredLink.side === 'A' ? 'A' : 'Z'].currentValueText}
+              Usage -{' '}
+              {TOOLTIP_SIDES.map(
+                (side) =>
+                  `${sideDirectionLabel(hoveredLink.link, side, hoverFallback(side, hoveredLink.side))}: ${hoveredLink.link.sides[side].currentValueText}`
+              ).join(', ')}
             </div>
-            {tooltipCapacitySides(hoveredLink.link, hoveredLink.side).length > 0 && (
+            {tooltipCapacitySides(hoveredLink.link).length > 0 && (
               <>
                 <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
                   Bandwidth -{' '}
-                  {tooltipCapacitySides(hoveredLink.link, hoveredLink.side)
+                  {tooltipCapacitySides(hoveredLink.link)
                     .map(
                       (side) =>
-                        `${sideDirectionLabel(hoveredLink.link, side, side === hoveredLink.side ? 'Outbound' : 'Inbound')}: ${hoveredLink.link.sides[side].currentBandwidthText}`
+                        `${sideDirectionLabel(hoveredLink.link, side, hoverFallback(side, hoveredLink.side))}: ${hoveredLink.link.sides[side].currentBandwidthText}`
                     )
                     .join(', ')}
                 </div>
                 <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
                   Throughput (%) -{' '}
-                  {tooltipCapacitySides(hoveredLink.link, hoveredLink.side)
+                  {tooltipCapacitySides(hoveredLink.link)
                     .map(
                       (side) =>
                         // A side with no reading: "n/a", not the map label's "n/a%".
-                        `${sideDirectionLabel(hoveredLink.link, side, side === hoveredLink.side ? 'Outbound' : 'Inbound')}: ${hoveredLink.link.sides[side].hasValue ? hoveredLink.link.sides[side].currentPercentageText : 'n/a'}`
+                        `${sideDirectionLabel(hoveredLink.link, side, hoverFallback(side, hoveredLink.side))}: ${hoveredLink.link.sides[side].hasValue ? hoveredLink.link.sides[side].currentPercentageText : 'n/a'}`
                     )
                     .join(', ')}
                 </div>
