@@ -119,8 +119,9 @@ describe('a down node has a ✕ badge, not only a color', () => {
 // Elasticsearch date histograms and Graphite often end the window with an
 // empty bucket (a null at the last timestamp). Reading the raw last sample
 // took that null for "no data", so every node on those maps showed DOWN while
-// the links beside them, bound to the same data source, read fine. Only empty
-// buckets are skipped; every other last sample reads exactly as before.
+// the links beside them, bound to the same data source, read fine. Empty
+// buckets and non-finite numbers (#632) are skipped; every other last sample
+// reads exactly as before.
 describe('live status skips empty buckets at the end of the window', () => {
   // Sample times spread over the panel's range, ascending.
   const times = (n: number) => Array.from({ length: n }, (_, i) => 1000 + (1000 * i) / Math.max(1, n - 1));
@@ -275,24 +276,38 @@ describe('live status skips empty buckets at the end of the window', () => {
     expect(nodeName('Node A')).toBe('Node A, status 12');
   });
 
-  // Only empty buckets (null, undefined, an empty string) are skipped. Every
-  // other last sample reads exactly as it always has, so saved maps whose
-  // status series end in text or a non-finite value do not change: the raw
-  // sample is compared with 1 and with the mappings, and named as it is.
-  // Text such as "down" compares as not below 1, so it has always read up.
+  // #632: a non-finite number is skipped like an empty bucket, and the node
+  // reads the last sample before it, as a link status on the same series does.
+  // A status query that divides by zero ends in NaN or Infinity, which
+  // compared as "not below 1": NaN and +Infinity read UP, -Infinity DOWN. The
+  // last column is what main read before #632.
   test.each([
-    ['text "up": as before', FieldType.string, ['0', 'up'], 'Node A, up'],
-    ['text "down": as before', FieldType.string, ['1', 'down'], 'Node A, up'],
-    ['text "OK": as before', FieldType.string, ['OK'], 'Node A, up'],
+    ['a trailing NaN after a 0', [1, 0, NaN], 'Node A, down', 'up'],
+    ['a trailing NaN after a 1', [0, 1, NaN], 'Node A, up', 'up'],
+    ['all NaN: no sample', [NaN, NaN], 'Node A, down', 'up'],
+    ['a trailing Infinity after a 0', [0, Infinity], 'Node A, down', 'up'],
+    ['a trailing -Infinity after a 1', [1, -Infinity], 'Node A, up', 'down'],
+    ['a trailing NaN after a null', [1, null, NaN], 'Node A, up', 'up'],
+  ] as Array<[string, Array<number | null>, string, string]>)(
+    'a non-finite sample is skipped: %s',
+    (_, values, name) => {
+      renderMap(twoNodes('status', undefined), [frame('status', values)]);
+      expect(nodeName('Node A')).toBe(name);
+      expect(badgeOf('Node A') !== null).toBe(name.endsWith('down'));
+    }
+  );
+
+  // Every other last sample reads exactly as it always has: text and a blank
+  // string are compared with 1 as they are, so text reads UP and a blank
+  // string DOWN (#669 tracks whether text should count at all). Controls: each
+  // row reads as on main.
+  test.each([
+    ['text "up" after a "0"', FieldType.string, ['0', 'up'], 'Node A, up'],
+    ['text "down" after a "1"', FieldType.string, ['1', 'down'], 'Node A, up'],
+    ['text "OK"', FieldType.string, ['OK'], 'Node A, up'],
     ['text, then an empty bucket: the bucket is skipped', FieldType.string, ['down', null], 'Node A, up'],
-    ['a trailing NaN: as before', FieldType.number, [1, 0, NaN], 'Node A, up'],
-    ['all NaN: as before', FieldType.number, [NaN, NaN], 'Node A, up'],
-    ['a trailing Infinity: as before', FieldType.number, [0, Infinity], 'Node A, up'],
-    ['a trailing -Infinity: as before', FieldType.number, [1, -Infinity], 'Node A, down'],
-    ['a trailing NaN after a null: as before', FieldType.number, [1, null, NaN], 'Node A, up'],
-    // A blank (not empty) string compares as 0, so it has always read down.
-    ['a trailing blank string: as before', FieldType.string, ['1', ' '], 'Node A, down'],
-  ] as Array<[string, FieldType, unknown[], string]>)('last sample: %s', (_, type, values, name) => {
+    ['a trailing blank string after a "1"', FieldType.string, ['1', ' '], 'Node A, down'],
+  ] as Array<[string, FieldType, unknown[], string]>)('last sample, as before: %s', (_, type, values, name) => {
     const series = toDataFrame({
       fields: [
         { name: 'Time', type: FieldType.time, values: times(values.length) },
@@ -304,17 +319,59 @@ describe('live status skips empty buckets at the end of the window', () => {
     expect(badgeOf('Node A') !== null).toBe(name.endsWith('down'));
   });
 
-  // With mappings, the accessible name says the sample as it is.
+  // A node bound to a text series (SQL VARCHAR, InfluxDB string fields,
+  // Infinity untyped columns, Zabbix Text, Elasticsearch keyword: a frame with
+  // no numeric field falls back to fields[1]) draws exactly as it did before
+  // #632. Main draws such a node as up, or, with value mappings, as mapped
+  // with no mapping applying, so it draws exactly like the same node reading
+  // 1, or reading a number below every mapping. An earlier version of #632
+  // skipped text too, which turned these nodes red with a ✕ on upgrade.
+  test.each([
+    ['"up"', ['up'], undefined, 'Node A, up'],
+    ['"down"', ['down'], undefined, 'Node A, up'],
+    ['"0", then "up"', ['0', 'up'], undefined, 'Node A, up'],
+    [
+      '"OK", with mappings 0 → red and 1 → green',
+      ['OK'],
+      [
+        { value: 0, color: '#ff0000' },
+        { value: 1, color: '#00ff00' },
+      ],
+      'Node A, status OK',
+    ],
+  ] as Array<[string, string[], Array<{ value: number; color: string }> | undefined, string]>)(
+    'a node bound to a text series draws as before: %s',
+    (_, values, mappings, name) => {
+      const draw = (field: { type: FieldType; values: unknown[] }) => {
+        const wm = twoNodes('status', undefined);
+        wm.nodes[0].statusValueMappings = mappings;
+        const { unmount } = renderMap(wm, [
+          toDataFrame({
+            fields: [
+              { name: 'Time', type: FieldType.time, values: times(field.values.length) },
+              { name: 'status', ...field },
+            ],
+          }),
+        ]);
+        const drawn = { name: nodeName('Node A'), box: nodeGroup('Node A').outerHTML, badge: badgeOf('Node A') };
+        unmount();
+        return drawn;
+      };
+      const text = draw({ type: FieldType.string, values });
+      const reference = draw({ type: FieldType.number, values: [mappings ? -5 : 1] });
+      expect(text.name).toBe(name);
+      expect(text.badge).toBeNull();
+      expect(text.box).toBe(reference.box);
+    }
+  );
+
+  // With mappings, the accessible name says the sample. A boolean is named as
+  // it is, as before; a non-finite sample is skipped (#632).
   test.each([
     ['booleans: as before', FieldType.boolean, [true, false], 'Node A, status false'],
-    [
-      'booleans, then an empty bucket: the bucket is skipped',
-      FieldType.boolean,
-      [false, true, null],
-      'Node A, status true',
-    ],
-    ['a trailing NaN: as before', FieldType.number, [1, NaN], 'Node A, status NaN'],
-    ['a trailing Infinity: as before', FieldType.number, [1, Infinity], 'Node A, status Infinity'],
+    ['booleans, then an empty bucket: as before', FieldType.boolean, [false, true, null], 'Node A, status true'],
+    ['a trailing NaN: skipped (was "status NaN")', FieldType.number, [1, NaN], 'Node A, status 1'],
+    ['a trailing Infinity: skipped (was "status Infinity")', FieldType.number, [1, Infinity], 'Node A, status 1'],
   ] as Array<[string, FieldType, unknown[], string]>)('mapped last sample: %s', (_, type, values, name) => {
     const wm = twoNodes('status', undefined);
     wm.nodes[0].statusValueMappings = [{ value: -1, color: '#00ff00' }];
@@ -347,8 +404,8 @@ describe('live status skips empty buckets at the end of the window', () => {
   // saved maps set statusValueMappingMode: 'last' to work around this bug;
   // the two must not drift apart again. The node has a mapping below every
   // value here, so its name carries the value it read ("status -12"), or
-  // "down" when it read nothing. (Non-finite samples are not empty buckets:
-  // they read as they always have, pinned below.)
+  // "down" when it read nothing. Non-finite samples (#632) are in the table
+  // too.
   test.each([
     ['trailing null after up', [0, 1, null]],
     ['trailing null after down', [1, 0, null]],
@@ -356,6 +413,10 @@ describe('live status skips empty buckets at the end of the window', () => {
     ['a null gap', [1, null, 0]],
     ['negative then null', [-5, -12, null]],
     ['all null', [null, null]],
+    ['trailing NaN', [1, 0, NaN]],
+    ['all NaN', [NaN, NaN]],
+    ['trailing Infinity', [0, Infinity]],
+    ['trailing -Infinity', [1, -Infinity]],
   ] as Array<[string, Array<number | null>]>)('no override reads what an explicit Last reads: %s', (_, values) => {
     const map = (mode?: 'last') => {
       const wm = twoNodes('status', undefined);
@@ -368,6 +429,44 @@ describe('live status skips empty buckets at the end of the window', () => {
     absent.unmount();
     renderMap(map('last'), [frame('status', values)]);
     expect(withoutOverride).toBe(nodeName('Node A'));
+  });
+
+  // #632: a node and a link whose status queries bind the same numeric or
+  // boolean series agree, whatever the series ends in. On main, a node read
+  // [0, NaN], [NaN] and [0, Infinity] as up and [1, -Infinity] as down, the
+  // opposite of the link. (Text still differs: a link skips it, a node
+  // compares it as before. #669 tracks that.)
+  test.each([
+    ['[0, NaN]', 'down', [0, NaN]],
+    ['[1, NaN]', 'up', [1, NaN]],
+    ['[NaN]', 'down', [NaN]],
+    ['[0, Infinity]', 'down', [0, Infinity]],
+    ['[1, -Infinity]', 'up', [1, -Infinity]],
+    ['[0, 1, null]', 'up', [0, 1, null]],
+    ['[1, 0, null]', 'down', [1, 0, null]],
+    ['[null, null]', 'down', [null, null]],
+    ['[true, false]', 'down', [true, false]],
+    ['[false, true]', 'up', [false, true]],
+  ] as Array<[string, 'up' | 'down', unknown[]]>)('%s: the node and the link on it are both %s', (_, state, values) => {
+    const wm = twoNodes('status', undefined);
+    wm.links[0].statusQuery = 'status';
+    const sample = values.find((v) => v !== null);
+    const type = typeof sample === 'boolean' ? FieldType.boolean : FieldType.number;
+    renderMap(wm, [
+      toDataFrame({
+        fields: [
+          { name: 'Time', type: FieldType.time, values: times(values.length) },
+          { name: 'status', type, values },
+        ],
+      }),
+    ]);
+    // The fixture's link has a drill-down, so its focus target is role="link".
+    const linkName = Array.from(document.querySelectorAll('[aria-label]'))
+      .map((el) => el.getAttribute('aria-label') ?? '')
+      .find((name) => name.startsWith('Node A to Node B'));
+    expect(linkName).toBeDefined();
+    expect(linkName!.startsWith('Node A to Node B, DOWN')).toBe(state === 'down');
+    expect(nodeName('Node A')).toBe(`Node A, ${state}`);
   });
 
   // Control: scrubbing the timeline already replayed the sample at the chosen

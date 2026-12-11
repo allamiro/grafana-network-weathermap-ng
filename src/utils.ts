@@ -498,7 +498,8 @@ export function isLayerVisible(wm: Weathermap | undefined | null, layer: keyof L
 /**
  * What a node's status query reports, as MapNode draws it:
  * - 'none': no status query, so the node shows no status;
- * - 'down': no sample in the window (empty buckets don't count), or
+ * - 'down': no sample in the window (empty buckets, NaN and Infinity don't
+ *   count, see lastStatusSample), or
  *   (without value mappings) a value below 1. The node takes its statusDown
  *   color;
  * - 'up': (without value mappings) a value of 1 or more. No color change;
@@ -517,11 +518,14 @@ export interface NodeStatus {
  * A live node status sample (#539): the last sample in the window that is not
  * an empty bucket. Elasticsearch date histograms and Graphite often end the
  * window with an empty bucket (null), and reading the raw last sample took
- * that for no data, so the node read DOWN. Only empty buckets are skipped:
- * null, undefined and the empty string. Every other sample, a NaN, Infinity,
- * text, a blank string or a boolean included, is returned as it is, so nodeStatus
- * compares and names it exactly as it always has. A series with nothing but
- * empty buckets has no sample (undefined).
+ * that for no data, so the node read DOWN. Skipped: empty buckets (null,
+ * undefined and the empty string) and non-finite numbers (#632). A status
+ * query that divides by zero ends in NaN or Infinity, which compared as "not
+ * below 1" and read up while a link on the same series read down; link status
+ * skips them too. Every other sample, text, a blank string or a boolean
+ * included, is returned as it is, so nodeStatus compares and names it exactly
+ * as it always has, and a saved map bound to a text series reads as before. A
+ * series with nothing else has no sample (undefined).
  */
 function lastStatusSample(values: ArrayLike<unknown> | null | undefined): unknown {
   if (!values) {
@@ -529,7 +533,7 @@ function lastStatusSample(values: ArrayLike<unknown> | null | undefined): unknow
   }
   for (let i = values.length - 1; i >= 0; i--) {
     const v = values[i];
-    if (v === null || v === undefined || v === '') {
+    if (v === null || v === undefined || v === '' || (typeof v === 'number' && !Number.isFinite(v))) {
       continue;
     }
     return v;
