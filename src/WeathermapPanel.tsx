@@ -2805,11 +2805,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           openDashboardLink(d.sides.A.dashboardLink);
                         }
                       }}
+                      // Status overrides flow animation (#613): a down half
+                      // blinks or keeps its 8 4 dash, never the moving flow
+                      // dash of traffic. So does the Z half below.
                       style={{
                         ...(d.sides.A.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}),
                         ...(!reducedMotion && d.isDown && d.statusBlink
                           ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
-                          : !reducedMotion && wm.settings.link.flowAnimation?.enabled
+                          : !reducedMotion && !d.isDown && wm.settings.link.flowAnimation?.enabled
                             ? {
                                 strokeDasharray: '10 5',
                                 animation: `${linkFlowForwardAnimation} ${wm.settings.link.flowAnimation.speed}s linear infinite`,
@@ -2887,7 +2890,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                                 ...(d.sides.Z.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}),
                                 ...(!reducedMotion && d.isDown && d.statusBlink
                                   ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
-                                  : !reducedMotion && wm.settings.link.flowAnimation?.enabled
+                                  : !reducedMotion && !d.isDown && wm.settings.link.flowAnimation?.enabled
                                     ? {
                                         strokeDasharray: '10 5',
                                         animation: `${linkFlowForwardAnimation} ${wm.settings.link.flowAnimation.speed}s linear infinite`,

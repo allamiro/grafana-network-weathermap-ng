@@ -214,3 +214,82 @@ describe('unchanged', () => {
     expect(screen.queryAllByTestId('link-down-marker')).toHaveLength(0);
   });
 });
+
+// Status overrides flow animation (#613). The links guide says "While down,
+// status rendering overrides gradient/flow-animation", but a DOWN link on a
+// map with Flow Animation on (and Blink off) kept the moving traffic dash:
+// its inline `stroke-dasharray: 10 5` and flow animation replaced the down
+// half's `8 4` dash, so an outage looked like flowing traffic.
+describe('a DOWN link never shows the flow animation (#613)', () => {
+  type FlowCase = { blink: boolean; singleDirection: boolean; animation: boolean; status: 'status-down' | 'missing' };
+  const flowMap = ({ blink, singleDirection, animation, status }: FlowCase) => {
+    const wm = mapWith({ animation, blink, status: status === 'missing' ? undefined : status });
+    wm.settings.link.flowAnimation = { enabled: true, speed: 2 };
+    wm.links[0].singleDirection = singleDirection;
+    if (status === 'missing') {
+      // A status query that returns no series is down too.
+      wm.links[0].statusQuery = 'no-such-series';
+    }
+    return wm;
+  };
+
+  // What each drawn half paints: the dash a viewer sees (an inline style
+  // wins over the attribute) and its animation.
+  const painted = () =>
+    halves().map((h) => ({
+      dash: h.style.strokeDasharray || h.getAttribute('stroke-dasharray'),
+      animated: h.style.animation !== '',
+    }));
+
+  const cases: FlowCase[] = [];
+  for (const blink of [false, true]) {
+    for (const singleDirection of [false, true]) {
+      for (const animation of [false, true]) {
+        for (const status of ['status-down', 'missing'] as const) {
+          cases.push({ blink, singleDirection, animation, status });
+        }
+      }
+    }
+  }
+
+  test.each(cases)(
+    'blink $blink, single direction $singleDirection, traffic animation $animation, status $status',
+    (c) => {
+      render(<WeathermapPanel {...props(flowMap(c))} />);
+      const halvesPainted = painted();
+      expect(halvesPainted).toHaveLength(c.singleDirection ? 1 : 2);
+      halvesPainted.forEach((half) => {
+        // The down dash, never the flow's 10 5; moving only when it blinks.
+        expect(half.dash).toBe('8 4');
+        expect(half.animated).toBe(c.blink);
+      });
+      if (c.blink) {
+        halves().forEach((h) => expect(h.style.animation).toContain('1s ease-in-out infinite'));
+      }
+    }
+  );
+
+  test('control: an up link on the same map keeps its flow dash and animation', () => {
+    const wm = mapWith({ status: 'status-up' });
+    wm.settings.link.flowAnimation = { enabled: true, speed: 2 };
+    render(<WeathermapPanel {...props(wm)} />);
+    halves().forEach((h) => {
+      expect(h.style.strokeDasharray).toBe('10 5');
+      expect(h.style.animation).toContain('2s linear infinite');
+      expect(h).not.toHaveAttribute('stroke-dasharray');
+    });
+  });
+
+  test('control: reduced motion stops the flow and the blink, as before', () => {
+    reducedMotion();
+    render(
+      <WeathermapPanel
+        {...props(flowMap({ blink: true, singleDirection: false, animation: false, status: 'status-down' }))}
+      />
+    );
+    halves().forEach((h) => {
+      expect(h.style.animation).toBe('');
+      expect(h).toHaveAttribute('stroke-dasharray', '8 4');
+    });
+  });
+});
