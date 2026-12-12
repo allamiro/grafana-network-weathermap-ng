@@ -56,16 +56,3 @@ updates:
     groups:
       actions:
         patterns: ['*']
-
-  # Demo/test exporter only; never shipped in the plugin.
-  - package-ecosystem: gomod
-    directory: /testing/exporter
-    schedule:
-      interval: weekly
-      day: monday
-      time: '05:00'
-    commit-message:
-      prefix: chore(testing)
-    groups:
-      exporter:
-        patterns: ['*']

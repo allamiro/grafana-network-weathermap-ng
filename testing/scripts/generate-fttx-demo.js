@@ -5,7 +5,7 @@
  * "Passive Optical Network (PON) Knowledge Introduction"
  * (https://www.optcore.net/passive-optical-network-knowledge-introduction/).
  *
- * Fed by simulatePON in testing/exporter/pon.go (wm_pon_bps,
+ * Fed by simulatePON in testing/exporter/sim/pon.js (wm_pon_bps,
  * wm_pon_link_status, wm_pon_rx_dbm, wm_pon_onu_status). Each access scenario
  * is a zone (#530): a dashed box the panel draws around the scenario's nodes,
  * which turns red with a ✕ when one of its units or links is down. (The
@@ -114,7 +114,7 @@ const nodes = N.map(([id, label, icon, x, y, size = [36, 36], onu]) => {
 const byId = Object.fromEntries(nodes.map((n) => [n.id.slice(5), n]));
 
 // Uplinks toward the core: A is still the network-side end, but the traffic
-// leaving it (tx) is the subscribers' upstream (see setPon calls in pon.go).
+// leaving it (tx) is the subscribers' upstream (see setPon calls in sim/pon.js).
 const CORE = new Set(['sdh', 'psn', 'pstn', 'plmn-1', 'plmn-2', 'internet']);
 
 const links = L.map(([a, z, capA, capZ, ports = {}, extra = {}]) => {
@@ -184,7 +184,7 @@ wm.settings.panel.panelSize = { width: 1250, height: 870 };
 delete wm.settings.panel.backgroundImage;
 // One fit zone per access scenario, in the reference diagram's places. The
 // status roll-up shows which scenario a failure is in: the home ONT's fault
-// (pon.go) turns FTTH red. The down color is the nodes' own red.
+// (sim/pon.js) turns FTTH red. The down color is the nodes' own red.
 const zone = (id, label, nodeIds, padding) => ({
   id: `zone-${id}`,
   label,

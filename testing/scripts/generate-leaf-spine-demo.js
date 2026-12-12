@@ -15,7 +15,7 @@
  * going down raises the bundle's utilization, and their status is the share
  * of members up, mapped to up, degraded or down (#557).
  *
- * Fed by simulateLeafSpine in testing/exporter/leafspine.go (wm_ls_*). Panel
+ * Fed by simulateLeafSpine in testing/exporter/sim/leafspine.js (wm_ls_*). Panel
  * and link defaults come from the animated traffic demo, so run
  * generate-animated-dashboard.py first if that changes.
  *

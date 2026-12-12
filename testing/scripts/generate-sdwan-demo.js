@@ -11,7 +11,7 @@
  * latency, jitter, loss and SLA class in the tooltip and its BFD state as the
  * link status. The hub's own circuits and LAN links carry the sum.
  *
- * Fed by simulateSDWAN in testing/exporter/sdwan.go. Panel and link defaults
+ * Fed by simulateSDWAN in testing/exporter/sim/sdwan.js. Panel and link defaults
  * come from the animated traffic demo, so run generate-animated-dashboard.py
  * first if that changes.
  *
@@ -50,7 +50,7 @@ const N = [
 ];
 
 // The hub's LAN links and circuits: A (hub side), Z, capacity, the
-// interfaces at each end, and waypoints. Matches the circuits in sdwan.go.
+// interfaces at each end, and waypoints. Matches the circuits in sim/sdwan.js.
 const HUB = [
   ['dc-core', 'dc-edge-1', 10 * G, 'Eth1/1', 'Te0/0/0'],
   ['dc-core', 'dc-edge-2', 10 * G, 'Eth1/2', 'Te0/0/0'],
@@ -71,7 +71,7 @@ const HUB = [
 ];
 
 // The tunnels: branch, transport, circuit rate to the branch and from it.
-// Matches sdwanBranches in sdwan.go.
+// Matches sdwanBranches in sim/sdwan.js.
 const TUNNELS = [
   ['br-nyc', 'mpls', 200 * M, 200 * M],
   ['br-bos', 'mpls', 100 * M, 100 * M],

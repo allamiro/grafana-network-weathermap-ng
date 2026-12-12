@@ -3,7 +3,7 @@
  * Generates the scenario demo dashboards in testing/grafana/dashboards/.
  *
  * All four dashboards share one simulated WAN topology, fed by the metrics in
- * testing/exporter/main.go (wm_link_bps, wm_device_status, wm_latency_ms,
+ * testing/exporter/sim/wan.js (wm_link_bps, wm_device_status, wm_latency_ms,
  * wm_packet_loss_pct, wm_link_errors, wm_link_discards). Each dashboard tells
  * a different story:
  *
@@ -60,7 +60,7 @@ const bgImage = (file, extra = {}) => ({
 const A = { Center: 0, Top: 1, Bottom: 2, Left: 3, Right: 4 };
 
 // ---------------------------------------------------------------------------
-// Topology (mirrors simLinks/simDevices in testing/exporter/main.go)
+// Topology (mirrors simLinks/simDevices in testing/exporter/sim/wan.js)
 // ---------------------------------------------------------------------------
 
 const DEVICES = {
@@ -575,7 +575,7 @@ function buildRackPorts() {
 
 // Multi-device rack cabling (cabling side): port/NIC/PSU/outlet nodes placed
 // on the faceplates drawn by /rack2.svg (1100x1010, a 28U rack at 32 px per U,
-// see serveRack2 in testing/exporter/main.go), network cables dressed through
+// see rack2SVG in testing/exporter/svg.js), network cables dressed through
 // the cable managers and the left channel, power cords to the PDU-A/PDU-B
 // strips.
 function buildRackCabling() {

@@ -1,15 +1,15 @@
-FROM golang:1.27.5-alpine
+# The demo data exporter: plain Node, built-in modules only (no npm install).
+FROM node:24.24.0-alpine
 
 WORKDIR /app
 
-COPY go.mod ./
-COPY go.sum ./
-
-COPY *.go ./
+COPY exporter.js svg.js ./
+COPY lib ./lib
+COPY sim ./sim
 COPY assets ./assets
 
-RUN go mod tidy && go build -o /exporter
+USER node
 
 EXPOSE 8080
 
-CMD [ "/exporter" ]
+CMD [ "node", "exporter.js" ]

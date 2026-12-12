@@ -13,7 +13,7 @@
  * links too, labelled with the prefixes each way and colored by how full the
  * max-prefix limit is, with the session state as the link status.
  *
- * Fed by simulateIX in testing/exporter/ix.go. Panel and link defaults come
+ * Fed by simulateIX in testing/exporter/sim/ix.js. Panel and link defaults come
  * from the animated traffic demo, so run generate-animated-dashboard.py first
  * if that changes.
  *
@@ -57,7 +57,7 @@ const N = [
 ];
 
 // Member ports: switch, member, port speed and its label. Matches ixMembers
-// in ix.go.
+// in sim/ix.js.
 const PORTS = [
   ['ix-sw-1', 'streamco', 400 * G, '4×100G'],
   ['ix-sw-1', 'cdn-edge', 200 * G, '2×100G'],
