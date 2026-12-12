@@ -109,6 +109,112 @@ describe('newNodePosition', () => {
   test('the first node of a map goes to the middle of the view, as before', () => {
     expect(newNodePosition([], undefined, panel())).toEqual([300, 300]);
   });
+
+  // #720: a new map's view is 450 x 220, its nodes on the middle line, so a
+  // full step (100) up, down or diagonally leaves the view. Only the step to
+  // the right fitted: from the fourth node on, every new node went to the
+  // middle of the view, onto the starter link and onto the one before it.
+  describe('in a view too short for a full step', () => {
+    // A new map's layout: Node A and Node B a third of the way in from each
+    // side, on the middle line.
+    const W = 450;
+    const short = (height: number) => ({ ...panel(), panelSize: { width: W, height } });
+    const fanOut = (height: number, count: number) => {
+      const [a, b] = [node('Node A', [W / 3, height / 2]), node('Node B', [(W * 2) / 3, height / 2])];
+      const nodes = [a, b];
+      for (let k = 0; k < count; k++) {
+        nodes.push(node(`Node ${k + 3}`, newNodePosition(nodes, b, short(height))));
+      }
+      return { a, b, nodes, added: nodes.slice(2) };
+    };
+    // In view (40 inside its edges), and as far from every node, as in a tall view.
+    const expectPlacedWell = (height: number, { b, nodes, added }: ReturnType<typeof fanOut>) => {
+      for (const n of added) {
+        expect(Math.abs(n.position[0] - W / 2)).toBeLessThanOrEqual(W / 2 - 40);
+        expect(Math.abs(n.position[1] - height / 2)).toBeLessThanOrEqual(height / 2 - 40);
+        for (const other of nodes.filter((o) => o !== n)) {
+          expect(dist(n, other)).toBeGreaterThanOrEqual(60);
+        }
+        for (const other of nodes.filter((o) => o !== n && o !== b)) {
+          expect(toSegment(other.position, b.position, n.position)).toBeGreaterThanOrEqual(60);
+        }
+      }
+    };
+
+    test("on a new map's view, a step up, down or diagonally stops at its edge, and successive nodes still spread round the source", () => {
+      const placed = fanOut(220, 3);
+      expectPlacedWell(220, placed);
+      // Not on the starter link: further from it than half a node gap (a
+      // node box is about 20 high).
+      for (const n of placed.added) {
+        expect(toSegment(n.position, placed.a.position, placed.b.position)).toBeGreaterThan(30);
+      }
+      const [bx, by] = placed.b.position;
+      const directions = new Set(
+        placed.added.map((n) => Math.round((Math.atan2(n.position[1] - by, n.position[0] - bx) * 4) / Math.PI))
+      );
+      expect(directions.size).toBe(3);
+    });
+
+    test('a step is never cut shorter than the gap between nodes: with no room above or below, nodes go sideways', () => {
+      // 150 high: the edge is 35 from the middle line, closer than 60.
+      const placed = fanOut(150, 2);
+      expectPlacedWell(150, placed);
+      for (const n of placed.added) {
+        expect(n.position[1]).toBe(75);
+      }
+    });
+  });
+
+  // Control (#720): the steps are cut only at the edge of the view. A saved
+  // map with room all round gets exactly the placements 1.8.0 gave it,
+  // ring after ring, with and without grid snapping.
+  test.each([
+    [
+      'no grid',
+      false,
+      [
+        [571, 471],
+        [429, 471],
+        [571, 329],
+        [429, 329],
+        [600, 400],
+        [500, 500],
+      ],
+    ],
+    [
+      'a 25 grid',
+      true,
+      [
+        [575, 475],
+        [425, 475],
+        [575, 325],
+        [425, 325],
+        [600, 400],
+        [500, 500],
+      ],
+    ],
+  ])('away from the edges, placement is as before (%s)', (_grid, snap, before) => {
+    const p = {
+      ...panel(),
+      panelSize: { width: 1200, height: 900 },
+      grid: { enabled: snap, size: 25, guidesEnabled: false },
+    };
+    const core = node('Core', [500, 400]);
+    // Three full steps (300) every way from Core stay 40 inside the view.
+    for (const [dx, dy] of [
+      [-300, -300],
+      [300, 300],
+    ]) {
+      expect(Math.abs(500 + dx - 600)).toBeLessThanOrEqual(600 - 40);
+      expect(Math.abs(400 + dy - 450)).toBeLessThanOrEqual(450 - 40);
+    }
+    const nodes = [node('West', [320, 400]), core, node('North', [500, 240]), node('Far', [800, 650])];
+    for (let k = 0; k < 6; k++) {
+      nodes.push(node(`Node ${k + 5}`, newNodePosition(nodes, core, p)));
+    }
+    expect(nodes.slice(4).map((n) => n.position)).toEqual(before);
+  });
 });
 
 describe('newLinkEnds', () => {

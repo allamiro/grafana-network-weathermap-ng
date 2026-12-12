@@ -102,7 +102,7 @@ Whichever you choose, if the image can't be loaded the panel tells you: while **
 
 | Option | Purpose |
 |---|---|
-| **Viewbox Width / Height (px)** | The logical size of the drawing area. |
+| **Viewbox Width / Height (px)** | The logical size of the drawing area. A new map starts at 450 × 220, the shape of a new panel, so it is drawn at full size or larger; a saved map keeps its own. |
 | **Zoom Scale** | Current zoom level (also controlled by scroll — see [Interactions](interactions.md)). |
 | **View Offset X / Y** | Current pan offset. |
 | **Display Timestamp** | Show the time-range end timestamp in the corner. |

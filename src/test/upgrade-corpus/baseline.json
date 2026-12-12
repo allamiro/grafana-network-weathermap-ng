@@ -1,5 +1,5 @@
 {
-  "ref": "e54d9aa7f5b6e4333f1430bf2db05ae35a62916c",
+  "ref": "35aae11920aaebf410ea331b285cbb04ee4adc61",
   "results": {
     "absolute-scale-bps": {
       "render": {
@@ -2922,7 +2922,7 @@
         "calls": 1,
         "writes": [
           {
-            "sha": "2de3efebda1b3784",
+            "sha": "905b137c24ae7f36",
             "changes": ["~$: undefined -> {\"version\":14,\"id\":\"<id-1>\"..."]
           }
         ]

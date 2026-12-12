@@ -132,10 +132,10 @@ A new panel starts with a small starter map: two nodes, `Node A` and `Node B`, j
 
     ![The Nodes editor](img/basics/2-nodes-0.png)
 
-- Click `Add Node` to create a new node. It is named `Node 3`, `Node 4`, … and placed next to the selected node.
+- Click `Add Node` to create a new node. It is named `Node 3`, `Node 4`, … and placed next to the selected node, in view.
 - Nodes have three basic fields:
-    - X position (`number`): Node's X position.
-    - Y position (`number`): Node's Y position.
+    - X position (`number`): Node's X position. A new map is 450 wide.
+    - Y position (`number`): Node's Y position. A new map is 220 high.
     - Label (`string`): The text visible on the node.
 - You can then move the node by dragging it with your mouse.
 

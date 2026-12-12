@@ -6,7 +6,7 @@ import { LinkForm } from './LinkForm';
 import { ScaleProfilesForm } from './ScaleProfilesForm';
 import { ColorForm } from './ColorForm';
 import { PanelForm } from './PanelForm';
-import { DEFAULT_SCALE } from './newItemDefaults';
+import { DEFAULT_SCALE, NEW_MAP_VIEWBOX, STARTER_NODE_POSITIONS } from './newItemDefaults';
 import { ZonesForm } from './ZonesForm';
 import { v4 as uuidv4 } from 'uuid';
 import { useTheme2 } from '@grafana/ui';
@@ -31,7 +31,10 @@ export const WeathermapBuilder = (props: Props) => {
   // The node selected in the node editor: Add Link starts from it.
   const [selectedNodeId, setSelectedNodeId] = React.useState<string | undefined>();
 
-  const defaultNodes = [generateBasicNode('Node A', [200, 300], theme), generateBasicNode('Node B', [400, 300], theme)];
+  const defaultNodes = [
+    generateBasicNode('Node A', [...STARTER_NODE_POSITIONS[0]], theme),
+    generateBasicNode('Node B', [...STARTER_NODE_POSITIONS[1]], theme),
+  ];
 
   const defaultValue: Weathermap = {
     version: CURRENT_VERSION,
@@ -75,10 +78,9 @@ export const WeathermapBuilder = (props: Props) => {
       panel: {
         backgroundColor: theme.colors.background.primary,
         showTimestamp: true,
-        panelSize: {
-          width: 600,
-          height: 600,
-        },
+        // Landscape, to fill a new panel at a readable size (#720). Saved
+        // maps keep the Viewbox they have.
+        panelSize: { ...NEW_MAP_VIEWBOX },
         zoomScale: 0,
         offset: {
           x: 0,

@@ -13,6 +13,26 @@ export const DEFAULT_SCALE: Threshold[] = [
   { percent: 95, color: '#C4162A' },
 ];
 
+/**
+ * A new map's Viewbox: the shape of a new Grafana panel (#720), so the
+ * panel draws it at full size or larger. A new panel is 12 x 8 grid units:
+ * its map area is 238 to 246 px high on any screen, and at 1440 px wide,
+ * with Grafana's menu docked as it is by default, 494 (Grafana 13) to
+ * 532 px wide. The old 600 x 600 was drawn there at 0.4, with labels 3 to
+ * 5 px high. 220 high leaves room to place a node 70 above or below the
+ * middle line (newNodePosition), far enough that the line from Node A to
+ * a node below Node B clears Node B, so Add Link can join them. A fixed
+ * size, not one read from the panel: the editor's preview, where a map is
+ * made, is larger than the dashboard panel it is then shown in.
+ */
+export const NEW_MAP_VIEWBOX = { width: 450, height: 220 };
+
+/** Where a new map's Node A and Node B go: a third of the way in from each side, on the middle line. */
+export const STARTER_NODE_POSITIONS: [[number, number], [number, number]] = [
+  [NEW_MAP_VIEWBOX.width / 3, NEW_MAP_VIEWBOX.height / 2],
+  [(NEW_MAP_VIEWBOX.width * 2) / 3, NEW_MAP_VIEWBOX.height / 2],
+];
+
 /** "Node 3" on a map with two nodes, or the next number no node uses yet. */
 export function nextNodeLabel(nodes: Node[]): string {
   const taken = new Set(nodes.map((n) => n.label));
@@ -55,8 +75,9 @@ const clearLine = (nodes: Node[], a: Point, b: Point, ends: Node[]) =>
  * Where a new node goes: RADIUS from `from` (the node it is placed from), in
  * the direction that keeps it furthest from every other node, so successive
  * nodes spread round the source instead of stacking in a column. The spot
- * stays in view, at least MIN_GAP from every node, and with a clear line back
- * to the source. The first node of a map, or one with no free spot nearby,
+ * stays in view (a step that would leave it stops at its edge), at least
+ * MIN_GAP from every node, and with a clear line back to the source. The
+ * first node of a map, or one with no free spot nearby,
  * goes to the middle of the view, as before.
  */
 export function newNodePosition(nodes: Node[], from: Node | undefined, panel: PanelOptions): Point {
@@ -69,20 +90,31 @@ export function newNodePosition(nodes: Node[], from: Node | undefined, panel: Pa
   }
   const snap = (v: number) =>
     panel.grid?.enabled && panel.grid.size > 0 ? Math.round(v / panel.grid.size) * panel.grid.size : Math.round(v);
-  const inView = ([x, y]: Point) =>
-    Math.abs(x - center[0]) <= (width * scale) / 2 - VIEW_MARGIN &&
-    Math.abs(y - center[1]) <= (height * scale) / 2 - VIEW_MARGIN;
+  const half: Point = [(width * scale) / 2 - VIEW_MARGIN, (height * scale) / 2 - VIEW_MARGIN];
+  const inView = ([x, y]: Point) => Math.abs(x - center[0]) <= half[0] && Math.abs(y - center[1]) <= half[1];
   const others = nodes.filter((n) => n !== from);
   const origin = at(from);
+  // How far a step from the source along `unit` can go and stay in view. In
+  // a short view, such as a new map's 200 units (#720), a full step up,
+  // down or diagonally leaves it: the step stops at the edge instead, if
+  // that still leaves MIN_GAP from the source (checked below).
+  const reach = (unit: Point) =>
+    Math.max(
+      0,
+      Math.min(
+        ...[0, 1].map((k) =>
+          Math.abs(unit[k]) < 1e-9 ? Infinity : (center[k] + Math.sign(unit[k]) * half[k] - origin[k]) / unit[k]
+        )
+      )
+    );
 
   for (let ring = 1; ring <= 3; ring++) {
     let best: { spot: Point; room: number } | undefined;
     for (const angle of ANGLES) {
       const rad = (angle * Math.PI) / 180;
-      const spot: Point = [
-        snap(origin[0] + Math.cos(rad) * RADIUS * ring),
-        snap(origin[1] + Math.sin(rad) * RADIUS * ring),
-      ];
+      const unit: Point = [Math.cos(rad), Math.sin(rad)];
+      const step = Math.min(RADIUS * ring, reach(unit));
+      const spot: Point = [snap(origin[0] + unit[0] * step), snap(origin[1] + unit[1] * step)];
       const room = Math.min(Infinity, ...others.map((n) => distance(at(n), spot)));
       // A clear line back to the source also keeps the spot MIN_GAP from
       // every other node: a node near the spot is near the line's end.
