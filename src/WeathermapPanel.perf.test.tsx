@@ -7,25 +7,35 @@
 // resolves to the same mocked module.
 import React from 'react';
 import {
+  DataFrame,
+  FieldType,
   getDefaultRelativeTimeRange,
+  getFieldDisplayName,
   getTimeZone,
   LoadingState,
   PanelData,
   PanelProps,
   toDataFrame,
 } from '@grafana/data';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { locationService } from '@grafana/runtime';
 import { WeathermapPanel } from 'WeathermapPanel';
 import { SimpleOptions, Weathermap } from 'types';
 import { getData, theme } from 'testData';
-import { getValueSeries, handleVersionedStateUpdates } from 'utils';
+import { generateBasicNode, getValueSeries, handleVersionedStateUpdates } from 'utils';
 
 jest.mock('utils', () => {
   const actual = jest.requireActual('utils');
   return { ...actual, getValueSeries: jest.fn(actual.getValueSeries) };
 });
 const getValueSeriesMock = getValueSeries as jest.Mock;
+// Every series name the panel works out goes through Grafana's
+// getFieldDisplayName, so its call count is the panel's name resolution work.
+jest.mock('@grafana/data', () => {
+  const actual = jest.requireActual('@grafana/data');
+  return { ...actual, getFieldDisplayName: jest.fn(actual.getFieldDisplayName) };
+});
+const displayNameMock = getFieldDisplayName as jest.Mock;
 
 // Two narrow frames, one per link side, so every link reads both of them.
 const frames = ['s1', 's2'].map((n, i) =>
@@ -170,5 +180,130 @@ describe('a render rebuilds links and nodes only when what they are built from c
     } finally {
       getSearch.mockRestore();
     }
+  });
+});
+
+// #722: a node's status looked for its series by working out the name of
+// every series of every frame, for each node, and MapNode, the accessibility
+// layer and zone roll-ups each ask. On a 1,000-node map with 5,000 series
+// that was millions of display names per render, on every refresh and every
+// mouse move. Names are worked out once per data snapshot, so the work grows
+// with the number of series, not with nodes times series.
+describe('node status does not work out every series name again for each node (#722)', () => {
+  // `count` nodes, each with a status series of its own, one frame each.
+  const statusMap = (count: number) => {
+    const wm = handleVersionedStateUpdates(getData(theme), theme);
+    wm.links = [];
+    wm.nodes = Array.from({ length: count }, (_, i) => ({
+      ...generateBasicNode(`N${i}`, [40 + (i % 10) * 60, 40 + Math.floor(i / 10) * 40], theme),
+      id: `n${i}`,
+      statusQuery: `status ${i}`,
+    }));
+    const series = wm.nodes.map((_, i) =>
+      toDataFrame({
+        refId: 'A',
+        fields: [
+          { name: 'Time', values: [1, 2] },
+          { name: 'Value', values: [1, 1], config: { displayNameFromDS: `status ${i}` } },
+        ],
+      })
+    );
+    return { wm, series };
+  };
+  const namesPerSeries = (count: number) => {
+    const { wm, series } = statusMap(count);
+    const data = { state: LoadingState.Done, series, timeRange: getDefaultRelativeTimeRange() } as unknown as PanelData;
+    displayNameMock.mockClear();
+    const { unmount } = render(<WeathermapPanel {...panelProps(data, wm)} />);
+    unmount();
+    return displayNameMock.mock.calls.length / series.length;
+  };
+
+  test('the names worked out per series stay the same from 10 to 80 nodes', () => {
+    const small = namesPerSeries(10);
+    const large = namesPerSeries(80);
+    // A fixed number of passes over the data; before, one more per node.
+    expect(small).toBeLessThanOrEqual(8);
+    expect(large).toBeLessThanOrEqual(small);
+  });
+
+  test('each node still reads its own status series', () => {
+    const { wm, series } = statusMap(3);
+    series[1] = toDataFrame({
+      refId: 'A',
+      fields: [
+        { name: 'Time', values: [1, 2] },
+        { name: 'Value', values: [1, 0], config: { displayNameFromDS: 'status 1' } },
+      ],
+    });
+    const data = { state: LoadingState.Done, series, timeRange: getDefaultRelativeTimeRange() } as unknown as PanelData;
+    render(<WeathermapPanel {...panelProps(data, wm)} />);
+    const downs = wm.nodes.map(
+      (n) => screen.getByText(n.label!).closest('g')!.querySelector('rect')!.getAttribute('stroke') === '#ff0000'
+    );
+    expect(downs).toEqual([false, true, false]);
+  });
+
+  // Grafana can reuse data.series and change it in place (#707). The names
+  // are kept with that array, so they must not go stale when its frames or
+  // fields change: a node bound to a series that arrives that way reads it
+  // on the next render, as it did when every render named every series.
+  describe('a series added to a reused data.series array is found on the next render', () => {
+    const isDown = (label: string) =>
+      screen.getByText(label).closest('g')!.querySelector('rect')!.getAttribute('stroke') === '#ff0000';
+    const statusField = (i: number) => ({
+      name: 'Value',
+      type: FieldType.number,
+      values: [1, 1],
+      config: { displayNameFromDS: `status ${i}` },
+    });
+    // Renders `series`, lets the task end (Grafana changes data in a task of
+    // its own), changes the array in place, and renders it again.
+    const renderChangedInPlace = async (wm: Weathermap, series: DataFrame[], change: () => void) => {
+      const data = {
+        state: LoadingState.Done,
+        series,
+        timeRange: getDefaultRelativeTimeRange(),
+      } as unknown as PanelData;
+      const { rerender } = render(<WeathermapPanel {...panelProps(data, wm)} />);
+      expect(isDown('N2')).toBe(true);
+      await act(async () => {});
+      change();
+      rerender(<WeathermapPanel {...panelProps({ ...data }, wm)} />);
+    };
+
+    test('a frame pushed into the array', async () => {
+      const { wm, series } = statusMap(3);
+      const arrived = series.pop()!;
+      await renderChangedInPlace(wm, series, () => series.push(arrived));
+      expect(isDown('N2')).toBe(false);
+    });
+
+    test('a frame taken out of the array', async () => {
+      const { wm, series } = statusMap(3);
+      const data = {
+        state: LoadingState.Done,
+        series,
+        timeRange: getDefaultRelativeTimeRange(),
+      } as unknown as PanelData;
+      const { rerender } = render(<WeathermapPanel {...panelProps(data, wm)} />);
+      expect(isDown('N2')).toBe(false);
+      await act(async () => {});
+      series.pop();
+      rerender(<WeathermapPanel {...panelProps({ ...data }, wm)} />);
+      expect(isDown('N2')).toBe(true);
+    });
+
+    test('a field added to a frame of the array', async () => {
+      const { wm } = statusMap(3);
+      const frame = toDataFrame({
+        refId: 'A',
+        fields: [{ name: 'Time', type: FieldType.time, values: [1, 2] }, statusField(0), statusField(1)],
+      });
+      await renderChangedInPlace(wm, [frame], () =>
+        frame.fields.push(toDataFrame({ fields: [statusField(2)] }).fields[0])
+      );
+      expect(isDown('N2')).toBe(false);
+    });
   });
 });

@@ -999,20 +999,20 @@ export function nodeStatus(
   // as Down, which reads them as it always has.
   const failedRefIds = missingData !== 'down' ? options?.failedRefIds : undefined;
   const matches: Array<number | null | undefined> = [];
-  for (const frame of series) {
+  // Only the frames that hold a series of this name, from an index built
+  // once per data snapshot, not every series of every frame for each node
+  // (#722). A transient empty or valueless frame (fresh exporter, scrape gap,
+  // regex matching nothing) must not take down the whole panel (#178) —
+  // series resolution throws for frames without a value field, and the index
+  // leaves such frames out. Wide frames carry one bindable series per value
+  // field (#260).
+  for (const { frame, fields } of framesWithSeries(series, node.statusQuery)) {
     const failed = failedRefIds !== undefined && isFailedFrame(frame, failedRefIds);
-    // A transient empty or valueless frame (fresh exporter, scrape gap,
-    // regex matching nothing) must not take down the whole panel (#178) —
-    // series resolution throws for frames without a value field. Wide
-    // frames carry one bindable series per value field (#260).
     try {
       // The frame's time axis while scrubbing, found once for all its series
       // (#707).
       const time = scrubAt === null ? undefined : getTimeField(frame, memo);
-      for (const { name, field } of getValueSeries(frame, series)) {
-        if (name !== node.statusQuery) {
-          continue;
-        }
+      for (const field of fields) {
         if (failed) {
           // No reading, in this series' place: the first series of the name
           // is the binding, as for links and the query picker, so a later
@@ -1912,6 +1912,88 @@ export function getValueSeries(frame: DataFrame, allFrames: DataFrame[]): Array<
     throw new Error(`No value field found in frame "${frame.name}"`);
   }
   return numeric.map((field) => ({ name: getFieldDisplayName(field, frame, allFrames), field }));
+}
+
+// Each data snapshot's series by name (#722), built on first use and kept
+// with the series array. Grafana can reuse that array and change it in place
+// (see timeAxisMemo, #707): new values in the same fields, which the index
+// reads through its Field references, but also a frame appended or replaced,
+// or a field added to a frame (a streaming frame that gains a label set).
+// So the index also keeps what it was built from, each frame and each
+// frame's fields, and is built again when they differ. Comparing them costs
+// O(frames + fields); doing that for every node that asks would bring back
+// the nodes x series work, so it is checked once per task: a render reads
+// every node's status in one synchronous pass, and Grafana changes data in
+// a task of its own, never in the middle of one.
+interface SeriesIndex {
+  frames: DataFrame[];
+  fields: Field[][];
+  byName: Map<string, Array<{ frame: DataFrame; fields: Field[] }>>;
+  // Checked against the array in this task already.
+  checked: boolean;
+}
+const seriesIndexes = new WeakMap<DataFrame[], SeriesIndex>();
+
+const builtFrom = (index: SeriesIndex, series: DataFrame[]) =>
+  index.frames.length === series.length &&
+  series.every((frame, i) => {
+    const fields = index.fields[i];
+    return (
+      frame === index.frames[i] &&
+      frame.fields.length === fields.length &&
+      frame.fields.every((field, j) => field === fields[j])
+    );
+  });
+
+function buildSeriesIndex(series: DataFrame[]): SeriesIndex {
+  const byName: SeriesIndex['byName'] = new Map();
+  for (const frame of series) {
+    let found: Array<{ name: string; field: Field }>;
+    try {
+      found = getValueSeries(frame, series);
+    } catch (e) {
+      continue;
+    }
+    for (const { name: seriesName, field } of found) {
+      let frames = byName.get(seriesName);
+      if (!frames) {
+        frames = [];
+        byName.set(seriesName, frames);
+      }
+      const last = frames[frames.length - 1];
+      if (last?.frame === frame) {
+        last.fields.push(field);
+      } else {
+        frames.push({ frame, fields: [field] });
+      }
+    }
+  }
+  return { frames: [...series], fields: series.map((f) => [...f.fields]), byName, checked: false };
+}
+
+/**
+ * The frames of `series` that hold a value series named `name`, in frame
+ * order, each with its fields of that name in field order: what a loop over
+ * getValueSeries of every frame would find, without working out every
+ * display name again for each node that reads one (on a 1,000-node map with
+ * 5,000 series, five million display names per render). A frame
+ * getValueSeries can't read (no value field) holds no series.
+ */
+export function framesWithSeries(
+  series: DataFrame[],
+  name: string | undefined
+): Array<{ frame: DataFrame; fields: Field[] }> {
+  let index = seriesIndexes.get(series);
+  if (!index || (!index.checked && !builtFrom(index, series))) {
+    index = buildSeriesIndex(series);
+    seriesIndexes.set(series, index);
+  }
+  if (!index.checked) {
+    const checked = index;
+    checked.checked = true;
+    queueMicrotask(() => (checked.checked = false));
+  }
+  return (name !== undefined && index.byName.get(name)) || [];
 }
 
 // Units Grafana formats with SI prefixes even though they are logarithmic.
