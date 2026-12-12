@@ -1483,7 +1483,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // The zones' status roll-up (src/zones.ts) caches its answers per `links`
   // array, so it relies on this rebuild happening on every data, timeline
   // scrub, options and node change: keep those in linkInputs.
-  const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap, hasReading };
+  //
+  // Values only, no function made in a render (#722): linksBuiltFrom keeps
+  // these for the next render, and a function made in a render keeps that
+  // render's whole scope alive, linksBuiltFrom included, so each render held
+  // the one before and every data update stayed in memory (45 MB a refresh
+  // on a 500-node map). hasReading comes from the same memo as the value
+  // maps, so a new dataFrameMap stands for it.
+  const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap };
   const [linksBuiltFrom, setLinksBuiltFrom] = useState<typeof linkInputs | null>(null);
   if (
     !linksBuiltFrom ||
