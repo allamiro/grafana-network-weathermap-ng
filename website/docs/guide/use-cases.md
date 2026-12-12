@@ -314,7 +314,62 @@ The layout follows the PON application diagram in OptCore's [Passive Optical Net
 7. Optional: group the access scenarios in dashed boxes, drawn as an SVG background image in the map's own coordinates with **Move With Map** on, so the boxes stay under their nodes when you pan or zoom. Step by step: [Panel Options → Zones](panel-options.md#zones-dashed-boxes-that-group-nodes).
 8. Or let the panel draw those boxes, with status, as [zones](zones.md); the demo does. Make one zone per access scenario: **FTTO** (router, PBX, switch, SBU), **Base station access** (BTS, Node B, CBU), **FTTH** (PC, phone, home ONT, STB), **FTTB** (MxU, building) and **FTTC** (curb unit, two subscribers). In **Zones**, **Add Zone**, name it, and pick its nodes in **Nodes in this zone**; the box fits them and follows them when they move. Turn on **Status → Show Status** so a zone turns red, with a ✕ by its name, when one of its units or a link between two of its nodes is down.
 
+The Prometheus queries, each with its **Legend** so the link and node fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_pon_bps` | `{{link}} {{direction}}` | A/Z Side Query |
+| `wm_pon_link_status` | `LINK {{link}}` | Link Status Query |
+| `wm_pon_onu_status` | `STATUS {{onu}}` | Node Status → Query |
+| `wm_pon_rx_dbm` | `RX {{onu}}` | Node Tooltip: Rx power |
+
+To check a unit against its power budget rather than read its dBm, compute its **margin**: the receive power minus the receiver's sensitivity, `-28 dBm` for GPON class B+, so `Rx + 28`. Above `3 dB` the unit has room to spare; below `0 dB` it is out of budget. In Prometheus, `wm_pon_rx_dbm{onu=~"SBU|CBU|ONT-H|MXU"} + 28` with the legend `MARGIN {{onu}}`, for the units behind the splitter; the VIP ONT and the curb unit have point-to-point GE optics with a budget of their own. Bind it to a node tooltip metric (**Units** = `dB`), or color the unit's drop fiber by it with a [scale profile](panel-options.md#scale-profiles-mixed-traffic-and-optical-maps).
+
 **Demo:** *FTTx Demo — PON access network (animated)*. The traffic adds up the way a real PON does. Each branch carries its subscribers' traffic plus GEM framing overhead, and the OLT's PON port carries the sum of the branches. The voice trunks (PBX, BTS, Node B) go out over SDH, and the rest goes over the packet network. Every 9 minutes the home ONT's drop fiber is bent for 90 seconds: its receive power falls to about `-31.5 dBm`, below the class B+ sensitivity, so the ONT loses signal, turns red, and its links go **DOWN**. The FTTH zone turns red with a ✕ until the light comes back; the other zones stay grey.
+
+### PON on other data sources
+
+The demo has a copy on each of InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL and Graphite, titled with the data source first, such as *InfluxDB · FTTx Demo — PON access network (animated)*. Each copy reads every series of the `pon` scenario with one query, set out in [Data Sources → Optical demos](datasources.md#optical-demos-on-every-data-source), and names them as the Prometheus legends do, so the map's bindings are the same.
+
+??? example "The class B+ margin on each data source"
+
+    Each data source adds the constant its own way. Every query here was run against the demo stack and returns `MARGIN SBU`, `MARGIN CBU`, `MARGIN ONT-H` and `MARGIN MXU`, equal to the Prometheus query's.
+
+    **InfluxDB (Flux).** With the copies' *Rename by regex* transformation (`^value (.*)$` → `$1`):
+
+    ```flux
+    import "strings"
+
+    from(bucket: "wm")
+      |> range(start: v.timeRangeStart, stop: v.timeRangeStop)
+      |> filter(fn: (r) => r._measurement == "wm_optical" and r.scenario == "pon")
+      |> filter(fn: (r) => r.series =~ /^RX (SBU|CBU|ONT-H|MXU)$/)
+      |> drop(columns: ["scenario"])
+      |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)
+      |> map(fn: (r) => ({r with _value: r._value + 28.0, series: "MARGIN " + strings.trimPrefix(v: r.series, prefix: "RX ")}))
+    ```
+
+    **Elasticsearch.** Query `scenario:pon AND series.keyword:/RX (SBU|CBU|ONT-H|MXU)/`. Metrics: **Average** of `value` (hidden) and a **Bucket Script** `params.rx + 28` with the variable `rx` on it. Group by **Terms** on `series.keyword`, then **Date Histogram** on `@timestamp`. **Alias** `MARGIN {{term series.keyword}}` names the series `MARGIN RX SBU` and so on; a *Rename by regex* transformation, `^MARGIN RX (.*)$` → `MARGIN $1`, makes that `MARGIN SBU`.
+
+    **Zabbix.** Host `wm-pon`, item `/^RX (SBU|CBU|ONT-H|MXU)$/`, with the functions `offset(28)` (*Transform*) and `replaceAlias(/^RX (.*)$/, MARGIN $1)` (*Alias*).
+
+    **PostgreSQL.** In *Time series* format:
+
+    ```sql
+    SELECT "time", value + 28 AS value, 'MARGIN ' || substr(series, 4) AS metric
+    FROM wm_optical
+    WHERE $__timeFilter("time") AND scenario = 'pon'
+      AND series IN ('RX SBU', 'RX CBU', 'RX ONT-H', 'RX MXU')
+    ORDER BY 1
+    ```
+
+    **MySQL.** The same, with `CONCAT('MARGIN ', SUBSTRING(series, 4))` and backticks around `time`.
+
+    **Graphite.**
+
+    ```text
+    aliasSub(offset(seriesByTag('name=wm_optical', 'scenario=pon', 'series=~^RX__(SBU|CBU|ONT-H|MXU)$'), 28), '^.*series=RX__([^,]*),.*$', 'MARGIN \1')
+    ```
 
 ---
 
@@ -351,6 +406,64 @@ In production the span loss is usually a recording rule over the line system's o
 
 - ROADM-2 → ROADM-3 degrades in one fiber only, as a bend or a dirty connector would, compressed from weeks into 50 minutes. Its loss climbs from 17.5 to 28 dB, the receive power at ROADM-3 falls from about `-15` to `-25.5 dBm` (green, then orange, then red), OSNR drops to about 17.5 dB and BER rises past `1e-2`. Then the fiber is repaired and the span returns to normal.
 - At minute 20, ROADM-6 ↔ ROADM-1 is cut for 3 minutes. Both receivers read their `-40 dBm` floor and the span reads **DOWN** with ✕ badges, not `-40 dBm` and not **n/a**. Its loss, OSNR, BER and Q series stop, because without light there is nothing to measure, so the tooltip keeps the worst values from before the cut and the graph drops to the floor.
+
+### DWDM on other data sources
+
+The demo has a copy on each of InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL and Graphite, titled with the data source first, such as *InfluxDB · DWDM Demo — Transport ring (span loss, OSNR, LOS)*. Each copy reads every series of the `dwdm` scenario with one query, set out in [Data Sources → Optical demos](datasources.md#optical-demos-on-every-data-source). The exporter publishes span loss as a series of its own, so the copies forward it as it is.
+
+When your own data has only the two readings, each data source subtracts them its own way: span loss is the Tx at A minus the Rx at Z, for the same span and direction. Every query below was run against the demo stack, from its `TX <span> <direction>` and `RX <span> <direction>` series, and returns `LOSS <span> <direction>` equal to the exporter's span loss.
+
+??? example "Span loss on each data source"
+
+    **InfluxDB (Flux).** Split each name into the reading (`TX`, `RX`) and the rest, pivot the two readings into one row per time, and subtract. Add the copies' *Rename by regex* transformation (`^value (.*)$` → `$1`).
+
+    ```flux
+    import "strings"
+
+    from(bucket: "wm")
+      |> range(start: v.timeRangeStart, stop: v.timeRangeStop)
+      |> filter(fn: (r) => r._measurement == "wm_optical" and r.scenario == "dwdm")
+      |> filter(fn: (r) => strings.hasPrefix(v: r.series, prefix: "TX ") or strings.hasPrefix(v: r.series, prefix: "RX "))
+      |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)
+      |> map(fn: (r) => ({_time: r._time, _value: r._value, reading: strings.split(v: r.series, t: " ")[0],
+          key: strings.trimPrefix(v: strings.trimPrefix(v: r.series, prefix: "TX "), prefix: "RX ")}))
+      |> group(columns: ["key"])
+      |> pivot(rowKey: ["_time"], columnKey: ["reading"], valueColumn: "_value")
+      |> filter(fn: (r) => exists r.TX and exists r.RX)
+      |> map(fn: (r) => ({_time: r._time, _field: "value", _value: r.TX - r.RX, series: "LOSS " + r.key}))
+      |> group(columns: ["_field", "series"])
+    ```
+
+    InfluxQL has no joins, so it can't subtract two series, which is how the demo stores the readings. It works when both readings are fields of the same series, as a collector that writes one point per port with `tx` and `rx` fields stores them: `SELECT mean("tx") - mean("rx") FROM "dom" WHERE $timeFilter GROUP BY time($__interval), "port"`.
+
+    **Elasticsearch.** A **Bucket Script** subtracts two metrics of the same bucket, so both readings must be in the same document: one per span direction and poll, as Metricbeat or Logstash would write them per interface. The demo's bridge writes such documents too, `{"@timestamp": …, "scenario": "dwdm", "span": "roadm-2<->roadm-3", "direction": "a-z", "tx_dbm": 2.5, "rx_dbm": -24.2}`. Query `scenario:dwdm AND _exists_:tx_dbm`. Metrics: **Average** of `tx_dbm` and **Average** of `rx_dbm` (both hidden), and a **Bucket Script** `params.tx - params.rx` with the variables `tx` and `rx` on them. Group by **Terms** on `span.keyword`, **Terms** on `direction.keyword`, then **Date Histogram** on `@timestamp`. **Alias** `LOSS {{term span.keyword}} {{term direction.keyword}}`.
+
+    **Zabbix.** A **calculated item** on the host, which the Zabbix server evaluates on its own schedule; Grafana reads it like any other item. The Grafana Zabbix data source has no function that subtracts one item from another. The formula refers to the two items by key, for example, for `LOSS roadm-2<->roadm-3 a-z`:
+
+    ```text
+    last(//wm.metric[107])-last(//wm.metric[089])
+    ```
+
+    `wm.metric[107]` is `TX roadm-2<->roadm-3 a-z` and `wm.metric[089]` its `RX`. The demo's keys are opaque, so look them up in the host's item list.
+
+    **PostgreSQL.** A self-join on the time and the rest of the name, in *Time series* format. The bridge writes both readings of a cycle with the same timestamp; with a collector that stamps each reading separately, join on a time bucket (`$__timeGroup`) instead.
+
+    ```sql
+    SELECT tx."time", tx.value - rx.value AS value, 'LOSS ' || substr(tx.series, 4) AS metric
+    FROM wm_optical tx
+    JOIN wm_optical rx ON rx."time" = tx."time" AND rx.scenario = tx.scenario
+      AND rx.series = 'RX ' || substr(tx.series, 4)
+    WHERE $__timeFilter(tx."time") AND tx.scenario = 'dwdm' AND tx.series LIKE 'TX %'
+    ORDER BY 1
+    ```
+
+    **MySQL.** The same, with `CONCAT('LOSS ', SUBSTRING(tx.series, 4))` and `CONCAT('RX ', SUBSTRING(tx.series, 4))`, and backticks around `time`.
+
+    **Graphite.** Rename each reading to `<span>.<direction>`, negate the Rx, and add each pair with `groupByNodes`, which pairs the two series by name. A second `groupByNodes` counts the readings in each point, `2` where both are in: `removeBelowValue(…, 2)` and `offset(…, -1)` make that `1`, and empty where it is less, and the sum is divided by it (`divideSeriesLists`). So a point is empty unless both readings are in it, also when the Rx series is missing altogether, during a loss of signal, which would otherwise read as the bare Tx power. An xFilesFactor of `1` only catches a reading missing at a point of a series that exists. (`diffSeries` subtracts too, but only one named pair per target.)
+
+    ```text
+    aliasSub(divideSeriesLists(groupByNodes(group(aliasSub(seriesByTag('name=wm_optical', 'scenario=dwdm', 'series=~^TX__'), '^.*series=TX__(.*)__(.*)$', '\1.\2'), aliasSub(scale(seriesByTag('name=wm_optical', 'scenario=dwdm', 'series=~^RX__'), -1), '^.*series=RX__([^,]*)__([^,]*),.*$', '\1.\2')), 'sum', 0, 1), offset(removeBelowValue(groupByNodes(group(aliasSub(seriesByTag('name=wm_optical', 'scenario=dwdm', 'series=~^TX__'), '^.*series=TX__(.*)__(.*)$', '\1.\2'), aliasSub(scale(seriesByTag('name=wm_optical', 'scenario=dwdm', 'series=~^RX__'), -1), '^.*series=RX__([^,]*)__([^,]*),.*$', '\1.\2')), 'count', 0, 1), 2), -1)), '^divideSeries\(([^.]*)\.([^,]*),.*$', 'LOSS \1 \2')
+    ```
 
 ---
 
@@ -389,6 +502,109 @@ Each threshold series carries the same labels as the reading it belongs to, so t
 - A contaminated connector at BLDG-B adds up to 8.2 dB of loss over 45 minutes. The ER receiver there falls from about `-9.3` to `-17.5 dBm`, its margin from `6.5` to about `-1.7 dB` (green, orange, then red), but it stays above its `-19.8 dBm` alarm threshold, so the link stays up. Then the connector is cleaned.
 - At minute 40, the CORE-2 to LEAF-3 fiber is pulled during patch-panel work for 2 minutes. Both receivers read their `-40 dBm` floor, below the `-15.1 dBm` alarm threshold, and the link reads **DOWN**.
 - A fan fails in LEAF-2's rack. Its optics warm from about 38 to 72 °C over 40 minutes, past the usual 70 °C warning. Their laser bias climbs from about 7 to 10.5 mA to hold the output power, and the transmit power still sags about 0.7 dB. Hover a LEAF-2 uplink to see it. Then the fan is replaced and they cool down.
+
+### SFP DOM on other data sources
+
+The demo has a copy on each of InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL and Graphite, titled with the data source first, such as *InfluxDB · SFP DOM Demo — DC and campus optics (Rx margin, DOM alarms, LOS)*. Each copy reads the transceivers' readings and thresholds (`RX`, `TX`, `BIAS`, `TEMP`, `WARN` and `ALARM` series of the `sfp` scenario) with one query, set out in [Data Sources → Optical demos](datasources.md#optical-demos-on-every-data-source). The margin and the out-of-DOM status are not exporter series: as the Prometheus dashboard computes them in PromQL, each copy computes them in its own query language, with the queries below. They return `MARGIN <link> <device>` and `DOM <link>`, the names the map binds, and read the same as Prometheus, `0` during the pulled fiber included.
+
+??? example "Margin and out-of-DOM status on each data source"
+
+    **InfluxDB (Flux).** Pivot each transceiver's Rx and threshold into one row per time, then subtract (margin) or compare (status). The status takes the lower of each link's two ends at each time, grouping by the time as well and taking `min()`. Both need the copies' *Rename by regex* transformation (`^value (.*)$` → `$1`).
+
+    ```flux
+    import "strings"
+
+    from(bucket: "wm")
+      |> range(start: v.timeRangeStart, stop: v.timeRangeStop)
+      |> filter(fn: (r) => r._measurement == "wm_optical" and r.scenario == "sfp")
+      |> filter(fn: (r) => strings.hasPrefix(v: r.series, prefix: "RX ") or strings.hasPrefix(v: r.series, prefix: "WARN "))
+      |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)
+      |> map(fn: (r) => ({_time: r._time, _value: r._value, reading: strings.split(v: r.series, t: " ")[0],
+          transceiver: strings.trimPrefix(v: strings.trimPrefix(v: r.series, prefix: "RX "), prefix: "WARN ")}))
+      |> group(columns: ["transceiver"])
+      |> pivot(rowKey: ["_time"], columnKey: ["reading"], valueColumn: "_value")
+      |> filter(fn: (r) => exists r.RX and exists r.WARN)
+      |> map(fn: (r) => ({_time: r._time, _field: "value", _value: r.RX - r.WARN, series: "MARGIN " + r.transceiver}))
+      |> group(columns: ["_field", "series"])
+    ```
+
+    ```flux
+    import "strings"
+
+    from(bucket: "wm")
+      |> range(start: v.timeRangeStart, stop: v.timeRangeStop)
+      |> filter(fn: (r) => r._measurement == "wm_optical" and r.scenario == "sfp")
+      |> filter(fn: (r) => strings.hasPrefix(v: r.series, prefix: "RX ") or strings.hasPrefix(v: r.series, prefix: "ALARM "))
+      |> aggregateWindow(every: v.windowPeriod, fn: min, createEmpty: false)
+      |> map(fn: (r) => ({_time: r._time, _value: r._value, reading: strings.split(v: r.series, t: " ")[0],
+          transceiver: strings.trimPrefix(v: strings.trimPrefix(v: r.series, prefix: "RX "), prefix: "ALARM ")}))
+      |> group(columns: ["transceiver"])
+      |> pivot(rowKey: ["_time"], columnKey: ["reading"], valueColumn: "_value")
+      |> filter(fn: (r) => exists r.RX and exists r.ALARM)
+      |> map(fn: (r) => ({_time: r._time, _field: "value", _value: if r.RX > r.ALARM then 1.0 else 0.0, series: "DOM " + strings.split(v: r.transceiver, t: " ")[0]}))
+      |> group(columns: ["_field", "series", "_time"])
+      |> min()
+      |> group(columns: ["_field", "series"])
+      |> sort(columns: ["_time"])
+    ```
+
+    **Elasticsearch.** A bucket script works within one bucket, so both readings must be in the same document: one per transceiver and poll, as Metricbeat or Logstash would write them. The demo's bridge writes such documents to `wm-optical` too, `{"@timestamp": …, "scenario": "sfp", "link": "core-2<->leaf-3", "device": "LEAF-3", "rx_dbm": -4.2, "rx_low_warn_dbm": -11.1, "rx_low_alarm_dbm": -15.1, …}`. Both queries are `scenario:sfp AND _exists_:rx_dbm`.
+
+    - Margin: **Average** of `rx_dbm` and **Average** of `rx_low_warn_dbm` (both hidden), and a **Bucket Script** `params.rx - params.warn` with the variables `rx` and `warn` on them. Group by **Terms** on `link.keyword`, **Terms** on `device.keyword`, then **Date Histogram** on `@timestamp`. **Alias** `MARGIN {{term link.keyword}} {{term device.keyword}}`.
+    - Status: **Min** of `rx_dbm` with the **Script** `doc['rx_dbm'].value - doc['rx_low_alarm_dbm'].value` (hidden), the lowest Rx-over-alarm of either end, and a **Bucket Script** `params.over > 0 ? 1 : 0` with the variable `over` on it. Group by **Terms** on `link.keyword`, then **Date Histogram** on `@timestamp`. **Alias** `DOM {{term link.keyword}}`.
+
+    **Zabbix.** **Calculated items** on the host, which the Zabbix server evaluates every 5 s from the trapper items; the copy's every-item query (`/.*/` on host `wm-sfp`) reads them with the rest. The demo's bridge creates them. For CORE-2 to LEAF-3:
+
+    | Item | Formula |
+    |---|---|
+    | `MARGIN core-2<->leaf-3 LEAF-3` | `last(//wm.metric[053])-last(//wm.metric[107])` |
+    | `DOM core-2<->leaf-3` | `min(last(//wm.metric[052])>last(//wm.metric[016]),last(//wm.metric[053])>last(//wm.metric[017]))` |
+
+    `wm.metric[053]` is `RX core-2<->leaf-3 LEAF-3`, `[107]` its `WARN`, `[052]` and `[016]` CORE-2's `RX` and `ALARM`, `[017]` LEAF-3's `ALARM`. A comparison in a Zabbix formula returns `1` or `0`, as `> bool` does in PromQL.
+
+    **PostgreSQL.** Self-joins of each `RX` row with its threshold's row of the same time, in *Time series* format. The status takes the lower of the two ends with `min()` grouped by link.
+
+    ```sql
+    SELECT rx."time", rx.value - warn.value AS value, 'MARGIN ' || substr(rx.series, 4) AS metric
+    FROM wm_optical rx
+    JOIN wm_optical warn ON warn."time" = rx."time" AND warn.scenario = rx.scenario
+      AND warn.series = 'WARN ' || substr(rx.series, 4)
+    WHERE $__timeFilter(rx."time") AND rx.scenario = 'sfp' AND rx.series LIKE 'RX %'
+    ORDER BY 1
+    ```
+
+    ```sql
+    SELECT rx."time", min(CASE WHEN rx.value > alarm.value THEN 1 ELSE 0 END) AS value,
+      'DOM ' || split_part(rx.series, ' ', 2) AS metric
+    FROM wm_optical rx
+    JOIN wm_optical alarm ON alarm."time" = rx."time" AND alarm.scenario = rx.scenario
+      AND alarm.series = 'ALARM ' || substr(rx.series, 4)
+    WHERE $__timeFilter(rx."time") AND rx.scenario = 'sfp' AND rx.series LIKE 'RX %'
+    GROUP BY 1, 3
+    ORDER BY 1
+    ```
+
+    With a wide table, one row per transceiver and poll with `rx_dbm`, `rx_low_warn_dbm` and `rx_low_alarm_dbm` columns, no join is needed: `rx_dbm - rx_low_warn_dbm` and `CASE WHEN rx_dbm > rx_low_alarm_dbm THEN 1 ELSE 0 END`.
+
+    **MySQL.** The same, with `CONCAT()` in place of `||`, `SUBSTRING(rx.series, 4)` in place of `substr`, `SUBSTRING_INDEX(SUBSTRING_INDEX(rx.series, ' ', 2), ' ', -1)` in place of `split_part`, and backticks around `time`.
+
+    **Graphite.** The margin renames each Rx and each negated low warning to `<link>.<device>` and adds each pair with `groupByNodes`. As for span loss (use case 16), a second `groupByNodes` counts the readings in each point, and dividing by `1` where both are in and by an empty point elsewhere leaves a point empty unless both readings are in it, also when one of the two series is missing altogether.
+
+    ```text
+    aliasSub(divideSeriesLists(groupByNodes(group(aliasSub(seriesByTag('name=wm_optical', 'scenario=sfp', 'series=~^RX__'), '^.*series=RX__(.*)__(.*)$', '\1.\2'), aliasSub(scale(seriesByTag('name=wm_optical', 'scenario=sfp', 'series=~^WARN__'), -1), '^.*series=WARN__([^,]*)__([^,]*),.*$', '\1.\2')), 'sum', 0, 1), offset(removeBelowValue(groupByNodes(group(aliasSub(seriesByTag('name=wm_optical', 'scenario=sfp', 'series=~^RX__'), '^.*series=RX__(.*)__(.*)$', '\1.\2'), aliasSub(scale(seriesByTag('name=wm_optical', 'scenario=sfp', 'series=~^WARN__'), -1), '^.*series=WARN__([^,]*)__([^,]*),.*$', '\1.\2')), 'count', 0, 1), 2), -1)), '^divideSeries\(([^.]*)\.([^,]*),.*$', 'MARGIN \1 \2')
+    ```
+
+    The status takes two queries. Query C, hidden, is each link's lowest Rx minus the low alarm: the same pairing with `ALARM`, then `groupByNode(…, 0, 'min')` over the two ends, with an xFilesFactor of `1` so that a link with one end's reading missing has none.
+
+    ```text
+    groupByNode(setXFilesFactor(aliasSub(divideSeriesLists(groupByNodes(group(aliasSub(seriesByTag('name=wm_optical', 'scenario=sfp', 'series=~^RX__'), '^.*series=RX__(.*)__(.*)$', '\1.\2'), aliasSub(scale(seriesByTag('name=wm_optical', 'scenario=sfp', 'series=~^ALARM__'), -1), '^.*series=ALARM__([^,]*)__([^,]*),.*$', '\1.\2')), 'sum', 0, 1), offset(removeBelowValue(groupByNodes(group(aliasSub(seriesByTag('name=wm_optical', 'scenario=sfp', 'series=~^RX__'), '^.*series=RX__(.*)__(.*)$', '\1.\2'), aliasSub(scale(seriesByTag('name=wm_optical', 'scenario=sfp', 'series=~^ALARM__'), -1), '^.*series=ALARM__([^,]*)__([^,]*),.*$', '\1.\2')), 'count', 0, 1), 2), -1)), '^divideSeries\(([^.]*)\.([^,]*),.*$', '\1.\2'), 1), 0, 'min')
+    ```
+
+    Query D turns it into `1` or `0`, referring to C as `#C`. `isNonNull(removeAboveValue(#C, 0))` is `1` at or below 0 (alarm) and `0` above it, so `offset(scale(…, -1), 1)` turns it round. `isNonNull` also reads an empty point as `0`, so dividing by `isNonNull(#C)` empties those points again (Graphite divides by zero as empty), and a link with no reading has no status rather than an up one.
+
+    ```text
+    aliasSub(divideSeriesLists(offset(scale(isNonNull(removeAboveValue(#C, 0)), -1), 1), isNonNull(#C)), '^.*isNonNull\(([^)]*)\)\)$', 'DOM \1')
+    ```
 
 ---
 
@@ -434,6 +650,37 @@ Many radio MIBs report the modulation as an enumeration (`qpsk(1)`, `qam16(2)`, 
 - Minutes 10 to 20: the E-band hop SITE-C ↔ SITE-D fades by up to 42 dB. ATPC makes up the first 5 dB, then the modulation steps down from 1024QAM to QPSK, and for about 2 minutes at the peak the hop loses frame sync and reads **DOWN**.
 - Minutes 12 to 22: HUB ↔ SITE-C fades by up to 7 dB. ATPC makes it all up: the RSL stays put and only the far-end transmit power in the tooltip shows the rain.
 - Minutes 16 to 26: TOWER-1 ↔ SITE-B fades by up to 28 dB. After 8 dB of ATPC the RSL falls about 20 dB to `-62 dBm` (orange) and the modulation steps down from 4096QAM to 256QAM.
+
+### Wireless backhaul on other data sources
+
+The demo has a copy on each of InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL and Graphite, titled with the data source first, such as *InfluxDB · Wireless Demo — Microwave backhaul (RSL, SNR, rain fade)*. Every value it shows is a reading the radios report, so nothing has to be computed: each copy reads every series of the `wireless` scenario with one query and names them as the Prometheus legends do (`RSL`, `SYNC`, `SNR`, `MOD`, `CAP` and `TX`).
+
+??? example "The copy's query on each data source"
+
+    | Data source | Query |
+    |---|---|
+    | InfluxDB (Flux) | The query below, with the *Rename by regex* transformation (`^value (.*)$` → `$1`) |
+    | Elasticsearch | Data source *Elasticsearch (optical)*, query `scenario:wireless`; **Average** of `value`, **Terms** on `series.keyword` (size 300), **Date Histogram** on `@timestamp` |
+    | Zabbix | Group `WM`, host `wm-wireless`, item `/.*/`, data alignment off |
+    | PostgreSQL / MySQL | The query below, in *Time series* format (MySQL quotes `time` with backticks) |
+    | Graphite | `aliasSub(aliasByTags(seriesByTag('name=wm_optical', 'scenario=wireless'), 'series'), '__', ' ')` |
+
+    ```flux
+    from(bucket: "wm")
+      |> range(start: v.timeRangeStart, stop: v.timeRangeStop)
+      |> filter(fn: (r) => r._measurement == "wm_optical" and r.scenario == "wireless")
+      |> drop(columns: ["scenario"])
+      |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)
+    ```
+
+    ```sql
+    SELECT "time", value, series AS metric
+    FROM wm_optical
+    WHERE $__timeFilter("time") AND scenario = 'wireless'
+    ORDER BY "time"
+    ```
+
+    While a hop has no frame sync, its radios report no SNR and no modulation, so those series have a gap on every data source, as they do in Prometheus. The tooltip shows the worst value from the rest of the window, and the hop reads **DOWN** from its `SYNC` series. The RSL keeps reading through the fade, so the link's value label never reads **n/a**.
 
 ---
 

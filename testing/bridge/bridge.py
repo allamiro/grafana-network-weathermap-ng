@@ -24,8 +24,11 @@ their scenario, so the WAN dashboards' "every series" queries read exactly
 what they did before:
   - InfluxDB      measurement "wm_optical", tags "scenario" and "series"
   - Elasticsearch index wm-optical (@timestamp, scenario, series, value)
-  - Zabbix        one host per scenario: wm-pon, wm-dwdm, wm-leafspine, wm-sdwan,
-                  wm-mpls, wm-ix, wm-cloud
+                  and one document per SFP transceiver or DWDM span direction and
+                  poll, holding its readings as fields (DOC_FIELDS)
+  - Zabbix        one host per scenario: wm-pon, wm-dwdm, wm-sfp, wm-wireless,
+                  wm-leafspine, wm-sdwan, wm-mpls, wm-ix, wm-cloud
+                  (wm-sfp also has calculated items, ZBX_CALCULATED)
   - PostgreSQL / MySQL table wm_optical (time, scenario, series, value)
   - Graphite      wm_optical;scenario=<scenario>;series=<name>
   - Loki          stream {job="wm-bridge", scenario="<scenario>"}
@@ -94,6 +97,24 @@ OPTICAL = {
     "wm_dwdm_prefec_ber": ("dwdm", lambda l: f"BER {l.get('span','')} {l.get('direction','')}"),
     "wm_dwdm_q_db": ("dwdm", lambda l: f"Q {l.get('span','')} {l.get('direction','')}"),
     "wm_dwdm_span_status": ("dwdm", lambda l: f"LOS {l.get('span','')}"),
+    # SFP DOM demo: each transceiver's readings and its own DOM thresholds.
+    # The receive margin (RX - WARN) and the out-of-DOM status (RX against
+    # ALARM) are computed by each data source's own query, as the Prometheus
+    # dashboard computes them in PromQL; on Zabbix, by calculated items (see
+    # ZBX_CALCULATED).
+    "wm_sfp_rx_dbm": ("sfp", lambda l: f"RX {l.get('link','')} {l.get('device','')}"),
+    "wm_sfp_tx_dbm": ("sfp", lambda l: f"TX {l.get('link','')} {l.get('device','')}"),
+    "wm_sfp_bias_ma": ("sfp", lambda l: f"BIAS {l.get('link','')} {l.get('device','')}"),
+    "wm_sfp_temp_c": ("sfp", lambda l: f"TEMP {l.get('link','')} {l.get('device','')}"),
+    "wm_sfp_rx_low_warn_dbm": ("sfp", lambda l: f"WARN {l.get('link','')} {l.get('device','')}"),
+    "wm_sfp_rx_low_alarm_dbm": ("sfp", lambda l: f"ALARM {l.get('link','')} {l.get('device','')}"),
+    # Wireless backhaul demo.
+    "wm_mw_rsl_dbm": ("wireless", lambda l: f"RSL {l.get('link','')} {l.get('device','')}"),
+    "wm_mw_link_status": ("wireless", lambda l: f"SYNC {l.get('link','')}"),
+    "wm_mw_snr_db": ("wireless", lambda l: f"SNR {l.get('link','')} {l.get('device','')}"),
+    "wm_mw_modulation_qam": ("wireless", lambda l: f"MOD {l.get('link','')} {l.get('device','')}"),
+    "wm_mw_capacity_mbps": ("wireless", lambda l: f"CAP {l.get('link','')} {l.get('device','')}"),
+    "wm_mw_tx_dbm": ("wireless", lambda l: f"TX {l.get('link','')} {l.get('device','')}"),
     # The leaf-spine fabric (#557) shares the scenario sinks.
     "wm_ls_link_bps": ("leafspine", lambda l: f"{l.get('link','')} {l.get('direction','')}"),
     "wm_ls_link_status": ("leafspine", lambda l: f"LINK {l.get('link','')}"),
@@ -142,6 +163,29 @@ OPTICAL = {
 OPTICAL_MEASUREMENT = "wm_optical"  # InfluxDB measurement, SQL table, Graphite name
 OPTICAL_INDEX = "wm-optical"  # Elasticsearch index
 
+# Elasticsearch also gets the readings that derived values are computed from
+# as one document per transceiver (SFP) or span direction (DWDM) and poll, the
+# way a collector such as Metricbeat or Logstash indexes them: for example
+# {"scenario": "sfp", "link": ..., "device": ..., "rx_dbm": ..., ...}. A
+# bucket script subtracts two metrics of the same bucket, so both readings
+# must be in the same document: the SFP copy's margin and out-of-DOM status
+# are bucket scripts over these, and use case 16's span loss recipe reads the
+# DWDM ones. They have no "series" field, so the copies' every-series queries
+# skip them. Metric family -> (scenario, the labels that name a document,
+# field).
+_SFP_DOC = ("sfp", ("link", "device"))
+_DWDM_DOC = ("dwdm", ("span", "direction"))
+DOC_FIELDS = {
+    "wm_sfp_rx_dbm": (*_SFP_DOC, "rx_dbm"),
+    "wm_sfp_tx_dbm": (*_SFP_DOC, "tx_dbm"),
+    "wm_sfp_bias_ma": (*_SFP_DOC, "bias_ma"),
+    "wm_sfp_temp_c": (*_SFP_DOC, "temp_c"),
+    "wm_sfp_rx_low_warn_dbm": (*_SFP_DOC, "rx_low_warn_dbm"),
+    "wm_sfp_rx_low_alarm_dbm": (*_SFP_DOC, "rx_low_alarm_dbm"),
+    "wm_dwdm_tx_dbm": (*_DWDM_DOC, "tx_dbm"),
+    "wm_dwdm_rx_dbm": (*_DWDM_DOC, "rx_dbm"),
+}
+
 
 def esc_tag(v: str) -> str:
     return v.replace("\\", "\\\\").replace(",", "\\,").replace(" ", "\\ ").replace("=", "\\=")
@@ -154,11 +198,13 @@ def post(url: str, data: bytes, headers: dict) -> int:
 
 
 def scrape():
-    """Return (WAN samples [(series, value)], optical samples [(scenario, series, value)])."""
+    """Return (WAN samples [(series, value)], optical samples [(scenario, series, value)],
+    Elasticsearch documents [{"scenario", <labels>, <fields>}] (DOC_FIELDS))."""
     with urllib.request.urlopen(EXPORTER, timeout=10) as r:
         text = r.read().decode()
     out = []
     optical = []
+    docs = {}
     for line in text.splitlines():
         if line.startswith("#"):
             continue
@@ -173,7 +219,12 @@ def scrape():
             scenario, formula = OPTICAL[name]
             labels = dict(LABEL.findall(labelstr))
             optical.append((scenario, formula(labels), float(value)))
-    return out, optical
+            if name in DOC_FIELDS:
+                doc_scenario, names, field = DOC_FIELDS[name]
+                key = (doc_scenario, *(labels.get(n, "") for n in names))
+                doc = docs.setdefault(key, {"scenario": doc_scenario, **{n: labels.get(n, "") for n in names}})
+                doc[field] = float(value)
+    return out, optical, list(docs.values())
 
 
 
@@ -253,10 +304,92 @@ def zbx_send(keys, samples, host=ZABBIX_HOST):
         raise RuntimeError(f"zabbix sender: {resp}")
 
 
+def sfp_calculated(names):
+    """The SFP host's calculated items: name -> formula over series names, each
+    written {series} and replaced by last(//<its item key>) when created.
+    MARGIN <link> <device> is the receive margin over the DOM low warning;
+    DOM <link> is 1 while both ends receive more than their DOM low alarm,
+    0 once either does not, as the Prometheus dashboard's
+    min by (link) (wm_sfp_rx_dbm > bool wm_sfp_rx_low_alarm_dbm)."""
+    out = {}
+    ends = {}
+    for n in sorted(names):
+        if not n.startswith("RX "):
+            continue
+        rest = n[3:]
+        if f"WARN {rest}" in names:
+            out[f"MARGIN {rest}"] = f"{{RX {rest}}}-{{WARN {rest}}}"
+        if f"ALARM {rest}" in names:
+            ends.setdefault(rest.split(" ")[0], []).append(f"{{RX {rest}}}>{{ALARM {rest}}}")
+    for link, terms in ends.items():
+        out[f"DOM {link}"] = terms[0] if len(terms) == 1 else f"min({','.join(terms)})"
+    return out
+
+
+# Calculated items per optical host: what Zabbix computes itself from the
+# trapper items, as a Zabbix user would (#468).
+ZBX_CALCULATED = {"wm-sfp": sfp_calculated}
+
+
+def zbx_seed_calculated(host, keys, formulas):
+    """Idempotently create the host's calculated items (type 15) from
+    {name: formula over {series}}, given the trapper items' series->key map."""
+    token = zbx_api("user.login", {"username": "Admin", "password": "zabbix"})
+    hid = zbx_api("host.get", {"filter": {"host": [host]}}, token)[0]["hostid"]
+    existing = {
+        i["name"]: i["key_"]
+        for i in zbx_api("item.get", {"hostids": hid, "output": ["name", "key_"]}, token)
+    }
+    used = set(existing.values())
+    to_create = []
+    for n, (name, formula) in enumerate(sorted(formulas.items())):
+        if name in existing:
+            continue
+        # As in zbx_seed: an item that appears later must not take a key in use.
+        while f"wm.calc[{n:03d}]" in used:
+            n += 1000
+        key = f"wm.calc[{n:03d}]"
+        used.add(key)
+        params = re.sub(r"\{([^}]*)\}", lambda m: f"last(//{keys[m.group(1)]})", formula)
+        to_create.append({
+            "name": name, "key_": key, "hostid": hid,
+            "type": 15, "value_type": 0, "delay": "5s", "params": params,
+        })
+    if to_create:
+        zbx_api("item.create", to_create, token)
+        print(f"zabbix: created {len(to_create)} calculated items on {host}", flush=True)
+
+
 ZBX_KEYS = None  # populated once the API is reachable
-# The optical scenarios' hosts (wm-pon, wm-dwdm), seeded again whenever a
+# The scenarios' hosts (wm-pon, wm-dwdm, wm-sfp, ...), seeded again whenever a
 # series shows up that has no item yet.
 ZBX_OPTICAL_KEYS = {}
+# Host -> the names of its calculated items known to exist. Kept apart from
+# the trapper keys so that a failed item.create is retried the next cycle.
+ZBX_CALCULATED_DONE = {}
+
+
+def zbx_optical_write(host, host_samples):
+    """Seed the host's trapper items (and calculated items, if it has any) as
+    needed, then send its samples. A failure to create the calculated items
+    does not hold up the samples: they are sent, and the creation retried the
+    next cycle."""
+    keys = ZBX_OPTICAL_KEYS.get(host)
+    if keys is None or any(name not in keys for name, _ in host_samples):
+        seeded = zbx_seed([name for name, _ in host_samples], host)
+        keys = ZBX_OPTICAL_KEYS[host] = {**(keys or {}), **seeded}
+    calc_error = None
+    if host in ZBX_CALCULATED:
+        formulas = ZBX_CALCULATED[host](set(keys))
+        if not set(formulas) <= ZBX_CALCULATED_DONE.get(host, set()):
+            try:
+                zbx_seed_calculated(host, keys, formulas)
+                ZBX_CALCULATED_DONE[host] = set(formulas)
+            except Exception as e:
+                calc_error = e
+    zbx_send(keys, host_samples, host)
+    if calc_error is not None:
+        raise RuntimeError(f"calculated items on {host}: {calc_error}")
 
 
 # ---------------------------------------------------------------------------
@@ -544,13 +677,38 @@ def start_api():
     print(f"bridge: Infinity API on :{API_PORT}", flush=True)
 
 
+def zbx_write(samples, optical, ok):
+    """One error boundary per Zabbix host: a failure on one host must not
+    skip the sends to the others."""
+    global ZBX_KEYS
+    failed = False
+    try:
+        if ZBX_KEYS is None:
+            ZBX_KEYS = zbx_seed([name for name, _ in samples])
+        zbx_send(ZBX_KEYS, samples)
+    except Exception as e:
+        failed = True
+        print(f"zabbix write error on {ZABBIX_HOST} (will retry): {e}", flush=True)
+    by_host = {}
+    for sc, s, v in optical:
+        by_host.setdefault(f"wm-{sc}", []).append((s, v))
+    for host, host_samples in by_host.items():
+        try:
+            zbx_optical_write(host, host_samples)
+        except Exception as e:
+            failed = True
+            print(f"zabbix write error on {host} (will retry): {e}", flush=True)
+    if not failed:
+        ok.append("zabbix")
+
+
 def main():
     print(f"bridge: {EXPORTER} -> {INFLUX} + {ES} + zabbix + postgres + mysql + graphite"
           f" + {LOKI} + {INFLUX3} every {INTERVAL}s", flush=True)
     start_api()
     while True:
         try:
-            samples, optical = scrape()
+            samples, optical, docs = scrape()
         except Exception as e:  # exporter not up yet — nothing to forward
             print(f"scrape error (will retry): {e}", flush=True)
             time.sleep(INTERVAL)
@@ -588,29 +746,17 @@ def main():
                 json.dumps({"index": {"_index": OPTICAL_INDEX}}) + "\n"
                 + json.dumps({"@timestamp": now_iso, "scenario": sc, "series": s, "value": v}) + "\n"
                 for sc, s, v in optical
+            ) + "".join(
+                json.dumps({"index": {"_index": OPTICAL_INDEX}}) + "\n"
+                + json.dumps({"@timestamp": now_iso, **doc}) + "\n"
+                for doc in docs
             )
             post(f"{ES}/_bulk", bulk.encode(), {"Content-Type": "application/x-ndjson"})
             ok.append("es")
         except Exception as e:
             print(f"elasticsearch write error (will retry): {e}", flush=True)
 
-        global ZBX_KEYS
-        try:
-            if ZBX_KEYS is None:
-                ZBX_KEYS = zbx_seed([name for name, _ in samples])
-            zbx_send(ZBX_KEYS, samples)
-            by_host = {}
-            for sc, s, v in optical:
-                by_host.setdefault(f"wm-{sc}", []).append((s, v))
-            for host, host_samples in by_host.items():
-                keys = ZBX_OPTICAL_KEYS.get(host)
-                if keys is None or any(name not in keys for name, _ in host_samples):
-                    seeded = zbx_seed([name for name, _ in host_samples], host)
-                    keys = ZBX_OPTICAL_KEYS[host] = {**(keys or {}), **seeded}
-                zbx_send(keys, host_samples, host)
-            ok.append("zabbix")
-        except Exception as e:
-            print(f"zabbix write error (will retry): {e}", flush=True)
+        zbx_write(samples, optical, ok)
 
         sql_now = datetime.datetime.now(datetime.timezone.utc)
         try:

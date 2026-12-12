@@ -123,15 +123,17 @@ The same *WAN Demo — Utilization* map, once per data source. The bridge writes
 
 They are generated from the Prometheus dashboard by `scripts/generate-datasource-dashboards.py` (run it from `testing/`).
 
-The optical demos have the same six copies: **FTTx Demo — PON access network (animated)**, **Optical Demo — Receive power levels (dBm)** and **DWDM Demo — Transport ring (span loss, OSNR, LOS)**, and so do the animated **Leaf-spine Demo — DC fabric, ECMP and LACP**, **SD-WAN Demo — Hub and branches over MPLS, internet and LTE**, **MPLS Demo — Core with RSVP-TE LSPs, fast reroute and a PE outage**, **IX Demo — Peering edge with route servers, PNIs and transit** and **Cloud Demo — Hybrid cloud, Direct Connect, VPN and VPCs** (their static twins read the same series), each titled with the data source first (`InfluxDB · `, `Elasticsearch · `, `Zabbix · `, `PostgreSQL · `, `MySQL · ` or `Graphite · `) and tagged with it. The bridge writes their series to a sink of their own in each backend, tagged with the scenario (`pon`, `dwdm`, `leafspine`, `sdwan`, `mpls`, `ix` or `cloud`), so the WAN copies' queries above read exactly what they did before:
+The optical demos have the same six copies: **FTTx Demo — PON access network (animated)**, **Optical Demo — Receive power levels (dBm)**, **DWDM Demo — Transport ring (span loss, OSNR, LOS)**, **SFP DOM Demo — DC and campus optics (Rx margin, DOM alarms, LOS)** and **Wireless Demo — Microwave backhaul (RSL, SNR, rain fade)**, and so do the animated **Leaf-spine Demo — DC fabric, ECMP and LACP**, **SD-WAN Demo — Hub and branches over MPLS, internet and LTE**, **MPLS Demo — Core with RSVP-TE LSPs, fast reroute and a PE outage**, **IX Demo — Peering edge with route servers, PNIs and transit** and **Cloud Demo — Hybrid cloud, Direct Connect, VPN and VPCs** (their static twins read the same series), each titled with the data source first (`InfluxDB · `, `Elasticsearch · `, `Zabbix · `, `PostgreSQL · `, `MySQL · ` or `Graphite · `) and tagged with it. The bridge writes their series to a sink of their own in each backend, tagged with the scenario (`pon`, `dwdm`, `sfp`, `wireless`, `leafspine`, `sdwan`, `mpls`, `ix` or `cloud`), so the WAN copies' queries above read exactly what they did before:
 
 | Data source | Where the optical series are | Query |
 |---|---|---|
 | InfluxDB 2 (Flux) | Measurement `wm_optical`, tags `scenario` and `series` | Filter on both, `drop(columns: ["scenario"])`, plus the *Rename by regex* transformation |
 | Elasticsearch | Index `wm-optical` (data source *Elasticsearch (optical)*) | Lucene `scenario:dwdm`, then the WAN copy's terms and date histogram; the leaf-spine and SD-WAN copies ask for 120 data points, since their 210 and 212 series at 250 would pass the 65,536-bucket search limit |
-| Zabbix | One host per scenario: `wm-pon`, `wm-dwdm`, `wm-leafspine`, `wm-sdwan`, `wm-mpls`, `wm-ix`, `wm-cloud` | Group `WM`, that host, item `/.*/` |
+| Zabbix | One host per scenario: `wm-pon`, `wm-dwdm`, `wm-sfp`, `wm-wireless`, `wm-leafspine`, `wm-sdwan`, `wm-mpls`, `wm-ix`, `wm-cloud` | Group `WM`, that host, item `/.*/` |
 | PostgreSQL / MySQL | Table `wm_optical(time, scenario, series, value)` | The WAN query on `wm_optical` with `AND scenario = 'dwdm'` |
 | Graphite | `wm_optical;scenario=<scenario>;series=<name>` | `aliasSub(aliasByTags(seriesByTag('name=wm_optical', 'scenario=dwdm'), 'series'), '__', ' ')` |
+
+The SFP DOM copies also compute the receive margin (Rx minus the DOM low warning) and the out-of-DOM link status (Rx against the DOM low alarm), which the Prometheus dashboard computes in PromQL, each in its own query language: extra queries on InfluxDB (Flux `pivot()`), PostgreSQL and MySQL (a self-join and `CASE`), Graphite (`groupByNodes` and `removeAboveValue`) and Elasticsearch (bucket scripts over one document per transceiver and poll, which the bridge also writes to `wm-optical`), and calculated items the bridge creates on the Zabbix host `wm-sfp`. Use case 17 of the guide lists them.
 
 The data sources added in #556 (Infinity JSON and CSV, Loki, VictoriaMetrics, Mimir and InfluxDB 3) have a copy of the optical levels demo only, with their WAN copy's query on the `pon` scenario (VictoriaMetrics and Mimir keep the Prometheus queries).
 
@@ -169,7 +171,7 @@ node testing/scripts/generate-ix-demo.js                   # internet exchange p
 node testing/scripts/generate-cloud-hybrid-demo.js         # hybrid cloud, animated and static; run after the animated demo
 python3 testing/scripts/generate-polyline-offset-demo.py   # polyline waypoints + Link Offset
 (cd testing && python3 scripts/generate-layers-demo.py)    # layer visibility (dense rack); run after the core WAN demos
-(cd testing && python3 scripts/generate-optical-datasource-dashboards.py)  # per-data-source copies of the optical and scenario demos; run after the FTTx, optical-levels, DWDM, leaf-spine, SD-WAN, MPLS, IX and cloud lines
+(cd testing && python3 scripts/generate-optical-datasource-dashboards.py)  # per-data-source copies of the optical and scenario demos; run after the FTTx, optical-levels, DWDM, SFP DOM, wireless backhaul, leaf-spine, SD-WAN, MPLS, IX and cloud lines
 ```
 
 Every demo references its data sources by uid and type, for example

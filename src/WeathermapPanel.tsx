@@ -99,6 +99,7 @@ import {
   splitSecondReading,
   SECOND_READING_SEPARATOR,
   getUnitFormatter,
+  nodeAnchorStrokes,
   nodeDrawnBoxes,
   clearOfBoxes,
   labelHitsBoxes,
@@ -785,15 +786,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     x = wm.settings.panel.grid.enabled && isNodeDragged(d) ? nearestMultiple(d.x, wm.settings.panel.grid.size) : x;
     y = wm.settings.panel.grid.enabled && isNodeDragged(d) ? nearestMultiple(d.y, wm.settings.panel.grid.size) : y;
 
-    // The maximum link width on this anchor point.
-    // Math.max(...[]) returns -Infinity for empty arrays, which corrupts
+    // The maximum link width on this anchor point, from the map's stroke
+    // index (#722). With no link there it is -Infinity, which corrupts
     // coordinates — default to 0 so positions stay finite.
-    const anchorStrokes = wm.links
-      .filter(isDrawableLink)
-      .filter((l) => l.nodes[0].id === d.id || l.nodes[1].id === d.id)
-      .filter((l) => side.anchor === l.sides.A.anchor || l.sides.Z.anchor === side.anchor)
-      .map((l) => l.stroke);
-    const maxLinkWidth = anchorStrokes.length > 0 ? Math.max(...anchorStrokes) : 0;
+    const anchorStroke = nodeAnchorStrokes(wm, d.id)[side.anchor];
+    const maxLinkWidth = anchorStroke === -Infinity ? 0 : anchorStroke;
 
     // Change x values for left/right anchors
     if (side.anchor === Anchor.Left || side.anchor === Anchor.Right) {
@@ -1486,7 +1483,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // The zones' status roll-up (src/zones.ts) caches its answers per `links`
   // array, so it relies on this rebuild happening on every data, timeline
   // scrub, options and node change: keep those in linkInputs.
-  const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap, hasReading };
+  //
+  // Values only, no function made in a render (#722): linksBuiltFrom keeps
+  // these for the next render, and a function made in a render keeps that
+  // render's whole scope alive, linksBuiltFrom included, so each render held
+  // the one before and every data update stayed in memory (45 MB a refresh
+  // on a 500-node map). hasReading comes from the same memo as the value
+  // maps, so a new dataFrameMap stands for it.
+  const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap };
   const [linksBuiltFrom, setLinksBuiltFrom] = useState<typeof linkInputs | null>(null);
   if (
     !linksBuiltFrom ||
@@ -3223,11 +3227,23 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       tooltipNudge({ x: mouseX, y: mouseY, ...size, boundsWidth: width2, boundsHeight: height2 })
     ),
   });
-  const [focusRingLinkId, setFocusRingLinkId] = useState<string | null>(null);
+  // The link whose focus ring shows; with a side, only that half's.
+  const [focusRing, setFocusRing] = useState<{ linkId: string; side?: 'A' | 'Z' } | null>(null);
   // The handlers run in events, after commit; refreshing them after each
   // render keeps them reading this render's state without re-rendering the
   // memoized layer, which only ever sees the stable wrappers below.
   const a11yImpl = useRef<A11yHandlers | null>(null);
+  // The side a link stop stands for: a half that is a stop of its own is its
+  // side; a link reached once is A, or Z when only Z has a drill-down, since
+  // Enter then opens Z's. Focus shows that side's tooltip, so the tooltip
+  // offers the page Enter opens.
+  const stopSide = (target: { link: DrawnLink; side?: 'A' | 'Z' }): 'A' | 'Z' => {
+    if (target.side) {
+      return target.side;
+    }
+    const chain = linkChainFrom(target.link, links, tempNodes);
+    return !target.link.sides.A.dashboardLink && chain[chain.length - 1].sides.Z.dashboardLink ? 'Z' : 'A';
+  };
   useLayoutEffect(() => {
     a11yImpl.current = {
       focus: (target, el) => {
@@ -3236,7 +3252,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           // Beside the node, as if the cursor were on its right edge.
           openNodeTooltip(target.node, r.right, r.top + r.height / 2);
         } else {
-          openLinkTooltip(target.link, 'A', r.left + r.width / 2, r.top + r.height / 2);
+          openLinkTooltip(target.link, stopSide(target), r.left + r.width / 2, r.top + r.height / 2);
           // The ring is for keyboard focus only (:focus-visible), like the
           // node ring, which CSS draws.
           let keyboard = true;
@@ -3246,13 +3262,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             // A browser without :focus-visible: focus here can only come from
             // the keyboard, since the targets take no pointer events.
           }
-          setFocusRingLinkId(keyboard ? target.link.id : null);
+          setFocusRing(keyboard ? { linkId: target.link.id, side: target.side } : null);
         }
       },
       blur: () => {
         setHoveredLink(null as unknown as HoveredLink);
         setHoveredNode(null as unknown as HoveredNode);
-        setFocusRingLinkId(null);
+        setFocusRing(null);
       },
       escape: () => {
         const open = Boolean(hoveredLink || hoveredNode);
@@ -3269,10 +3285,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           openDashboardLink(node.dashboardLink, node.openInSameTab);
           return true;
         }
-        // A click opens the link of the half it lands on; the keyboard reaches
-        // the link once, so it opens A's link, or Z's when only Z has one.
-        const chain = linkChainFrom(target.link, links, tempNodes);
-        const href = target.link.sides.A.dashboardLink || chain[chain.length - 1].sides.Z.dashboardLink;
+        // A click opens the link of the half it lands on. A half that is a
+        // stop of its own opens its side's link; a link reached once opens
+        // A's link, or Z's (the chain's last segment's) when only Z has one.
+        const side = stopSide(target);
+        const href =
+          side === 'Z' && !target.side
+            ? linkChainFrom(target.link, links, tempNodes).slice(-1)[0].sides.Z.dashboardLink
+            : target.link.sides[side].dashboardLink;
         if (!href) {
           return false;
         }
@@ -3300,7 +3320,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const hoveredNodeStatusText = hoveredNode && wm ? nodeMappedText(hoveredNode.node) : null;
   const hoveredNodeHasTooltip = Boolean(hoveredNode && hasNodeTooltip(hoveredNode.node));
   const describedKey = hoveredLink
-    ? `link:${hoveredLink.link.id}`
+    ? `link:${hoveredLink.link.id}:${hoveredLink.side}`
     : hoveredNode && hoveredNodeHasTooltip
       ? `node:${hoveredNode.node.id}`
       : null;
@@ -4092,12 +4112,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             <MapZones zones={drawnZones} />
           </g>
           <g transform={mapTransform} aria-hidden={isEditMode ? undefined : true}>
-            {!isEditMode && focusRingLinkId
+            {!isEditMode && focusRing
               ? (() => {
                   // Keyboard focus ring of the focused link (and the rest of
-                  // its VIA chain), under the lines so it outlines them.
-                  const chain = resolveLinkChain(wm.links, focusRingLinkId);
-                  const drawn = resolvedLinks.filter((d) => chain.has(d.id));
+                  // its VIA chain), under the lines so it outlines them. A
+                  // half that is a stop of its own rings only that half: Z's
+                  // is drawn on the chain's last segment alone.
+                  const chain = resolveLinkChain(wm.links, focusRing.linkId);
+                  const drawn = resolvedLinks.filter(
+                    (d) => chain.has(d.id) && (focusRing.side !== 'Z' || d.id === focusRing.linkId)
+                  );
                   if (drawn.length === 0) {
                     return null;
                   }
@@ -4109,7 +4133,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   );
                   return (
                     <LinkFocusRing
-                      paths={drawn.map((d) => d.pathPoints ?? [d.lineStartA, d.lineStartZ])}
+                      paths={drawn.map((d) =>
+                        focusRing.side === 'A'
+                          ? (d.pathPointsA ?? [d.lineStartA, d.lineEndA])
+                          : focusRing.side === 'Z'
+                            ? (d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ])
+                            : (d.pathPoints ?? [d.lineStartA, d.lineStartZ])
+                      )}
                       width={width}
                     />
                   );

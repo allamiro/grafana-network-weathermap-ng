@@ -245,7 +245,7 @@ alias(net.core-a.ge-0_0_1.tx_bps, 'core-a<->core-b/1 tx')
     The carbon plaintext protocol is `<path> <value> <timestamp>`, split on whitespace, so a space in the path or a tag value breaks the line. In untagged paths `.` also starts a new path level. Write names without spaces (the demo uses `__`) and restore them with `aliasSub` in the query, or bind to the space-free names directly.
 
 !!! note "New series appear gradually"
-    Carbon limits how fast it creates new series (`MAX_CREATES_PER_MINUTE`, 50 in the default `carbon.conf`). Points that arrive for a series it hasn't created yet are dropped, and the series is created from a later point once there's room under the limit. On a fresh install with hundreds of series, links therefore show `n/a` at first and fill in over several minutes; the demo's 1,150 series (the WAN, optical, leaf-spine, SD-WAN, MPLS, IX and hybrid cloud demos) take about twenty-three. Raise the limit in `carbon.conf` if you onboard many devices at once.
+    Carbon limits how fast it creates new series (`MAX_CREATES_PER_MINUTE`, 50 in the default `carbon.conf`). Points that arrive for a series it hasn't created yet are dropped, and the series is created from a later point once there's room under the limit. On a fresh install with hundreds of series, links therefore show `n/a` at first and fill in over several minutes; the demo's 1,313 series (the WAN, optical, SFP DOM, wireless backhaul, leaf-spine, SD-WAN, MPLS, IX and hybrid cloud demos) take about twenty-six. Raise the limit in `carbon.conf` if you onboard many devices at once.
 
 !!! note "Tagged series need a fast tag database"
     Carbon registers each new tagged series with graphite-web, which keeps tags in its SQLite database by default. A registration times out after 5 seconds, and carbon retries it only after `TAG_UPDATE_INTERVAL` (100) more points, so on a busy host some series stay out of `seriesByTag()` for a long time. The demo stores tags in Redis instead (`REDIS_TAGDB=1` in the `graphiteapp/graphite-statsd` image).
@@ -407,9 +407,9 @@ Time series format pivots the rows into one wide frame with a field per `series`
 
 ## Optical demos on every data source
 
-The FTTx (PON), optical levels and DWDM ring demos (use cases [14](use-cases.md#14-optical-level-maps-dbm) to [16](use-cases.md#16-dwdm-transport-ring-span-loss-osnr-los)) have the same six copies as the WAN demo, titled with the data source first, such as *InfluxDB · DWDM Demo — Transport ring (span loss, OSNR, LOS)*, and tagged with it (`influxdb`). The SFP DOM and wireless backhaul demos (use cases [17](use-cases.md#17-data-center-and-campus-optics-sfp-dom) and [18](use-cases.md#18-wireless-backhaul-rsl-snr-rain-fade)) run on Prometheus only for now. The leaf-spine fabric, SD-WAN overlay, MPLS core, internet exchange and hybrid cloud demos ([use cases 19](use-cases.md#19-data-centre-leaf-spine-fabric-ecmp-mlag-lacp), [20](use-cases.md#20-sd-wan-overlay-tunnels-over-mpls-internet-and-lte), [21](use-cases.md#21-mpls-core-with-rsvp-te-lsps-fast-reroute-a-pe-outage), [22](use-cases.md#22-internet-exchange-peering-route-servers-pnis-transit) and [23](use-cases.md#23-hybrid-cloud-direct-connect-vpn-and-vpcs)) have the six copies too, of their animated dashboards; their static twins differ only in the animation switch. The copies work the same way as the WAN ones: the bridge writes each optical series under the name its Prometheus legend gives it, so the weathermap options are copied verbatim and only the panel's query changes. Every value the copies show is an exporter series forwarded as it is, span loss included (`wm_dwdm_span_loss_db`), so no data source has to compute anything. Computing such a value yourself is covered in [Derived values](#derived-values-span-loss-and-margin) below.
+The optical demos, FTTx (PON), optical levels, DWDM ring, SFP DOM and wireless backhaul (use cases [14](use-cases.md#14-optical-level-maps-dbm) to [18](use-cases.md#18-wireless-backhaul-rsl-snr-rain-fade)), have the same six copies as the WAN demo, titled with the data source first, such as *InfluxDB · DWDM Demo — Transport ring (span loss, OSNR, LOS)*, and tagged with it (`influxdb`). The leaf-spine fabric, SD-WAN overlay, MPLS core, internet exchange and hybrid cloud demos ([use cases 19](use-cases.md#19-data-centre-leaf-spine-fabric-ecmp-mlag-lacp), [20](use-cases.md#20-sd-wan-overlay-tunnels-over-mpls-internet-and-lte), [21](use-cases.md#21-mpls-core-with-rsvp-te-lsps-fast-reroute-a-pe-outage), [22](use-cases.md#22-internet-exchange-peering-route-servers-pnis-transit) and [23](use-cases.md#23-hybrid-cloud-direct-connect-vpn-and-vpcs)) have the six copies too, of their animated dashboards; their static twins differ only in the animation switch. The copies work the same way as the WAN ones: the bridge writes each optical series under the name its Prometheus legend gives it, so the weathermap options are copied verbatim and only the panel's query changes. Most values the copies show are exporter series forwarded as they are, span loss included (`wm_dwdm_span_loss_db`). The SFP DOM demo's receive margin and out-of-DOM link status are not: its Prometheus dashboard computes them in PromQL, and each copy computes them in its own query language. See [Derived values](#derived-values-span-loss-and-margin) below.
 
-The optical and network-scenario series go to a store of their own in each backend, tagged with their scenario (`pon`, `dwdm`, `leafspine`, `sdwan`, `mpls`, `ix` or `cloud`). Each copy reads its own scenario, and the WAN copies' "every series" queries read exactly what they did before.
+The optical and network-scenario series go to a store of their own in each backend, tagged with their scenario (`pon`, `dwdm`, `sfp`, `wireless`, `leafspine`, `sdwan`, `mpls`, `ix` or `cloud`). Each copy reads its own scenario, and the WAN copies' "every series" queries read exactly what they did before.
 
 | Data source | Where the optical series are | DWDM copy's query |
 |---|---|---|
@@ -436,7 +436,7 @@ WHERE $__timeFilter("time") AND scenario = 'dwdm'
 ORDER BY "time"
 ```
 
-For the PON demos, use `pon` in place of `dwdm` (Zabbix host `wm-pon`).
+For the other demos, use their scenario in place of `dwdm`, such as `pon` for the PON demos (Zabbix host `wm-pon`).
 
 The data sources added later, Infinity (JSON and CSV), Loki, VictoriaMetrics, Mimir and InfluxDB 3, have a copy of the optical levels demo, such as *Loki · Optical Demo — Receive power levels (dBm)*. Their queries are their WAN copies' with the `pon` scenario:
 
@@ -459,66 +459,21 @@ Notes from running them side by side:
 
 ### Derived values: span loss and margin
 
-The optical guide's use cases compute two values from two readings each:
+The optical use cases compute values from two readings each:
 
 - **Span loss** = the power sent at **A** minus the power received at **Z**. In Prometheus: `wm_dwdm_tx_dbm - on(span, direction) wm_dwdm_rx_dbm`.
-- **Receive margin** = the receive power minus the optic's rated sensitivity (its DOM low-warning threshold). In Prometheus: `wm_sfp_rx_dbm - wm_sfp_rx_low_warn_dbm`.
+- **Receive margin** = the receive power minus the receiver's sensitivity: the optic's DOM low-warning threshold (`wm_sfp_rx_dbm - wm_sfp_rx_low_warn_dbm`), or a PON class's budget (`wm_pon_rx_dbm + 28` for GPON class B+).
+- **Out-of-DOM status** = `1` while the receive power at both ends of a link is above the optic's DOM low-alarm threshold, `0` once either is not: `min by (link) (wm_sfp_rx_dbm > bool wm_sfp_rx_low_alarm_dbm)`.
 
-The demo copies don't need either: the exporter publishes span loss, and the SFP demo has no copies yet. When your own data has only the two readings, each data source subtracts them its own way. The recipes below compute DWDM span loss from the bridge's `TX <span> <direction>` and `RX <span> <direction>` series; each was run against the demo stack. Margin is the same subtraction with other names, for example `RX <link> <device>` minus `WARN <link> <device>`.
+The SFP DOM copies compute the margin and the status; the DWDM copies don't need to, since the exporter publishes span loss. Each data source does it its own way, and each use case lists the queries, every one run against the demo stack: the PON margin in [use case 15](use-cases.md#pon-on-other-data-sources), span loss in [use case 16](use-cases.md#dwdm-on-other-data-sources), and the SFP margin and status in [use case 17](use-cases.md#sfp-dom-on-other-data-sources). In short:
 
-**InfluxDB (Flux).** Split each name into the reading (`TX`, `RX`) and the rest, pivot the two readings into one row per time, and subtract. Add the same *Rename by regex* transformation as on the copies.
-
-```flux
-import "strings"
-
-from(bucket: "wm")
-  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)
-  |> filter(fn: (r) => r._measurement == "wm_optical" and r.scenario == "dwdm")
-  |> filter(fn: (r) => strings.hasPrefix(v: r.series, prefix: "TX ") or strings.hasPrefix(v: r.series, prefix: "RX "))
-  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)
-  |> map(fn: (r) => {
-      parts = strings.splitN(v: r.series, t: " ", i: 2)
-      return {r with reading: parts[0], key: parts[1]}
-  })
-  |> group(columns: ["key"])
-  |> pivot(rowKey: ["_time"], columnKey: ["reading"], valueColumn: "_value")
-  |> filter(fn: (r) => exists r.TX and exists r.RX)
-  |> map(fn: (r) => ({_time: r._time, _value: r.TX - r.RX, _field: "value", series: "LOSS " + r.key}))
-  |> group(columns: ["series"])
-```
-
-**InfluxDB (InfluxQL).** InfluxQL has no joins, so it can't subtract two series, which is how the demo stores the readings. It works when both readings are fields of the same series, as a collector that writes one point per port with `tx` and `rx` fields stores them: `SELECT mean("tx") - mean("rx") FROM "dom" WHERE $timeFilter GROUP BY time($__interval), "port"`.
-
-**PostgreSQL / MySQL.** A self-join on the time and the rest of the name. The bridge writes both readings of a cycle with the same timestamp; with a collector that stamps each reading separately, join on a time bucket (`$__timeGroup`) instead.
-
-```sql
-SELECT tx."time", tx.value - rx.value AS value, 'LOSS ' || substring(tx.series from 4) AS metric
-FROM wm_optical tx
-JOIN wm_optical rx ON rx."time" = tx."time" AND rx.scenario = tx.scenario
-  AND rx.series = 'RX ' || substring(tx.series from 4)
-WHERE $__timeFilter(tx."time") AND tx.scenario = 'dwdm' AND tx.series LIKE 'TX %'
-ORDER BY 1
-```
-
-For MySQL, write `CONCAT('LOSS ', SUBSTRING(tx.series, 4))` and `CONCAT('RX ', SUBSTRING(tx.series, 4))`, and quote identifiers with backticks.
-
-**Graphite.** `diffSeries` subtracts the second series from the first, one link side at a time, so this is one target per side: 18 for the DWDM ring. Graphite has no way to pair the two series by name in a single target.
-
-```text
-alias(diffSeries(seriesByTag('name=wm_optical', 'series=TX__roadm-1<->ila-1__a-z'), seriesByTag('name=wm_optical', 'series=RX__roadm-1<->ila-1__a-z')), 'LOSS roadm-1<->ila-1 a-z')
-```
-
-If one of the two series doesn't exist (yet), `diffSeries` returns the other unchanged, so a missing Rx reads as the bare Tx power rather than `n/a`.
-
-**Elasticsearch.** A **Bucket Script** metric subtracts two metrics of the same bucket, so both readings must be in the same document. With the demo's one document per series, it can't. Index one document per span and poll with both readings, as Metricbeat or Logstash would per interface, for example `{"@timestamp": …, "span": "roadm-1<->ila-1 a-z", "tx": 2.5, "rx": -18.5}`. Then use **Average** of `tx`, **Average** of `rx` (both hidden), and **Bucket Script** `params.tx - params.rx` with the variables `tx` and `rx` pointing at them. Group by **Terms** on `span.keyword` and a **Date Histogram**.
-
-**Zabbix.** A **calculated item** on the host, which the Zabbix server evaluates on its own schedule; Grafana reads it like any other item. The formula refers to the two items by key:
-
-```text
-last(/wm-dwdm/wm.metric[105])-last(/wm-dwdm/wm.metric[087])
-```
-
-(Here `wm.metric[105]` is `TX roadm-1<->ila-1 a-z` and `wm.metric[087]` its `RX`; the demo's keys are opaque, so look them up in the host's item list.) The Grafana Zabbix data source has no function that subtracts one item from another.
+| Data source | How it combines two readings |
+|---|---|
+| InfluxDB (Flux) | `pivot()` the two readings into one row per time, then `map()`. InfluxQL has no joins: it can only combine fields of the same series. |
+| Elasticsearch | A **Bucket Script** over two metrics of the same bucket, so both readings must be in the same document (one per transceiver or span and poll). The bridge writes such documents for the SFP and DWDM readings. |
+| Zabbix | A **calculated item**, which the Zabbix server evaluates; the Grafana data source has no function that combines two items. A constant (a PON budget) is the `offset()` function. |
+| PostgreSQL / MySQL | A self-join of the two readings' rows on time, or plain arithmetic on a wide table. |
+| Graphite | `groupByNodes` over the readings renamed to a common key, one negated, divided by a guard from a second `groupByNodes` that counts the readings, so a point needs both; `removeAboveValue` and `isNonNull` for a status. |
 
 ---
 
