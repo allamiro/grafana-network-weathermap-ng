@@ -16,6 +16,7 @@ import { GrafanaTheme2, StandardEditorProps } from '@grafana/data';
 import { Weathermap, ValueMappingMode, LayerVisibility, MissingDataMode } from 'types';
 import { VALUE_DISPLAY_MODES } from 'valueDisplayModes';
 import { MISSING_DATA_MODES, panelMissingData } from 'missingData';
+import { MIN_LABEL_SIZE_MAX, minLabelSize, NEW_MAP_MIN_LABEL_SIZE } from 'labelFloor';
 import { v4 as uuidv4 } from 'uuid';
 import { FormDivider } from './FormDivider';
 import { NamedUnitPicker } from './NamedUnitPicker';
@@ -58,6 +59,9 @@ const embeddedImageLabel = (raw: string) => {
 export const PanelForm = ({ value, onChange }: Props) => {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
+  // Grafana's Slider reads its value once, when it mounts: the Minimum Label
+  // Size hint's button (#545) remounts it, so it shows the size it saved.
+  const [minLabelSliderKey, setMinLabelSliderKey] = React.useState(0);
   const [bgUploadNote, setBgUploadNote] = React.useState<{ level: 'info' | 'warn' | 'error'; text: string } | null>(
     null
   );
@@ -498,7 +502,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         {value.settings.missingData === undefined && (
           // Maps saved before the option read missing data as Down. One click
           // moves them to Unknown; nothing changes until someone does.
-          <div className={styles.missingDataHint} data-testid="nwm-missing-data-hint">
+          <div className={styles.savedBeforeHint} data-testid="nwm-missing-data-hint">
             <span>Saved before this option, so a failed or empty query shows as Down.</span>
             <Button
               size="sm"
@@ -811,6 +815,18 @@ export const PanelForm = ({ value, onChange }: Props) => {
             data-testid="layer-zones"
           />
         </InlineField>
+        <InlineField
+          grow
+          label="Show Link Type Markers"
+          className={styles.inlineField}
+          tooltip={'Hide the letter marker on links that have a link type. Their line style and legend row stay.'}
+        >
+          <InlineSwitch
+            value={isLayerVisible(value, 'typeMarkers')}
+            onChange={(e) => updateLayer('typeMarkers', e.currentTarget.checked)}
+            data-testid="layer-typeMarkers"
+          />
+        </InlineField>
         <FormDivider title="Grid Options" />
         <InlineFieldRow className={styles.inlineRow}>
           <InlineField grow label="Enable Node Grid Snapping" className={styles.inlineField}>
@@ -888,6 +904,53 @@ export const PanelForm = ({ value, onChange }: Props) => {
             }}
           />
         </InlineField>
+        <InlineField
+          grow
+          label="Minimum Label Size (px)"
+          className={styles.inlineField}
+          tooltip={
+            'The size node and link labels are drawn at on screen when the map is drawn shrunk (a small panel, a large Viewbox, or zoomed out). A label that would be smaller grows toward it, with its box, as far as it can without covering another label or node or going past the map edge. Labels already this size or larger are unchanged. 0 turns it off: labels shrink with the map.'
+          }
+        >
+          <EditorSlider
+            key={minLabelSliderKey}
+            ariaLabelForHandle="Minimum Label Size (px)"
+            min={0}
+            max={MIN_LABEL_SIZE_MAX}
+            step={1}
+            value={minLabelSize(value.settings.fontSizing.minOnScreen)}
+            onChange={(num) => {
+              onChange({
+                ...value,
+                settings: { ...value.settings, fontSizing: { ...value.settings.fontSizing, minOnScreen: num } },
+              });
+            }}
+          />
+        </InlineField>
+        {value.settings.fontSizing.minOnScreen === undefined && (
+          // Maps saved before the option have no minimum: their labels shrink
+          // with the map as they always have. One click gives them the new
+          // maps' minimum; nothing changes until someone does.
+          <div className={styles.savedBeforeHint} data-testid="nwm-min-label-size-hint">
+            <span>Saved before this option, so labels shrink with the map.</span>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setMinLabelSliderKey((k) => k + 1);
+                onChange({
+                  ...value,
+                  settings: {
+                    ...value.settings,
+                    fontSizing: { ...value.settings.fontSizing, minOnScreen: NEW_MAP_MIN_LABEL_SIZE },
+                  },
+                });
+              }}
+            >
+              Use {NEW_MAP_MIN_LABEL_SIZE} px
+            </Button>
+          </div>
+        )}
         <FormDivider title="Interaction & Labels" />
         <InlineField
           grow
@@ -934,6 +997,28 @@ export const PanelForm = ({ value, onChange }: Props) => {
             onChange={(e) => {
               let options = structuredClone(value);
               options.settings.link.labelCollision = e.currentTarget.checked;
+              onChange(options);
+            }}
+          />
+        </InlineField>
+        <InlineField
+          grow
+          label="Port Labels Outside Parallel Links"
+          className={styles.inlineField}
+          tooltip={
+            'A link with a Link Offset draws its port labels on the side the offset moved it to, so the port labels of a parallel pair never land on the other link. New maps start with it on.'
+          }
+        >
+          <InlineSwitch
+            aria-label="Port Labels Outside Parallel Links"
+            value={value.settings.link.portLabelsOutside ?? false}
+            onChange={(e) => {
+              let options = structuredClone(value);
+              if (e.currentTarget.checked) {
+                options.settings.link.portLabelsOutside = true;
+              } else {
+                delete options.settings.link.portLabelsOutside;
+              }
               onChange(options);
             }}
           />
@@ -1014,6 +1099,28 @@ export const PanelForm = ({ value, onChange }: Props) => {
                   options.settings.statusLegend!.position.y = num;
                   onChange(options);
                 }}
+              />
+            </InlineField>
+            <InlineField
+              grow
+              label="List Link Types"
+              className={styles.inlineField}
+              tooltip={
+                'Add a row to the legend for each link type the map uses, with its line style and marker. Links without a type add none.'
+              }
+            >
+              <InlineSwitch
+                value={value.settings.statusLegend.linkTypes ?? false}
+                onChange={(e) => {
+                  let options = structuredClone(value);
+                  if (e.currentTarget.checked) {
+                    options.settings.statusLegend!.linkTypes = true;
+                  } else {
+                    delete options.settings.statusLegend!.linkTypes;
+                  }
+                  onChange(options);
+                }}
+                data-testid="status-legend-link-types-switch"
               />
             </InlineField>
             {value.settings.statusLegend.items.map((item, li) => (
@@ -1401,7 +1508,8 @@ const getStyles = (theme: GrafanaTheme2) => {
       color: ${theme.colors.text.secondary};
       font-weight: ${theme.typography.fontWeightRegular};
     `,
-    missingDataHint: css`
+    // The note under an option a saved map predates (#568, #545).
+    savedBeforeHint: css`
       display: flex;
       align-items: center;
       gap: ${theme.spacing(1)};

@@ -25,7 +25,7 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 | **Status** |
 | - Query | `Query` | Query for the Node's status. Below 1 is DOWN, 1 or above is UP; no reading follows Missing Data Shows As |
 | - Missing Data Shows As | `select` | Panel default, Unknown, Down or Lowest threshold, for a status with no reading |
-| - StatusDown Color | `picker` | The color to outline the node with when DOWN |
+| - Down Color | `picker` | The color to outline the node with when DOWN |
 | **Advanced:** |
 | - Constant Spacing | `boolean` | Use global link spacing values for this node |
 | - Compact Vertical Links | `boolean` | Do not allow the node to grow vertically |
@@ -41,6 +41,7 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 
 | Field | Type | Description |
 |-------|------|-------------|
+| Link Name | `string` | Optional name, e.g. `VPN tunnel 1`, for the tooltip header, the screen-reader name and the link list; empty names the link by its ends (`A → Z`) |
 | **A/Z Side:** |
 | - Side | `Node ` |
 | - Query | `Query` | Query for link throughput |
@@ -51,8 +52,14 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 | - Anchor Point | `Anchor` |
 | - Dashboard Link | `string` | URL which clicking on this link will take you to |
 | **Options:** |
+| - Link Type | `select` | None, Network, Fiber, Copper, Power, Management, Storage, Logical or Custom. Visual only: lends defaults for Line Style, Single Direction and Value Labels, a marker and a legend row. See [Link types](guide/links.md#link-types) |
+| - Type Name | `string` | What a Custom type is called, for the tooltip, the legend, the marker's letter and screen readers. Shown for Custom only |
+| - Line Style | `select` | Type default, Solid, Dashed, Dotted or Dash-dot. The link's own wins over its type's; a down or Unknown link keeps its status dash |
+| - Value Labels | `select` | Type default, Shown or Hidden. The link's own wins over its type's |
 | - Color Scale | `Scale profile` | The color scale this link uses: Default (panel scale), or one of the map's scale profiles. Shown once the map has a profile |
 | - Units | `Unit` | The units for this link's throughput and bandwidth queries, defaults to `bits/sec (IEC)` |
+| - Capacity Label | `string` | What the sides' Bandwidth is when it isn't bandwidth, e.g. `Max-prefix limit`: the tooltip names its Bandwidth row with it and its Throughput (%) row reads `Used (%)`; empty keeps Bandwidth and Throughput (%) |
+| - Bandwidth Decimals | `number` | Decimal places of this link's tooltip Bandwidth row and bandwidth hint, 0 to 10; empty follows the panel's Link Value Decimal Places |
 | - Second reading units | `Unit` | The units of both sides' second reading; empty uses the link's own unit (Units, or its scale profile's unit). Shown once a side has a second reading |
 | - Second reading label | `string` | What the second reading is, e.g. `Traffic`, for the tooltip and screen readers; empty says "Second reading". Shown once a side has a second reading |
 | - Show Throughput as Percentage | `boolean` | Whether or not to show the throughput labels as percentages of bandwidth |
@@ -90,6 +97,57 @@ A labelled box around a group of nodes. See [Zones](guide/zones.md).
 | - Dashboard Link | `string` | Page opened by clicking the zone's label |
 | - Open in Same Tab | `boolean` | Open it in this tab instead of a new one |
 
+## Generate Port Grid
+
+---
+
+Adds a block of plain port nodes; nothing it sets is saved apart from the nodes. See [Port Grids and Racks](guide/generators.md#generate-a-port-grid).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| Start from | buttons | Fills the fields for a 24- or 48-port switch, a 24-port patch panel, a 24-outlet PDU strip or a 16-bay blade chassis |
+| Ports | `number` | 1 to 1000 |
+| First port number | `number` | The first port's `{n}`, default `1` |
+| Numbering | `Odd / even`, `Row by row`, `Column by column` | Default odd / even (two rows) |
+| Rows / Columns | `number` | The grid the ports fill; not used by odd / even |
+| Label pattern | `string` | `{n}` is the port number, e.g. `Gi1/0/{n}` |
+| Spacing across / down (px) | `number` | Center to center |
+| Block size (columns) / Block gap (px) | `number` | A gap after every N columns; `0` for none |
+| Port padding (px) | `number` | Saved as each port's padding |
+| First port X / Y | `number` | Blank: under the map's nodes |
+| Icon | `select` | Optional bundled icon on every port |
+| Status query | `string` | Optional; `{n}` the number, `{label}` the label. Saved as each port's Status Query |
+| Status colors | `boolean` | Saves Threshold Mappings `0` red (`#F2495C`), `1` green (`#73BF69`) and Color Target Background on each port |
+| Generate *N* ports | button | Adds the ports after the map's nodes, in one change |
+| Replace / Remove last port grid | button | After asking: replaces or removes the block generated last while the editor is open |
+
+## Generate Rack Elevation
+
+---
+
+Adds one rack of plain nodes and, with Outline on, a fixed zone; nothing else is saved. See [Port Grids and Racks](guide/generators.md#generate-a-rack-elevation).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| Rack size (U) | `number` | 1 to 100 |
+| Height of 1U (px) | `number` | At least the node font size plus 2 |
+| Rack width (px) | `number` | Every device's width |
+| Numbering | `Bottom-up`, `Top-down` | Default bottom-up (U1 at the bottom) |
+| **Devices:** | | One row each; **Add device** adds one |
+| - Name | `string` | The device node's label |
+| - Lowest U | `number` | Not used at height 0 |
+| - Height (U) | `number` | `0` puts it on the 0U side rail, full height |
+| - Ports | `number` | Port nodes beside it |
+| - Port label | `string` | `{n}` the number, `{device}` the name; default `{n}` |
+| - Status query / Port status query | `string` | The device's (`{device}`), or each port's (`{n}`, `{label}`, `{device}`) |
+| Port spacing across / down (px) | `number` | Center to center |
+| Rack X / Y | `number` | Top-left of the top U. Blank: under the map's nodes |
+| Outline / Outline label | `boolean` / `string` | A solid fixed zone round the rack, labelled; default on, `Rack A1` |
+| U numbers / Number every (U) | `boolean` / `number` | `U1`, `U2`, … on the left; default on, every U |
+| Status colors | `boolean` | As for a port grid, on every node with a status query |
+| Generate rack (*N* devices) | button | Adds the rack after the map's nodes, in one change |
+| Replace / Remove last rack | button | After asking: replaces or removes the rack generated last, its outline too |
+
 ## Global
 
 ---
@@ -113,6 +171,7 @@ A labelled box around a group of nodes. See [Zones](guide/zones.md).
 |-------|------|-------------|
 | Toggle All as Percentage Throughput | `boolean` | Shows all link labels as percentages (but does not override individual link settings when turned off) |
 | Missing Data Shows As | `select` | Unknown, Down or Lowest threshold: how a failed query, no series or an all-null series is drawn. New maps: Unknown; maps saved before 1.8.0: Down |
+| Port Labels Outside Parallel Links | `boolean` | Puts the port labels of a link with a Link Offset on the side the offset moved it to, the outer side of a parallel pair. New maps: on; maps saved before the option: off |
 | Default Link Units | `Unit` | The default units used when no specific unit has yet been set on a link |
 | Base Color | `picker` | Link color displayed when no data is available |
 | Spacing Horizontal | `number` | Constant spacing used between links on `Top` or `Bottom` anchors |
@@ -132,6 +191,7 @@ Show or hide a whole category of map content. All default to **on**; an absent s
 | Show Value Labels | `boolean` | The throughput value on each link. Still hidden past the Hide Labels When Zoomed Out threshold |
 | Show Port Labels | `boolean` | Per-side interface names alongside each link |
 | Show Zones | `boolean` | Zone outlines and their labels |
+| Show Link Type Markers | `boolean` | The letter marker on each link that has a link type |
 
 ### Grid Options
 
@@ -147,6 +207,7 @@ Show or hide a whole category of map content. All default to **on**; an absent s
 |-------|------|-------------|
 | Node Font Size | `number` |
 | Link Font Size | `number` |
+| Minimum Label Size (px) | `number` | The smallest size node, value and port labels are drawn at on screen when the map is drawn small. `0` is off. New maps: `9`; maps saved before 1.8.3: off. See [Minimum label size](guide/panel-options.md#minimum-label-size) |
 
 ### Tooltip Options
 
@@ -234,7 +295,7 @@ The numeric `Anchor` enum is serialized as `0` = Center, `1` = Top,
 | `showLabel?`               | boolean                  | Show text unless `false`; also subject to the node-label layer switch.                                                                                                      |
 | `dashboardLink?`           | string                   | Click destination; absent/empty means no drill-down. Relative paths and HTTP(S) URLs pass through URL validation and variable interpolation.                                |
 | `openInSameTab?`           | boolean                  | `true` opens that destination in the current tab; default `false`.                                                                                                          |
-| `tooltipMetrics?`          | NodeTooltipMetric[]      | Extra tooltip rows; absent means none. Each row has `label` (string), `query?` (series display name) and `units?` (Grafana unit ID; unset uses `none`).                     |
+| `tooltipMetrics?`          | NodeTooltipMetric[]      | Extra tooltip rows; absent means none. Each row has `label` (string), `query?` (series display name), `units?` (Grafana unit ID; unset uses `none`), `valueMappingMode?`, `decimals?` (whole number 0–10; unset follows `settings.link.linkDecimals`) and `valueMappings?` (`{ value, text }[]`, as for link metrics).                     |
 | `zIndex?`                  | number                   | Paint order, default `0`; larger values render above lower ones, ties retain creation order.                                                                                |
 | `anchors`                  | object                   | All five anchor entries, each with numeric `numLinks` and `numFilledLinks` counters, initially `0`. Preserve these editor-maintained link-slot counts.                      |
 | `useConstantSpacing`       | boolean                  | Use global link spacing when sizing the node; default `false`.                                                                                                              |
@@ -272,6 +333,7 @@ The `Icon` object has these saved fields:
 | Field                      | Type                     | Meaning / default                                                                                                                                                                                |
 | -------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `id`                       | string                   | Unique link ID; generated UUID for a new link.                                                                                                                                                   |
+| `name?`                    | string                   | The link's name, e.g. `VPN tunnel 1`: the tooltip header, the start of the screen-reader name and the editor's link list. Absent or blank names the link by its ends (`A → Z`). |
 | `nodes`                    | [Node, Node]             | Endpoint node objects, first A/source then Z/target. Exported JSON includes node objects, not just ID strings. The renderer matches their `id` against `nodes[]`; missing endpoints are skipped. |
 | `sides`                    | object                   | Required `A` and `Z` LinkSide objects, described below.                                                                                                                                          |
 | `units`                    | string, omitted if unset | Overrides `settings.link.defaultUnits`; final fallback `bps`. On a link whose scale profile is in `value` mode, the profile's `unit` comes before `defaultUnits`. Values and bandwidth must be in the same base unit. |
@@ -280,18 +342,28 @@ The `Icon` object has these saved fields:
 | `showThroughputPercentage` | boolean                  | Show this link's value labels as utilization percentages; default `false`.                                                                                                                       |
 | `linkOffset?`              | number                   | Perpendicular shift of the entire link, default `0`, useful for parallel links.                                                                                                                  |
 | `arrowMeetPercent?`        | number                   | Arrow meeting point along A→Z; default `50`, clamped to `5`–`95` for drawing.                                                                                                                    |
-| `tooltipMetrics?`          | LinkTooltipMetric[]      | Extra tooltip rows. Each has `label` (string), `queryA?`, `queryZ?` (series display names) and `units?` (Grafana unit ID; unset inherits the link units).                                        |
-| `statusQuery?`             | string                   | Link status series. A resolved value below `1` means down; no reading follows `missingData`; absent query means no status-driven down state.                                                    |
+| `tooltipMetrics?`          | LinkTooltipMetric[]      | Extra tooltip rows. Each has `label` (string), `queryA?`, `queryZ?` (series display names), `units?` (Grafana unit ID; unset inherits the link units), `valueMappingMode?` (unset follows `settings.link.valueMappingMode`), `decimals?` (whole number 0–10; unset follows `settings.link.linkDecimals`), `valueMappings?` (`{ value, text }[]`: a reading equal to `value` shows `text`; the first match wins; absent shows the number) and `scope?` (`side`, the default, one reading per side; `link`, one row with no side, read from `queryA`, else `queryZ`). |
+| `statusQuery?`             | string                   | Link status series. A resolved value below `1` means down, unless `statusMappings` says otherwise; no reading follows `missingData`; absent query means no status-driven down state.                                                    |
 | `statusDownColor?`         | string                   | Down-link color, default `#d32f2f`.                                                                                                                                                              |
+| `statusMappings?`          | object[]                 | Status Mappings: each `{ value: number, state: 'up' \| 'degraded' \| 'down' }`. The highest `value` at or below the status reading gives the state; a reading below every `value` is down. Absent or empty keeps the rule above (under `1` is down). Entries without a finite `value` or a known `state` are ignored. |
+| `statusDegradedColor?`     | string                   | Outline and badge-ring color of a degraded link, default `#FF9830`. Drawn with at least 3:1 contrast against the map background; an outline too close to the line's own color uses the map's contrast color instead. |
+| `role?`                    | string                   | `primary` or `backup`. Absent (or anything else) means no role. A backup is drawn at 40 % opacity while idle and with a blue (`#5794F2`) halo while it carries traffic (the map's contrast color on a blue line); both roles show in the tooltip and the accessible name. |
+| `backupActiveAbove?`       | number                   | A backup carries traffic while either side's value, in the link's units, is greater than this. Absent or not a finite number means `0`. |
 | `statusBlink?`             | boolean                  | When true, a down link blinks, whether or not traffic animation is on, and the blink replaces the flow dash. Absent/false means no blink. Viewers who prefer reduced motion see a steady down state.                                                 |
 | `missingData?`             | string                   | `unknown`, `down` or `lowestThreshold`: how this link shows a value or status with no reading. Absent follows `settings.missingData`.                                                            |
-| `singleDirection?`         | boolean                  | Draw one full A→Z direction, its arrow and A-side value; default `false`.                                                                                                                        |
+| `singleDirection?`         | boolean                  | Draw one full A→Z direction, its arrow and A-side value; default `false`, or `true` for a `power` link without one of its own. A saved boolean always wins over the type. |
 | `animation?`               | string                   | `inherit` (default), `enabled` or `disabled`; overrides the panel's traffic-particle switch for this link.                                                                                       |
 | `waypoints?`               | Position[]               | Ordered bends from A to Z; absent/empty gives a straight link. Store unshifted `{x,y}` coordinates: `linkOffset` is applied only when drawing.                                                   |
 | `cornerRadius?`            | number                   | Waypoint bend radius, default `0` (sharp). Clamped per bend to half each adjacent segment; irrelevant without waypoints.                                                                         |
 | `scaleProfile?`            | string                   | The `id` of one of the map's `scaleProfiles`. Absent, or an id that matches no profile, means the default scale. |
 | `secondaryUnits?`          | string                   | Grafana unit ID for both sides' `secondaryQuery`; absent uses the link's own unit: `units`, then a `value`-mode profile's `unit`, then `settings.link.defaultUnits`, then `bps`. |
+| `bandwidthDecimals?`       | number                   | Decimal places of the tooltip's Bandwidth row and the editor's bandwidth hint, a whole number 0–10; absent (or any other value) follows `settings.link.linkDecimals`. |
+| `capacityLabel?`           | string                   | Name of the sides' capacity when it isn't bandwidth, e.g. `Max-prefix limit`: the tooltip's Bandwidth row uses it and its Throughput (%) row reads `Used (%)`. Absent or blank keeps `Bandwidth` and `Throughput (%)`. Wording only; coloring is unchanged. |
 | `secondaryLabel?`          | string                   | Name of both sides' second reading, e.g. `Traffic`, used by the tooltip row and screen readers; absent or blank says "Second reading". |
+| `type?`                    | string                   | Link type: `network`, `fiber`, `copper`, `power`, `management`, `storage`, `logical` or `custom`. Visual only. Absent, or any other value, draws the link as before types. Never written by a type's defaults. |
+| `typeLabel?`               | string                   | A `custom` type's name; its first letter is the marker. Absent or blank says "Custom". Ignored for the built-in types. |
+| `lineStyle?`               | string                   | The link's own line style: `solid`, `dashed`, `dotted` or `dash-dot`. Wins over its type's; absent uses the type's, else solid. A down or Unknown link keeps its status dash. |
+| `valueLabels?`             | boolean                  | The link's own value-label visibility. Wins over its type's; absent uses the type's (`management` hides them), else shown. |
 
 Each `sides.A` / `sides.Z` object is a `LinkSide`:
 
@@ -343,14 +415,14 @@ The label is drawn at `max(12, settings.fontSizing.node + 2)` px, medium weight,
 | Field             | Type                 | Meaning / default                                                                                                                                                                                                                                                     |
 | ----------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `link`            | object               | Global link display and value settings below.                                                                                                                                                                                                                         |
-| `fontSizing`      | object               | Numeric `node` (`10`) and `link` (`7`) font sizes in pixels.                                                                                                                                                                                                          |
+| `fontSizing`      | object               | Numeric `node` (`10`) and `link` (`7`) font sizes in pixels, and `minOnScreen?`: the smallest size in screen pixels that node and link labels are drawn at when the map is drawn small. Absent, `0` or not a number means off, so maps saved before 1.8.3 render unchanged; the new-map editor saves `9`. |
 | `colorScaleMode?` | string               | `percent` (default) compares utilization to capacity; `value` compares the raw link value.                                                                                                                                                                            |
 | `panel`           | PanelOptions         | Canvas, viewport, background and grid settings below.                                                                                                                                                                                                                 |
 | `tooltip`         | TooltipOptions       | Tooltip text/background and graph settings below.                                                                                                                                                                                                                     |
 | `scale`           | TrafficPanelSettings | Color legend placement and formatting below; distinct from the top-level `scale` color-stop array.                                                                                                                                                                    |
 | `animation?`      | object               | Traffic-particle defaults and pause/legend policy below; absent means disabled unless a link explicitly enables it.                                                                                                                                                   |
-| `layers?`         | LayerVisibility      | Optional `nodeLabels`, `valueLabels`, `portLabels`, `zones` booleans. Each defaults to visible; hiding a layer does not remove its data or query bindings.                                                                                                                     |
-| `statusLegend?`   | object               | Optional status-color legend: `enabled` (boolean), `position` (Position in panel percent) and `items` (array). Each item has `color` and `label` strings and optional string `id`. Absent/disabled hides it. The editor starts one at `{x:1,y:1}` with up/down items. An enabled legend adds an Unknown row while something on the map is unknown. |
+| `layers?`         | LayerVisibility      | Optional `nodeLabels`, `valueLabels`, `portLabels`, `zones`, `typeMarkers` booleans. Each defaults to visible; hiding a layer does not remove its data or query bindings.                                                                                                                     |
+| `statusLegend?`   | object               | Optional status-color legend: `enabled` (boolean), `position` (Position in panel percent) and `items` (array). Each item has `color` and `label` strings and optional string `id`. Absent/disabled hides it. The editor starts one at `{x:1,y:1}` with up/down items. An enabled legend adds an Unknown row while something on the map is unknown, and a Degraded row while a link is degraded. Optional `linkTypes: true` lists the link types the map uses under the status rows; absent is off. |
 | `missingData?`    | string               | How a reading that isn't there is drawn: `unknown` (grey, `4 4` dash, "no data", `?` on nodes), `down` (a missing status is down, a missing value takes the color of 0) or `lowestThreshold` (the lowest threshold's color in the link's color scale, status up). Absent means `down`, so maps saved before 1.8.0 render unchanged; the new-map editor saves `unknown`. Links and nodes can override it. |
 
 #### Global link settings: `settings.link`
@@ -372,6 +444,7 @@ The label is drawn at `max(12, settings.fontSizing.node + 2)` px, medium weight,
 | `hoverHighlight?`       | boolean          | Highlight a hovered link's whole VIA chain and fade unrelated links; default `false`.                                                                                                                                                                           |
 | `labelHideZoom?`        | number           | Hide value labels at or beyond this positive zoom step; `0`/absent means no zoom-based hiding.                                                                                                                                                                  |
 | `labelCollision?`       | boolean          | Opt into collision avoidance for value labels; default `false`.                                                                                                                                                                                                 |
+| `portLabelsOutside?`    | boolean          | `true` draws each port label of a link with a `linkOffset` on the side the offset moved the link to (the outer side of a parallel pair); `portLabelDistance` still applies from there. Absent/`false` keeps every port label on its usual side, as on maps saved before the option. New maps save `true`. |
 
 In percentage color mode, stops in top-level `scale[].percent` are utilization
 percentages; without bandwidth, the link retains its plain color. In absolute

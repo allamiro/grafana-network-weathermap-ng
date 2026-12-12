@@ -76,7 +76,8 @@ const metricLine = () => {
   fireEvent.mouseMove(polyline, { clientX: 100, clientY: 150 });
   const tooltip = screen.getByTestId('weathermap-link-tooltip');
   const line = Array.from(tooltip.querySelectorAll('*')).find(
-    (el) => el.children.length === 0 && /Span loss/.test(el.textContent ?? '')
+    // A row is a div with no div inside: its values sit in spans (#722).
+    (el) => el.tagName === 'DIV' && el.querySelector('div') === null && /Span loss/.test(el.textContent ?? '')
   );
   return (line?.parentElement?.textContent ?? '').replace(/\s+/g, ' ');
 };

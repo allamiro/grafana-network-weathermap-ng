@@ -109,6 +109,22 @@ Whichever you choose, if the image can't be loaded the panel tells you: while **
 
 ---
 
+## Minimum label size
+
+The map is drawn to fit the panel, so its labels shrink with it. A map with a 600 × 600 Viewbox in a new 12 × 8 panel is drawn at 0.4 of its size: 10 px node labels come out 4 px high, too small to read. **Panel Options → Font Options → Minimum Label Size (px)** sets the smallest size node labels, link value labels and port labels are drawn at on screen.
+
+- **What changes.** When the map is drawn so small that a label would come out below the minimum, the label is drawn in a larger font, up to the one that makes it the minimum size on screen (to within a fraction of a pixel). A node's box grows with its label, and a value label's pill with its text. A label that is already the minimum size or larger is not changed, so a map drawn at full size looks exactly as it does without the option. With the default sizes (node 10, link 7) and a minimum of 9 px, node labels change only when the map is drawn below 0.9 of its size, and link labels below 1.29.
+- **It never covers anything.** The map is laid out as without the option, every label at its own size; then each label grows only where it has room. A label that grows keeps clear of every other label, node and ✕ badge, by at least a screen pixel, and stays inside the panel. To make room, a value label moves along its half of its link, and a port label moves along its link by up to its own length, away from its node; a node's labels move out of the way as its box grows. A label with room for part of the way grows as far as it fits; one with no room at all is drawn at its own size, where it is without the option. So the option never adds an overlap, or a label cut off at the panel's edge, that the map doesn't have without it.
+- **Tight panels.** On a panel much smaller than its map, there isn't room for every label to reach the minimum, and some stay smaller: usually the labels in the busiest spots, such as two value labels where two links leave the same node, or a node whose port and value labels sit right beside it. Labels of one kind are kept to about the same size: no node label, value label or port label is drawn more than 1.25 times the size of the smallest of its kind that grew, so a label with room isn't drawn beside a neighbour half its size. In a default 12 × 8 panel, a 600 × 600 tree of six switches draws its node labels at 7.7 px, its value labels between 4.4 and 5.3 px and its port labels between 3.8 and 4.5 px on screen, up from 4 (node labels) and 2.8 (link labels). To give them room, make the panel taller, make the Viewbox smaller, or hide labels you don't need in [Layers](#layers-hide-what-you-dont-need-right-now).
+- **What it follows.** The panel's size, the Viewbox, the timeline bar's height and the zoom, including a viewer's own zoom: zoomed out, the labels stay readable while the map gets smaller. Resizing the panel back up returns every label to its own size. The sizes are worked out once for each view of the map, not on every hover.
+- **Placement.** The ✕ badges of a down link are placed as without the option, and labels grow round them. The [compact legend](#the-legend-on-narrow-panels) docks clear of the larger node boxes, and zone labels keep clear of the larger labels. Value labels that **Label Collision Avoidance** placed keep their spots.
+- **What it doesn't change.** The saved font sizes, which stay as set (Node Font Size, Link Font Size, a node's own font size). A label you hide stays hidden, and a node with a hidden or empty label keeps its box. Zone labels, the legend and the tooltips have their own sizes. **Export SVG** saves the labels as the editor preview draws them.
+- **Off.** `0` turns it off: labels shrink with the map.
+
+Saved maps don't change: a map saved before the option has no `minOnScreen` key, which reads as off, and nothing writes the key until someone sets it. The editor shows those maps a **Use 9 px** button under the option. New maps save `"minOnScreen": 9`.
+
+---
+
 ## Layers (hide what you don't need right now)
 
 A dense map carries more text than any one question needs. A rack rear-elevation has a port number on every jack, a throughput value on every cable, and an interface name on both ends of every run — all correct, all at once, and unreadable together.
@@ -127,8 +143,9 @@ A dense map carries more text than any one question needs. A rack rear-elevation
 | **Show Value Labels** | The throughput value on every link. |
 | **Show Port Labels** | The per-side interface names alongside every link. |
 | **Show Zones** | The boxes drawn around groups of nodes, and their labels. See [Zones](zones.md). |
+| **Show Link Type Markers** | The letter marker on each link that has a [link type](links.md#link-types). Their line style and legend row stay. |
 
-All four are **on by default**, and a map saved before this option existed keeps every label — absent means visible.
+All five are **on by default**, and a map saved before this option existed keeps every label — absent means visible.
 
 ### What it looks like
 
@@ -227,7 +244,7 @@ Unknown never relies on color alone. Next to DOWN it has a shorter dash (`4 4` a
 
 - **Status beats missing data.** A status query that reports down is DOWN in every choice. A link whose status is unknown but whose traffic query works keeps its values, drawn grey and dashed.
 - **Tooltips.** Hovering an unknown link or node shows a row for each reading that is unknown, named after it: **Status: No data since 14:32** for a node's or link's status, or **at Edge: No data since 14:32** for a link side (its direction label, when it has one). The time is that of the binding's last real sample; the row says **No data in the selected range** when there is none. If the data source goes down while the dashboard is open, the time is the last sample the panel received. A status series that came back with text that is no [status word](links.md#link-status-up-down) says what it holds instead, such as **Status: unrecognized value "degraded"**. A node tooltip appears for an unknown node even without tooltip metrics.
-- **Status legend.** With **Show Status Legend** on, the legend gains an **Unknown** row while something on the map is unknown, and only then.
+- **Status legend.** With **Show Status Legend** on, the legend gains an **Unknown** row while something on the map is unknown, and only then. It gains a **Degraded** row the same way while a link is [degraded](links.md#degraded-links-status-mappings).
 - **A series that stops reporting** part-way through the range is not missing: the map shows its last real sample, as it always has, and so does the timeline after the series' last sample. Telling a stopped series from a slow one needs the query interval, which some data sources don't report.
 - **Before a series starts.** With the [timeline](#timeline-slider) scrubbed to a time before a series' first sample, **Unknown** has no reading there: the node, the link's status or the link side is unknown, and the tooltip says **No data before 14:16**, when the series starts. **Down** and **Lowest threshold** show the series' first sample there, as maps did before 1.8.0.
 - **A second reading from a failed query** (see [Second reading](links.md#second-reading-two-values-per-side)) reads **n/a**, except under **Down**.

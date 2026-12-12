@@ -183,7 +183,7 @@ exports[`saved maps without Missing data shows as render as before (#568) all_da
 exports[`saved maps without Missing data shows as render as before (#568) wm-bgp-neighbors.json #0 all null 1`] = `
 {
   "downMarkers": 27,
-  "hash": "3cfac4487319c504",
+  "hash": "32e01f780fd588de",
   "labels": [
     "DOWN",
     "DOWN",
@@ -372,7 +372,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-bgp
 exports[`saved maps without Missing data shows as render as before (#568) wm-bgp-neighbors.json #0 no series 1`] = `
 {
   "downMarkers": 27,
-  "hash": "3cfac4487319c504",
+  "hash": "32e01f780fd588de",
   "labels": [
     "DOWN",
     "DOWN",
@@ -498,7 +498,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-bgp
 exports[`saved maps without Missing data shows as render as before (#568) wm-bgp-neighbors.json #0 query error, no frames 1`] = `
 {
   "downMarkers": 27,
-  "hash": "499498eea1bd95aa",
+  "hash": "c71b37277335c898",
   "labels": [
     "DOWN",
     "DOWN",

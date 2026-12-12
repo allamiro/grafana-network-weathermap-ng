@@ -1,0 +1,359 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`the new map the editor writes for a panel with no map, whole 1`] = `
+{
+  "id": "<id-1>",
+  "links": [
+    {
+      "arrows": {
+        "height": 10,
+        "offset": 2,
+        "width": 8,
+      },
+      "id": "<id-4>",
+      "nodes": [
+        {
+          "anchors": {
+            "0": {
+              "numFilledLinks": 0,
+              "numLinks": 0,
+            },
+            "1": {
+              "numFilledLinks": 0,
+              "numLinks": 0,
+            },
+            "2": {
+              "numFilledLinks": 0,
+              "numLinks": 0,
+            },
+            "3": {
+              "numFilledLinks": 0,
+              "numLinks": 0,
+            },
+            "4": {
+              "numFilledLinks": 0,
+              "numLinks": 1,
+            },
+          },
+          "colors": {
+            "background": "rgba(204, 204, 220, 0.10)",
+            "border": "rgba(204, 204, 220, 0.08)",
+            "font": "rgb(204, 204, 220)",
+            "statusDown": "#ff0000",
+          },
+          "compactVerticalLinks": false,
+          "id": "<id-2>",
+          "isConnection": false,
+          "label": "Node A",
+          "nodeIcon": {
+            "drawInside": false,
+            "name": "",
+            "padding": {
+              "horizontal": 0,
+              "vertical": 0,
+            },
+            "size": {
+              "height": 0,
+              "width": 0,
+            },
+            "src": "",
+          },
+          "padding": {
+            "horizontal": 10,
+            "vertical": 4,
+          },
+          "position": [
+            150,
+            110,
+          ],
+          "useConstantSpacing": false,
+        },
+        {
+          "anchors": {
+            "0": {
+              "numFilledLinks": 0,
+              "numLinks": 0,
+            },
+            "1": {
+              "numFilledLinks": 0,
+              "numLinks": 0,
+            },
+            "2": {
+              "numFilledLinks": 0,
+              "numLinks": 0,
+            },
+            "3": {
+              "numFilledLinks": 0,
+              "numLinks": 1,
+            },
+            "4": {
+              "numFilledLinks": 0,
+              "numLinks": 0,
+            },
+          },
+          "colors": {
+            "background": "rgba(204, 204, 220, 0.10)",
+            "border": "rgba(204, 204, 220, 0.08)",
+            "font": "rgb(204, 204, 220)",
+            "statusDown": "#ff0000",
+          },
+          "compactVerticalLinks": false,
+          "id": "<id-3>",
+          "isConnection": false,
+          "label": "Node B",
+          "nodeIcon": {
+            "drawInside": false,
+            "name": "",
+            "padding": {
+              "horizontal": 0,
+              "vertical": 0,
+            },
+            "size": {
+              "height": 0,
+              "width": 0,
+            },
+            "src": "",
+          },
+          "padding": {
+            "horizontal": 10,
+            "vertical": 4,
+          },
+          "position": [
+            300,
+            110,
+          ],
+          "useConstantSpacing": false,
+        },
+      ],
+      "showThroughputPercentage": false,
+      "sides": {
+        "A": {
+          "anchor": 4,
+          "bandwidth": 0,
+          "dashboardLink": "",
+          "labelOffset": 55,
+        },
+        "Z": {
+          "anchor": 3,
+          "bandwidth": 0,
+          "dashboardLink": "",
+          "labelOffset": 55,
+        },
+      },
+      "stroke": 8,
+    },
+  ],
+  "nodes": [
+    {
+      "anchors": {
+        "0": {
+          "numFilledLinks": 0,
+          "numLinks": 0,
+        },
+        "1": {
+          "numFilledLinks": 0,
+          "numLinks": 0,
+        },
+        "2": {
+          "numFilledLinks": 0,
+          "numLinks": 0,
+        },
+        "3": {
+          "numFilledLinks": 0,
+          "numLinks": 0,
+        },
+        "4": {
+          "numFilledLinks": 0,
+          "numLinks": 1,
+        },
+      },
+      "colors": {
+        "background": "rgba(204, 204, 220, 0.10)",
+        "border": "rgba(204, 204, 220, 0.08)",
+        "font": "rgb(204, 204, 220)",
+        "statusDown": "#ff0000",
+      },
+      "compactVerticalLinks": false,
+      "id": "<id-2>",
+      "isConnection": false,
+      "label": "Node A",
+      "nodeIcon": {
+        "drawInside": false,
+        "name": "",
+        "padding": {
+          "horizontal": 0,
+          "vertical": 0,
+        },
+        "size": {
+          "height": 0,
+          "width": 0,
+        },
+        "src": "",
+      },
+      "padding": {
+        "horizontal": 10,
+        "vertical": 4,
+      },
+      "position": [
+        150,
+        110,
+      ],
+      "useConstantSpacing": false,
+    },
+    {
+      "anchors": {
+        "0": {
+          "numFilledLinks": 0,
+          "numLinks": 0,
+        },
+        "1": {
+          "numFilledLinks": 0,
+          "numLinks": 0,
+        },
+        "2": {
+          "numFilledLinks": 0,
+          "numLinks": 0,
+        },
+        "3": {
+          "numFilledLinks": 0,
+          "numLinks": 1,
+        },
+        "4": {
+          "numFilledLinks": 0,
+          "numLinks": 0,
+        },
+      },
+      "colors": {
+        "background": "rgba(204, 204, 220, 0.10)",
+        "border": "rgba(204, 204, 220, 0.08)",
+        "font": "rgb(204, 204, 220)",
+        "statusDown": "#ff0000",
+      },
+      "compactVerticalLinks": false,
+      "id": "<id-3>",
+      "isConnection": false,
+      "label": "Node B",
+      "nodeIcon": {
+        "drawInside": false,
+        "name": "",
+        "padding": {
+          "horizontal": 0,
+          "vertical": 0,
+        },
+        "size": {
+          "height": 0,
+          "width": 0,
+        },
+        "src": "",
+      },
+      "padding": {
+        "horizontal": 10,
+        "vertical": 4,
+      },
+      "position": [
+        300,
+        110,
+      ],
+      "useConstantSpacing": false,
+    },
+  ],
+  "scale": [
+    {
+      "color": "#73BF69",
+      "percent": 0,
+    },
+    {
+      "color": "#FADE2A",
+      "percent": 40,
+    },
+    {
+      "color": "#FF9830",
+      "percent": 60,
+    },
+    {
+      "color": "#F2495C",
+      "percent": 80,
+    },
+    {
+      "color": "#C4162A",
+      "percent": 95,
+    },
+  ],
+  "settings": {
+    "fontSizing": {
+      "link": 7,
+      "minOnScreen": 9,
+      "node": 10,
+    },
+    "link": {
+      "dynamicStroke": {
+        "enabled": false,
+        "maxWidth": 10,
+        "minWidth": 1,
+      },
+      "flowAnimation": {
+        "enabled": false,
+        "speed": 2,
+      },
+      "gradientColor": false,
+      "label": {
+        "background": "rgba(204, 204, 220, 0.10)",
+        "border": "rgba(204, 204, 220, 0.08)",
+        "font": "rgb(204, 204, 220)",
+      },
+      "portLabelsOutside": true,
+      "showAllWithPercentage": false,
+      "spacing": {
+        "horizontal": 10,
+        "vertical": 5,
+      },
+      "stroke": {
+        "color": "rgba(204, 204, 220, 0.6)",
+      },
+    },
+    "missingData": "unknown",
+    "panel": {
+      "backgroundColor": "#181b1f",
+      "grid": {
+        "enabled": false,
+        "guidesEnabled": false,
+        "size": 10,
+      },
+      "offset": {
+        "x": 0,
+        "y": 0,
+      },
+      "panelSize": {
+        "height": 220,
+        "width": 450,
+      },
+      "showTimestamp": true,
+      "zoomScale": 0,
+    },
+    "scale": {
+      "fontSizing": {
+        "threshold": 12,
+        "title": 14,
+      },
+      "position": {
+        "x": 0,
+        "y": 0,
+      },
+      "size": {
+        "height": 120,
+        "width": 30,
+      },
+      "title": "Traffic Load",
+    },
+    "tooltip": {
+      "backgroundColor": "#111217",
+      "fontSize": 9,
+      "inboundColor": "#00cf00",
+      "outboundColor": "#fade2a",
+      "scaleToBandwidth": false,
+      "textColor": "#ffffff",
+    },
+  },
+  "version": 14,
+}
+`;

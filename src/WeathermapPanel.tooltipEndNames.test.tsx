@@ -82,10 +82,11 @@ const hoverHalf = async (side: 'A' | 'Z', linkIndex = 0) => {
   return tip;
 };
 
-// The tooltip's text rows ("Usage - …"), in document order.
+// The tooltip's text rows ("Usage - …"), in document order. A row is a div
+// with no div inside: its values sit in spans (#722).
 const rows = (tip: HTMLElement) =>
   Array.from(tip.querySelectorAll('div'))
-    .map((d) => (d.children.length === 0 ? (d.textContent ?? '') : ''))
+    .map((d) => (d.querySelector('div') === null ? (d.textContent ?? '') : ''))
     .filter((t) => / - /.test(t));
 
 // The graph legend's two labels, in document order. They are the only leaf

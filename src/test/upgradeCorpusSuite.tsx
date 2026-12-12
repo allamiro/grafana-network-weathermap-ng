@@ -5,7 +5,8 @@
 // version):
 // - the demo dashboards and test fixtures of every release tag, v1.0.0 to
 //   v1.7.2, one map per distinct saved shape;
-// - the original knightss27 plugin's demo maps (schema before v1);
+// - the original knightss27 plugin's demo maps (schema before v1), and a map
+//   drawn with its v0.4.3 editor, built-in icons included (#722);
 // - panel JSON users attached to closed issues (#364, #375);
 // - hand-made edge cases: every schema version 0-14 in the shape the plugin
 //   saved it, an unknown future version, missing settings, old scale formats,
@@ -96,8 +97,135 @@ interface Change {
   why: string;
   verify?: (baseline: unknown, actual: unknown) => void;
 }
-// None yet: the baseline is the 1.8.0 code.
-const CHANGES: Change[] = [];
+// The write's hash, left out: what a write changes, without its digest.
+const withoutShas = (v: unknown): unknown =>
+  JSON.parse(JSON.stringify(v), (k, x) => (k === 'sha' && typeof x === 'string' ? '<sha>' : x));
+// A render whose ✕ badges moved (#722): the same elements, counts and text,
+// only where the badges are drawn (so the digest, and the markup's length
+// with the new coordinates, differ).
+const badgesMoved = (baseline: unknown, actual: unknown) => {
+  const withoutDigest = (v: unknown): unknown =>
+    JSON.parse(JSON.stringify(v), (k, x) =>
+      (k === 'sha' && typeof x === 'string') || (k === 'bytes' && typeof x === 'number') ? '<digest>' : x
+    );
+  expect(withoutDigest(actual)).toEqual(withoutDigest(baseline));
+  expect(actual).not.toEqual(baseline);
+};
+// #722: icon paths into the original knightss27 plugin's folder are drawn
+// from this plugin's copy of the icon, and the panel editor saves them so.
+// The drawing differs only in those paths: the same elements and text, each
+// such icon longer by the difference in the folder names.
+const OLD_PLUGIN_DIR = 'public/plugins/knightss27-weathermap-panel/icons/';
+const PLUGIN_DIR = 'public/plugins/tamirsuliman-weathermap-panel/icons/';
+type Digest = { sha: string; bytes: number };
+const iconsMoved = (icons: number) => (baseline: unknown, actual: unknown) => {
+  const [b, a] = [baseline, actual] as Digest[];
+  const rest = (d: Digest) => ({ ...d, sha: undefined, bytes: undefined });
+  expect(rest(a)).toEqual(rest(b));
+  expect(a.sha).not.toBe(b.sha);
+  expect(a.bytes - b.bytes).toBe(icons * (PLUGIN_DIR.length - OLD_PLUGIN_DIR.length));
+};
+const movedPath = (change: string) =>
+  change.startsWith('~') &&
+  /\.nodeIcon\.src: /.test(change) &&
+  change.includes(`"${OLD_PLUGIN_DIR.slice(0, 40)}`) &&
+  change.includes(`-> "${PLUGIN_DIR.slice(0, 40)}`);
+// upstream-v0.4.3-icons draws 5 icons; its links keep 8 copies of their ends.
+const v043Icons = { nodes: 5, linkEnds: 8 };
+// #722: each value of a link tooltip row sits in a span that keeps it on one
+// line. The same elements and text; the markup longer by one span per value,
+// at least the Usage row's two.
+const NOWRAP_SPAN = '<span style="white-space: nowrap;"></span>'.length;
+const valuesKeptWhole = (baseline: unknown, actual: unknown) => {
+  if (baseline === null) {
+    expect(actual).toBeNull();
+    return;
+  }
+  const [b, a] = [baseline, actual] as Digest[];
+  const rest = (d: Digest) => ({ ...d, sha: undefined, bytes: undefined });
+  expect(rest(a)).toEqual(rest(b));
+  expect(a.sha).not.toBe(b.sha);
+  const spans = (a.bytes - b.bytes) / NOWRAP_SPAN;
+  expect(Number.isInteger(spans) && spans >= 2).toBe(true);
+};
+const CHANGES: Change[] = [
+  {
+    maps: '*',
+    parts: ['render.linkTooltip'],
+    why: 'Each tooltip value stays on one line (#722)',
+    verify: valuesKeptWhole,
+  },
+  {
+    // A down link's ✕ badges keep off port labels (#722). In each of these
+    // renders one badge covered a port label and moves along its link, clear
+    // of it: on bgp-core1-core2-ipv4 (7 px) in the bgp maps, and on
+    // link-edge-2<->site-nyc/a (6 px) in animated-traffic.
+    maps: ['v1.6.0-bgp-neighbors', 'v1.6.0-bgp-neighbor-map.example', 'v1.7.0-bgp-neighbors'],
+    parts: ['render.noData'],
+    why: 'Down-link ✕ badges keep off port labels (#722)',
+    verify: badgesMoved,
+  },
+  {
+    maps: ['v1.6.0-animated-traffic'],
+    parts: ['render.view', 'render.light', 'render.noData', 'editMode'],
+    why: 'Down-link ✕ badges keep off port labels (#722)',
+    verify: badgesMoved,
+  },
+  {
+    // The editor opened on a panel with no map writes a new map, and a new
+    // map now saves settings.fontSizing.minOnScreen: 9 (#545) and
+    // settings.link.portLabelsOutside: true (#557). No saved map is given
+    // either setting. The whole new map is pinned by a snapshot in
+    // forms/WeathermapBuilder.test.tsx ("the new map the editor writes for a
+    // panel with no map, whole"); here, the same single write, only its
+    // digest different.
+    maps: ['no-weathermap'],
+    parts: ['editor'],
+    why: 'A new map saves Minimum Label Size 9 px (#545) and port labels outside parallel links (#557)',
+    verify: (baseline, actual) => {
+      expect(withoutShas(actual)).toEqual(withoutShas(baseline));
+      expect(actual).not.toEqual(baseline);
+    },
+  },
+  {
+    maps: ['upstream-v0.4.3-icons'],
+    parts: ['render.view', 'render.light', 'render.noData'],
+    why: '#722: knightss27 icon paths draw from this plugin',
+    verify: iconsMoved(v043Icons.nodes),
+  },
+  {
+    maps: ['upstream-v0.4.3-icons'],
+    parts: ['editMode'],
+    why: '#722: the panel editor saves the new icon paths, once, and nothing else',
+    verify: (baseline, actual) => {
+      const [b, a] = [baseline, actual] as Array<{
+        calls: number;
+        writes: Array<{ changes: string[] }>;
+        render: Digest;
+      }>;
+      expect([b.calls, b.writes]).toEqual([0, []]);
+      expect(a.calls).toBe(1);
+      expect(a.writes[0].changes).toHaveLength(v043Icons.nodes + v043Icons.linkEnds);
+      expect(a.writes[0].changes.filter((c) => !movedPath(c))).toEqual([]);
+      iconsMoved(v043Icons.nodes)(b.render, a.render);
+    },
+  },
+  {
+    maps: ['upstream-v0.4.3-icons'],
+    parts: ['feedback'],
+    why: '#722: one write in the panel editor, none viewed',
+    verify: (baseline, actual) => expect(actual).toEqual({ ...(baseline as object), edit: 1 }),
+  },
+  {
+    maps: ['upstream-v0.4.3-icons'],
+    parts: ['roundTrip'],
+    why: '#722: the saved write loads again with no further write, drawn the same',
+    verify: (baseline, actual) => {
+      expect(baseline).toBeNull();
+      expect(actual).toEqual({ secondLoad: { calls: 0, writes: [] }, sameRender: true });
+    },
+  },
+];
 
 // Known bugs that break an invariant on this build as on the release.
 type Invariant = 'renders' | 'editorOpens' | 'settles' | 'exportsUnchanged' | 'leavesOptionsAlone';

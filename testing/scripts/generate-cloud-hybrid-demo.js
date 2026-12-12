@@ -12,7 +12,8 @@
  * carry the VPCs' traffic out to SaaS. Every link is colored by utilization
  * and labelled with its throughput, with its state as the link status, the
  * tunnels' and Direct Connect's latency, loss, jitter and BGP prefixes in the
- * tooltip, and the internet node colored by the loss on the path to AWS.
+ * tooltip, and the internet node colored by the loss on the path to AWS. The
+ * tunnels and Direct Connect are degraded while their loss is out of SLA (#557).
  *
  * Fed by simulateCloud in testing/exporter/cloud.go (wm_cloud_*). Panel and
  * link defaults come from the animated traffic demo, so run
@@ -141,8 +142,23 @@ function makeLink(a, z, opts) {
   l.units = 'bps';
   l.stroke = opts.stroke ?? 4;
   l.tooltipMetrics = opts.tooltip ?? [];
-  l.statusQuery = `LINK ${link}`;
+  l.statusQuery = opts.status ?? `LINK ${link}`;
+  if (opts.statusMappings) {
+    l.statusMappings = opts.statusMappings;
+  }
+  if (opts.role) {
+    l.role = opts.role;
+  }
+  if (opts.activeAbove !== undefined) {
+    l.backupActiveAbove = opts.activeAbove;
+  }
   l.statusDownColor = '#8F3BB8';
+  if (opts.name) {
+    l.name = opts.name;
+  }
+  if (opts.bandwidthDecimals !== undefined) {
+    l.bandwidthDecimals = opts.bandwidthDecimals;
+  }
   if (opts.offset) {
     l.linkOffset = opts.offset;
   }
@@ -155,13 +171,25 @@ function makeLink(a, z, opts) {
   return l;
 }
 
+// A path's status (#557): 1 while it is up and within SLA, 0.5 while it is up
+// but its loss is 1 % or more, 0 while it is down. Mapped to up, degraded and
+// down, so the tunnels show the brownout as well as the outage.
+const SLA_STATUS = [
+  { value: 0, state: 'down' },
+  { value: 0.5, state: 'degraded' },
+  { value: 1, state: 'up' },
+];
+const pathStatus = (link) => ({ status: `PATH ${link}`, statusMappings: SLA_STATUS });
+
 // What every path to AWS reports: probe latency, loss and jitter, and the
-// prefixes BGP learns over it.
+// prefixes BGP learns over it. They belong to the path, not to a direction:
+// one row each, with no side (#557).
 const pathMetrics = (link) => [
-  { label: 'Latency', queryA: `LAT ${link}`, units: 'ms' },
-  { label: 'Packet loss', queryA: `LOSS ${link}`, units: 'percent' },
-  { label: 'Jitter', queryA: `JITTER ${link}`, units: 'ms' },
-  { label: 'BGP prefixes from AWS', queryA: `PFX ${link}`, units: 'none' },
+  { label: 'Latency', queryA: `LAT ${link}`, units: 'ms', scope: 'link' },
+  { label: 'Packet loss', queryA: `LOSS ${link}`, units: 'percent', scope: 'link' },
+  { label: 'Jitter', queryA: `JITTER ${link}`, units: 'ms', scope: 'link' },
+  // A count: no decimal places (#557).
+  { label: 'BGP prefixes from AWS', queryA: `PFX ${link}`, units: 'none', decimals: 0, scope: 'link' },
 ];
 
 const links = [
@@ -177,24 +205,33 @@ const links = [
   }),
   // The VPN: two IPsec tunnels over the internet, drawn through it, side by
   // side. Tunnel 1 is primary; tunnel 2 is the backup BGP fails over to.
+  //
+  // Roles (#557): tunnel 2 is drawn muted while it carries only BGP
+  // keepalives (about 40 kb/s each way) and highlighted once it carries more
+  // than 1 Mb/s, as it does while tunnel 1 is down.
   ...[
-    // The upper tunnel's port label above it, the lower one's below.
-    ['/tun1', 'tun1', 'tun1 (primary)', -10, 2],
-    ['/tun2', 'tun2', 'tun2 (backup)', 10, -20],
-  ].map(([suffix, port, name, offset, distance]) =>
+    ['/tun1', 'tun1', 'VPN tunnel 1 (primary)', -10, 2, 'primary'],
+    ['/tun2', 'tun2', 'VPN tunnel 2 (backup)', 10, 2, 'backup'],
+  ].map(([suffix, port, name, offset, distance, role]) =>
     makeLink('FW', 'TGW', {
       suffix,
       bandwidth: 1.25 * G,
-      // The tooltip's header names the nodes only, the same for both
-      // tunnels, so the direction labels name the tunnel.
-      A: { direction: `${name} to AWS`, port, portOffset: 8, portDistance: distance },
-      Z: { direction: `${name} from AWS` },
+      // 1.25 Gb/s, not the panel's 1.3 (#557).
+      bandwidthDecimals: 2,
+      // Both tunnels join the same two nodes: the name tells them apart in
+      // the tooltip's header and for screen readers (#557).
+      name,
+      A: { direction: 'to AWS', port, portOffset: 8, portDistance: distance },
+      Z: { direction: 'from AWS' },
       offset,
       waypoints: [
         { x: 560, y: 152 },
         { x: 800, y: 152 },
       ],
       tooltip: pathMetrics(`fw<->tgw${suffix}`),
+      ...pathStatus(`fw<->tgw${suffix}`),
+      role,
+      ...(role === 'backup' ? { activeAbove: 1e6 } : {}),
     })
   ),
   makeLink('DX-RTR', 'TGW', {
@@ -203,6 +240,7 @@ const links = [
     A: { direction: 'On-prem to AWS', port: 'Direct Connect 10G' },
     Z: { direction: 'AWS to on-prem' },
     tooltip: pathMetrics('dx-rtr<->tgw'),
+    ...pathStatus('dx-rtr<->tgw'),
   }),
   // TGW attachments, 100G each way (the maximum per Availability Zone): the
   // VPC's CIDR at its end.
@@ -253,6 +291,8 @@ const targets = [
   { expr: 'wm_cloud_tgw_noroute_drops_pps', legendFormat: 'NOROUTE {{device}}' },
   { expr: 'wm_cloud_nat_active_connections', legendFormat: 'CONN {{device}}' },
   { expr: 'wm_cloud_nat_port_alloc_errors', legendFormat: 'PORTERR {{device}}' },
+  // A path's status against its SLA (#557): 1 up, 0.5 loss of 1 % or more, 0 down.
+  { expr: 'wm_cloud_path_sla_status', legendFormat: 'PATH {{link}}' },
 ].map((t, i) => ({
   ...panelT.targets[0],
   refId: String.fromCharCode(65 + i),
@@ -280,6 +320,9 @@ function dashboard(animated) {
     showAllWithPercentage: false,
     linkDecimals: 1,
     valueMappingMode: 'last',
+    // Each tunnel's port label on the outer side of the pair: the upper
+    // tunnel's above it, the lower one's below (#557).
+    portLabelsOutside: true,
     // Scrub the window to replay the tunnel failover, the brownout and the
     // attachment outage.
     timeline: { enabled: true },
@@ -302,7 +345,7 @@ function dashboard(animated) {
     uid: wm.id,
     title: `Cloud Demo — Hybrid cloud, Direct Connect, VPN and VPCs${animated ? '' : ' (static)'}`,
     description:
-      "An on-prem data centre connected to an AWS transit gateway over a 10G Direct Connect and a two-tunnel site-to-site VPN, with four VPCs and an egress VPC (NAT gateway, internet gateway, SaaS). Links show throughput, colored by utilization; the internet node is colored by the loss on the path to AWS. Every hour: minutes 5-13 VPN tunnel 1 is down and BGP fails over to tunnel 2, 20-32 the internet path browns out (loss up to 4.5 %, latency up to about 105 ms), and 40-46 the data VPC's attachment is down." +
+      "An on-prem data centre connected to an AWS transit gateway over a 10G Direct Connect and a two-tunnel site-to-site VPN, with four VPCs and an egress VPC (NAT gateway, internet gateway, SaaS). Links show throughput, colored by utilization; the internet node is colored by the loss on the path to AWS. Every hour: minutes 5-13 VPN tunnel 1 is down and BGP fails over to tunnel 2 (the backup, drawn muted while idle, lights up blue), 20-32 the internet path browns out (loss up to 4.5 %, latency up to about 105 ms) and the tunnels are drawn degraded while their loss is 1 % or more, and 40-46 the data VPC's attachment is down." +
       (animated ? '' : ' The same map with traffic animation off.'),
     tags: ['weathermap', 'demo', 'scenario', 'cloud', 'vpn', 'aws', animated ? 'animation' : 'static'],
     time: { from: 'now-30m', to: 'now' },

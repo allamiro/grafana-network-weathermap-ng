@@ -20,7 +20,7 @@
   "timepicker": {},
   "timezone": "",
   "title": "WAN Demo — Interactive Rack View",
-  "description": "The rack-cabling topology with the dense-map readability features enabled (plugin >= 1.5.12): hover a cable to highlight its whole path and fade the rest; power cables render as true one-way flows into the PSU inlets; value labels de-overlap automatically and hide when zoomed out two steps; a built-in status legend explains the colors; the PSU inlet labels are bold for emphasis.",
+  "description": "The rack-cabling topology with the dense-map readability features enabled (plugin >= 1.5.12): hover a cable to highlight its whole path and fade the rest; power cables render as true one-way flows into the PSU inlets; value labels de-overlap automatically and hide when zoomed out two steps; a built-in status legend explains the colors; the PSU inlet labels are bold for emphasis. Each cable has a link type (plugin >= 1.8.3): dashed Fiber trunks, Copper server runs and one-way Power cords, each with its letter marker, listed under the status legend.",
   "uid": "wm-rack-interactive",
   "version": 1,
   "panels": [
@@ -5428,7 +5428,8 @@
                 "offset": 2
               },
               "stroke": 4,
-              "showThroughputPercentage": false
+              "showThroughputPercentage": false,
+              "type": "fiber"
             },
             {
               "id": "link-fw:2<->sw1:1",
@@ -5621,7 +5622,8 @@
                   "x": 420,
                   "y": 298
                 }
-              ]
+              ],
+              "type": "fiber"
             },
             {
               "id": "link-sw1:8<->sw2:8",
@@ -5796,7 +5798,8 @@
                 "offset": 2
               },
               "stroke": 4,
-              "showThroughputPercentage": false
+              "showThroughputPercentage": false,
+              "type": "fiber"
             },
             {
               "id": "link-sw1:2<->srv1:eth0",
@@ -5985,7 +5988,8 @@
                   "x": 172,
                   "y": 482
                 }
-              ]
+              ],
+              "type": "copper"
             },
             {
               "id": "link-sw1:3<->srv2:eth0",
@@ -6178,7 +6182,8 @@
                   "x": 530,
                   "y": 516
                 }
-              ]
+              ],
+              "type": "copper"
             },
             {
               "id": "link-sw2:2<->srv3:eth0",
@@ -6367,7 +6372,8 @@
                   "x": 200,
                   "y": 586
                 }
-              ]
+              ],
+              "type": "copper"
             },
             {
               "id": "link-sw2:3<->srv1:eth1",
@@ -6560,7 +6566,8 @@
                   "x": 585,
                   "y": 500
                 }
-              ]
+              ],
+              "type": "copper"
             },
             {
               "id": "link-sw2:4<->nas:eth0",
@@ -6749,7 +6756,8 @@
                   "x": 228,
                   "y": 846
                 }
-              ]
+              ],
+              "type": "copper"
             },
             {
               "id": "link-pwr-SRV-1-a",
@@ -6941,7 +6949,7 @@
                   "y": 464
                 }
               ],
-              "singleDirection": true
+              "type": "power"
             },
             {
               "id": "link-pwr-SRV-1-b",
@@ -7133,7 +7141,7 @@
                   "y": 512
                 }
               ],
-              "singleDirection": true
+              "type": "power"
             },
             {
               "id": "link-pwr-SRV-2-a",
@@ -7321,7 +7329,7 @@
                   "y": 530
                 }
               ],
-              "singleDirection": true
+              "type": "power"
             },
             {
               "id": "link-pwr-SRV-3-a",
@@ -7505,7 +7513,7 @@
                   "y": 610
                 }
               ],
-              "singleDirection": true
+              "type": "power"
             },
             {
               "id": "link-pwr-SRV-3-b",
@@ -7697,7 +7705,7 @@
                   "y": 570
                 }
               ],
-              "singleDirection": true
+              "type": "power"
             },
             {
               "id": "link-pwr-SAN-1-a",
@@ -7889,7 +7897,7 @@
                   "y": 706
                 }
               ],
-              "singleDirection": true
+              "type": "power"
             },
             {
               "id": "link-pwr-SAN-1-b",
@@ -8081,7 +8089,7 @@
                   "y": 748
                 }
               ],
-              "singleDirection": true
+              "type": "power"
             },
             {
               "id": "link-pwr-NAS-1-a",
@@ -8273,7 +8281,7 @@
                   "y": 826
                 }
               ],
-              "singleDirection": true
+              "type": "power"
             },
             {
               "id": "link-pwr-NAS-1-b",
@@ -8465,7 +8473,7 @@
                   "y": 870
                 }
               ],
-              "singleDirection": true
+              "type": "power"
             }
           ],
           "scale": [
@@ -8595,7 +8603,8 @@
                   "label": "admin-disabled",
                   "id": "leg-disabled"
                 }
-              ]
+              ],
+              "linkTypes": true
             }
           }
         }

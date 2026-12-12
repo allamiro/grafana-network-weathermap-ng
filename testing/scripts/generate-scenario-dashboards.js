@@ -718,12 +718,24 @@ function buildRackCabling() {
 // features enabled: hover highlight, label collision
 // avoidance, zoom-dependent labels, a status legend, and emphasized PSU
 // labels. Requires plugin >= 1.5.12.
+// Link types (#268, plugin >= 1.8.3): the power cords are Power links, one
+// way from the outlet by their type alone (no Single Direction of their
+// own), the 10G trunks Fiber and the server runs Copper. The status legend
+// lists them.
 function buildInteractiveRack() {
   const topo = buildRackCabling();
   for (const n of topo.nodes) {
     if (n.label === 'A' || n.label === 'B') {
       n.fontSize = 11;
       n.fontBold = true;
+    }
+  }
+  for (const l of topo.links) {
+    if (l.id.startsWith('link-pwr-')) {
+      l.type = 'power';
+      delete l.singleDirection;
+    } else {
+      l.type = l.sides.A.bandwidth >= 10e9 ? 'fiber' : 'copper';
     }
   }
   return topo;
@@ -961,7 +973,7 @@ const dashboards = [
     uid: 'wm-rack-interactive',
     title: 'WAN Demo — Interactive Rack View',
     description:
-      'The rack-cabling topology with the dense-map readability features enabled (plugin >= 1.5.12): hover a cable to highlight its whole path and fade the rest; power cables render as true one-way flows into the PSU inlets; value labels de-overlap automatically and hide when zoomed out two steps; a built-in status legend explains the colors; the PSU inlet labels are bold for emphasis.',
+      'The rack-cabling topology with the dense-map readability features enabled (plugin >= 1.5.12): hover a cable to highlight its whole path and fade the rest; power cables render as true one-way flows into the PSU inlets; value labels de-overlap automatically and hide when zoomed out two steps; a built-in status legend explains the colors; the PSU inlet labels are bold for emphasis. Each cable has a link type (plugin >= 1.8.3): dashed Fiber trunks, Copper server runs and one-way Power cords, each with its letter marker, listed under the status legend.',
     weathermap: makeWeathermap('wm-rack-interactive', buildInteractiveRack(), {
       panel: {
         backgroundImage: bgImage('rack2.svg'),
@@ -976,6 +988,7 @@ const dashboards = [
           { color: '#F2495C', label: 'down / off', id: 'leg-down' },
           { color: '#55575c', label: 'admin-disabled', id: 'leg-disabled' },
         ],
+        linkTypes: true,
       },
       fontSizing: { node: 8, link: 7 },
       scale: { title: 'Load %', position: { x: 1, y: 58 }, size: { width: 38, height: 150 }, fontSizing: { title: 12, threshold: 10 } },

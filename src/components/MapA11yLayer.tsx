@@ -3,9 +3,10 @@ import { css } from '@emotion/css';
 import { DataFrame, GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 import { DrawnLink, DrawnNode, Position, Weathermap } from '../types';
-import { nodeDrawnBoxes, nodeStatus, splitSecondReading, TimeAxisMemo } from '../utils';
+import { linkDisplayName, nodeDrawnBoxes, nodeStatus, splitSecondReading, TimeAxisMemo } from '../utils';
 import { A11Y_ONLY, linkName, nodeName } from '../a11y';
 import { StatusOptions } from '../missingData';
+import { isLinkRole, linkRoleText } from '../linkStatus';
 
 // Keyboard and screen-reader access to the map in view mode.
 //
@@ -163,6 +164,10 @@ const MapA11yLayerInner = ({
         const twoWay = endsAtNode && !end.singleDirection;
         const down = chain.some((l) => l.isDown);
         const unknown = chain.some((l) => l.statusUnknown);
+        // Said by every stop of the link, split halves included.
+        const displayName = linkDisplayName(link);
+        const degraded = chain.some((l) => l.statusDegraded);
+        const role = isLinkRole(link.role) ? linkRoleText(link.role, link.backupActive) : undefined;
         const aHref = link.sides.A.dashboardLink;
         const zHref = end.sides.Z.dashboardLink;
         if (twoWay && aHref && zHref && aHref !== zHref) {
@@ -184,6 +189,10 @@ const MapA11yLayerInner = ({
                 aSecondText: aReading.second,
                 aSecondLabel: link.sides.A.secondaryName,
                 unknown,
+                type: link.presentation?.name,
+                name: displayName,
+                degraded,
+                role,
               }),
               isLink: true,
               points: toPoints(chain.flatMap((l) => l.pathPointsA ?? [l.lineStartA, l.lineEndA])),
@@ -203,6 +212,10 @@ const MapA11yLayerInner = ({
                 aSecondText: zReading.second,
                 aSecondLabel: end.sides.Z.secondaryName,
                 unknown,
+                type: link.presentation?.name,
+                name: displayName,
+                degraded,
+                role,
               }),
               isLink: true,
               points: toPoints(end.pathPointsZ ?? [end.lineStartZ, end.lineEndZ]),
@@ -215,6 +228,7 @@ const MapA11yLayerInner = ({
             key: `link:${link.id}`,
             link,
             name: linkName({
+              name: displayName,
               from: link.source.label,
               to: end.target.label,
               aText: aReading.first,
@@ -226,6 +240,9 @@ const MapA11yLayerInner = ({
               aSecondLabel: link.sides.A.secondaryName,
               zSecondLabel: end.sides.Z.secondaryName,
               unknown,
+              type: link.presentation?.name,
+              degraded,
+              role,
             }),
             isLink: aHref.length > 0 || zHref.length > 0,
             points: toPoints(chain.flatMap((l) => l.pathPoints ?? [l.lineStartA, l.lineStartZ])),

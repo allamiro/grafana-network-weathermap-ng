@@ -211,6 +211,130 @@ describe('number inputs do not store NaN (#200)', () => {
   });
 });
 
+// The flex direction and wrap the stylesheet rules give an element, the
+// last matching rule winning. jsdom's getComputedStyle doesn't expand the
+// flex-flow shorthand, which is what Grafana and these styles use.
+
+// jsdom's selector engine rejects some vendor pseudo-elements Grafana ships
+// (::-moz-placeholder); those rules never style a row anyway.
+const matches = (el: Element, selector: string) => {
+  try {
+    return el.matches(selector);
+  } catch {
+    return false;
+  }
+};
+const flexOf = (el: Element) => {
+  const out = { direction: 'row', wrap: 'nowrap' };
+  for (const sheet of Array.from(document.styleSheets)) {
+    for (const rule of Array.from(sheet.cssRules)) {
+      if (!(rule instanceof CSSStyleRule) || !matches(el, rule.selectorText)) {
+        continue;
+      }
+      // in declaration order: Grafana's row sets flex-direction and then the
+      // section style's flex-flow shorthand overrides it in the same rule
+      for (const name of Array.from(rule.style)) {
+        const value = rule.style.getPropertyValue(name);
+        if (name === 'flex-direction') {
+          out.direction = value;
+        } else if (name === 'flex-wrap') {
+          out.wrap = value;
+        } else if (name === 'flex-flow') {
+          for (const part of value.split(/\s+/)) {
+            if (/^(row|column)(-reverse)?$/.test(part)) {
+              out.direction = part;
+            } else if (/^(nowrap|wrap|wrap-reverse)$/.test(part)) {
+              out.wrap = part;
+            }
+          }
+        }
+      }
+    }
+  }
+  return out;
+};
+
+// The value the matching stylesheet rules declare for a property, '' when
+// none does: an !important declaration wins, then the last one. The flex
+// shorthand counts for its grow and shrink parts.
+const declared = (el: Element, prop: string) => {
+  let out = '';
+  let important = false;
+  for (const sheet of Array.from(document.styleSheets)) {
+    for (const rule of Array.from(sheet.cssRules)) {
+      if (!(rule instanceof CSSStyleRule) || !matches(el, rule.selectorText)) {
+        continue;
+      }
+      for (const name of Array.from(rule.style)) {
+        const isImportant = rule.style.getPropertyPriority(name) === 'important';
+        if (important && !isImportant) {
+          continue;
+        }
+        const value = rule.style.getPropertyValue(name);
+        if (name === prop) {
+          out = value;
+          important = isImportant;
+        } else if (name === 'flex' && (prop === 'flex-grow' || prop === 'flex-shrink')) {
+          out = value.split(/\s+/)[prop === 'flex-grow' ? 0 : 1] ?? out;
+          important = isImportant;
+        }
+      }
+    }
+  }
+  return out;
+};
+
+// #722: each status mapping is one row: threshold, color, remove. The rows
+// used the section style (flex-flow: column), which put the three on lines
+// of their own and stretched the remove button into a full-width red bar.
+// jsdom has no layout, so the test pins the flex rules the row is drawn by:
+// a row whose parts keep their own size.
+test('a status mapping keeps threshold, color and remove on one row', async () => {
+  const initial = getData(theme);
+  initial.nodes.find((n) => n.label === 'Node A')!.statusValueMappings = [
+    { value: 0, color: '#ff0000' },
+    { value: 1, color: '#00ff00' },
+  ];
+  render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
+  await openStatusSection();
+  // Grafana's options pane grows any input that follows a label
+  // (label + div:has(input)) from a selector more specific than the row's;
+  // added last, this stand-in wins the same way.
+  const pane = document.createElement('style');
+  pane.textContent = 'label + div { flex-grow: 1; flex-shrink: 1; flex-basis: 140px; }';
+  document.head.appendChild(pane);
+
+  const removes = [1, 2].map((n) => screen.getByRole('button', { name: `Remove threshold mapping ${n}` }));
+  // each threshold input stays labelled, now by a plain label beside it
+  const thresholds = screen.getAllByLabelText('Threshold (≥)');
+  expect(thresholds.map((t) => (t as HTMLInputElement).value)).toEqual(['0', '1']);
+  for (const [k, remove] of removes.entries()) {
+    const row = remove.parentElement!;
+    expect(row).toContainElement(thresholds[k]);
+    // the threshold, the color and the remove button share the row
+    expect(within(row).getByText('Threshold (≥)')).toBeInTheDocument();
+    expect(within(row).getByText('Color:')).toBeInTheDocument();
+    expect(flexOf(row).direction).toBe('row');
+    // no part stretches or shrinks: a stretched remove button was the red
+    // bar, a shrunk threshold field puts its input under its label
+    for (const part of Array.from(row.children)) {
+      expect(declared(part, 'flex-grow')).toBe('0');
+      expect(declared(part, 'flex-shrink')).toBe('0');
+    }
+  }
+  pane.remove();
+});
+
+// #722: the node's down-status color is named like the link's and the zone's
+// ("Down Color"). It read "StatusDown Color:", two words run together.
+test('the node status section names its color "Down Color:"', async () => {
+  render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} />);
+  await openStatusSection();
+
+  expect(screen.getByText('Down Color:')).toBeInTheDocument();
+  expect(screen.queryByText(/StatusDown/)).toBeNull();
+});
+
 // #225: form updates must deliver new object references, not mutations of
 // props.value.
 test('position change delivers a new weathermap and node reference (#225)', async () => {
@@ -823,10 +947,16 @@ describe('every NodeForm control delivers new state without mutating props.value
       'button "Tooltip"',
       'button "Advanced"',
       'button "Colors"',
+      // Only expand the generators (#267, #319), whose own controls are
+      // covered with a frozen map in PortGridForm.test.tsx and
+      // RackElevationForm.test.tsx.
+      'button "Generate Port Grid"',
+      'button "Generate Rack Elevation"',
     ]);
     // Two new override selects, one for status and one for the fixture metric,
-    // and the node's Missing Data Shows As (#568).
-    expect(changed).toHaveLength(48);
+    // the node's Missing Data Shows As (#568), and the fixture metric's
+    // Decimals and Add Value Mapping (#557).
+    expect(changed).toHaveLength(50);
   });
 });
 

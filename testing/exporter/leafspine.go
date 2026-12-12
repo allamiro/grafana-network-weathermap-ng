@@ -68,6 +68,10 @@ var (
 		Name: "wm_ls_lag_members_up",
 		Help: "Simulated number of LACP bundle members up (collecting and distributing).",
 	}, []string{"link"})
+	wmLsLagStatus = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "wm_ls_lag_status",
+		Help: "Simulated LACP bundle status as the share of its members up (1 = all up, 0.75 = 3 of 4, 0 = down), for the demo's degraded link status (#557).",
+	}, []string{"link"})
 	wmLsLagMemberBps = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "wm_ls_lag_member_bps",
 		Help: "Simulated LACP member throughput in bits per second; member = A's interface, direction tx = A to Z, rx = Z to A.",
@@ -323,6 +327,7 @@ func simulateLeafSpine(p *perlin.Perlin, step int, now time.Time) {
 			}
 			wmLsLagCapacityBps.WithLabelValues(link).Set(capacity)
 			wmLsLagMembersUp.WithLabelValues(link).Set(float64(live))
+			wmLsLagStatus.WithLabelValues(link).Set(float64(live) / float64(len(e.members)))
 		}
 
 		wmLsLinkStatus.WithLabelValues(link).Set(1)

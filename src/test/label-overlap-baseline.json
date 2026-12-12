@@ -1437,36 +1437,36 @@
     "value \"5.3%\" × value \"6.9%\"": 7
   },
   "demo/wm-cloud-hybrid-elastic.json": {
-    "value \"108.0  Mb/s\" × value \"990.0  Mb/s\"": 0.8,
-    "value \"225.0  Mb/s\" × value \"307.0  Mb/s\"": 0.8
+    "value \"108.0  Mb/s\" × value \"DOWN\" #2": 0.8,
+    "value \"225.0  Mb/s\" × value \"DOWN\" #6": 0.8
   },
   "demo/wm-cloud-hybrid-graphite.json": {
-    "value \"108.0  Mb/s\" × value \"990.0  Mb/s\"": 0.8,
-    "value \"225.0  Mb/s\" × value \"307.0  Mb/s\"": 0.8
+    "value \"108.0  Mb/s\" × value \"DOWN\" #2": 0.8,
+    "value \"225.0  Mb/s\" × value \"DOWN\" #6": 0.8
   },
   "demo/wm-cloud-hybrid-influx.json": {
-    "value \"108.0  Mb/s\" × value \"990.0  Mb/s\"": 0.8,
-    "value \"225.0  Mb/s\" × value \"307.0  Mb/s\"": 0.8
+    "value \"108.0  Mb/s\" × value \"DOWN\" #2": 0.8,
+    "value \"225.0  Mb/s\" × value \"DOWN\" #6": 0.8
   },
   "demo/wm-cloud-hybrid-mysql.json": {
-    "value \"108.0  Mb/s\" × value \"990.0  Mb/s\"": 0.8,
-    "value \"225.0  Mb/s\" × value \"307.0  Mb/s\"": 0.8
+    "value \"108.0  Mb/s\" × value \"DOWN\" #2": 0.8,
+    "value \"225.0  Mb/s\" × value \"DOWN\" #6": 0.8
   },
   "demo/wm-cloud-hybrid-postgres.json": {
-    "value \"108.0  Mb/s\" × value \"990.0  Mb/s\"": 0.8,
-    "value \"225.0  Mb/s\" × value \"307.0  Mb/s\"": 0.8
+    "value \"108.0  Mb/s\" × value \"DOWN\" #2": 0.8,
+    "value \"225.0  Mb/s\" × value \"DOWN\" #6": 0.8
   },
   "demo/wm-cloud-hybrid-static.json": {
-    "value \"108.0  Mb/s\" × value \"990.0  Mb/s\"": 0.8,
-    "value \"225.0  Mb/s\" × value \"307.0  Mb/s\"": 0.8
+    "value \"108.0  Mb/s\" × value \"DOWN\" #2": 0.8,
+    "value \"225.0  Mb/s\" × value \"DOWN\" #6": 0.8
   },
   "demo/wm-cloud-hybrid-zabbix.json": {
-    "value \"108.0  Mb/s\" × value \"990.0  Mb/s\"": 0.8,
-    "value \"225.0  Mb/s\" × value \"307.0  Mb/s\"": 0.8
+    "value \"108.0  Mb/s\" × value \"DOWN\" #2": 0.8,
+    "value \"225.0  Mb/s\" × value \"DOWN\" #6": 0.8
   },
   "demo/wm-cloud-hybrid.json": {
-    "value \"108.0  Mb/s\" × value \"990.0  Mb/s\"": 0.8,
-    "value \"225.0  Mb/s\" × value \"307.0  Mb/s\"": 0.8
+    "value \"108.0  Mb/s\" × value \"DOWN\" #2": 0.8,
+    "value \"225.0  Mb/s\" × value \"DOWN\" #6": 0.8
   },
   "demo/wm-device-health.json": {
     "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,

@@ -16,6 +16,9 @@ Open **Panel options → Nodes** to manage nodes. Select a node from the dropdow
 !!! tip "Snap to a grid"
     Enable **Panel Options → Grid** to make dragging snap to a fixed grid for tidy alignment.
 
+!!! tip "Many nodes at once"
+    **Generate Port Grid**, under **Add Node**, adds a whole switch faceplate, patch panel or PDU strip of port nodes in one step, and **Generate Rack Elevation** a rack of devices placed by U. See [Port Grids and Racks](generators.md).
+
 ---
 
 ## Label
@@ -63,7 +66,7 @@ Color a node based on a metric to show device health.
 Open the node's **Status** section:
 
 1. **Query** — pick the series whose value drives the color (e.g. `up`, CPU %, temperature).
-2. **StatusDown Color** — the color used when the value indicates "down".
+2. **Down Color** — the color used when the value indicates "down".
 3. **Color Target** — apply the status color to the **Border**, **Background**, or **Both**.
 4. **Threshold Mappings** — add `value ≥ threshold → color` rules. The **highest matching threshold wins**. This overrides the default "value < 1 = down" rule and lets you color by CPU utilization, temperature, availability score, etc.
 
@@ -89,6 +92,8 @@ Open the node's **Tooltip** section and **Add Metric**. For each metric set:
 - **Query** — the series to read
 - **Units** — a unit formatter (e.g. seconds, percent, bytes)
 - **Value Display Mode** — Panel default, Last, Average, Min, Max, or 95th Percentile. Panel default follows the panel setting and saves no override.
+- **Decimals** — the metric's decimal places, e.g. `0` for a count such as tunnels up, so it reads `3`, not `3.0`. Empty follows the panel's **Link Value Decimal Places**.
+- **Value Mappings** — text shown instead of a coded reading: **Add Value Mapping**, then a **Value** and the text it **Shows** (`6` → `Established`). Other readings show the number.
 
 On hover, the node shows its label plus each metric and value. Values follow the panel's [Value Display Mode](panel-options.md#value-display-mode) and the [timeline slider](panel-options.md#timeline-slider).
 

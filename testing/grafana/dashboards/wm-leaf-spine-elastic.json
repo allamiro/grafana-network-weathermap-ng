@@ -27,7 +27,7 @@
   "timepicker": {},
   "timezone": "",
   "title": "Elasticsearch \u00b7 Leaf-spine Demo \u2014 DC fabric, ECMP and LACP",
-  "description": "A data-centre leaf-spine fabric: four spines, three MLAG pairs of server leaves and a pair of border leaves, every leaf with a 400G uplink to every spine (ECMP), firewalls on 4 x 100G LACP bundles and two 100G transit links. Links show utilization; the bundles take their bandwidth from the live members. Every hour: minutes 5-13 a bundle member is down (BORDER-2 to FW-2 runs on 300G), 17-23 SPINE-3 reloads and ECMP moves its traffic to the other three spines, 28-36 LEAF-4 to SPINE-2 flaps, and 42-54 a backup job congests BORDER-1's transit link.",
+  "description": "A data-centre leaf-spine fabric: four spines, three MLAG pairs of server leaves and a pair of border leaves, every leaf with a 400G uplink to every spine (ECMP), firewalls on 4 x 100G LACP bundles and two 100G transit links. Links show utilization; the bundles take their bandwidth from the live members. Every hour: minutes 5-13 a bundle member is down (BORDER-2 to FW-2 runs on 300G and is drawn degraded, with an amber outline), 17-23 SPINE-3 reloads and ECMP moves its traffic to the other three spines, 28-36 LEAF-4 to SPINE-2 flaps, and 42-54 a backup job congests BORDER-1's transit link.",
   "uid": "wm-leaf-spine-elastic",
   "version": 1,
   "panels": [
@@ -7470,12 +7470,14 @@
                 {
                   "label": "LACP members up (of 4)",
                   "queryA": "MEMBERS border-1<->fw-1",
-                  "units": "none"
+                  "units": "none",
+                  "scope": "link"
                 },
                 {
                   "label": "Bundle capacity",
                   "queryA": "CAP border-1<->fw-1",
-                  "units": "bps"
+                  "units": "bps",
+                  "scope": "link"
                 },
                 {
                   "label": "Member Ethernet1/41",
@@ -7507,9 +7509,23 @@
                   "units": "pps"
                 }
               ],
-              "statusQuery": "LINK border-1<->fw-1",
+              "statusQuery": "BUNDLE border-1<->fw-1",
               "statusDownColor": "#8F3BB8",
-              "statusBlink": true
+              "statusBlink": true,
+              "statusMappings": [
+                {
+                  "value": 0,
+                  "state": "down"
+                },
+                {
+                  "value": 0.5,
+                  "state": "degraded"
+                },
+                {
+                  "value": 1,
+                  "state": "up"
+                }
+              ]
             },
             {
               "id": "link-border-2<->fw-2",
@@ -7675,12 +7691,14 @@
                 {
                   "label": "LACP members up (of 4)",
                   "queryA": "MEMBERS border-2<->fw-2",
-                  "units": "none"
+                  "units": "none",
+                  "scope": "link"
                 },
                 {
                   "label": "Bundle capacity",
                   "queryA": "CAP border-2<->fw-2",
-                  "units": "bps"
+                  "units": "bps",
+                  "scope": "link"
                 },
                 {
                   "label": "Member Ethernet1/41",
@@ -7712,9 +7730,23 @@
                   "units": "pps"
                 }
               ],
-              "statusQuery": "LINK border-2<->fw-2",
+              "statusQuery": "BUNDLE border-2<->fw-2",
               "statusDownColor": "#8F3BB8",
-              "statusBlink": true
+              "statusBlink": true,
+              "statusMappings": [
+                {
+                  "value": 0,
+                  "state": "down"
+                },
+                {
+                  "value": 0.5,
+                  "state": "degraded"
+                },
+                {
+                  "value": 1,
+                  "state": "up"
+                }
+              ]
             },
             {
               "id": "link-border-1<->internet",

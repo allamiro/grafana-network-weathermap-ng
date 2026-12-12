@@ -27,7 +27,7 @@
   "timepicker": {},
   "timezone": "",
   "title": "PostgreSQL \u00b7 Cloud Demo \u2014 Hybrid cloud, Direct Connect, VPN and VPCs",
-  "description": "An on-prem data centre connected to an AWS transit gateway over a 10G Direct Connect and a two-tunnel site-to-site VPN, with four VPCs and an egress VPC (NAT gateway, internet gateway, SaaS). Links show throughput, colored by utilization; the internet node is colored by the loss on the path to AWS. Every hour: minutes 5-13 VPN tunnel 1 is down and BGP fails over to tunnel 2, 20-32 the internet path browns out (loss up to 4.5 %, latency up to about 105 ms), and 40-46 the data VPC's attachment is down.",
+  "description": "An on-prem data centre connected to an AWS transit gateway over a 10G Direct Connect and a two-tunnel site-to-site VPN, with four VPCs and an egress VPC (NAT gateway, internet gateway, SaaS). Links show throughput, colored by utilization; the internet node is colored by the loss on the path to AWS. Every hour: minutes 5-13 VPN tunnel 1 is down and BGP fails over to tunnel 2 (the backup, drawn muted while idle, lights up blue), 20-32 the internet path browns out (loss up to 4.5 %, latency up to about 105 ms) and the tunnels are drawn degraded while their loss is 1 % or more, and 40-46 the data VPC's attachment is down.",
   "uid": "wm-cloud-hybrid-postgres",
   "version": 1,
   "panels": [
@@ -1234,7 +1234,7 @@
                   "labelOffset": 55,
                   "anchor": 0,
                   "dashboardLink": "",
-                  "directionLabel": "tun1 (primary) to AWS",
+                  "directionLabel": "to AWS",
                   "portLabel": "tun1",
                   "portLabelOffset": 8,
                   "portLabelDistance": 2
@@ -1245,7 +1245,7 @@
                   "labelOffset": 55,
                   "anchor": 0,
                   "dashboardLink": "",
-                  "directionLabel": "tun1 (primary) from AWS"
+                  "directionLabel": "from AWS"
                 }
               },
               "units": "bps",
@@ -1260,27 +1260,49 @@
                 {
                   "label": "Latency",
                   "queryA": "LAT fw<->tgw/tun1",
-                  "units": "ms"
+                  "units": "ms",
+                  "scope": "link"
                 },
                 {
                   "label": "Packet loss",
                   "queryA": "LOSS fw<->tgw/tun1",
-                  "units": "percent"
+                  "units": "percent",
+                  "scope": "link"
                 },
                 {
                   "label": "Jitter",
                   "queryA": "JITTER fw<->tgw/tun1",
-                  "units": "ms"
+                  "units": "ms",
+                  "scope": "link"
                 },
                 {
                   "label": "BGP prefixes from AWS",
                   "queryA": "PFX fw<->tgw/tun1",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0,
+                  "scope": "link"
                 }
               ],
-              "statusQuery": "LINK fw<->tgw/tun1",
+              "statusQuery": "PATH fw<->tgw/tun1",
               "statusDownColor": "#8F3BB8",
               "statusBlink": true,
+              "statusMappings": [
+                {
+                  "value": 0,
+                  "state": "down"
+                },
+                {
+                  "value": 0.5,
+                  "state": "degraded"
+                },
+                {
+                  "value": 1,
+                  "state": "up"
+                }
+              ],
+              "role": "primary",
+              "name": "VPN tunnel 1 (primary)",
+              "bandwidthDecimals": 2,
               "linkOffset": -10,
               "waypoints": [
                 {
@@ -1426,10 +1448,10 @@
                   "labelOffset": 55,
                   "anchor": 0,
                   "dashboardLink": "",
-                  "directionLabel": "tun2 (backup) to AWS",
+                  "directionLabel": "to AWS",
                   "portLabel": "tun2",
                   "portLabelOffset": 8,
-                  "portLabelDistance": -20
+                  "portLabelDistance": 2
                 },
                 "Z": {
                   "bandwidth": 1250000000,
@@ -1437,7 +1459,7 @@
                   "labelOffset": 55,
                   "anchor": 0,
                   "dashboardLink": "",
-                  "directionLabel": "tun2 (backup) from AWS"
+                  "directionLabel": "from AWS"
                 }
               },
               "units": "bps",
@@ -1452,27 +1474,50 @@
                 {
                   "label": "Latency",
                   "queryA": "LAT fw<->tgw/tun2",
-                  "units": "ms"
+                  "units": "ms",
+                  "scope": "link"
                 },
                 {
                   "label": "Packet loss",
                   "queryA": "LOSS fw<->tgw/tun2",
-                  "units": "percent"
+                  "units": "percent",
+                  "scope": "link"
                 },
                 {
                   "label": "Jitter",
                   "queryA": "JITTER fw<->tgw/tun2",
-                  "units": "ms"
+                  "units": "ms",
+                  "scope": "link"
                 },
                 {
                   "label": "BGP prefixes from AWS",
                   "queryA": "PFX fw<->tgw/tun2",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0,
+                  "scope": "link"
                 }
               ],
-              "statusQuery": "LINK fw<->tgw/tun2",
+              "statusQuery": "PATH fw<->tgw/tun2",
               "statusDownColor": "#8F3BB8",
               "statusBlink": true,
+              "statusMappings": [
+                {
+                  "value": 0,
+                  "state": "down"
+                },
+                {
+                  "value": 0.5,
+                  "state": "degraded"
+                },
+                {
+                  "value": 1,
+                  "state": "up"
+                }
+              ],
+              "role": "backup",
+              "backupActiveAbove": 1000000,
+              "name": "VPN tunnel 2 (backup)",
+              "bandwidthDecimals": 2,
               "linkOffset": 10,
               "waypoints": [
                 {
@@ -1642,27 +1687,46 @@
                 {
                   "label": "Latency",
                   "queryA": "LAT dx-rtr<->tgw",
-                  "units": "ms"
+                  "units": "ms",
+                  "scope": "link"
                 },
                 {
                   "label": "Packet loss",
                   "queryA": "LOSS dx-rtr<->tgw",
-                  "units": "percent"
+                  "units": "percent",
+                  "scope": "link"
                 },
                 {
                   "label": "Jitter",
                   "queryA": "JITTER dx-rtr<->tgw",
-                  "units": "ms"
+                  "units": "ms",
+                  "scope": "link"
                 },
                 {
                   "label": "BGP prefixes from AWS",
                   "queryA": "PFX dx-rtr<->tgw",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0,
+                  "scope": "link"
                 }
               ],
-              "statusQuery": "LINK dx-rtr<->tgw",
+              "statusQuery": "PATH dx-rtr<->tgw",
               "statusDownColor": "#8F3BB8",
-              "statusBlink": true
+              "statusBlink": true,
+              "statusMappings": [
+                {
+                  "value": 0,
+                  "state": "down"
+                },
+                {
+                  "value": 0.5,
+                  "state": "degraded"
+                },
+                {
+                  "value": 1,
+                  "state": "up"
+                }
+              ]
             },
             {
               "id": "link-tgw<->vpc-prod",
@@ -2822,6 +2886,7 @@
                 "speed": 2
               },
               "gradientColor": false,
+              "portLabelsOutside": true,
               "timeline": {
                 "enabled": true
               }

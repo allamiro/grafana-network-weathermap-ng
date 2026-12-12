@@ -11,7 +11,7 @@
 // Every slider handle is also named after its field. Grafana's Slider names a
 // handle only when it is given ariaLabelForHandle: Grafana 12.4 otherwise
 // calls every handle "Use arrow keys to change the value" and older versions
-// leave it unnamed, so a screen reader could not tell the 18 sliders of the
+// leave it unnamed, so a screen reader could not tell the 19 sliders of the
 // Panel options apart.
 import React, { useState } from 'react';
 import { render, screen } from '@testing-library/react';
@@ -125,7 +125,8 @@ const forms: Array<{
       settings.statusLegend = { enabled: true, position: { x: 1, y: 1 }, items: [] };
       return wm;
     },
-    count: 18,
+    // 19 with Minimum Label Size (#545).
+    count: 19,
   },
 ];
 

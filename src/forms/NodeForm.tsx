@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { css } from '@emotion/css';
 import {
   Button,
+  IconButton,
   Input,
   InlineField,
   InlineFieldRow,
@@ -17,7 +18,11 @@ import {
 import { SelectableValue, StandardEditorProps } from '@grafana/data';
 import { v4 as uuidv4 } from 'uuid';
 import { lastPlacedNode, newNodePosition, nextNodeLabel } from './newItemDefaults';
-import { Anchor, Icon, Weathermap, Node, NodeStatusValueMapping, NodeTooltipMetric } from 'types';
+import { Icon, Weathermap, Node, NodeStatusValueMapping, NodeTooltipMetric } from 'types';
+import { newNodeColors, withoutItems } from 'generators/shared';
+import { PortGridForm } from './PortGridForm';
+import { RackElevationForm } from './RackElevationForm';
+import { getGeneratorStyles } from './generatorFields';
 import {
   CiscoIcons,
   NetworkingIcons,
@@ -35,6 +40,7 @@ import {
 } from './iconOptions';
 import { EditorSlider } from './EditorSlider';
 import { NamedUnitPicker } from './NamedUnitPicker';
+import { DecimalsField, ValueMappingsField } from './TooltipMetricFields';
 import {
   buildQueryOptions,
   collectQueryBindings,
@@ -86,6 +92,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
   // saved map.
   const onChange = (wm: Weathermap) => save(withLiveLinkEnds(wm));
   const styles = useStyles2(getStyles);
+  const generatorStyles = useStyles2(getGeneratorStyles);
   const theme = useTheme2();
   const [lockAspectRatio, setLockAspectRatio] = useState(false);
   // Where focus goes after a delete in this section.
@@ -257,17 +264,9 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
         vertical: 4,
         horizontal: 10,
       },
-      colors:
-        weathermap.nodes.length > 0
-          ? // Clone so the new node doesn't share the first node's colors object
-            // by reference (#281) — otherwise editing one could affect the other.
-            { ...weathermap.nodes[0].colors }
-          : {
-              font: theme.colors.secondary.contrastText,
-              background: theme.colors.secondary.main,
-              border: theme.colors.secondary.border,
-              statusDown: '#ff0000',
-            },
+      // The first node's colors, cloned so the two don't share one object
+      // (#281), else the theme's. Generated nodes get the same.
+      colors: newNodeColors(weathermap.nodes, theme),
       nodeIcon: noIcon(),
       isConnection: false,
     };
@@ -300,35 +299,8 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
   };
 
   const removeNode = (i: number) => {
-    let weathermap: Weathermap = structuredClone(value);
-    const removedId = weathermap.nodes[i].id;
-    weathermap.links = weathermap.links.filter((link) => {
-      // Hand-edited or partially provisioned maps can carry links with a
-      // missing endpoint or side. Read them defensively so removing a node
-      // still works, and keep links that never referenced the removed node.
-      const aId = link.nodes?.[0]?.id;
-      const zId = link.nodes?.[1]?.id;
-      if (aId !== removedId && zId !== removedId) {
-        return true;
-      }
-      // The link goes with the node: release the anchor slot it held on the
-      // endpoint that survives, as LinkForm's removeLink does (#390). Clamp at
-      // 0 so already-drifted saved maps cannot go negative.
-      const release = (nodeId: string | undefined, anchor: Anchor | undefined) => {
-        if (nodeId === undefined || nodeId === removedId || anchor === undefined) {
-          return;
-        }
-        const slot = weathermap.nodes.find((n) => n.id === nodeId)?.anchors?.[anchor];
-        if (slot) {
-          slot.numLinks = Math.max(0, slot.numLinks - 1);
-        }
-      };
-      release(aId, link.sides?.A?.anchor);
-      release(zId, link.sides?.Z?.anchor);
-      return false;
-    });
-    weathermap.nodes.splice(i, 1);
-    onChange(weathermap);
+    // Its links go with it, and give back the anchor slots they held (#390).
+    onChange(withoutItems(value, [value.nodes[i].id]));
     setCurrentNode(null);
   };
 
@@ -387,6 +359,23 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
   const opticalIconsFormatted = OpticalIcons.map((t) => {
     return { label: t, value: 'optical/' + t };
   });
+
+  const iconGroups: Array<SelectableValue<string> & { options?: Array<SelectableValue<string>> }> = [
+    { label: 'Cisco Icons', value: 'cisco', options: ciscoIconsFormatted },
+    { label: 'Networking Icons', value: 'networking', options: networkingIconsFormatted },
+    { label: 'Optical Icons', value: 'optical', options: opticalIconsFormatted },
+    { label: 'Database Icons', value: 'databases', options: databaseIconsFormatted },
+    { label: 'Computer Icons', value: 'computers_monitors', options: computerIconsFormatted },
+    { label: 'Country Flags (circle)', value: 'flags', options: flagIconsFormatted },
+    { label: 'Country Flags (square)', value: 'flags_square', options: flagSquareIconsFormatted },
+    { label: 'Rack Parts', value: 'rack', options: rackIconsFormatted },
+    { label: 'Platforms & Apps', value: 'platforms', options: platformIconsFormatted },
+    { label: 'Programming Languages', value: 'languages', options: languageIconsFormatted },
+    { label: 'Aerospace', value: 'aerospace', options: aerospaceIconsFormatted },
+    { label: 'Vendors', value: 'vendors', options: vendorIconsFormatted },
+    { label: 'Cloud', value: 'cloud', options: cloudIconsFormatted },
+    { label: 'Custom Icon', value: 'custom_icon' },
+  ];
 
   React.useEffect(() => {
     onSelectNode?.(currentNode?.id);
@@ -528,22 +517,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                       handleIconChange(v ? v.value : undefined, i);
                     }}
                     value={node.nodeIcon?.name}
-                    options={[
-                      { label: 'Cisco Icons', value: 'cisco', options: ciscoIconsFormatted },
-                      { label: 'Networking Icons', value: 'networking', options: networkingIconsFormatted },
-                      { label: 'Optical Icons', value: 'optical', options: opticalIconsFormatted },
-                      { label: 'Database Icons', value: 'databases', options: databaseIconsFormatted },
-                      { label: 'Computer Icons', value: 'computers_monitors', options: computerIconsFormatted },
-                      { label: 'Country Flags (circle)', value: 'flags', options: flagIconsFormatted },
-                      { label: 'Country Flags (square)', value: 'flags_square', options: flagSquareIconsFormatted },
-                      { label: 'Rack Parts', value: 'rack', options: rackIconsFormatted },
-                      { label: 'Platforms & Apps', value: 'platforms', options: platformIconsFormatted },
-                      { label: 'Programming Languages', value: 'languages', options: languageIconsFormatted },
-                      { label: 'Aerospace', value: 'aerospace', options: aerospaceIconsFormatted },
-                      { label: 'Vendors', value: 'vendors', options: vendorIconsFormatted },
-                      { label: 'Cloud', value: 'cloud', options: cloudIconsFormatted },
-                      { label: 'Custom Icon', value: 'custom_icon' },
-                    ]}
+                    options={iconGroups}
                     className={styles.nodeSelect}
                     placeholder={'Select an icon'}
                     isClearable
@@ -728,7 +702,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                     />
                   </InlineField>
                   <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
-                    StatusDown Color:
+                    Down Color:
                     <ColorPicker
                       color={node.colors.statusDown}
                       onChange={(color) => {
@@ -769,23 +743,28 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                     default &lt;1 = down rule.
                   </p>
                   {(node.statusValueMappings || []).map((mapping, mi) => (
-                    <InlineFieldRow key={mi} className={styles.inlineRow}>
-                      <InlineField label="Threshold (≥)">
-                        <Input
-                          type="number"
-                          value={mapping.value}
-                          onChange={(e) => {
-                            let weathermap: Weathermap = structuredClone(value);
-                            weathermap.nodes[i].statusValueMappings![mi].value = finiteOrFallback(
-                              e.currentTarget.valueAsNumber,
-                              weathermap.nodes[i].statusValueMappings![mi].value
-                            );
-                            onChange(weathermap);
-                          }}
-                          width={8}
-                        />
-                      </InlineField>
-                      <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
+                    <InlineFieldRow key={mi} className={styles.mappingRow}>
+                      {/* A plain label and input rather than an InlineField,
+                          whose control grows to fill the line and pushed the
+                          color and remove onto lines of their own. */}
+                      <InlineLabel width={'auto'} htmlFor={`nwm-status-mapping-${node.id}-${mi}`}>
+                        Threshold (≥)
+                      </InlineLabel>
+                      <Input
+                        id={`nwm-status-mapping-${node.id}-${mi}`}
+                        type="number"
+                        value={mapping.value}
+                        onChange={(e) => {
+                          let weathermap: Weathermap = structuredClone(value);
+                          weathermap.nodes[i].statusValueMappings![mi].value = finiteOrFallback(
+                            e.currentTarget.valueAsNumber,
+                            weathermap.nodes[i].statusValueMappings![mi].value
+                          );
+                          onChange(weathermap);
+                        }}
+                        width={8}
+                      />
+                      <InlineLabel width={'auto'}>
                         Color:
                         <ColorPicker
                           color={mapping.color}
@@ -796,11 +775,12 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                           }}
                         />
                       </InlineLabel>
-                      <Button
-                        variant="destructive"
-                        icon="trash-alt"
-                        size="sm"
-                        aria-label="Remove status mapping"
+                      {/* Removed the way every mapping row removes one: a
+                          plain bin, as on scale values and link status
+                          mappings (#722). */}
+                      <IconButton
+                        name="trash-alt"
+                        tooltip={`Remove threshold mapping ${mi + 1}`}
                         onClick={() => {
                           let weathermap: Weathermap = structuredClone(value);
                           weathermap.nodes[i].statusValueMappings!.splice(mi, 1);
@@ -893,6 +873,34 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                           value={metric.units}
                         />
                       </InlineField>
+                      <DecimalsField
+                        id={`nwm-node-metric-decimals-${i}-${mi}`}
+                        label={`Metric ${mi + 1} Decimals`}
+                        tooltip="Decimal places of this metric, e.g. 0 for a count. Empty follows Panel Options → Link Value Decimal Places."
+                        value={metric.decimals}
+                        onChange={(decimals) => {
+                          let weathermap: Weathermap = structuredClone(value);
+                          if (decimals === undefined) {
+                            delete weathermap.nodes[i].tooltipMetrics![mi].decimals;
+                          } else {
+                            weathermap.nodes[i].tooltipMetrics![mi].decimals = decimals;
+                          }
+                          onChange(weathermap);
+                        }}
+                      />
+                      <ValueMappingsField
+                        metric={`Metric ${mi + 1}`}
+                        mappings={metric.valueMappings}
+                        onChange={(mappings) => {
+                          let weathermap: Weathermap = structuredClone(value);
+                          if (mappings === undefined) {
+                            delete weathermap.nodes[i].tooltipMetrics![mi].valueMappings;
+                          } else {
+                            weathermap.nodes[i].tooltipMetrics![mi].valueMappings = mappings;
+                          }
+                          onChange(weathermap);
+                        }}
+                      />
                       <InlineFieldRow>
                         <Button
                           variant="secondary"
@@ -1031,6 +1039,20 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
       >
         Add Node
       </Button>
+      {/* Generators (#267, #319): closed until asked for, so they take no room. */}
+      <div className={styles.generators}>
+        <ControlledCollapse label="Generate Port Grid" className={generatorStyles.collapse}>
+          <PortGridForm
+            value={value}
+            onChange={onChange}
+            queryNames={dataWithIds.map((o) => o.value as string)}
+            iconOptions={iconGroups.filter((g) => g.value !== 'custom_icon')}
+          />
+        </ControlledCollapse>
+        <ControlledCollapse label="Generate Rack Elevation" className={generatorStyles.collapse}>
+          <RackElevationForm value={value} onChange={onChange} />
+        </ControlledCollapse>
+      </div>
       {/* Away from Add, and it asks first: it takes every link with it. */}
       <div className={styles.clearAllRow}>
         <ConfirmDeleteButton
@@ -1071,6 +1093,9 @@ const getStyles = () => {
       align-items: center;
       margin: 8px 0px 24px;
     `,
+    generators: css`
+      margin: 8px 0px 0px;
+    `,
     clearAllRow: css`
       display: flex;
       justify-content: flex-end;
@@ -1084,6 +1109,21 @@ const getStyles = () => {
     `,
     inlineRow: css`
       flex-flow: column;
+    `,
+    // One status mapping per line: threshold, color, remove. The section
+    // style above stacks its children, which stretched the remove button
+    // across the pane (#722). Each part keeps its own size: shrunk, the
+    // threshold field wraps its input under its label. A pane too narrow for
+    // all three wraps the row instead.
+    mappingRow: css`
+      flex-flow: row wrap;
+      align-items: center;
+      gap: 4px;
+      & > * {
+        /* !important: the options pane grows any input that follows a
+           label (label + div:has(input)), from a more specific selector */
+        flex: 0 0 auto !important;
+      }
     `,
   };
 };

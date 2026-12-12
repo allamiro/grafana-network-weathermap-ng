@@ -1,5 +1,5 @@
 // No label overlaps another, and none runs past the map's edge, on any saved
-// map (#722): the 94 maps of the upgrade corpus (src/test/upgrade-corpus) and
+// map (#722): the saved maps of the upgrade corpus (src/test/upgrade-corpus) and
 // every weathermap panel of the demo dashboards (testing/grafana/dashboards).
 // Overlapping value pills, port labels on a pill (the #480 rule) and labels
 // clipped at the edge were only ever caught by looking at screenshots.

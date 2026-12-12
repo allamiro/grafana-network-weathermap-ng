@@ -7,12 +7,14 @@ import {
   ControlledCollapse,
   Field,
   Icon,
+  IconButton,
   InlineField,
   InlineFieldRow,
   InlineLabel,
   InlineSwitch,
   Input,
   Label,
+  RadioButtonGroup,
   Select,
   Tooltip,
   useStyles2,
@@ -20,7 +22,18 @@ import {
 import { GrafanaTheme2, SelectableValue, StandardEditorProps } from '@grafana/data';
 import { getTemplateSrv } from '@grafana/runtime';
 import { v4 as uuidv4 } from 'uuid';
-import { Weathermap, Node, Link, Anchor, LinkSide, LinkTooltipMetric, ValueMappingMode } from 'types';
+import {
+  Weathermap,
+  Node,
+  Link,
+  Anchor,
+  LinkSide,
+  LinkTooltipMetric,
+  ValueMappingMode,
+  LINK_LINE_STYLES,
+  LINK_TYPES,
+} from 'types';
+import { getLinkPresentation, isLinkType, LINE_STYLE_NAMES, LINK_TYPE_DEFAULTS, linkTypeName } from '../linkTypes';
 import { ConfirmDeleteButton, countOf } from './ConfirmDeleteButton';
 import { measuredAtName } from '../sideNames';
 import { VALUE_DISPLAY_MODES, isValueMappingMode, valueDisplayModeLabel } from 'valueDisplayModes';
@@ -28,12 +41,14 @@ import { EditorSlider } from './EditorSlider';
 import { NamedUnitPicker } from './NamedUnitPicker';
 import { FormDivider } from './FormDivider';
 import { formatQueryOptionLabel } from './queryOptionLabel';
+import { DecimalsField, ValueMappingsField } from './TooltipMetricFields';
 import {
   isMissingDataMode,
   MISSING_DATA_PANEL_DEFAULT,
   missingDataOverrideOptions,
   panelMissingData,
 } from 'missingData';
+import { DEGRADED_COLOR, isLinkRole, isLinkStatusState, LINK_ROLES, LINK_STATUS_STATES } from 'linkStatus';
 import {
   buildQueryOptions,
   chainEndLinks,
@@ -41,8 +56,12 @@ import {
   finiteOrFallback,
   finitePosition,
   formatValueText,
+  decimalsOrPanel,
   getUnitFormatter,
+  isWholeLinkMetric,
+  linkDisplayName,
   parseOptionalFiniteNumber,
+  resolveLinkChain,
   sanitizeUrl,
   resolveScales,
   sanitizeWaypoints,
@@ -62,10 +81,40 @@ interface Props extends StandardEditorProps<Weathermap, Settings> {
   selectedNodeId?: string;
 }
 
+// A link tooltip metric's Scope (#557).
+const METRIC_SCOPES: Array<SelectableValue<'side' | 'link'>> = [
+  { label: 'Per side', value: 'side' },
+  { label: 'Whole link', value: 'link' },
+];
 // The "no override" choice of a Value Display Mode select.
 const PANEL_DEFAULT = 'panel-default';
+// The "no role" choice of the Role radio (#557): saves no field.
+const ROLE_NONE = 'none';
 // The "default scale" choice of the Color Scale select (#469).
 const DEFAULT_SCALE = 'default-scale';
+// The "no type" choice of the Link Type select, and the "follow the type"
+// choice of Line Style and Value Labels (#268): each saves no key.
+const NO_TYPE = 'no-type';
+const TYPE_DEFAULT = 'type-default';
+// The Link Type choices (#268), each described by the defaults it lends.
+const linkTypeOptions: Array<SelectableValue<string>> = [
+  { label: 'None', value: NO_TYPE, description: 'No type: drawn as before' },
+  ...LINK_TYPES.map((type) => {
+    const d = LINK_TYPE_DEFAULTS[type];
+    return {
+      label: d.name,
+      value: type,
+      description: [
+        `${LINE_STYLE_NAMES[d.lineStyle]} line`,
+        d.singleDirection ? 'one way A → Z' : undefined,
+        d.valueLabels ? undefined : 'value labels off',
+        type === 'custom' ? 'named by you' : undefined,
+      ]
+        .filter(Boolean)
+        .join(', '),
+    };
+  }),
+];
 // The "(no data)" mark of a saved second reading the data doesn't return.
 const NO_DATA = '(no data)';
 // How a long series name is cut in the closed second reading select (#470):
@@ -148,9 +197,28 @@ const bandwidthHint = (bandwidth: number, unit: string, decimals: number | undef
 // node isn't in the map is its copy.
 const nodeIn = (wm: Weathermap, n: Node | undefined) => (n ? (wm.nodes.find((m) => m?.id === n.id) ?? n) : undefined);
 
-// The link picker's name for a link, with its end nodes' current labels.
-const linkOptionLabel = (wm: Weathermap, link: Link) =>
-  link.nodes?.length > 0 ? `${nodeIn(wm, link.nodes[0])?.label} <> ${nodeIn(wm, link.nodes[1])?.label}` : '';
+// The segment that names `link` (#722): a link through VIA nodes is one link,
+// named by its first segment, as the tooltip header and the screen reader name
+// it (#557). Like the panel, this looks the end nodes up by id. A chain that
+// can't be walked back to its first segment is named by `link` itself, as the
+// panel then does.
+const namingLink = (wm: Weathermap, link: Link) =>
+  chainEndLinks(
+    wm.links,
+    link,
+    (l) => [nodeIn(wm, l.nodes?.[0]), nodeIn(wm, l.nodes?.[1])] as const,
+    (n) => !!n.isConnection
+  ).A ?? link;
+
+// The link picker's name for a link, with its end nodes' current labels,
+// after the link's own name when it has one (#557): "VPN tunnel 1 (FW <> TGW)".
+const linkOptionLabel = (wm: Weathermap, link: Link) => {
+  const ends =
+    link.nodes?.length > 0 ? `${nodeIn(wm, link.nodes[0])?.label} <> ${nodeIn(wm, link.nodes[1])?.label}` : '';
+  // Each segment of a VIA chain is listed by the link's name (#722).
+  const name = linkDisplayName(namingLink(wm, link));
+  return name ? (ends ? `${name} (${ends})` : name) : ends;
+};
 
 // How the link tooltip names a side of `link` (#596): the side's Direction
 // Label, or the end it was measured at, "at CORE-A". On a link through VIA
@@ -423,6 +491,9 @@ export const LinkForm = (props: Props) => {
   const dataWithIds = buildQueryOptions(context.data, { bound: collectQueryBindings(value) });
   // The unit a link's values and bandwidth are shown in, as the panel picks it.
   const linkUnit = (link: Link) => link.units || value.settings.link.defaultUnits || 'bps';
+  // The decimals the tooltip's Bandwidth row uses (#557): the link's own, else
+  // the panel's.
+  const bandwidthDecimals = (link: Link) => decimalsOrPanel(link.bandwidthDecimals, value.settings.link.linkDecimals);
   // The second reading select's value (#470). A saved query the current data
   // doesn't return still shows, so it can be seen and cleared, marked
   // "(no data)" like a missing scale profile. A template variable that
@@ -502,6 +573,23 @@ export const LinkForm = (props: Props) => {
   const hasSecondaryUnits = (link: Link) => typeof link.secondaryUnits === 'string' && link.secondaryUnits !== '';
   const valueDisplayModeTooltip = (what: string) =>
     `How ${what} is resolved over the dashboard time range. Panel default follows Panel Options → Value Display Mode.`;
+  // Link type settings (#268) belong to the whole link: on a link through
+  // VIA points every segment takes them, so its line, marker and labels
+  // agree. Only what the user picks is saved; a type's defaults never are.
+  const updateLinkChain = (i: number, update: (link: Link) => void) => {
+    let wm = structuredClone(value);
+    const chain = resolveLinkChain(wm.links, wm.links[i].id);
+    wm.links.forEach((l) => {
+      if (chain.has(l.id)) {
+        update(l);
+      }
+    });
+    onChange(wm);
+  };
+  // What Line Style and Value Labels fall back to (#268): the type's, or a
+  // plain link's.
+  const typeDefaultsOf = (link: Link) => getLinkPresentation({ type: link.type, typeLabel: link.typeLabel });
+  const defaultWord = (link: Link) => (isLinkType(link.type) ? 'Type default' : 'Default');
 
   return (
     <React.Fragment>
@@ -535,6 +623,38 @@ export const LinkForm = (props: Props) => {
         if (currentLink && link.id === currentLink.id) {
           return (
             <React.Fragment key={link.id}>
+              <InlineField
+                grow
+                label={'Link Name'}
+                tooltip={
+                  'What this link is called, e.g. VPN tunnel 1. The tooltip header, screen readers and this list use it; empty names the link by its ends (A → Z).'
+                }
+                style={{ width: '100%' }}
+              >
+                <Input
+                  id={`nwm-link-name-${i}`}
+                  // On a link through VIA nodes, any segment shows and sets
+                  // the first segment's name, the one the link is shown by
+                  // (#722). The other segments' own names are left alone.
+                  value={namingLink(value, link).name ?? ''}
+                  onChange={(e) => {
+                    let wm = structuredClone(value);
+                    const name = e.currentTarget.value;
+                    const id = namingLink(value, link).id;
+                    const target = wm.links.find((l) => l.id === id) ?? wm.links[i];
+                    if (name.trim() !== '') {
+                      target.name = name;
+                    } else {
+                      delete target.name;
+                    }
+                    onChange(wm);
+                  }}
+                  placeholder={'Optional, e.g. VPN tunnel 1'}
+                  type={'text'}
+                  className={styles.nodeLabel}
+                  name={'linkName'}
+                />
+              </InlineField>
               {Object.values(link.sides).map((side: LinkSide, sideIndex) => {
                 const sName: 'A' | 'Z' = sideIndex === 0 ? 'A' : 'Z';
                 return (
@@ -634,10 +754,10 @@ export const LinkForm = (props: Props) => {
                         </InlineField>
                         {side.bandwidth > 0 &&
                           !side.bandwidthQuery &&
-                          bandwidthHint(side.bandwidth, linkUnit(link), value.settings.link.linkDecimals) && (
+                          bandwidthHint(side.bandwidth, linkUnit(link), bandwidthDecimals(link)) && (
                             // Not with a Bandwidth Query: the query's value is used instead.
                             <div className={styles.fieldHint} data-testid={`nwm-bandwidth-hint-${sName}`}>
-                              {bandwidthHint(side.bandwidth, linkUnit(link), value.settings.link.linkDecimals)}
+                              {bandwidthHint(side.bandwidth, linkUnit(link), bandwidthDecimals(link))}
                             </div>
                           )}
                         <InlineField
@@ -777,6 +897,135 @@ export const LinkForm = (props: Props) => {
                 );
               })}
               <FormDivider title="Link Options" />
+              {/* Link type (#268): what kind of connection this is. */}
+              <InlineFieldRow className={styles.row2}>
+                <InlineField
+                  grow
+                  label={'Link Type'}
+                  style={{ width: '100%' }}
+                  className={styles.shrinkField}
+                  tooltip={
+                    'What kind of connection this is, for the eye only. It sets defaults for the line style, direction and value labels, and adds a marker and a legend row. The settings below always win.'
+                  }
+                >
+                  <Select
+                    inputId={`nwm-link-type-${i}`}
+                    options={linkTypeOptions}
+                    value={isLinkType(link.type) ? link.type : NO_TYPE}
+                    onChange={(v) => {
+                      updateLinkChain(i, (l) => {
+                        if (isLinkType(v?.value)) {
+                          l.type = v.value;
+                        } else {
+                          delete l.type;
+                        }
+                        // A custom type's name goes with it.
+                        if (l.type !== 'custom') {
+                          delete l.typeLabel;
+                        }
+                      });
+                    }}
+                  />
+                </InlineField>
+              </InlineFieldRow>
+              {link.type === 'custom' && (
+                <InlineField
+                  grow
+                  label={'Type Name'}
+                  style={{ width: '100%' }}
+                  tooltip={'What this custom type is called in the tooltip, the legend and to screen readers.'}
+                >
+                  <Input
+                    id={`nwm-link-type-label-${i}`}
+                    value={link.typeLabel ?? ''}
+                    placeholder={'e.g. Dark fiber'}
+                    type={'text'}
+                    className={styles.nodeLabel}
+                    onChange={(e) => {
+                      const label = e.currentTarget.value;
+                      updateLinkChain(i, (l) => {
+                        if (label.trim() !== '') {
+                          l.typeLabel = label;
+                        } else {
+                          delete l.typeLabel;
+                        }
+                      });
+                    }}
+                  />
+                </InlineField>
+              )}
+              <InlineFieldRow className={styles.row2}>
+                <InlineField
+                  grow
+                  label={'Line Style'}
+                  style={{ width: '100%' }}
+                  className={styles.shrinkField}
+                  tooltip={
+                    "How the line is drawn. Default follows the link type, or solid without one. A down or Unknown link keeps its status dash, and the panel's flow animation its moving dash."
+                  }
+                >
+                  <Select
+                    inputId={`nwm-link-line-style-${i}`}
+                    options={[
+                      {
+                        label: `${defaultWord(link)} (${LINE_STYLE_NAMES[typeDefaultsOf(link).lineStyle]})`,
+                        value: TYPE_DEFAULT,
+                      },
+                      ...LINK_LINE_STYLES.map((style) => ({ label: LINE_STYLE_NAMES[style], value: style })),
+                    ]}
+                    value={
+                      (LINK_LINE_STYLES as readonly string[]).includes(link.lineStyle as string)
+                        ? link.lineStyle
+                        : TYPE_DEFAULT
+                    }
+                    onChange={(v) => {
+                      updateLinkChain(i, (l) => {
+                        const style = LINK_LINE_STYLES.find((s) => s === v?.value);
+                        if (style) {
+                          l.lineStyle = style;
+                        } else {
+                          delete l.lineStyle;
+                        }
+                      });
+                    }}
+                  />
+                </InlineField>
+              </InlineFieldRow>
+              <InlineFieldRow className={styles.row2}>
+                <InlineField
+                  grow
+                  label={'Value Labels'}
+                  style={{ width: '100%' }}
+                  className={styles.shrinkField}
+                  tooltip={
+                    "Whether this link shows its value labels. Default follows the link type, or shown without one. The tooltip shows the values either way, and Panel Options → Layers → Show Value Labels hides every link's."
+                  }
+                >
+                  <Select
+                    inputId={`nwm-link-value-labels-${i}`}
+                    options={[
+                      {
+                        label: `${defaultWord(link)} (${typeDefaultsOf(link).valueLabels ? 'Shown' : 'Hidden'})`,
+                        value: TYPE_DEFAULT,
+                      },
+                      { label: 'Shown', value: 'shown' },
+                      { label: 'Hidden', value: 'hidden' },
+                    ]}
+                    value={
+                      typeof link.valueLabels === 'boolean' ? (link.valueLabels ? 'shown' : 'hidden') : TYPE_DEFAULT
+                    }
+                    onChange={(v) => {
+                      updateLinkChain(i, (l) => {
+                        if (v?.value === 'shown' || v?.value === 'hidden') {
+                          l.valueLabels = v.value === 'shown';
+                        } else {
+                          delete l.valueLabels;
+                        }
+                      });
+                    }}
+                  />
+                </InlineField>
+              </InlineFieldRow>
               {/* Scale profiles (#469): shown once the map has a profile, or
                   when this link names one that is gone, so it can be cleared. */}
               {(scaleProfiles.length > 0 || link.scaleProfile !== undefined) && (
@@ -825,6 +1074,48 @@ export const LinkForm = (props: Props) => {
                   />
                 </InlineField>
               </InlineFieldRow>
+              <InlineField
+                grow
+                label="Capacity Label"
+                tooltip={
+                  "What the sides' Bandwidth is when it is not bandwidth, e.g. Max-prefix limit. The tooltip names its Bandwidth row with it and shows the share as Used (%). Empty says Bandwidth and Throughput (%)."
+                }
+                style={{ width: '100%' }}
+              >
+                <Input
+                  id={`nwm-link-capacity-label-${i}`}
+                  value={link.capacityLabel ?? ''}
+                  onChange={(e) => {
+                    let wm = structuredClone(value);
+                    const label = e.currentTarget.value;
+                    if (label.trim() !== '') {
+                      wm.links[i].capacityLabel = label;
+                    } else {
+                      delete wm.links[i].capacityLabel;
+                    }
+                    onChange(wm);
+                  }}
+                  placeholder={'Bandwidth'}
+                  type={'text'}
+                  className={styles.nodeLabel}
+                  name={'capacityLabel'}
+                />
+              </InlineField>
+              <DecimalsField
+                id={`nwm-link-bandwidth-decimals-${i}`}
+                label="Bandwidth Decimals"
+                tooltip="Decimal places of the tooltip's Bandwidth row, e.g. 2 for a 1.25 Gb/s tunnel. Empty follows Panel Options → Link Value Decimal Places."
+                value={link.bandwidthDecimals}
+                onChange={(decimals) => {
+                  let wm = structuredClone(value);
+                  if (decimals === undefined) {
+                    delete wm.links[i].bandwidthDecimals;
+                  } else {
+                    wm.links[i].bandwidthDecimals = decimals;
+                  }
+                  onChange(wm);
+                }}
+              />
               {/* The unit picker's placeholder is fixed ("Choose"), so say
                   here which unit the link reads in from its profile. */}
               {profileUnit(link) && (
@@ -1072,7 +1363,8 @@ export const LinkForm = (props: Props) => {
                 }
               >
                 <InlineSwitch
-                  value={link.singleDirection ?? false}
+                  // A type's direction (#268) shows here until the link sets its own.
+                  value={link.singleDirection ?? getLinkPresentation(link).singleDirection ?? false}
                   onChange={(e) => {
                     let options = structuredClone(value);
                     options.links[i].singleDirection = e.currentTarget.checked;
@@ -1080,6 +1372,31 @@ export const LinkForm = (props: Props) => {
                   }}
                 />
               </InlineField>
+              {/* A one-way type (#268, Power) says where the switch's state
+                  comes from, and a link that turned it off can go back. */}
+              {isLinkType(link.type) &&
+                LINK_TYPE_DEFAULTS[link.type].singleDirection &&
+                (typeof link.singleDirection !== 'boolean' ? (
+                  <div className={styles.hint} data-testid="nwm-link-direction-from-type">
+                    One way from the {linkTypeName(link)} type.
+                  </div>
+                ) : link.singleDirection !== LINK_TYPE_DEFAULTS[link.type].singleDirection ? (
+                  <div className={styles.hint} data-testid="nwm-link-direction-override">
+                    Two-way: overrides the {linkTypeName(link)} type.{' '}
+                    <Button
+                      variant="secondary"
+                      fill="text"
+                      size="sm"
+                      onClick={() => {
+                        let options = structuredClone(value);
+                        delete options.links[i].singleDirection;
+                        onChange(options);
+                      }}
+                    >
+                      Use type default
+                    </Button>
+                  </div>
+                ) : null)}
               <InlineField
                 grow
                 label={'Traffic Animation'}
@@ -1285,6 +1602,157 @@ export const LinkForm = (props: Props) => {
                   }}
                 />
               </InlineField>
+              {/*
+                Status Mappings (#557): what each status reading means. A link
+                without any keeps the rule it was saved with (under 1 = down).
+              */}
+              <p style={{ margin: '8px 0 4px', fontSize: '12px', fontWeight: 600 }}>Status Mappings</p>
+              <p style={{ margin: '0 0 6px', fontSize: '11px', opacity: 0.7 }}>
+                When the status value ≥ threshold, the link takes that state. The highest matching threshold wins, and a
+                value below every threshold is Down. Without mappings, a value under 1 is Down.
+              </p>
+              {(link.statusMappings ?? []).length > 0 && (
+                <div className={styles.mappingGrid}>
+                  <span className={styles.mappingHead} aria-hidden>
+                    Value ≥
+                  </span>
+                  <span className={styles.mappingHead} aria-hidden>
+                    State
+                  </span>
+                  <span />
+                  {(link.statusMappings ?? []).map((mapping, mi) => (
+                    <React.Fragment key={mi}>
+                      <Input
+                        type="number"
+                        aria-label={`Status mapping ${mi + 1} threshold`}
+                        value={mapping.value}
+                        onChange={(e) => {
+                          let weathermap: Weathermap = structuredClone(value);
+                          const m = weathermap.links[i].statusMappings![mi];
+                          m.value = finiteOrFallback(e.currentTarget.valueAsNumber, m.value);
+                          onChange(weathermap);
+                        }}
+                        width={8}
+                      />
+                      <Select
+                        aria-label={`Status mapping ${mi + 1} state`}
+                        options={LINK_STATUS_STATES}
+                        value={isLinkStatusState(mapping.state) ? mapping.state : null}
+                        onChange={(v) => {
+                          if (!isLinkStatusState(v?.value)) {
+                            return;
+                          }
+                          let weathermap: Weathermap = structuredClone(value);
+                          weathermap.links[i].statusMappings![mi].state = v.value;
+                          onChange(weathermap);
+                        }}
+                        width={14}
+                        menuShouldPortal
+                      />
+                      <IconButton
+                        name="trash-alt"
+                        tooltip={`Remove status mapping ${mi + 1}`}
+                        onClick={() => {
+                          let weathermap: Weathermap = structuredClone(value);
+                          weathermap.links[i].statusMappings!.splice(mi, 1);
+                          // No mappings left: the link reads by the default rule
+                          // again, and saves as it did before it had any.
+                          if (weathermap.links[i].statusMappings!.length === 0) {
+                            delete weathermap.links[i].statusMappings;
+                          }
+                          onChange(weathermap);
+                        }}
+                      />
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
+              <Button
+                variant="secondary"
+                icon="plus"
+                size="sm"
+                onClick={() => {
+                  let weathermap: Weathermap = structuredClone(value);
+                  const existing = weathermap.links[i].statusMappings ?? [];
+                  // The first Add gives the three states to start from (0 down,
+                  // 0.5 degraded, 1 up); later ones add a row to edit.
+                  weathermap.links[i].statusMappings =
+                    existing.length === 0
+                      ? [
+                          { value: 0, state: 'down' },
+                          { value: 0.5, state: 'degraded' },
+                          { value: 1, state: 'up' },
+                        ]
+                      : [...existing, { value: 0, state: 'degraded' }];
+                  onChange(weathermap);
+                }}
+                style={{ marginTop: '4px', marginBottom: '8px' }}
+              >
+                Add Mapping
+              </Button>
+              {(link.statusMappings ?? []).some((m) => m?.state === 'degraded') && (
+                <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
+                  Degraded Color:
+                  <ColorPicker
+                    color={link.statusDegradedColor || DEGRADED_COLOR}
+                    onChange={(color) => {
+                      let weathermap: Weathermap = structuredClone(value);
+                      weathermap.links[i].statusDegradedColor = color;
+                      onChange(weathermap);
+                    }}
+                  />
+                </InlineLabel>
+              )}
+              {/*
+                Primary/backup role (#557). None saves no field, so a link
+                without a role saves as it always did.
+              */}
+              <FormDivider title="Link Role" />
+              <InlineField
+                label="Role"
+                tooltip="A Backup link is drawn muted while idle and highlighted in blue while it carries traffic. Primary is named in the tooltip."
+              >
+                <RadioButtonGroup
+                  // Stable id: without it @grafana/ui regenerates the radio
+                  // input ids on every render (#162).
+                  id={`nwm-link-role-${link.id}`}
+                  options={[{ label: 'None', value: ROLE_NONE }, ...LINK_ROLES]}
+                  value={isLinkRole(link.role) ? link.role : ROLE_NONE}
+                  onChange={(v) => {
+                    let weathermap: Weathermap = structuredClone(value);
+                    if (isLinkRole(v)) {
+                      weathermap.links[i].role = v;
+                    } else {
+                      delete weathermap.links[i].role;
+                    }
+                    onChange(weathermap);
+                  }}
+                />
+              </InlineField>
+              {link.role === 'backup' && (
+                <InlineField
+                  label="Active Above"
+                  tooltip="The backup carries traffic while either side's value, in this link's units, is greater than this. Empty means 0: any traffic at all. Set it above the keepalives of a tunnel that is never quite idle."
+                >
+                  <Input
+                    type="number"
+                    aria-label="Backup Active Above"
+                    placeholder="0"
+                    value={link.backupActiveAbove ?? ''}
+                    onChange={(e) => {
+                      let weathermap: Weathermap = structuredClone(value);
+                      const n = e.currentTarget.valueAsNumber;
+                      if (Number.isFinite(n)) {
+                        weathermap.links[i].backupActiveAbove = n;
+                      } else {
+                        delete weathermap.links[i].backupActiveAbove;
+                      }
+                      onChange(weathermap);
+                    }}
+                    width={20}
+                  />
+                </InlineField>
+              )}
               <FormDivider title="Tooltip Extra Metrics" />
               {(link.tooltipMetrics ?? []).map((metric: LinkTooltipMetric, mi: number) => (
                 <React.Fragment key={mi}>
@@ -1304,45 +1772,84 @@ export const LinkForm = (props: Props) => {
                     </InlineField>
                   </InlineFieldRow>
                   <InlineField
+                    label={`Metric ${mi + 1} Scope`}
+                    tooltip="Per side shows a reading for each side, named like the tooltip's other rows. Whole link is one reading of the link itself, such as a path's latency or a BGP session's state: one row, with no side."
+                  >
+                    <RadioButtonGroup
+                      aria-label={`Metric ${mi + 1} Scope`}
+                      options={METRIC_SCOPES}
+                      value={isWholeLinkMetric(metric) ? 'link' : 'side'}
+                      onChange={(scope) => {
+                        let wm = structuredClone(value);
+                        const m = wm.links[i].tooltipMetrics![mi];
+                        if (scope === 'link') {
+                          m.scope = 'link';
+                          // A metric with only a Z side query keeps it as
+                          // its one query.
+                          if (!m.queryA && m.queryZ) {
+                            m.queryA = m.queryZ;
+                            delete m.queryZ;
+                          }
+                        } else {
+                          delete m.scope;
+                        }
+                        onChange(wm);
+                      }}
+                    />
+                  </InlineField>
+                  <InlineField
                     grow
-                    label={`Metric ${mi + 1} A Side Query`}
-                    tooltip={sideQueryHelp(value, link, 'A')}
+                    label={isWholeLinkMetric(metric) ? `Metric ${mi + 1} Query` : `Metric ${mi + 1} A Side Query`}
+                    tooltip={
+                      isWholeLinkMetric(metric)
+                        ? 'The series of the whole link. The tooltip shows it in one row with no side.'
+                        : sideQueryHelp(value, link, 'A')
+                    }
                     style={{ width: '100%' }}
                   >
                     <Select
                       onChange={(v) => {
                         let wm = structuredClone(value);
-                        wm.links[i].tooltipMetrics![mi].queryA = v ? v.value : undefined;
+                        const m = wm.links[i].tooltipMetrics![mi];
+                        m.queryA = v ? v.value : undefined;
+                        // A whole-link metric reads A, else Z. Clearing its one
+                        // Query field clears the Z query kept from Per side too,
+                        // so the tooltip shows nothing, as the editor does.
+                        if (!v && isWholeLinkMetric(m)) {
+                          delete m.queryZ;
+                        }
                         onChange(wm);
                       }}
                       value={dataWithIds.find((p) => p.value === metric.queryA) ?? null}
                       options={dataWithIds}
                       formatOptionLabel={formatQueryOptionLabel}
-                      placeholder={'Select A side query'}
+                      placeholder={isWholeLinkMetric(metric) ? 'Select query' : 'Select A side query'}
                       isClearable
                       menuShouldPortal
                     />
                   </InlineField>
-                  <InlineField
-                    grow
-                    label={`Metric ${mi + 1} Z Side Query`}
-                    tooltip={sideQueryHelp(value, link, 'Z')}
-                    style={{ width: '100%' }}
-                  >
-                    <Select
-                      onChange={(v) => {
-                        let wm = structuredClone(value);
-                        wm.links[i].tooltipMetrics![mi].queryZ = v ? v.value : undefined;
-                        onChange(wm);
-                      }}
-                      value={dataWithIds.find((p) => p.value === metric.queryZ) ?? null}
-                      options={dataWithIds}
-                      formatOptionLabel={formatQueryOptionLabel}
-                      placeholder={'Select Z side query'}
-                      isClearable
-                      menuShouldPortal
-                    />
-                  </InlineField>
+                  {!isWholeLinkMetric(metric) && (
+                    <InlineField
+                      grow
+                      label={`Metric ${mi + 1} Z Side Query`}
+                      tooltip={sideQueryHelp(value, link, 'Z')}
+                      style={{ width: '100%' }}
+                    >
+                      <Select
+                        onChange={(v) => {
+                          let wm = structuredClone(value);
+                          wm.links[i].tooltipMetrics![mi].queryZ = v ? v.value : undefined;
+                          onChange(wm);
+                        }}
+                        value={dataWithIds.find((p) => p.value === metric.queryZ) ?? null}
+                        options={dataWithIds}
+                        formatOptionLabel={formatQueryOptionLabel}
+                        placeholder={'Select Z side query'}
+                        isClearable
+                        menuShouldPortal
+                      />
+                    </InlineField>
+                  )}
                   <InlineField grow label={`Metric ${mi + 1} Units`} style={{ width: '100%' }}>
                     <NamedUnitPicker
                       label={`Metric ${mi + 1} Units`}
@@ -1354,6 +1861,34 @@ export const LinkForm = (props: Props) => {
                       value={metric.units}
                     />
                   </InlineField>
+                  <DecimalsField
+                    id={`nwm-link-metric-decimals-${i}-${mi}`}
+                    label={`Metric ${mi + 1} Decimals`}
+                    tooltip="Decimal places of this metric, e.g. 0 for a count. Empty follows Panel Options → Link Value Decimal Places."
+                    value={metric.decimals}
+                    onChange={(decimals) => {
+                      let wm = structuredClone(value);
+                      if (decimals === undefined) {
+                        delete wm.links[i].tooltipMetrics![mi].decimals;
+                      } else {
+                        wm.links[i].tooltipMetrics![mi].decimals = decimals;
+                      }
+                      onChange(wm);
+                    }}
+                  />
+                  <ValueMappingsField
+                    metric={`Metric ${mi + 1}`}
+                    mappings={metric.valueMappings}
+                    onChange={(mappings) => {
+                      let wm = structuredClone(value);
+                      if (mappings === undefined) {
+                        delete wm.links[i].tooltipMetrics![mi].valueMappings;
+                      } else {
+                        wm.links[i].tooltipMetrics![mi].valueMappings = mappings;
+                      }
+                      onChange(wm);
+                    }}
+                  />
                   <InlineField
                     grow
                     label={`Metric ${mi + 1} Value Display Mode`}
@@ -1536,6 +2071,20 @@ const getStyles = (theme: GrafanaTheme2) => {
       max-width: 100%;
     `,
     inlineField: css``,
+    // Status Mappings (#557): one row per mapping (value, state, remove),
+    // under column heads, so each row reads as one rule in a narrow pane.
+    mappingGrid: css`
+      display: grid;
+      grid-template-columns: auto auto auto;
+      justify-content: start;
+      align-items: center;
+      gap: ${theme.spacing(0.5)};
+      margin-bottom: ${theme.spacing(0.5)};
+    `,
+    mappingHead: css`
+      color: ${theme.colors.text.secondary};
+      font-size: ${theme.typography.bodySmall.fontSize};
+    `,
     fieldHint: css`
       margin: -${theme.spacing(0.25)} ${theme.spacing(0.5)} ${theme.spacing(0.5)} 0;
       text-align: right;
