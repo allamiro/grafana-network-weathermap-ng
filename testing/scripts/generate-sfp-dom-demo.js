@@ -10,7 +10,7 @@
  * (loss of signal included) the link reads DOWN. Rx and Tx power, the DOM
  * thresholds, laser bias and module temperature are in the tooltip.
  *
- * Fed by simulateSFP in testing/exporter/sfp.go (wm_sfp_rx_dbm,
+ * Fed by simulateSFP in testing/exporter/sim/sfp.js (wm_sfp_rx_dbm,
  * wm_sfp_tx_dbm, wm_sfp_bias_ma, wm_sfp_temp_c, wm_sfp_rx_low_warn_dbm,
  * wm_sfp_rx_low_alarm_dbm). Panel and link defaults come from the animated
  * traffic demo, so run generate-animated-dashboard.py first if that changes.
@@ -41,7 +41,7 @@ const N = [
   ['LEAF-3', 'cisco/nexus-5000', 1080, 730],
 ];
 
-// A (core side), Z. Matches sfpLinks in testing/exporter/sfp.go, plus the
+// A (core side), Z. Matches sfpLinks in testing/exporter/sim/sfp.js, plus the
 // LEAF-1/LEAF-2 MLAG peer link, a passive DAC with no DOM.
 const L = [
   ['CORE-1', 'BLDG-A'],

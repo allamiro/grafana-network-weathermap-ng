@@ -7,7 +7,7 @@
  * OSNR, pre-FEC BER and Q-factor in the tooltip and loss of signal as the
  * link status.
  *
- * Fed by simulateDWDM in testing/exporter/dwdm.go (wm_dwdm_rx_dbm,
+ * Fed by simulateDWDM in testing/exporter/sim/dwdm.js (wm_dwdm_rx_dbm,
  * wm_dwdm_span_loss_db, wm_dwdm_osnr_db, wm_dwdm_prefec_ber, wm_dwdm_q_db,
  * wm_dwdm_span_status). Panel and link defaults come from the animated
  * traffic demo, so run generate-animated-dashboard.py first if that changes.

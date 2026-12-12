@@ -9,7 +9,7 @@
  * tooltip, and loss of frame sync as the link status. A rain cell crosses the
  * south-east of the network every hour; scrub the timeline to watch it.
  *
- * Fed by simulateMicrowave in testing/exporter/microwave.go (wm_mw_rsl_dbm,
+ * Fed by simulateMicrowave in testing/exporter/sim/microwave.js (wm_mw_rsl_dbm,
  * wm_mw_snr_db, wm_mw_modulation_qam, wm_mw_capacity_mbps, wm_mw_tx_dbm,
  * wm_mw_link_status). Panel and link defaults come from the animated traffic
  * demo, so run generate-animated-dashboard.py first if that changes.
@@ -39,7 +39,7 @@ const N = [
 ];
 
 // A (hub side), Z, and the band, shown as the hop's port label at Z. Matches
-// mwHops in testing/exporter/microwave.go.
+// mwHops in testing/exporter/sim/microwave.js.
 const L = [
   ['HUB', 'TOWER-1', '11 GHz'],
   ['TOWER-1', 'SITE-B', '18 GHz'],
@@ -131,7 +131,7 @@ wm.id = 'wm-wireless-backhaul';
 wm.nodes = nodes;
 wm.links = links;
 // RSL bands for these radios: 4096QAM needs 38 dB SNR, and a 56 MHz
-// channel's noise floor is -90.5 dBm (microwave.go), so at -52.5 dBm and above
+// channel's noise floor is -90.5 dBm (sim/microwave.js), so at -52.5 dBm and above
 // the hop holds 4096QAM; -75 to -52.5 dBm the modulation has stepped down; below -75 dBm the hop is
 // near the bottom of its ladder and about to lose frame sync; -30 dBm and
 // above overloads the receiver (a short hop needs less power).

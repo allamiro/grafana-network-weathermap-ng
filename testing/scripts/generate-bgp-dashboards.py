@@ -10,7 +10,7 @@ Generate the BGP demo dashboards (#294) for the testing stack:
                           clicking a node on the map.
   wm-bgp-overview.json    Fleet table: every session's state / prefixes / uptime.
 
-Driven entirely by the exporter's normalized bgp_* series (bgp.go). Hand-edit
+Driven entirely by the exporter's normalized bgp_* series (sim/bgp.js). Hand-edit
 nothing under grafana/dashboards — rerun this script.
 
   python3 testing/scripts/generate-bgp-dashboards.py

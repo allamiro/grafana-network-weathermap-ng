@@ -15,7 +15,7 @@
  * tooltip, and the internet node colored by the loss on the path to AWS. The
  * tunnels and Direct Connect are degraded while their loss is out of SLA (#557).
  *
- * Fed by simulateCloud in testing/exporter/cloud.go (wm_cloud_*). Panel and
+ * Fed by simulateCloud in testing/exporter/sim/cloud.js (wm_cloud_*). Panel and
  * link defaults come from the animated traffic demo, so run
  * generate-animated-dashboard.py first if that changes.
  *

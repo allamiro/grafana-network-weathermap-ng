@@ -13,7 +13,7 @@
  * them and their discards in the tooltip; customer access links show the
  * traffic on their VPN's primary and backup LSPs, so a reroute shows there.
  *
- * Fed by simulateMPLS in testing/exporter/mpls.go. Panel and link defaults
+ * Fed by simulateMPLS in testing/exporter/sim/mpls.js. Panel and link defaults
  * come from the animated traffic demo, so run generate-animated-dashboard.py
  * first if that changes.
  *

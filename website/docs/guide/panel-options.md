@@ -61,7 +61,7 @@ Keep in mind:
 
 * **Moving nodes doesn't move the zones.** After you rearrange nodes, update the boxes in the SVG.
 * **Viewbox changes:** if you change **Viewbox Width/Height**, change the SVG's `viewBox` to match.
-* **Worked example:** the FTTx demo's original boxes, the `servePON` SVG in `testing/exporter/pon.go`. The exporter still serves it as `/pon.svg`; the demo itself now draws [zones](zones.md).
+* **Worked example:** the FTTx demo's original boxes, the `ponSVG` picture in `testing/exporter/svg.js`. The exporter still serves it as `/pon.svg`; the demo itself now draws [zones](zones.md).
 
 ### Linked vs embedded background images
 

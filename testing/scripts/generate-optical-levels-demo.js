@@ -4,7 +4,7 @@
  * level map. Each link is one fiber from the OLT to a unit, colored and
  * labelled by the unit's receive power in dBm (signed link values, #461).
  *
- * Fed by simulatePON in testing/exporter/pon.go (wm_pon_rx_dbm,
+ * Fed by simulatePON in testing/exporter/sim/pon.js (wm_pon_rx_dbm,
  * wm_pon_onu_status). The home ONT's drop fiber is bent for 90 seconds every
  * 9 minutes: its level falls below the GPON B+ sensitivity and turns red.
  * Nodes and link defaults come from the FTTx demo, so run

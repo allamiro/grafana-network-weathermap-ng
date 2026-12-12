@@ -1,12 +1,12 @@
 name: Dependency audit
 
 # Advisories the Grafana catalog validator reports on a submission: npm audit
-# on the lockfile, and govulncheck over every Go module (the demo exporter in
-# testing/exporter; the validator scans the test stack too and flagged 1.8.1
-# for it). Runs weekly, because new advisories land on code that hasn't
-# changed (a failing run emails the maintainer), and on pull requests that
-# touch dependencies or the version, which includes every release PR. The
-# release workflow runs the same checks before it signs anything.
+# on the lockfile. (Its govulncheck has nothing to scan since 1.8.4, when the
+# demo exporter moved from Go to Node; the repository has no Go code.) Runs
+# weekly, because new advisories land on code that hasn't changed (a failing
+# run emails the maintainer), and on pull requests that touch dependencies or
+# the version, which includes every release PR. The release workflow runs the
+# same check before it signs anything.
 on:
   schedule:
     - cron: '0 6 * * 1'
@@ -15,8 +15,6 @@ on:
     paths:
       - 'package.json'
       - 'package-lock.json'
-      - 'testing/exporter/**'
-      - 'scripts/check-go-vulns.sh'
       - '.github/workflows/dependency-audit.yml'
 
 permissions:
@@ -34,15 +32,3 @@ jobs:
       # npm audit reads package-lock.json; nothing needs to be installed.
       - run: npm audit --audit-level=low
 
-  govulncheck:
-    name: Go vulnerability check
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
-          cache: false
-      # Fails when a go.mod's toolchain isn't the newest Go release or
-      # govulncheck finds anything with it; see the script's header.
-      - run: scripts/check-go-vulns.sh

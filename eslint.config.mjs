@@ -24,6 +24,7 @@ export default [
       'playwright.config.ts',
       'tests/',
       'testing/scripts/',
+      'testing/exporter/',
       'website/scripts/',
       'website/docs/javascripts/',
       'scripts/',
