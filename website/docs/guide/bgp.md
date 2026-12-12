@@ -21,7 +21,7 @@ label, blink.
 | BGP session (eBGP / iBGP) | **Link** between the two nodes |
 | **Neighbor state (Established?)** | Link **Status Query** → up/green vs down (dashed + ✕ + DOWN + blink) |
 | Prefixes received / advertised | A-side / Z-side **values** (label = table size) |
-| Max-prefix fullness | Link **color** (set side Bandwidth = the prefix limit) |
+| Max-prefix fullness | Link **color** (set side Bandwidth = the prefix limit, and **Capacity Label** = `Max-prefix limit`) |
 | Peer IP / ASN, uptime, flaps, state | **Port label** / **Tooltip Extra Metrics** |
 | Per-router deep dive | Node **Dashboard Link** → the session-detail dashboard |
 | IPv4 vs IPv6 to the same peer | **Parallel links** (Link Offset) |
@@ -38,6 +38,11 @@ help either: the panel reads only the [status words](links.md#link-status-up-dow
 such as `up` and `down`, so `established` or `idle` is no value and every session
 would read down (or unknown, or up with **Lowest threshold**). Collapse the
 state with `== bool 6` (ideally in a Prometheus recording rule):
+
+To show the state itself, add the raw state as a link **Tooltip Extra Metric**
+with **Value Mappings** `1 → Idle`, `2 → Connect`, `3 → Active`,
+`4 → OpenSent`, `5 → OpenConfirm` and `6 → Established`: the tooltip then reads
+`Established` instead of `6` (see [Tooltip extra metrics](links.md#tooltip-extra-metrics)).
 
 ```promql
 # Link Status Query — 1 only when Established
@@ -88,7 +93,7 @@ needs the vendor MIB or gNMI.
 3. Add a link per session. In the link editor:
    - **Status Query** = `bgp_session_up{node_name="…", peer="…", afi="…"}`.
    - **A Side Query** = advertised, **Z Side Query** = received.
-   - **A/Z Bandwidth #** = the neighbor's **max-prefix limit** → the link warms as the peer fills its table (green → orange → red). For sessions with no limit, use a large reference so they read green.
+   - **A/Z Bandwidth #** = the neighbor's **max-prefix limit** → the link warms as the peer fills its table (green → orange → red). For sessions with no limit, use a large reference so they read green. Set the link's **Capacity Label** to `Max-prefix limit`, and the tooltip calls the limit that, and the share `Used (%)`, instead of **Bandwidth** and **Throughput (%)** (leave it empty on a session without a limit, where the reference is no limit).
    - **Status down color** + **blink**, and add **Tooltip Extra Metrics** for session-state / uptime / flaps.
    - **Enable Traffic Animation** on the panel so dropped sessions get the ✕ badges + `DOWN` labels (up sessions get gentle activity dots).
 4. Point each node's **Dashboard Link** at your BGP session-detail dashboard.

@@ -66,8 +66,9 @@ const hover = (side: 'A' | 'Z') => {
   }
   const tip = screen.getByTestId('weathermap-link-tooltip');
   expect(tip.textContent).toContain(side === 'A' ? '→' : '←');
+  // A row is a div with no div inside: its values sit in spans (#722).
   const rows = Array.from(tip.querySelectorAll('div'))
-    .map((d) => (d.children.length === 0 ? (d.textContent ?? '') : ''))
+    .map((d) => (d.querySelector('div') === null ? (d.textContent ?? '') : ''))
     .filter((t) => / - /.test(t));
   return rows;
 };

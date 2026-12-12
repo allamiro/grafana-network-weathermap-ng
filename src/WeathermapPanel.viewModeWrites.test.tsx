@@ -80,6 +80,22 @@ const OLDER: Array<[string, () => Weathermap, PanelProps['data']['series']]> = [
     },
     [legacyFrame],
   ],
+  [
+    // A current map: the path alone is what the panel rewrites (#722).
+    'an icon path into the knightss27 plugin (#722)',
+    () => {
+      const wm = current();
+      wm.nodes[0].nodeIcon = {
+        src: 'public/plugins/knightss27-weathermap-panel/icons/cisco/router.svg',
+        name: 'cisco/router',
+        size: { width: 40, height: 40 },
+        padding: { vertical: 0, horizontal: 0 },
+        drawInside: false,
+      };
+      return wm;
+    },
+    [],
+  ],
 ];
 
 const props = (weathermap: Weathermap, series: PanelProps['data']['series'], onOptionsChange: jest.Mock) =>

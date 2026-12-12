@@ -101,6 +101,15 @@ GROUP BY time($__interval) fill(null)
 
 Use **Alias by** to fix the display name: `core-a→core-b tx`.
 
+The examples above assume one measurement per metric with `device` and `direction` tags. The demo stack's bridge writes differently: every series goes to one measurement, `wm`, with its display name in a `series` tag (the optical scenarios to `wm_optical`, with a `scenario` tag as well). Its dashboards query all of it at once and rename the frames, as the warning below shows:
+
+```flux
+from(bucket: "wm")
+  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)
+  |> filter(fn: (r) => r._measurement == "wm")
+  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)
+```
+
 **Frame shape note:** Influx value fields arrive named `_value` (Flux) or `mean` (InfluxQL) rather than `Value` — the panel resolves the value field by *numeric type*, not by name, so both bind cleanly. This behavior is locked by unit tests.
 
 !!! warning "Deviation: single-label Flux frames display as `value <series>`"

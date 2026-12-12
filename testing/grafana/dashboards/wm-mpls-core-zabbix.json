@@ -1080,7 +1080,8 @@
                   "label": "RSVP-TE LSPs",
                   "queryA": "LSPS p-nyc<->p-chi a-z",
                   "queryZ": "LSPS p-nyc<->p-chi z-a",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 },
                 {
                   "label": "Discards",
@@ -1248,7 +1249,8 @@
                   "label": "RSVP-TE LSPs",
                   "queryA": "LSPS p-nyc<->p-atl a-z",
                   "queryZ": "LSPS p-nyc<->p-atl z-a",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 },
                 {
                   "label": "Discards",
@@ -1416,7 +1418,8 @@
                   "label": "RSVP-TE LSPs",
                   "queryA": "LSPS p-chi<->p-dal a-z",
                   "queryZ": "LSPS p-chi<->p-dal z-a",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 },
                 {
                   "label": "Discards",
@@ -1585,7 +1588,8 @@
                   "label": "RSVP-TE LSPs",
                   "queryA": "LSPS p-atl<->p-dal/1 a-z",
                   "queryZ": "LSPS p-atl<->p-dal/1 z-a",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 },
                 {
                   "label": "Discards",
@@ -1754,7 +1758,8 @@
                   "label": "RSVP-TE LSPs",
                   "queryA": "LSPS p-atl<->p-dal/2 a-z",
                   "queryZ": "LSPS p-atl<->p-dal/2 z-a",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 },
                 {
                   "label": "Discards",
@@ -1920,7 +1925,8 @@
                   "label": "RSVP-TE LSPs",
                   "queryA": "LSPS pe-nyc<->p-nyc a-z",
                   "queryZ": "LSPS pe-nyc<->p-nyc z-a",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 },
                 {
                   "label": "Discards",
@@ -2086,7 +2092,8 @@
                   "label": "RSVP-TE LSPs",
                   "queryA": "LSPS pe-nyc<->p-atl a-z",
                   "queryZ": "LSPS pe-nyc<->p-atl z-a",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 },
                 {
                   "label": "Discards",
@@ -2252,7 +2259,8 @@
                   "label": "RSVP-TE LSPs",
                   "queryA": "LSPS pe-chi<->p-chi a-z",
                   "queryZ": "LSPS pe-chi<->p-chi z-a",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 },
                 {
                   "label": "Discards",
@@ -2418,7 +2426,8 @@
                   "label": "RSVP-TE LSPs",
                   "queryA": "LSPS pe-dal<->p-chi a-z",
                   "queryZ": "LSPS pe-dal<->p-chi z-a",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 },
                 {
                   "label": "Discards",
@@ -2584,7 +2593,8 @@
                   "label": "RSVP-TE LSPs",
                   "queryA": "LSPS pe-dal<->p-dal a-z",
                   "queryZ": "LSPS pe-dal<->p-dal z-a",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 },
                 {
                   "label": "Discards",
@@ -2750,7 +2760,8 @@
                   "label": "RSVP-TE LSPs",
                   "queryA": "LSPS pe-mia<->p-atl a-z",
                   "queryZ": "LSPS pe-mia<->p-atl z-a",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 },
                 {
                   "label": "Discards",
@@ -3814,6 +3825,7 @@
               },
               "gradientColor": false,
               "labelCollision": true,
+              "portLabelsOutside": true,
               "timeline": {
                 "enabled": true
               }

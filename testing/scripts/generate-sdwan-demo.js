@@ -105,7 +105,8 @@ const nodes = N.map(([id, label, icon, x, y]) => {
   delete n.nodeStatusColorTarget;
   // Branches and hub edges: how many of their tunnels are up.
   if (id.startsWith('br-') || id.startsWith('dc-edge')) {
-    n.tooltipMetrics = [{ label: 'Tunnels up', query: `TUNNELS ${id}`, units: 'none' }];
+    // A count: no decimal places (#557).
+    n.tooltipMetrics = [{ label: 'Tunnels up', query: `TUNNELS ${id}`, units: 'none', decimals: 0 }];
   } else {
     delete n.tooltipMetrics;
   }
@@ -164,12 +165,22 @@ const tunnelLinks = TUNNELS.map(([br, transport, down, up]) => {
     ['Latency', 'LAT', 'ms'],
     ['Jitter', 'JIT', 'ms'],
     ['Loss', 'LOSS', 'percent'],
-    ['SLA class (2 voice, 1 business, 0 default)', 'SLA', 'none'],
+    ['SLA class', 'SLA', 'none'],
   ].map(([mLabel, key, units]) => ({
     label: mLabel,
     queryA: `${key} ${name} to-hub`,
     queryZ: `${key} ${name} to-branch`,
     units,
+    // The SLA class is a code: the tooltip shows its name (#557).
+    ...(key === 'SLA'
+      ? {
+          valueMappings: [
+            { value: 2, text: 'voice' },
+            { value: 1, text: 'business' },
+            { value: 0, text: 'default' },
+          ],
+        }
+      : {}),
   }));
   l.statusQuery = `BFD ${name}`;
   return l;

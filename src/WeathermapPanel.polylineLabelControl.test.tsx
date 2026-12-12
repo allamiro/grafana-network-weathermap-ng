@@ -21,6 +21,7 @@ import { WeathermapPanel } from 'WeathermapPanel';
 import { SimpleOptions, Weathermap } from 'types';
 import { handleVersionedStateUpdates } from 'utils';
 import { theme } from 'testData';
+import { getLinkPresentation } from 'linkTypes';
 
 // About 0.55 em per character, and "n/a" as wide as "2.4 Gb/s" (as in
 // WeathermapPanel.labelPlacement.test.tsx). utils creates its canvas context
@@ -86,12 +87,15 @@ describe('value labels on bent links in the demo dashboards stay where they were
     const wm = demoMap(file);
     render(<WeathermapPanel {...panelProps(wm)} />);
     // Value labels are drawn A sides first, then Z sides; a link into a VIA
-    // and a one-way link have no Z label.
+    // and a one-way link have no Z label. One way is the link's own setting,
+    // else its type's default (#268: the rack demo's power links).
     const via = new Set(wm.nodes.filter((n) => n.isConnection).map((n) => n.id));
     const drawn = wm.links.filter((l) => l.nodes[0].id !== l.nodes[1].id);
     const sides = [
       ...drawn.map((l) => [l, 'A'] as const),
-      ...drawn.filter((l) => !via.has(l.nodes[1].id) && !l.singleDirection).map((l) => [l, 'Z'] as const),
+      ...drawn
+        .filter((l) => !via.has(l.nodes[1].id) && !(l.singleDirection ?? getLinkPresentation(l).singleDirection))
+        .map((l) => [l, 'Z'] as const),
     ];
     const labels = screen.getAllByTestId('link-value-label');
     expect(labels).toHaveLength(sides.length);

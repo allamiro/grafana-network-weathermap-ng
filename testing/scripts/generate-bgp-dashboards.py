@@ -55,6 +55,9 @@ SESSIONS = [
     ("CORE1", "LB1",       "ipv4", "ibgp", "65001", 0, 0),
 ]
 
+# The BGP finite state machine's states, as bgpPeerState numbers them.
+BGP_STATES = [{"value": i + 1, "text": t} for i, t in enumerate(
+    ["Idle", "Connect", "Active", "OpenSent", "OpenConfirm", "Established"])]
 NO_LIMIT_BW = 10000000  # large ref bw so no-limit sessions read green (headroom)
 
 
@@ -119,6 +122,11 @@ def build_map(template_dash):
         l["statusBlink"] = True
         l["showThroughputPercentage"] = False
         bw = limit if limit > 0 else NO_LIMIT_BW
+        if limit > 0:
+            # The sides' Bandwidth is the max-prefix limit: the tooltip says
+            # so (#557). A session without a limit keeps a reference figure
+            # that is no limit, so it isn't called one.
+            l["capacityLabel"] = "Max-prefix limit"
         l["sides"]["A"].update({
             "query": dn(local, peer, afi, "adv"), "bandwidth": bw, "bandwidthQuery": None,
             "labelOffset": 30, "anchor": 0, "directionLabel": "adv",
@@ -130,12 +138,15 @@ def build_map(template_dash):
             "portLabel": "", "dashboardLink": "",
         })
         l["tooltipMetrics"] = [
-            {"label": "State (6=Established)", "queryA": dn(local, peer, afi, "state"),
-             "queryZ": "", "units": "short"},
+            # The tooltip shows the state's name, not its number (#557).
+            # The session's state, uptime and flaps are the session's, not a
+            # side's: one row each, with no side (#557).
+            {"label": "State", "queryA": dn(local, peer, afi, "state"),
+             "queryZ": "", "units": "short", "valueMappings": BGP_STATES, "scope": "link"},
             {"label": "Uptime", "queryA": dn(local, peer, afi, "uptime"),
-             "queryZ": "", "units": "s"},
+             "queryZ": "", "units": "s", "scope": "link"},
             {"label": "Flaps", "queryA": dn(local, peer, afi, "flaps"),
-             "queryZ": "", "units": "short"},
+             "queryZ": "", "units": "short", "scope": "link"},
         ]
         links.append(l)
 

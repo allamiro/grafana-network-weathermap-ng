@@ -140,7 +140,8 @@
                 {
                   "label": "Tunnels up",
                   "query": "TUNNELS dc-edge-1",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 }
               ]
             },
@@ -261,7 +262,8 @@
                 {
                   "label": "Tunnels up",
                   "query": "TUNNELS dc-edge-2",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 }
               ]
             },
@@ -496,7 +498,8 @@
                 {
                   "label": "Tunnels up",
                   "query": "TUNNELS br-nyc",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 }
               ]
             },
@@ -560,7 +563,8 @@
                 {
                   "label": "Tunnels up",
                   "query": "TUNNELS br-bos",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 }
               ]
             },
@@ -624,7 +628,8 @@
                 {
                   "label": "Tunnels up",
                   "query": "TUNNELS br-phl",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 }
               ]
             },
@@ -688,7 +693,8 @@
                 {
                   "label": "Tunnels up",
                   "query": "TUNNELS br-atl",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 }
               ]
             },
@@ -752,7 +758,8 @@
                 {
                   "label": "Tunnels up",
                   "query": "TUNNELS br-chi",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 }
               ]
             },
@@ -816,7 +823,8 @@
                 {
                   "label": "Tunnels up",
                   "query": "TUNNELS br-dal",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 }
               ]
             },
@@ -880,7 +888,8 @@
                 {
                   "label": "Tunnels up",
                   "query": "TUNNELS br-sea",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 }
               ]
             },
@@ -944,7 +953,8 @@
                 {
                   "label": "Tunnels up",
                   "query": "TUNNELS br-phx",
-                  "units": "none"
+                  "units": "none",
+                  "decimals": 0
                 }
               ]
             }
@@ -1070,7 +1080,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS dc-edge-1",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 }
@@ -1227,7 +1238,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS dc-edge-2",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 }
@@ -1327,7 +1339,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS dc-edge-1",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -1483,7 +1496,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS dc-edge-2",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -1639,7 +1653,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS dc-edge-2",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -1806,7 +1821,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-nyc",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -1919,10 +1935,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-nyc/mpls to-hub",
                   "queryZ": "SLA br-nyc/mpls to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -1989,7 +2019,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-bos",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -2102,10 +2133,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-bos/mpls to-hub",
                   "queryZ": "SLA br-bos/mpls to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -2172,7 +2217,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-phl",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -2285,10 +2331,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-phl/mpls to-hub",
                   "queryZ": "SLA br-phl/mpls to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -2355,7 +2415,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-atl",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -2468,10 +2529,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-atl/mpls to-hub",
                   "queryZ": "SLA br-atl/mpls to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -2538,7 +2613,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-chi",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -2651,10 +2727,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-chi/mpls to-hub",
                   "queryZ": "SLA br-chi/mpls to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -2721,7 +2811,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-dal",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -2834,10 +2925,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-dal/mpls to-hub",
                   "queryZ": "SLA br-dal/mpls to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -2904,7 +3009,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-sea",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -3017,10 +3123,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-sea/mpls to-hub",
                   "queryZ": "SLA br-sea/mpls to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -3087,7 +3207,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-phx",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -3200,10 +3321,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-phx/mpls to-hub",
                   "queryZ": "SLA br-phx/mpls to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -3270,7 +3405,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-nyc",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -3383,10 +3519,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-nyc/inet to-hub",
                   "queryZ": "SLA br-nyc/inet to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -3453,7 +3603,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-bos",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -3566,10 +3717,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-bos/inet to-hub",
                   "queryZ": "SLA br-bos/inet to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -3636,7 +3801,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-phl",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -3749,10 +3915,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-phl/inet to-hub",
                   "queryZ": "SLA br-phl/inet to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -3819,7 +3999,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-atl",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -3932,10 +4113,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-atl/inet to-hub",
                   "queryZ": "SLA br-atl/inet to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -4002,7 +4197,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-chi",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -4115,10 +4311,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-chi/inet to-hub",
                   "queryZ": "SLA br-chi/inet to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -4185,7 +4395,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-dal",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -4298,10 +4509,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-dal/inet to-hub",
                   "queryZ": "SLA br-dal/inet to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -4368,7 +4593,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-sea",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -4481,10 +4707,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-sea/inet to-hub",
                   "queryZ": "SLA br-sea/inet to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -4551,7 +4791,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-sea",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -4664,10 +4905,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-sea/lte to-hub",
                   "queryZ": "SLA br-sea/lte to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             },
@@ -4734,7 +4989,8 @@
                     {
                       "label": "Tunnels up",
                       "query": "TUNNELS br-phx",
-                      "units": "none"
+                      "units": "none",
+                      "decimals": 0
                     }
                   ]
                 },
@@ -4847,10 +5103,24 @@
                   "units": "percent"
                 },
                 {
-                  "label": "SLA class (2 voice, 1 business, 0 default)",
+                  "label": "SLA class",
                   "queryA": "SLA br-phx/lte to-hub",
                   "queryZ": "SLA br-phx/lte to-branch",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 2,
+                      "text": "voice"
+                    },
+                    {
+                      "value": 1,
+                      "text": "business"
+                    },
+                    {
+                      "value": 0,
+                      "text": "default"
+                    }
+                  ]
                 }
               ]
             }

@@ -8,6 +8,12 @@ Open **Panel options → Links**, select a link from the dropdown, or click **Ad
 
 ---
 
+## Link name
+
+Give a link a **Link Name** (at the top of its options, e.g. `VPN tunnel 1`) when its ends alone don't say which link it is, as with two tunnels or two circuits between the same pair of nodes. The tooltip's header then shows the name instead of `CORE-A → CORE-B`, the link's screen-reader name starts with it (`VPN tunnel 1, FW to TGW, …`), and the link list shows `VPN tunnel 1 (FW <> TGW)`. Leave it empty to name the link by its ends, as before. Template variables (`$site`) work in it. A link through [VIAs](#vias-waypoints) takes the name of its first segment.
+
+---
+
 ## A / Z sides and endpoints
 
 - **A Side** / **Z Side** — the two nodes the link connects.
@@ -34,6 +40,8 @@ For each side:
 
 With bandwidth set, the tooltip and coloring can express **throughput %** (current ÷ bandwidth), which is how the color scale bands are matched by default.
 
+**A limit that isn't bandwidth.** The same fields work for any reading against a limit: a BGP session's prefixes against its max-prefix limit, sessions against a licence. Put the limit in **Bandwidth #** and name it in the link's **Capacity Label** (e.g. `Max-prefix limit`): the tooltip then calls the row by that name instead of **Bandwidth**, and the share **Used (%)** instead of **Throughput (%)**. The coloring is the same either way.
+
 Type **Bandwidth #** in the same unit as the side's value, the link's [Link Units](#units-and-decimals). The field ends in that unit when it has a symbol, such as `bps`, `%` or `B/s`. Once you type a bandwidth, and the side has no **Bandwidth Query**, a hint under the field shows the number as the tooltip will, for example `= 20 Gb/s`. With Link Units set to *Percent (0.0-1.0)* the field says `fraction (0–1)`: type `1` for 100%.
 
 ![Hover tooltip showing usage, bandwidth and throughput percent](../img/getting-started/08-view-tooltip.png)
@@ -44,6 +52,7 @@ Type **Bandwidth #** in the same unit as the side's value, the link's [Link Unit
 
 - **Link Units** — a per-link unit formatter (bps, Bps, packets/s, dBm, …). Falls back to the panel's **Default Link Units**.
 - **Link Value Decimal Places** (panel option) — fixes the number of decimals on all link labels; leave blank for automatic precision.
+- **Bandwidth Decimals** — the decimals of this link's tooltip **Bandwidth** row and of the bandwidth hint under its fields, e.g. `2` so a 1.25 Gb/s tunnel doesn't read `1.3 Gb/s`. Leave it empty to follow the panel's.
 
 Link values are treated as throughput by default: a negative reading shows as `0`. For signed readings such as optical receive power in dBm, turn on the panel's [Signed Values](panel-options.md#signed-values-optical-levels-dbm) option **and** set **Color Scale Mode = Absolute Value** (otherwise thresholds are still matched against a percentage of bandwidth). Labels then keep the sign (`-23 dBm`), thresholds can be negative and are matched against the reading itself, and a side with no data shows `n/a` in the plain link color instead of looking like a reading of `0`.
 
@@ -79,6 +88,8 @@ Two readings make each label's pill wider, so on a dense map neighbouring labels
 - **Port Label Offset %** — slide a port label **along the link axis** (−50…50). `0` (default) keeps the position above; positive moves it toward the midpoint, negative toward the node.
 - **Port Label Distance** — move a port label **perpendicular to the link line** (−30…60 px). `0` (default) keeps the current distance; positive pushes it further from the line, negative brings it closer or across. Between the two you can lift a label clear of a node icon, an arrow, or a parallel link.
 
+Port labels on [parallel links](#parallel-links-link-offset) don't need a Port Label Distance when **Panel Options → Port Labels Outside Parallel Links** is on: see there.
+
 **Positioning a port label:**
 
 1. **Edit** the panel → open **Links** and select a link from the dropdown.
@@ -104,7 +115,7 @@ Two readings make each label's pill wider, so on a dense map neighbouring labels
 
 ## Direction labels
 
-By default the tooltip names each value after the end it was measured at: the A side's reading is `at <A node>` and the Z side's is `at <Z node>`, for example `Usage - at CORE-A: 1.2 Gb/s, at CORE-B: 3.4 Gb/s`. Every row (Usage, Bandwidth, Throughput, the extra metrics) and the graph legend use the same names and list the A side first, then the Z side, whichever half of the link you hover. The tooltip's header names the two ends, `CORE-A → CORE-B` on the A half and `CORE-A ← CORE-B` on the Z half. A link through [VIAs](#vias-waypoints) names its real end nodes, in the header too. In the rows, a node without a label reads `A side` or `Z side`.
+By default the tooltip names each value after the end it was measured at: the A side's reading is `at <A node>` and the Z side's is `at <Z node>`, for example `Usage - at CORE-A: 1.2 Gb/s, at CORE-B: 3.4 Gb/s`. Every row (Usage, Bandwidth, Throughput, the extra metrics) and the graph legend use the same names and list the A side first, then the Z side, whichever half of the link you hover. The tooltip's header names the two ends, `CORE-A → CORE-B` on the A half and `CORE-A ← CORE-B` on the Z half, or shows the link's [name](#link-name) when it has one. A link through [VIAs](#vias-waypoints) names its real end nodes, in the header too. In the rows, a node without a label reads `A side` or `Z side`.
 
 Set an explicit **Direction Label** per side (e.g. `TX-UPLINK`, `RX-DOWNLINK`, `To WAN`) and the tooltip uses your wording instead. Leave a field blank to name that side after its end; the empty field shows that name. On a link through VIAs, set the A side's label on the chain's first segment and the Z side's on its last: those are the sides the tooltip reads. The help on a tooltip metric's **A Side Query** and **Z Side Query** shows the name the tooltip uses and where to change it.
 
@@ -170,6 +181,12 @@ This works on [polyline links](#waypoints-polyline-links) too: the **entire path
 
 *A three-member LAG drawn with per-link offsets — each member keeps its own query, port label, and utilization %.*
 
+### Port labels on parallel links
+
+A port label sits on one side of its line, the same side on every link. On a pair spread with **Link Offset** (`-13` and `13`), the second link's label would land on the first link's line. Turn on **Panel Options → Port Labels Outside Parallel Links** and each port label of a link with a Link Offset goes to the side its offset moved the link to, the **outer** side of the pair: above the upper link, below the lower one. A label keeps its distance from its line, and **Port Label Distance** still moves it further out (positive) or closer (negative) from there. Links without a Link Offset are unchanged.
+
+New maps start with the option on. Maps saved before the option existed have it off, so their port labels stay exactly where they are: some moved a label across with a negative Port Label Distance, which the option would undo. To use it on such a map, turn it on and set those distances back to `0`.
+
 ### A bundle on a bent route
 
 The same LAG, routed around an obstruction through two shared waypoints. Each member keeps its own offset, so the three stay evenly spaced through both corners instead of converging:
@@ -198,6 +215,58 @@ When the status has **no reading** (the query failed, returned no series, or the
 
 **Missing Data Shows As** in the link's **Link Status** section overrides the panel's choice for this link; **Panel default** follows it. See [Missing data shows as](panel-options.md#missing-data-shows-as).
 
+### Degraded links (Status Mappings)
+
+A link can be up but not as it should be: a LACP bundle running on 3 of its 4 members, or a VPN tunnel whose loss is out of SLA. **Status Mappings** in the link's **Link Status** section give its status a third state, **degraded**, the way a node's Threshold Mappings give it colors.
+
+Each mapping is a **Threshold (≥)** and a **State** (*Up*, *Degraded* or *Down*). The highest threshold at or below the status value wins, and a value below every threshold is down. **Add Mapping** starts with the usual three:
+
+| Threshold (≥) | State    |
+| ------------- | -------- |
+| `0`           | Down     |
+| `0.5`         | Degraded |
+| `1`           | Up       |
+
+A degraded link:
+
+- keeps its utilization color, its value labels and its traffic animation, because traffic still flows;
+- gets three **! badges** where a down link has its ✕ badges, placed by the same rules (clear of the value labels, nodes and other badges), so it reads as degraded without relying on color;
+- gets an outline along both edges of the line, set off from it by a thin gap. The outline is the link's **Degraded Color** (amber, `#FF9830`, by default), darkened or lightened until it has 3:1 contrast with the map background. Where that color is too close to the line's own (the default scale's orange, at 60–80 %), the outline is near-white on a dark map and near-black on a light one instead, so it never disappears into the line;
+- has no dash, no ✕ badges, no DOWN labels and doesn't blink: those stay DOWN's;
+- is named "degraded" to screen readers, and adds a **Degraded** row (with the ! badge) to the status legend (**Panel Options → Status Legend**) while the legend is on, as it adds an Unknown row for [unknown](panel-options.md#missing-data-shows-as) links.
+
+A link with mappings has a status row in its tooltip, with the value it was mapped from: `Status: Degraded (0.75)`, `Status: Up (1)` or `Status: Down (0)`.
+
+A link without mappings reads as it always has: any value under `1` is DOWN. A status with **no reading** follows **Missing Data Shows As** with or without mappings; mappings only apply to a value. Text status words still read as `1` or `0`.
+
+The status value is usually a ratio your query works out. Two examples from the demo dashboards, in PromQL:
+
+```promql
+# A LACP bundle: the share of its 4 members up. 1 up, 0.75 or 0.5 degraded, below that down.
+lacp_members_up / 4
+
+# A path with an SLA: the link status (1/0), less a half while the loss is 1 % or more.
+link_status - 0.5 * ((path_loss_pct >= bool 1) or (link_status * 0))
+```
+
+---
+
+## Primary and backup links (Link Role)
+
+An idle backup path, a VPN tunnel that only carries BGP keepalives until the primary fails, looks like any quiet link, and a failover shows only as traffic moving from one link to another. **Link Role** in the link's settings marks the link as **Primary** or **Backup**:
+
+- **None** (the default): drawn as always. Nothing is saved.
+- **Primary**: drawn as any link. Its tooltip and accessible name say "Primary".
+- **Backup**: drawn **muted** (its line, arrows, value labels, traffic dots and type marker at 40 % opacity) while it is idle, and at full opacity with a **blue halo** along its path while it carries traffic. On a line that is blue itself (a scale profile can be), the halo is near-white on a dark map and near-black on a light one, so it still shows.
+
+A backup **carries traffic** while either side's value, as the link reads it (its [Value Display Mode](panel-options.md#value-display-mode), or the moment the timeline shows) and in the link's own units, is **greater than** its **Active Above**. Empty means `0`: any traffic at all. A side with no reading carries nothing, and a single-direction link reads its A side only. For a tunnel that is never quite idle, set **Active Above** above its keepalives, for example `1000000` (1 Mb/s) on a `bps` link.
+
+A backup whose [status](#link-status-up-down) is DOWN or Unknown is drawn as such, at full opacity and without the halo, and its tooltip says just "Backup".
+
+The tooltip gets a role row: `Role: Primary`, `Role: Backup, idle` or `Role: Backup, carrying traffic`; screen readers hear the same after the link's status.
+
+The role is per link. Nothing ties a backup to its primary: each one is drawn by its own traffic. On a link with [VIAs](#vias-waypoints), set it on each segment.
+
 ---
 
 ## Traffic animation (per-link override)
@@ -216,7 +285,64 @@ Animation uses this link's existing A/Z values and bandwidths — no extra queri
 
 ## Tooltip extra metrics
 
-Add extra rows to the link's hover tooltip (errors, discards, drops, latency, …). In the link's **Tooltip Extra Metrics** section, **Add Metric** with a **Label**, an optional **A Side Query** and **Z Side Query**, and a **Units** formatter. These rows name each reading like the rest of the tooltip: your [direction labels](#direction-labels) when set, otherwise the end it was measured at. Each metric can also set its own **Value Display Mode**; the default follows the [panel's](panel-options.md#value-display-mode).
+Add extra rows to the link's hover tooltip (errors, discards, drops, latency, …). In the link's **Tooltip Extra Metrics** section, **Add Metric** with a **Label**, an optional **A Side Query** and **Z Side Query**, and a **Units** formatter. These rows name each reading like the rest of the tooltip: your [direction labels](#direction-labels) when set, otherwise the end it was measured at.
+
+A metric's **Scope** says what it is about. **Per side** (the default) is a reading for each direction, as above: `Discards - at CORE-A: 3 pps, at CORE-B: 0 pps`. **Whole link** is one reading of the link itself, such as a path's latency, loss or jitter, a BGP session's state or the members up in a bundle: the metric then has one **Query** and shows one row with no side, `Latency: 27 ms`. A metric saved with only a Z side query keeps it when you switch it to Whole link. Each metric can also set its own **Value Display Mode**; the default follows the [panel's](panel-options.md#value-display-mode). **Decimals** sets the metric's decimal places, e.g. `0` for a count such as BGP prefixes, so it reads `18`, not `18.0`; empty follows the panel's **Link Value Decimal Places**.
+
+For a metric that reports a code, such as a BGP state (`6` = Established) or an SLA class (`2` = voice), **Add Value Mapping** for each code: a **Value** and the text it **Shows**. A reading equal to a mapped value shows its text (`BGP state - at RS1: Established`); any other reading shows the number, and no reading still shows `n/a`. The value is matched after the metric's Value Display Mode, so keep **Last** for codes: an average of codes is rarely one of them. Node tooltip metrics have the same fields.
+
+---
+
+## Link types
+
+A **Link Type** says what kind of connection a link is: a fiber trunk, a copper patch, a power feed, a management cable. It is optional, and it is for the eye only: the plugin checks no cabling, enforces no compatibility and keeps no cable inventory. A rack view drawn with types still shows live port, cable and power state; it doesn't replace NetBox or a DCIM tool ([scope boundaries](use-cases.md)).
+
+Pick one at the top of the link's **Link Options**. Each type lends the link a few defaults, adds a small letter **marker** on the line, and can add a row to the status legend ([below](#markers-legend-tooltip-and-screen-readers)):
+
+| Link Type | Line | Direction | Value labels | Marker |
+|---|---|---|---|---|
+| **Network** | solid | two-way | shown | `N` |
+| **Fiber** | dashed | two-way | shown | `F` |
+| **Copper** | solid | two-way | shown | `Cu` |
+| **Power** | solid | **one way, A → Z** | shown | `P` |
+| **Management** | solid | two-way | **hidden** | `M` |
+| **Storage** | dash-dot | two-way | shown | `S` |
+| **Logical** | dotted | two-way | shown | `L` |
+| **Custom** | solid | two-way | shown | first letter of its **Type Name** |
+
+**None** (the default) is a link without a type, drawn exactly as before. Maps saved before 1.8.3 have no types, so they don't change.
+
+![A rack drawn with link types: dashed Fiber trunks, Copper server runs and one-way Power cords, each with its marker](../img/use-cases/wm-rack-interactive-link-types.png)
+
+*The Interactive Rack View demo: Fiber trunks are dashed, Copper runs and Power cords solid, and each cable carries its marker. Power cords run one way from the outlet because of their type alone.*
+
+### What wins: the link's own settings, then the type, then the plain default
+
+A type lends defaults; it never overrides what the link sets itself, and it is never copied into the link. Change a link's type later and only the defaults move.
+
+1. **The link's own setting** wins: **Line Style** (Solid, Dashed, Dotted, Dash-dot), **Value Labels** (Shown, Hidden) and **Single Direction (A → Z)**.
+2. Otherwise the **type's default** from the table above applies.
+3. Otherwise the link draws as a link without a type: solid, labels shown, two-way.
+
+**Line Style** and **Value Labels** start on **Type default (…)**, which names what the type gives; picking that choice again removes the link's own setting. **Single Direction** shows the type's direction until you flip it. On a Power link that you turn two-way, the editor says *Two-way: overrides the Power type* with a **Use type default** button that puts it back.
+
+Some things are never the type's:
+
+- **Color** is the link's status and utilization, as always. A **down** link keeps its down color and `8 4` dash, and an **Unknown** one its grey `4 4` dash, whatever its line style. A down link shows its ✕ badges instead of its marker.
+- **Width** and **arrow shape** are the link's own (**Stroke and Arrow**). Every link saves its own width, so a type can't tell a width you chose from the default; the dash scales with the width instead.
+- **Units** stay the link's (**Link Units**, or its scale profile's). Power readings come in watts, amps or kVA, so the type doesn't guess.
+- The panel's **Flow Animation** replaces the line style with its moving dash while it runs.
+
+The line style also works without a type: give any link a **Line Style** of its own.
+
+### Markers, legend, tooltip and screen readers
+
+- **Marker.** One per link (on a [VIA](#vias-waypoints) chain, on its first segment), drawn in the value labels' colors where it covers no value label, port label, node, arrowhead or other marker. A link with no clear spot goes without. With a [Minimum label size](panel-options.md#minimum-label-size) set, the labels grow first and the markers then keep clear of them as drawn, so a grown label never covers a marker. **Panel options → Layers → Show Link Type Markers** hides them all.
+- **Legend.** With **Status Legend → List Link Types** on, the status legend lists each type the map uses, with its line, marker and name, under your status rows. A custom type gets a row per name. Links without a type add none.
+- **Tooltip.** Hovering a typed link shows a **Type: Fiber** row under its ends.
+- **Screen readers.** The link's accessible name says its type after its ends: *PDU-A to SRV-1, type Power, 310 W*.
+
+On a link through VIAs, the type, Type Name, Line Style and Value Labels apply to every segment at once.
 
 ---
 

@@ -99,3 +99,4 @@ See [node reference](reference.md#node) for more options.
 
 - Node Font Size (`number`): All nodes' font size.
 - Link Font Size (`number`): All links' label font size.
+- Minimum Label Size (px) (`number`): The smallest size node and link labels are drawn at on screen, however small the map is drawn. `0` is off. See [Minimum label size](guide/panel-options.md#minimum-label-size).

@@ -118,8 +118,9 @@ const linkPolyline = (link: number, half: 0 | 1 = 0) =>
 const tooltipRows = (link: number, half: 0 | 1 = 0) => {
   fireEvent.mouseMove(linkPolyline(link, half), { clientX: 100, clientY: 150 });
   const tip = screen.getByTestId('weathermap-link-tooltip');
+  // A row is a div with no div inside: its values sit in spans (#722).
   const rows = Array.from(tip.querySelectorAll('div'))
-    .filter((d) => d.children.length === 0)
+    .filter((d) => d.querySelector('div') === null)
     .map((d) => d.textContent);
   const border = emotionStyle(tip).border;
   fireEvent.mouseOut(linkPolyline(link, half));

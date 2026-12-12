@@ -48,6 +48,8 @@ export interface LayerVisibility {
   portLabels?: boolean;
   /** Zone outlines and their labels (#530). */
   zones?: boolean;
+  /** The small letter marker on each link that has a link type (#268). */
+  typeMarkers?: boolean;
 }
 
 export interface TooltipOptions {
@@ -112,11 +114,23 @@ export interface NodeStatusValueMapping {
   color: string;
 }
 
+// Text shown in a tooltip metric's row instead of a reading (#557), e.g.
+// 6 -> "Established". Matched exactly, after the metric's Value Display Mode.
+export interface TooltipValueMapping {
+  value: number;
+  text: string;
+}
+
 export interface NodeTooltipMetric {
   valueMappingMode?: ValueMappingMode;
   label: string;
   query?: string;
   units?: string;
+  // Decimal places for this metric only (#557), 0 to 10. Absent follows the
+  // panel's settings.link.linkDecimals.
+  decimals?: number;
+  // Text for coded readings (#557). Absent or empty shows the number.
+  valueMappings?: TooltipValueMapping[];
 }
 
 export interface Node {
@@ -204,10 +218,41 @@ export interface LinkTooltipMetric {
   // panel's settings.link.valueMappingMode. For metrics whose worst reading is
   // the other end of the range, such as span loss next to receive power.
   valueMappingMode?: ValueMappingMode;
+  // Decimal places for this metric only (#557), 0 to 10. Absent follows the
+  // panel's settings.link.linkDecimals.
+  decimals?: number;
+  // Text for coded readings (#557), e.g. 2 -> "voice" for an SLA class.
+  // Absent or empty shows the number.
+  valueMappings?: TooltipValueMapping[];
+  // What the metric is about (#557): 'side' (absent, the default) shows a
+  // reading per side, each named like the tooltip's other rows; 'link' is a
+  // reading of the whole link (a path's latency, a BGP session's state),
+  // shown as one row with no side, from queryA (else queryZ).
+  scope?: 'side' | 'link';
 }
+
+// A link status state (#557). Up and down are the two states every link with
+// a Status Query has always had; degraded is up but short of what it should
+// be (a bundle on 3 of 4 members, a path out of SLA).
+export type LinkStatusState = 'up' | 'degraded' | 'down';
+
+// One Status Mapping of a link (#557): a status reading at or above `value`
+// takes `state`, the highest matching mapping winning.
+export interface LinkStatusMapping {
+  value: number;
+  state: LinkStatusState;
+}
+
+// A link's role (#557): a primary path, or the backup that takes over when
+// it fails.
+export type LinkRole = 'primary' | 'backup';
 
 export interface Link {
   id: string;
+  // What this link is called (#557), e.g. "VPN tunnel 1": the tooltip's
+  // header, the start of its screen-reader name and its entry in the editor's
+  // link list. Unset (or blank) names it by its ends, "A → Z", as before.
+  name?: string;
   nodes: [Node, Node];
   sides: {
     A: LinkSide;
@@ -233,6 +278,20 @@ export interface Link {
   statusValueMappingMode?: ValueMappingMode;
   statusDownColor?: string;
   statusBlink?: boolean;
+  // Status Mappings (#557): what each status reading means. Absent or empty
+  // keeps the rule every map was saved with, a value under 1 is down. With
+  // mappings, the highest one at or below the reading wins and a reading
+  // below every one is down. A missing reading follows missingData, as before.
+  statusMappings?: LinkStatusMapping[];
+  // The outline of a degraded link (#557). Absent = #FF9830.
+  statusDegradedColor?: string;
+  // Primary/backup role (#557). Absent = no role, drawn as always. A backup
+  // is drawn muted while idle and highlighted while it carries traffic.
+  role?: LinkRole;
+  // A backup carries traffic (#557) while either side's value, in the link's
+  // own units, is greater than this. Absent = 0: any traffic at all. Set it
+  // above the keepalives of a tunnel that is never quite idle.
+  backupActiveAbove?: number;
   // Missing data shows as (#568), for this link's values and status. Absent
   // follows the panel's settings.missingData.
   missingData?: MissingDataMode;
@@ -264,12 +323,52 @@ export interface Link {
   // tooltip row and the screen-reader name use it. Unset (or blank) keeps the
   // generic "Second reading" wording.
   secondaryLabel?: string;
+  // Decimal places of this link's tooltip Bandwidth row and the editor's
+  // bandwidth hint (#557), 0 to 10, e.g. 2 for a 1.25 Gb/s tunnel. Absent
+  // follows the panel's settings.link.linkDecimals.
+  bandwidthDecimals?: number;
+  // What this link's capacity is (#557) when it isn't bandwidth, e.g.
+  // "Max-prefix limit": the tooltip's Bandwidth row is named with it and its
+  // Throughput (%) row reads "Used (%)". Unset (or blank) keeps "Bandwidth"
+  // and "Throughput (%)". Wording only: coloring is unchanged.
+  capacityLabel?: string;
   // Rounded corner radius in px for waypoint bends (#336). Each bend is
   // replaced by a flattened quadratic curve of this radius (clamped to half
   // of each adjacent segment). Unset/0 = sharp corners, exactly as before —
   // no migration needed. Only meaningful while waypoints are set.
   cornerRadius?: number;
+  // Link type (#268): what kind of connection this is, for the eye only (no
+  // cabling rules). The type lends defaults for the line style, the
+  // direction and the value labels, a marker and a legend row; the link's
+  // own settings below, and its Single Direction, always win. Absent (or a
+  // value that names no type) draws the link exactly as before types.
+  type?: LinkType;
+  // What a 'custom' type is called, e.g. "Dark fiber". Ignored for the
+  // built-in types.
+  typeLabel?: string;
+  // The link's own line style (#268). Absent uses its type's, or solid.
+  lineStyle?: LinkLineStyle;
+  // The link's own value label visibility (#268). Absent uses its type's,
+  // or shown.
+  valueLabels?: boolean;
 }
+
+// The link types (#268), in the order the editor and the legend list them.
+export const LINK_TYPES = [
+  'network',
+  'fiber',
+  'copper',
+  'power',
+  'management',
+  'storage',
+  'logical',
+  'custom',
+] as const;
+export type LinkType = (typeof LINK_TYPES)[number];
+// How a link's line is drawn (#268). Status still wins: a down or Unknown
+// link keeps its own dash.
+export const LINK_LINE_STYLES = ['solid', 'dashed', 'dotted', 'dash-dot'] as const;
+export type LinkLineStyle = (typeof LINK_LINE_STYLES)[number];
 
 export interface DrawnNode extends Node {
   filledLinks: number;
@@ -334,6 +433,16 @@ export interface DrawnLink extends Link {
   // The status query is bound but has no reading, and the link's Missing data
   // shows as is Unknown (#568). Never true together with isDown.
   statusUnknown?: boolean;
+  // The status reading maps to degraded (#557). Never true together with
+  // isDown or statusUnknown. Set only on a link with Status Mappings.
+  statusDegraded?: boolean;
+  // The status reading the state was mapped from (#557), for the tooltip's
+  // status row. Set only on a link with Status Mappings and a reading.
+  statusReading?: number;
+  // A link with the Backup role (#557): true while it carries traffic,
+  // false while it is idle. Undefined on every other link, and on a backup
+  // that is down or unknown, which is drawn as such.
+  backupActive?: boolean;
   // Polyline geometry (#332). pathPoints is the full drawn path
   // [lineStartA, ...waypoints, lineStartZ]; the halves are the sub-paths each
   // direction renders (A: node -> its arrow end; Z: node -> its arrow end).
@@ -348,6 +457,25 @@ export interface DrawnLink extends Link {
   // `waypoint + pathOffset`, and a click on the drawn line stores
   // `point - pathOffset`. Absent on legacy DrawnLink fixtures (treat as zero).
   pathOffset?: Position;
+  // The link's type and the look it resolves to (#268): getLinkPresentation.
+  // Absent on legacy DrawnLink fixtures, which draw as a link without a type.
+  presentation?: LinkPresentation;
+}
+
+// What a link's type and own settings resolve to (#268). Render only, never
+// saved.
+export interface LinkPresentation {
+  // A known type, or undefined for a link without one.
+  type?: LinkType;
+  // What the type is called: "Fiber", or a custom type's own name.
+  name?: string;
+  // The letter or two drawn in the link's marker and its legend row.
+  marker?: string;
+  lineStyle: LinkLineStyle;
+  valueLabels: boolean;
+  // The type's direction, when the link sets no Single Direction of its own.
+  // Undefined leaves the link's own setting as it is.
+  singleDirection?: boolean;
 }
 
 export interface HoveredLink {
@@ -421,6 +549,13 @@ export interface WeathermapSettings {
     // Opt-in greedy de-overlap pass that nudges colliding value labels along
     // their link (#179). Off by default so existing maps render unchanged.
     labelCollision?: boolean;
+    // Port labels outside parallel links (#557): a link with a Link Offset
+    // draws its port labels on the side the offset moved it to, so the labels
+    // of a parallel pair never land on the other link. Absent/false = every
+    // port label on its usual side, as on every map saved before the option
+    // (some moved a label across with a negative Port Label Distance, which
+    // this would undo). New maps start with it on.
+    portLabelsOutside?: boolean;
   };
   // Animation foundation (#264) + traffic-flow particles (#273). Optional:
   // an absent block means everything is off, so pre-existing maps are
@@ -445,6 +580,11 @@ export interface WeathermapSettings {
   fontSizing: {
     node: number;
     link: number;
+    // Minimum Label Size (#545): node and link labels are never drawn smaller
+    // than this many screen pixels, however small the map is drawn. Absent
+    // (every map saved before 1.8.3), 0 or not a number = off, so saved maps
+    // render as they always have; new maps save 9 (labelFloor.ts).
+    minOnScreen?: number;
   };
   colorScaleMode?: 'percent' | 'value';
   panel: PanelOptions;
@@ -462,6 +602,9 @@ export interface WeathermapSettings {
     enabled: boolean;
     position: Position;
     items: Array<{ color: string; label: string; id?: string }>;
+    // List the link types the map uses under the status rows (#268).
+    // Absent = off.
+    linkTypes?: boolean;
   };
 }
 

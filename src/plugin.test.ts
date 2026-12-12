@@ -19,11 +19,19 @@ const sourceFiles = (dir: string): string[] =>
 // #41: built-in node icons were loaded from public/plugins/knightss27-weathermap-panel/,
 // the original plugin's id, so every built-in icon 404'd after the rename.
 // Any asset path the code builds must use this plugin's id.
+//
+// Except where the old path is what the code looks for, never what it builds
+// (#722): saved maps still hold the original plugin's icon paths, which
+// legacyPluginPaths.ts points at this plugin, and the upgrade corpus checks it.
+const RECOGNIZED = new Set([
+  'src/legacyPluginPaths.ts: knightss27-weathermap-panel',
+  'src/test/upgradeCorpusSuite.tsx: knightss27-weathermap-panel',
+]);
 test('asset paths use the plugin id from plugin.json (#41)', () => {
   const wrongIds: string[] = [];
   for (const file of sourceFiles(__dirname)) {
     for (const [, id] of fs.readFileSync(file, 'utf8').matchAll(/public\/plugins\/([\w-]+)\//g)) {
-      if (id !== pluginJson.id) {
+      if (id !== pluginJson.id && !RECOGNIZED.has(`${path.relative(repoRoot, file)}: ${id}`)) {
         wrongIds.push(`${path.relative(repoRoot, file)}: ${id}`);
       }
     }

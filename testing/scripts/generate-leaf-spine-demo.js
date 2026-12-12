@@ -12,7 +12,8 @@
  * is colored and labelled by its utilization, with its operational status,
  * errors, discards and, on the firewall bundles, the members in the tooltip.
  * The bundles' bandwidth comes from a query (live members x 100G), so a member
- * going down raises the bundle's utilization.
+ * going down raises the bundle's utilization, and their status is the share
+ * of members up, mapped to up, degraded or down (#557).
  *
  * Fed by simulateLeafSpine in testing/exporter/leafspine.go (wm_ls_*). Panel
  * and link defaults come from the animated traffic demo, so run
@@ -119,7 +120,10 @@ function makeLink(a, z, opts) {
   l.units = 'bps';
   l.stroke = opts.stroke ?? 4;
   l.tooltipMetrics = opts.tooltip ?? [];
-  l.statusQuery = `LINK ${link}`;
+  l.statusQuery = opts.status ?? `LINK ${link}`;
+  if (opts.statusMappings) {
+    l.statusMappings = opts.statusMappings;
+  }
   l.statusDownColor = '#8F3BB8';
   if (opts.offset) {
     l.linkOffset = opts.offset;
@@ -198,9 +202,18 @@ for (const [a, z] of [
       },
       Z: { anchor: TOP, bandwidthQuery: `CAP ${link}`, bandwidth: 400 * G, direction: `From ${z}`, port: 'ae1' },
       stroke: 6,
+      // The bundle's status is the share of its members up (#557): all four
+      // up, three or two degraded (up, short of capacity), one or none down.
+      status: `BUNDLE ${link}`,
+      statusMappings: [
+        { value: 0, state: 'down' },
+        { value: 0.5, state: 'degraded' },
+        { value: 1, state: 'up' },
+      ],
       tooltip: [
-        { label: 'LACP members up (of 4)', queryA: `MEMBERS ${link}`, units: 'none' },
-        { label: 'Bundle capacity', queryA: `CAP ${link}`, units: 'bps' },
+        // The bundle's, not a side's: one row with no side (#557).
+        { label: 'LACP members up (of 4)', queryA: `MEMBERS ${link}`, units: 'none', scope: 'link' },
+        { label: 'Bundle capacity', queryA: `CAP ${link}`, units: 'bps', scope: 'link' },
         ...members.map((m) => ({
           label: `Member ${m}`,
           queryA: `MEMBER ${link} ${m} tx`,
@@ -249,6 +262,8 @@ const targets = [
   { expr: 'wm_ls_link_errors', legendFormat: 'ERR {{link}}' },
   { expr: 'wm_ls_link_discards', legendFormat: 'DISC {{link}} {{direction}}' },
   { expr: 'wm_ls_bgp_peers_up', legendFormat: 'BGP {{device}}' },
+  // A bundle's share of members up, its status (#557).
+  { expr: 'wm_ls_lag_status', legendFormat: 'BUNDLE {{link}}' },
 ].map((t, i) => ({
   ...panelT.targets[0],
   refId: String.fromCharCode(65 + i),
@@ -298,7 +313,7 @@ function dashboard(animated) {
     uid: wm.id,
     title: `Leaf-spine Demo — DC fabric, ECMP and LACP${animated ? '' : ' (static)'}`,
     description:
-      "A data-centre leaf-spine fabric: four spines, three MLAG pairs of server leaves and a pair of border leaves, every leaf with a 400G uplink to every spine (ECMP), firewalls on 4 x 100G LACP bundles and two 100G transit links. Links show utilization; the bundles take their bandwidth from the live members. Every hour: minutes 5-13 a bundle member is down (BORDER-2 to FW-2 runs on 300G), 17-23 SPINE-3 reloads and ECMP moves its traffic to the other three spines, 28-36 LEAF-4 to SPINE-2 flaps, and 42-54 a backup job congests BORDER-1's transit link." +
+      "A data-centre leaf-spine fabric: four spines, three MLAG pairs of server leaves and a pair of border leaves, every leaf with a 400G uplink to every spine (ECMP), firewalls on 4 x 100G LACP bundles and two 100G transit links. Links show utilization; the bundles take their bandwidth from the live members. Every hour: minutes 5-13 a bundle member is down (BORDER-2 to FW-2 runs on 300G and is drawn degraded, with an amber outline), 17-23 SPINE-3 reloads and ECMP moves its traffic to the other three spines, 28-36 LEAF-4 to SPINE-2 flaps, and 42-54 a backup job congests BORDER-1's transit link." +
       (animated ? '' : ' The same map with traffic animation off.'),
     tags: ['weathermap', 'demo', 'scenario', 'leaf-spine', 'ecmp', 'lacp', animated ? 'animation' : 'static'],
     time: { from: 'now-30m', to: 'now' },

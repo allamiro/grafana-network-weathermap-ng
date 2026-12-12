@@ -162,6 +162,14 @@ const mapBackgroundRgba = (raw: string | undefined, theme: GrafanaTheme2): Rgba 
 };
 
 /**
+ * The map's background as one opaque color: its own color over the panel's,
+ * or the panel's where the map has none (transparent, an image). What a
+ * degraded link's outline is set off from its line with (#557).
+ */
+export const mapBackgroundColor = (theme: GrafanaTheme2, mapBackground: string | undefined): string =>
+  rgb(mapBackgroundRgba(mapBackground, theme));
+
+/**
  * The grey unknown links, nodes and the legend row are drawn in: the theme's
  * disabled-text color over the map background. Where that doesn't reach 3:1
  * against the background (a dark map in the light theme, say), the disabled

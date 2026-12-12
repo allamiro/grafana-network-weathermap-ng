@@ -764,8 +764,15 @@ describe('every LinkForm control delivers new state without mutating props.value
     // 52, plus the Status Value Display Mode and Metric 1 Value Display Mode
     // selects, plus the A and Z second reading selects, the second reading
     // units picker with its clear button and the second reading label (#470),
-    // and the link's Missing Data Shows As (#568).
-    expect(changed).toHaveLength(60);
+    // the link's Missing Data Shows As (#568), its Link Name, and its
+    // Bandwidth Decimals and Metric 1 Decimals, and Metric 1's Add
+    // Value Mapping, the Capacity Label, and Metric 1's Scope
+    // (#557), and the link type's Link Type, Line Style and Value Labels
+    // selects (#268), and Status Mappings' Add Mapping (#557; its rows are
+    // driven in the Status Mappings test below, against the same frozen
+    // value), and the Link Role's Primary and Backup (#557; None is the
+    // current choice, so clicking it changes nothing).
+    expect(changed).toHaveLength(72);
   });
 });
 
@@ -1091,5 +1098,72 @@ describe('Missing Data Shows As override', () => {
     render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
     await selectFirstLink();
     expect(screen.getByText('Panel default (Down)')).toBeInTheDocument();
+  });
+});
+
+// Status Mappings (#557): the editor adds the three states to start from,
+// edits a threshold and a state, and removing the last mapping removes the
+// field, so the link reads and saves as it did before it had any.
+describe('Status Mappings', () => {
+  const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
+
+  test('add, edit and remove mappings; Degraded Color shows while a mapping is degraded', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(screen.getByText('Status Mappings')).toBeInTheDocument();
+    expect(screen.queryByText('Degraded Color:')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Mapping/ }));
+    expect(lastValue(spy).links[0].statusMappings).toEqual([
+      { value: 0, state: 'down' },
+      { value: 0.5, state: 'degraded' },
+      { value: 1, state: 'up' },
+    ]);
+    expect(screen.getByText('Degraded Color:')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Status mapping 2 threshold'), { target: { value: '0.75' } });
+    expect(lastValue(spy).links[0].statusMappings![1]).toEqual({ value: 0.75, state: 'degraded' });
+    // A blank threshold mid-edit keeps the last number, never NaN.
+    fireEvent.change(screen.getByLabelText('Status mapping 2 threshold'), { target: { value: '' } });
+    expect(lastValue(spy).links[0].statusMappings![1].value).toBe(0.75);
+
+    fireEvent.keyDown(screen.getByLabelText('Status mapping 2 state'), { key: 'ArrowDown' });
+    const menu = await screen.findByLabelText('Select options menu');
+    fireEvent.click(within(menu).getByText('Down'));
+    expect(lastValue(spy).links[0].statusMappings![1]).toEqual({ value: 0.75, state: 'down' });
+    expect(screen.queryByText('Degraded Color:')).toBeNull();
+
+    for (const n of [3, 2, 1]) {
+      fireEvent.click(screen.getByRole('button', { name: `Remove status mapping ${n}` }));
+    }
+    expect(lastValue(spy).links[0]).not.toHaveProperty('statusMappings');
+  });
+});
+
+// Link Role (#557): None saves no field; Active Above shows for a backup only,
+// and an empty one saves no field (0, any traffic).
+describe('Link Role', () => {
+  const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
+
+  test('pick a role, set and clear Active Above, and back to None', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(screen.queryByLabelText('Backup Active Above')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Primary'));
+    expect(lastValue(spy).links[0].role).toBe('primary');
+    expect(screen.queryByLabelText('Backup Active Above')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Backup'));
+    expect(lastValue(spy).links[0].role).toBe('backup');
+    fireEvent.change(screen.getByLabelText('Backup Active Above'), { target: { value: '1000000' } });
+    expect(lastValue(spy).links[0].backupActiveAbove).toBe(1000000);
+    fireEvent.change(screen.getByLabelText('Backup Active Above'), { target: { value: '' } });
+    expect(lastValue(spy).links[0]).not.toHaveProperty('backupActiveAbove');
+
+    fireEvent.click(screen.getByLabelText('None'));
+    expect(lastValue(spy).links[0]).not.toHaveProperty('role');
   });
 });

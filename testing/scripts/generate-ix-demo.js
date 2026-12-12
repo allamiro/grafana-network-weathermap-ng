@@ -106,6 +106,12 @@ const SESSIONS = [
 // The limits: the route servers accept up to 5,000 prefixes from Northwind,
 // and Northwind up to 200,000 from each route server.
 const RS_LIMIT_FOR_US = 5000;
+// The BGP finite state machine's states, as bgpPeerState numbers them: the
+// tooltip shows the name, not the number (#557).
+const BGP_STATES = ['Idle', 'Connect', 'Active', 'OpenSent', 'OpenConfirm', 'Established'].map((text, i) => ({
+  value: i + 1,
+  text,
+}));
 const OUR_MAX_PREFIX = 200000;
 
 const nodes = N.map(([id, label, icon, x, y]) => {
@@ -164,11 +170,6 @@ const edgeLinks = EDGE.map(([a, z, suffix, cap, portA, offset, waypoints]) => {
   if (portA) {
     l.sides.A.portLabel = portA;
   }
-  if (z === 'streamco' && suffix === '/2') {
-    // Both PNIs' port labels would sit on the same side of their link, so the
-    // second one crosses to the outer side.
-    l.sides.A.portLabelDistance = -22;
-  }
   if (offset) {
     l.linkOffset = offset;
   }
@@ -187,6 +188,9 @@ const sessionLinks = SESSIONS.map(([br, rs]) => {
   l.id = `link-bgp-${name}`;
   l.stroke = 3;
   l.units = 'short';
+  // The sides' Bandwidth holds the max-prefix limits: the tooltip says so
+  // (#557).
+  l.capacityLabel = 'Max-prefix limit';
   // Prefixes, not traffic: no dots.
   l.animation = 'disabled';
   l.sides.A = {
@@ -205,7 +209,10 @@ const sessionLinks = SESSIONS.map(([br, rs]) => {
   };
   delete l.sides.A.portLabel;
   delete l.sides.Z.portLabel;
-  l.tooltipMetrics = [{ label: 'BGP state (6 = Established)', queryA: `STATE ${name}`, units: 'none' }];
+  // The session's state, not a side's: one row with no side (#557).
+  l.tooltipMetrics = [
+    { label: 'BGP state', queryA: `STATE ${name}`, units: 'none', valueMappings: BGP_STATES, scope: 'link' },
+  ];
   l.statusQuery = `BGP ${name}`;
   l.statusDownColor = '#8F3BB8';
   byId[br].anchors['0'].numLinks++;
@@ -249,6 +256,8 @@ function dashboard(animated) {
     defaultUnits: 'bps',
     linkDecimals: 1,
     labelCollision: true,
+    // The two PNIs' port labels each on the outer side of the pair (#557).
+    portLabelsOutside: true,
     // Scrub the window to replay the hour's faults.
     timeline: { enabled: true },
   };

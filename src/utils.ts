@@ -462,8 +462,40 @@ function overlapRange(origin: Position, dir: Position, half: LabelHalf, b: Box):
 }
 
 // Whether a label centered at `center` overlaps any of the boxes.
+// The label's own reach along x and along y are overlapRange's first two
+// separating axes, worked out once here (#722): most boxes are far away, and
+// are ruled out by them without building the four axes for each. Only a box
+// whose size and center are finite is ruled out early; any other box (a NaN
+// or infinite edge, or a size that overflows) is decided by overlapRange
+// alone, exactly as before.
 export function labelHitsBoxes(center: Position, half: LabelHalf, boxes: Box[]): boolean {
-  return boxes.some((b) => overlapRange(center, { x: 0, y: 0 }, half, b) !== null);
+  const { rx, ry } = halfReach(half);
+  return boxes.some((b) => {
+    const w = b.x2 - b.x1;
+    const h = b.y2 - b.y1;
+    const cx = (b.x1 + b.x2) / 2;
+    const cy = (b.y1 + b.y2) / 2;
+    if (
+      [w, h, cx, cy].every(Number.isFinite) &&
+      (Math.abs(center.x - cx) >= rx + w / 2 || Math.abs(center.y - cy) >= ry + h / 2)
+    ) {
+      return false;
+    }
+    return overlapRange(center, { x: 0, y: 0 }, half, b) !== null;
+  });
+}
+
+const halfReach = (half: LabelHalf) => {
+  const ux = Math.abs(half.u?.x ?? 1);
+  const uy = Math.abs(half.u?.y ?? 0);
+  return { rx: half.hw * ux + half.hh * uy, ry: half.hw * uy + half.hh * ux };
+};
+
+// The level box around a label centered at `center` (#722): a box it can
+// overlap meets this one, so it is what to look up in a BoxIndex.
+export function labelReach(center: Position, half: LabelHalf): Box {
+  const { rx, ry } = halfReach(half);
+  return { x1: center.x - rx, y1: center.y - ry, x2: center.x + rx, y2: center.y + ry };
 }
 
 // The smallest distance t >= from at which a label (see LabelHalf) centered
@@ -926,6 +958,75 @@ export function splitSecondReading(side: Pick<DrawnLinkSide, 'currentText' | 'se
  */
 export function secondReadingLabel(link: Pick<Link, 'secondaryLabel'> | undefined | null): string | undefined {
   const label: unknown = link?.secondaryLabel;
+  return typeof label === 'string' && label.trim() !== '' ? label.trim() : undefined;
+}
+
+/** The most decimal places a Decimals override can ask for (#557). */
+export const MAX_DECIMALS = 10;
+
+/**
+ * The decimal places a tooltip metric or a link's Bandwidth row is written
+ * with (#557): its own override when that is a whole number from 0 to
+ * MAX_DECIMALS, else the panel's. Saved options are hand-editable, so any
+ * other value is no override.
+ */
+export function decimalsOrPanel(override: unknown, panel: number | undefined): number | undefined {
+  return typeof override === 'number' && Number.isInteger(override) && override >= 0 && override <= MAX_DECIMALS
+    ? override
+    : panel;
+}
+
+/**
+ * The text a tooltip metric shows for `value` (#557): the text of its first
+ * value mapping whose value equals it, or undefined when none does (the row
+ * then shows the number). Saved options are hand-editable, so a mapping
+ * without a finite number or a non-blank text string matches nothing.
+ */
+export function mappedMetricText(value: number, mappings: unknown): string | undefined {
+  if (!Array.isArray(mappings)) {
+    return undefined;
+  }
+  for (const m of mappings) {
+    if (
+      m &&
+      typeof m === 'object' &&
+      typeof m.value === 'number' &&
+      m.value === value &&
+      typeof m.text === 'string' &&
+      m.text.trim() !== ''
+    ) {
+      return m.text;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Whether a link tooltip metric belongs to the whole link (#557): one row
+ * with no side. Only the saved 'link' is; anything else, absent included, is
+ * per side, as every metric was before the option.
+ */
+export function isWholeLinkMetric(metric: { scope?: unknown } | undefined | null): boolean {
+  return metric?.scope === 'link';
+}
+
+/**
+ * A link's name (#557): its saved name, trimmed, or undefined when it has
+ * none (it is then named by its ends, "A → Z"). Saved options are
+ * hand-editable, so anything but a non-blank string is none.
+ */
+export function linkDisplayName(link: Pick<Link, 'name'> | undefined | null): string | undefined {
+  const name: unknown = link?.name;
+  return typeof name === 'string' && name.trim() !== '' ? name.trim() : undefined;
+}
+
+/**
+ * What a link calls its capacity (#557): its saved capacityLabel, trimmed,
+ * or undefined when it has none (the tooltip then says "Bandwidth").
+ * Anything but a non-blank string is none.
+ */
+export function capacityName(link: Pick<Link, 'capacityLabel'> | undefined | null): string | undefined {
+  const label: unknown = link?.capacityLabel;
   return typeof label === 'string' && label.trim() !== '' ? label.trim() : undefined;
 }
 

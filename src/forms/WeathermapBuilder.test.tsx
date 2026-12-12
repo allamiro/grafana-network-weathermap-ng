@@ -887,3 +887,63 @@ describe('Missing Data Shows As for new and saved maps (#568)', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+// Minimum Label Size (#545): a new map keeps its labels at least 9 px high on
+// screen. A saved map without the setting has no minimum, its behaviour
+// before the option: the editor never writes the key into it on its own.
+describe('Minimum Label Size for new and saved maps (#545)', () => {
+  test('a new map saves 9 px', () => {
+    const onChange = renderBuilder(undefined);
+    expect(onChange.mock.calls[0][0].settings.fontSizing).toEqual({ node: 10, link: 7, minOnScreen: 9 });
+  });
+
+  test('a saved map that is migrated is not given the setting', () => {
+    const onChange = renderBuilder(JSON.parse(JSON.stringify(legacyWeathermap)));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0].settings.fontSizing).not.toHaveProperty('minOnScreen');
+  });
+
+  test('a current saved map is not written back at all', () => {
+    const onChange = renderBuilder(handleVersionedStateUpdates(getData(theme), theme));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+// Port labels outside parallel links (#557): a new map starts with the
+// option on. A saved map without it keeps every port label where it is: the
+// editor never writes the key into it on its own.
+describe('Port Labels Outside Parallel Links for new and saved maps (#557)', () => {
+  test('a new map saves it on', () => {
+    const onChange = renderBuilder(undefined);
+    expect(onChange.mock.calls[0][0].settings.link.portLabelsOutside).toBe(true);
+  });
+
+  test('a saved map that is migrated is not given the setting', () => {
+    const onChange = renderBuilder(JSON.parse(JSON.stringify(legacyWeathermap)));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0].settings.link).not.toHaveProperty('portLabelsOutside');
+  });
+
+  test('a current saved map is not written back at all', () => {
+    const onChange = renderBuilder(handleVersionedStateUpdates(getData(theme), theme));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+// The whole new map, every field, with its generated ids numbered in order
+// so the snapshot is stable. The upgrade corpus only sees the new map's
+// digest change; this pins what changed (#545, #557) and that nothing else
+// did.
+test('the new map the editor writes for a panel with no map, whole', () => {
+  const ids = new Map<string, string>();
+  const stable = JSON.parse(JSON.stringify(renderBuilder(undefined).mock.calls[0][0]), (k, v) => {
+    if ((k === 'id' || k === 'index') && typeof v === 'string') {
+      if (!ids.has(v)) {
+        ids.set(v, `<id-${ids.size + 1}>`);
+      }
+      return ids.get(v);
+    }
+    return v;
+  });
+  expect(stable).toMatchSnapshot();
+});

@@ -3532,6 +3532,18 @@ describe('clearOfBoxes', () => {
   });
 });
 
+// The early x/y rejection in labelHitsBoxes (#722) must give the same answer
+// as the full check it skips. A box whose size overflows, or with an infinite
+// edge, is left to the full check; these are its answers before #722.
+describe('labelHitsBoxes with boxes of non-finite size answers as before', () => {
+  test.each([
+    ['a width that overflows', { x1: -1e308, x2: 1e308, y1: -1, y2: 10 }, true],
+    ['an infinite edge', { x1: -Infinity, x2: 50, y1: -1, y2: 10 }, false],
+  ])('%s', (_, box, hit) => {
+    expect(labelHitsBoxes({ x: 100, y: 100 }, { hw: 5, hh: 2 }, [box])).toBe(hit);
+  });
+});
+
 describe('nodeDrawnBoxes', () => {
   const drawn = (overrides: Partial<DrawnNode>): DrawnNode =>
     ({

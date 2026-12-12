@@ -52,7 +52,7 @@ afterAll(() => {
   HTMLCanvasElement.prototype.getContext = originalGetContext;
 });
 
-const panelProps = (weathermap: Weathermap) =>
+const panelProps = (weathermap: Weathermap, width = 800, height = 600) =>
   ({
     id: 1,
     data: { state: LoadingState.Done, series: [], timeRange: getDefaultRelativeTimeRange() },
@@ -60,8 +60,8 @@ const panelProps = (weathermap: Weathermap) =>
     timeZone: getTimeZone(),
     options: { weathermap },
     transparent: false,
-    width: 800,
-    height: 600,
+    width,
+    height,
     fieldConfig: {},
     renderCounter: 1,
     title: 'labels',
@@ -1234,5 +1234,94 @@ describe('down-link ✕ markers stay clear of value labels', () => {
     const startA = lx + halfL - stroke / 2;
     const startZ = rx - halfR + stroke / 2;
     [0.25, 0.5, 0.75].forEach((t, i) => expect(xs[i]).toBeCloseTo(startA + (startZ - startA) * t, 5));
+  });
+});
+
+// Minimum Label Size (#545) draws labels in a larger font, in map units,
+// when the map is drawn small, where they have room, and node boxes and
+// pills grow with them: here a 600 x 600 map in a 480 x 480 panel (scale
+// 0.8), minimum 9 px, so node labels may grow from 10 and link labels from 7
+// (8 in the #480 cases) up to 11.25. Every rule above must still hold for the
+// labels as drawn, at the size each is drawn in.
+describe('the placement rules hold with Minimum Label Size raising the labels (#545)', () => {
+  const SIZE = 480;
+  const FLOOR = 11.25;
+  const raised = (wm: Weathermap): Weathermap => {
+    wm.settings.fontSizing.minOnScreen = 9;
+    return wm;
+  };
+  // The font a label is drawn in, read from the DOM.
+  const fontOf = (text: string) => parseFloat(screen.getByText(text).getAttribute('font-size') ?? 'NaN');
+  const valueFonts = () =>
+    screen
+      .getAllByTestId('link-value-label')
+      .map((g) => parseFloat(g.querySelector('text')!.getAttribute('font-size')!));
+
+  test.each(shapes)('$name: port labels are not drawn inside their node (#476)', ({ positions, links }) => {
+    render(<WeathermapPanel {...panelProps(raised(buildMap(positions, links)), SIZE, SIZE)} />);
+    const fonts: number[] = [];
+    for (const [a, z] of links) {
+      const [fa, fz] = [fontOf(`${a}>${z}`), fontOf(`${z}<${a}`)];
+      fonts.push(fa, fz, fontOf(a));
+      expect(nodeBoxes(a).filter((b) => textHitsBox(portLabelCorners(`${a}>${z}`, fa), b))).toEqual([]);
+      expect(nodeBoxes(z).filter((b) => textHitsBox(portLabelCorners(`${z}<${a}`, fz), b))).toEqual([]);
+    }
+    // The guard: the minimum applies, and a label grew (most reach it).
+    expect(Math.max(...fonts)).toBe(FLOOR);
+  });
+
+  test.each(shapes)('$name: value labels are not drawn inside their node (#476)', ({ positions, links }) => {
+    render(<WeathermapPanel {...panelProps(raised(buildMap(positions, links)), SIZE, SIZE)} />);
+    const labels = valueLabelBoxes();
+    expect(labels).toHaveLength(links.length * 2);
+    // A pill is two fonts high, at the font it is drawn in.
+    const fonts = valueFonts();
+    labels.forEach((l, i) => expect(l.y2 - l.y1).toBe(2 * fonts[i]));
+    // The guard: they grew (as far as there is room, up to the floor).
+    expect(Math.max(...fonts)).toBeGreaterThan(7);
+    expect(Math.max(...fonts)).toBeLessThanOrEqual(FLOOR);
+    links.forEach(([a, z], i) => {
+      expect(nodeBoxes(a).filter((b) => overlaps(labels[i], b))).toEqual([]);
+      expect(nodeBoxes(z).filter((b) => overlaps(labels[links.length + i], b))).toEqual([]);
+    });
+  });
+
+  // The #480 cases, with the WAN demo's sizes (link font 8, stroke 6).
+  const portCases: Array<{ name: string; positions: Record<string, [number, number]>; anchors?: [Anchor, Anchor] }> = [
+    { name: 'left to right', positions: { L: [100, 300], R: [400, 300] }, anchors: [Anchor.Right, Anchor.Left] },
+    { name: 'right to left', positions: { R: [400, 300], L: [100, 300] }, anchors: [Anchor.Left, Anchor.Right] },
+    { name: 'diagonal', positions: { UP: [100, 100], LOW: [380, 330] } },
+    { name: 'vertical', positions: { UP: [300, 80], LOW: [300, 420] } },
+  ];
+  test.each(portCases)('$name: no port label covers a value label (#480)', (c) => {
+    const [a, z] = Object.keys(c.positions);
+    const wm = raised(buildMap(c.positions, [[a, z, ...(c.anchors ?? [])]]));
+    wm.settings.fontSizing.link = 8;
+    wm.links.forEach((l) => (l.stroke = 6));
+    const names = [`${a}>${z}${'-'.repeat(60)}`, `${z}<${a}${'-'.repeat(60)}`];
+    wm.links[0].sides.A.portLabel = names[0];
+    wm.links[0].sides.Z.portLabel = names[1];
+    render(<WeathermapPanel {...panelProps(wm, SIZE, SIZE)} />);
+    const fonts = names.map(fontOf);
+    // The guard: the value labels grew.
+    expect(valueFonts()).toEqual([FLOOR, FLOOR]);
+    const pills = valueLabelBoxes().map((b) => ({ x1: b.x1 - 1, y1: b.y1 - 1, x2: b.x2 + 1, y2: b.y2 + 1 }));
+    expect(pills).toHaveLength(2);
+    expect(names.filter((n, i) => pills.some((p) => textHitsBox(portLabelCorners(n, fonts[i]), p)))).toEqual([]);
+    for (const [i, node] of [a, z].entries()) {
+      expect(nodeBoxes(node).filter((b) => textHitsBox(portLabelCorners(names[i], fonts[i]), b))).toEqual([]);
+    }
+  });
+
+  test('a grown port label keeps the edge nearest its line where it is at its own size', () => {
+    const wm = raised(buildMap({ L: [100, 300], R: [600, 300] }, [['L', 'R', Anchor.Right, Anchor.Left]]));
+    wm.links.forEach((l) => (l.stroke = 6));
+    render(<WeathermapPanel {...panelProps(wm, SIZE, SIZE)} />);
+    expect(fontOf('L>R')).toBe(FLOOR);
+    // At its own size its baseline is (stroke / 2 + font / 2 + 2) above the
+    // line, and the bottom of its glyphs 0.2 em below that. Grown, its
+    // bottom is where it was: the label grows away from the line.
+    const bottom = num(screen.getByText('L>R'), 'y') + 0.2 * FLOOR;
+    expect(bottom).toBeCloseTo(-(3 + 7 / 2 + 2) + 0.2 * 7, 9);
   });
 });

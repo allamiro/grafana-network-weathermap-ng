@@ -348,6 +348,52 @@ describe('Missing Data Shows As (#568)', () => {
   });
 });
 
+// Minimum Label Size (#545): under Link Font Size, in screen pixels, 0 = off.
+// A map saved before it has no key, which reads as off; the editor says so
+// and offers the new maps' 9 px in one click, and changes nothing until
+// someone does.
+describe('Minimum Label Size (#545)', () => {
+  const handle = () => screen.getByRole('slider', { name: 'Minimum Label Size (px)' });
+
+  test('a saved map without the setting shows 0 (off), with a hint that offers 9 px', () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} />);
+    expect(handle()).toHaveAttribute('aria-valuenow', '0');
+    expect(screen.getByTestId('nwm-min-label-size-hint')).toHaveTextContent(/labels shrink with the map/);
+    expect(spy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use 9 px' }));
+    expect(lastValue(spy).settings.fontSizing).toEqual({ node: 10, link: 7, minOnScreen: 9 });
+    expect(screen.queryByTestId('nwm-min-label-size-hint')).toBeNull();
+    expect(handle()).toHaveAttribute('aria-valuenow', '9');
+  });
+
+  test('the slider saves the size, and 0 is saved too: the hint is for maps that never chose', () => {
+    const spy = jest.fn();
+    const initial = getData(theme);
+    initial.settings.fontSizing.minOnScreen = 9;
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+    expect(screen.queryByTestId('nwm-min-label-size-hint')).toBeNull();
+
+    fireEvent.keyDown(handle(), { key: 'ArrowRight', keyCode: 39 });
+    expect(lastValue(spy).settings.fontSizing.minOnScreen).toBe(10);
+    fireEvent.keyDown(handle(), { key: 'Home', keyCode: 36 });
+    expect(lastValue(spy).settings.fontSizing.minOnScreen).toBe(0);
+    expect(screen.queryByTestId('nwm-min-label-size-hint')).toBeNull();
+    // The font sizes beside it are left as they were.
+    expect(lastValue(spy).settings.fontSizing).toEqual({ node: 10, link: 7, minOnScreen: 0 });
+  });
+
+  test('a hand-edited value it cannot use shows as off, and is not rewritten', () => {
+    const spy = jest.fn();
+    const initial = getData(theme);
+    initial.settings.fontSizing.minOnScreen = 'big' as unknown as number;
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+    expect(handle()).toHaveAttribute('aria-valuenow', '0');
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
+
 // Every control in the form, driven once against a deep-frozen value: none may
 // throw, and each onChange must carry a new object that differs from the one
 // it replaced (#225, #233). The count is how many controls must deliver a
@@ -371,8 +417,10 @@ describe('every PanelForm control delivers new state without mutating props.valu
       expect(silent).toEqual([]);
       // 56: Show Zones (#530) joined the Layers switches, and the Respect
       // Reduced Motion switch is gone (#694). Missing Data Shows As and its
-      // Use Unknown hint (#568) make 58.
-      expect(changed).toHaveLength(58);
+      // Use Unknown hint (#568) make 58, Minimum Label Size and its Use 9 px
+      // hint (#545) 60, Port Labels Outside Parallel Links (#557) 61, and
+      // Show Link Type Markers (#268) 62.
+      expect(changed).toHaveLength(62);
     });
   });
 
@@ -412,8 +460,11 @@ describe('every PanelForm control delivers new state without mutating props.valu
       // Pinned exactly: a control that stops delivering moves into `silent`, a
       // removed one lowers the count, and a new one has to be classified here.
       expect(silent).toEqual([]);
-      // Missing Data Shows As and its Use Unknown hint (#568) are two of them.
-      expect(changed).toHaveLength(74);
+      // Missing Data Shows As and its Use Unknown hint (#568) are two of them,
+      // Minimum Label Size and its Use 9 px hint (#545) two more, Port
+      // Labels Outside Parallel Links (#557) another, and Show Link Type
+      // Markers and List Link Types (#268) two more.
+      expect(changed).toHaveLength(79);
     });
   });
 });
@@ -666,5 +717,22 @@ describe('Upload Image is a Grafana file picker, not the raw browser input', () 
     // The pick itself still lands.
     await screen.findByTestId('bg-image-upload-note');
     expect(lastValue(spy).settings.panel.backgroundImage!.url.startsWith('data:image/svg+xml;base64,')).toBe(true);
+  });
+});
+
+// Port Labels Outside Parallel Links (#557): the switch shows the saved
+// setting, absent reads off, on saves true and off removes the key, so a map
+// that turns it off again is saved as it was.
+describe('Port Labels Outside Parallel Links switch (#557)', () => {
+  test('on saves true; off removes the key', () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} />);
+    const toggle = screen.getByLabelText('Port Labels Outside Parallel Links') as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    expect(lastValue(spy).settings.link.portLabelsOutside).toBe(true);
+    expect((screen.getByLabelText('Port Labels Outside Parallel Links') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByLabelText('Port Labels Outside Parallel Links'));
+    expect(lastValue(spy).settings.link).not.toHaveProperty('portLabelsOutside');
   });
 });

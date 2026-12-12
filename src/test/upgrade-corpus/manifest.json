@@ -854,6 +854,24 @@
     "links": 1
   },
   {
+    "id": "upstream-v0.4.3-icons",
+    "file": "maps/upstream-v0.4.3-icons.json",
+    "category": "upstream",
+    "schemaVersion": 14,
+    "savedBy": "knightss27-weathermap-panel v0.4.3 on Grafana 11.0.0",
+    "origin": {
+      "kind": "drawn",
+      "repo": "knightss27/grafana-network-weathermap",
+      "release": "v0.4.3",
+      "asset": "knightss27-weathermap-panel-0.4.3.zip",
+      "grafana": "11.0.0",
+      "where": "$.dashboard.panels[0]"
+    },
+    "nodes": 5,
+    "links": 4,
+    "notes": "Drawn in the original plugin's own editor (its v0.4.3 release zip, loaded unsigned) and saved, then read back from /api/dashboards/uid: 5 nodes with built-in icons from all four of its sets (cisco, networking, databases, computers_monitors), 4 links, two sides bound to TestData queries. Every icon is saved as a public/plugins/knightss27-weathermap-panel/icons/ path, at schema 14 (#722)."
+  },
+  {
     "id": "v1.0.0-all_dashboards",
     "file": "maps/v1.0.0-all_dashboards.json",
     "category": "release",

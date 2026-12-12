@@ -58,6 +58,10 @@ var (
 		Name: "wm_cloud_path_loss_pct",
 		Help: "Simulated packet loss of a VPN tunnel, the Direct Connect, or (link=\"internet\") the internet path to the AWS VPN endpoints, in percent. Absent while the path is down.",
 	}, []string{"link"})
+	wmCloudPathSLAStatus = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "wm_cloud_path_sla_status",
+		Help: "Simulated state of a VPN tunnel or the Direct Connect against its SLA: 1 = up and within SLA, 0.5 = up but loss at or above 1 %, 0 = down (#557).",
+	}, []string{"link"})
 	wmCloudPathJitterMs = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "wm_cloud_path_jitter_ms",
 		Help: "Simulated jitter of a VPN tunnel, the Direct Connect, or (link=\"internet\") the internet path to the AWS VPN endpoints, in milliseconds. Absent while the path is down.",
@@ -242,6 +246,15 @@ func simulateCloud(p *perlin.Perlin, step int, now time.Time) {
 		}
 	}
 	for _, path := range paths {
+		if path.link != "internet" {
+			sla := 1.0
+			if !path.up {
+				sla = 0
+			} else if path.loss >= 1 {
+				sla = 0.5
+			}
+			wmCloudPathSLAStatus.WithLabelValues(path.link).Set(sla)
+		}
 		if !path.up {
 			wmCloudPathLatencyMs.DeleteLabelValues(path.link)
 			wmCloudPathLossPct.DeleteLabelValues(path.link)

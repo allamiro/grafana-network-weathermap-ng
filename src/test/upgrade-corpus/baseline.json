@@ -7103,6 +7103,107 @@
         "sameRender": true
       }
     },
+    "upstream-v0.4.3-icons": {
+      "render": {
+        "view": {
+          "sha": "2ed1e08028afb855",
+          "bytes": 12904,
+          "counts": {
+            "link": 4,
+            "link-value-label": 8,
+            "color-scale": 1,
+            "<svg>": 1,
+            "<polyline>": 12,
+            "<polygon>": 8,
+            "<rect>": 23,
+            "<text>": 13,
+            "<image>": 5,
+            "<g>": 32
+          },
+          "text": "Traffic Load589 Mb/s982 Mb/sn/an/a561 Mb/sn/an/an/acore-rtredge-fwdb-01noc-pcinternet1970-01-01 00:00:02"
+        },
+        "linkTooltip": {
+          "sha": "6d5b5f0f027d8002",
+          "bytes": 2063,
+          "counts": {},
+          "text": "core-rtr → edge-fwUsage - at core-rtr: 589 Mb/s, at edge-fw: 561 Mb/sat core-rtrat edge-fw"
+        },
+        "nodeTooltip": null,
+        "light": {
+          "sha": "48bde367522cd63c",
+          "bytes": 12905,
+          "counts": {
+            "link": 4,
+            "link-value-label": 8,
+            "color-scale": 1,
+            "<svg>": 1,
+            "<polyline>": 12,
+            "<polygon>": 8,
+            "<rect>": 23,
+            "<text>": 13,
+            "<image>": 5,
+            "<g>": 32
+          }
+        },
+        "noData": {
+          "sha": "2eff7d445728c735",
+          "bytes": 13282,
+          "counts": {
+            "link": 4,
+            "link-value-label": 8,
+            "color-scale": 1,
+            "weathermap-data-notice": 1,
+            "<svg>": 1,
+            "<polyline>": 12,
+            "<polygon>": 8,
+            "<rect>": 23,
+            "<text>": 13,
+            "<image>": 5,
+            "<g>": 32
+          }
+        },
+        "scrubbed": null,
+        "nullsDropped": null
+      },
+      "load": {
+        "calls": 0,
+        "writes": []
+      },
+      "feedback": {
+        "calls": 0,
+        "edit": 0
+      },
+      "mutated": false,
+      "editMode": {
+        "calls": 0,
+        "writes": [],
+        "render": {
+          "sha": "55800537b05ee81a",
+          "bytes": 9175,
+          "counts": {
+            "link": 4,
+            "link-value-label": 8,
+            "color-scale": 1,
+            "<svg>": 1,
+            "<polyline>": 8,
+            "<polygon>": 8,
+            "<rect>": 13,
+            "<text>": 13,
+            "<image>": 5,
+            "<g>": 26
+          }
+        }
+      },
+      "editor": {
+        "calls": 0,
+        "writes": []
+      },
+      "export": {
+        "equal": true,
+        "changes": []
+      },
+      "roundTrip": null
+    },
     "v1.0.0-all_dashboards": {
       "render": {
         "view": {

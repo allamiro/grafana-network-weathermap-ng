@@ -83,7 +83,12 @@ import {
   sanitizeWaypoints,
   roundPathCorners,
   nearestSegmentIndex,
+  capacityName,
   chordNormalOffset,
+  decimalsOrPanel,
+  isWholeLinkMetric,
+  linkDisplayName,
+  mappedMetricText,
   translatePoint,
   translatePath,
   pathGradientStops,
@@ -103,6 +108,7 @@ import {
   nodeDrawnBoxes,
   clearOfBoxes,
   labelHitsBoxes,
+  labelReach,
   LabelHalf,
   Box,
   toReading,
@@ -123,7 +129,23 @@ import {
   UNKNOWN_TEXT,
   unknownColor,
   unrecognizedText,
+  mapBackgroundColor,
 } from './missingData';
+import {
+  activeBackupHaloColor,
+  backupCarriesTraffic,
+  DEGRADED_COLOR,
+  DEGRADED_GLYPH,
+  degradedOutlineColor,
+  readableOn,
+  IDLE_BACKUP_OPACITY,
+  isLinkRole,
+  linkRoleText,
+  linkStatusLabel,
+  linkStatusMappings,
+  linkStatusState,
+} from './linkStatus';
+import { withBundledPluginPaths } from './legacyPluginPaths';
 import MapNode from './components/MapNode';
 import { EditPanelButton } from './components/EditPanelButton';
 import { EDIT_ONLY, VIEW_ONLY, registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
@@ -139,6 +161,8 @@ import {
 import { mapOnScreen, mapShiftOf } from 'mapOnScreen';
 import CompactColorScale from 'components/CompactColorScale';
 import { mapBoxToPanel, showsCompactLegend } from 'compactLegend';
+import { flooredFont, labelFloor, mapScale, minLabelSize } from 'labelFloor';
+import { boxIndex, BoxIndex, boxShape, growLabels, GrowItem, nearestClearAlong, Shape, shapeBounds } from 'labelGrowth';
 import { LinkTooltipGraph } from './components/LinkTooltipGraph';
 import { useTouchZoomPan } from './components/useTouchZoomPan';
 import { getLinkGraphSeries } from './components/linkGraphSeries';
@@ -147,6 +171,7 @@ import { A11yHandlers, isA11yLinkStart, LinkFocusRing, linkChainFrom, MapA11yLay
 import { mapLabel } from './a11y';
 import { MapZoneLabels, MapZones, MapZonesA11y } from './components/MapZones';
 import { DrawnZone, layoutZones, overlayMapBoxes, registerDrawnZones, unregisterDrawnZones } from './zones';
+import { getLinkPresentation, lineStyleDash, linkTypeLegendRows } from './linkTypes';
 
 // Link animations used to be emitted as raw <style> tags holding global
 // `@keyframes link-flow-forward` / `link-blink` rules. A global animation name
@@ -192,7 +217,9 @@ function animationEligible(wm: Weathermap, link: Pick<Link, 'animation'>): boole
 // Whether a bound series has a real reading for the moment shown (#568):
 // not from a failed query, and with a real sample. `strict` is the signed
 // link values' reading, where a scrubbed time before the first sample is none.
-type HasReading = (name: string, strict: boolean) => boolean;
+// `evenIfFailed` counts a failed query's samples: Missing Data Shows As Down
+// reads them as it always has.
+type HasReading = (name: string, strict: boolean, evenIfFailed?: boolean) => boolean;
 
 // Resolves one series with a per-metric Value Display Mode override.
 type ValueWithMode = (
@@ -226,6 +253,13 @@ function interpolateMetrics<
         copy[k] = interpolateField(copy[k], interpolate);
       }
     });
+    // The text of its value mappings (#557).
+    const mappings: unknown = (copy as { valueMappings?: unknown }).valueMappings;
+    if (Array.isArray(mappings)) {
+      (copy as { valueMappings?: unknown }).valueMappings = mappings.map((v) =>
+        v && typeof v === 'object' ? { ...v, text: interpolateField(v.text, interpolate) } : v
+      );
+    }
     return copy;
   });
 }
@@ -270,6 +304,51 @@ function generateDrawnNode(d: Node, i: number, wm: Weathermap, interpolate: (s: 
     4: { numLinks: toReturn.anchors[4].numLinks, numFilledLinks: 0 },
   };
   return toReturn;
+}
+
+// Minimum Label Size (#545): a value label drawn at font `fs`, placed clear
+// of `boxes` (its node, and the port label at that end), `pad` apart.
+interface GrownValueLabel {
+  fs: number;
+  boxes: Box[];
+  pad: number;
+}
+
+// What Minimum Label Size (#545) draws larger: by node index, a node's font;
+// by `${link index}:${side}`, a value label's font and centre, and a port
+// label's font, point and baseline. Labels not listed are drawn as laid out.
+interface LabelGrowth {
+  nodes: Map<number, number>;
+  values: Map<string, { fs: number; at: Position }>;
+  ports: Map<string, { fs: number; pos: Position; textY: number }>;
+}
+
+// How far along `path` (0 to 1) the point on it nearest `p` is.
+function pathFractionOf(path: Position[], p: Position): number {
+  let best = { dist: Infinity, at: 0 };
+  let walked = 0;
+  for (let i = 1; i < path.length; i++) {
+    const [a, b] = [path[i - 1], path[i]];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const t =
+      len > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len ** 2)) : 0;
+    const dist = Math.hypot(a.x + t * (b.x - a.x) - p.x, a.y + t * (b.y - a.y) - p.y);
+    if (dist < best.dist) {
+      best = { dist, at: walked + t * len };
+    }
+    walked += len;
+  }
+  return walked > 0 ? best.at / walked : 0;
+}
+
+// The last growth worked out (labelGrowth in the panel), by the drawn-nodes
+// array it was worked out for: a panel's nodes are a new array whenever they
+// change, and an old one is dropped with its entry.
+const labelGrowthCache = new WeakMap<DrawnNode[], { key: unknown[]; growth: LabelGrowth }>();
+
+// A node drawn in another font size (#545): its label, and so its box, grow.
+function grownNode(n: DrawnNode, size: number): DrawnNode {
+  return { ...n, fontSize: size, labelWidth: measureText(n.label ?? '', size).width };
 }
 
 // Every node of the map, drawn.
@@ -374,6 +453,55 @@ const warnMissingConnection = (node: DrawnNode, direction: 'input' | 'output') =
   }
 };
 
+// The links feeding a segment that leaves a VIA (connection) node (#201):
+// walk back through consecutive VIAs to the chain's first link. Null when the
+// segment doesn't start at a VIA. Exactly one link when the chain is whole:
+// the one whose A side the segment shows. Any other count is a broken or
+// merging chain, where the segment keeps its own data.
+const viaInputs = (d: DrawnLink, links: DrawnLink[], isVia: (n: DrawnNode) => boolean): DrawnLink[] | null => {
+  if (!isVia(d.source)) {
+    return null;
+  }
+  let prev = links.filter((l) => l.target.id === d.source.id);
+  // A chain has fewer hops than there are links; a loop of VIAs is cut off.
+  for (let hop = 0; prev.length === 1 && isVia(prev[0].source) && hop < links.length; hop++) {
+    const from = prev[0].source.id;
+    prev = links.filter((l) => l.target.id === from);
+  }
+  return prev;
+};
+
+// A backup link (#557): active while it carries traffic, idle otherwise. One
+// that is down or unknown is drawn as such, with neither. It is judged by the
+// readings drawn on it (#722): a segment leaving a VIA shows its chain's A
+// side, not its own empty one. A link through VIAs is one link, so all its
+// segments agree: active when any of them carries traffic, neither when any
+// is down or unknown. Sets backupActive on the freshly drawn links.
+const setBackupRoles = (links: DrawnLink[], isVia: (n: DrawnNode) => boolean) => {
+  // Each chain's backup segments, keyed by its first link.
+  const chains = new Map<DrawnLink, Array<{ d: DrawnLink; a: DrawnLinkSide }>>();
+  for (const d of links) {
+    if (d.role !== 'backup') {
+      continue;
+    }
+    const inputs = viaInputs(d, links, isVia);
+    const first = inputs?.length === 1 ? inputs[0] : d;
+    chains.set(first, [...(chains.get(first) ?? []), { d, a: first.sides.A }]);
+  }
+  chains.forEach((segments) => {
+    if (segments.some(({ d }) => d.isDown || d.statusUnknown)) {
+      return;
+    }
+    const active = segments.some(({ d, a }) =>
+      // The resolved direction: a type such as Power makes a link one-way
+      // without setting singleDirection on the saved link (#268).
+      backupCarriesTraffic(d.singleDirection ? [a] : [a, d.sides.Z], d.backupActiveAbove)
+    );
+    segments.forEach(({ d }) => (d.backupActive = active));
+  });
+  return links;
+};
+
 /**
  * Weathermap panel component.
  */
@@ -415,13 +543,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Typed as the original `options.weathermap` was: non-null for the type
   // system, guarded by truthiness checks at runtime (it is undefined when the
   // panel has no saved weathermap yet).
+  // Icon paths saved by the original knightss27 plugin are drawn from this
+  // plugin's copy of the same icon (#722), before anything else reads the map.
+  const withPaths = useMemo(() => withBundledPluginPaths(options.weathermap), [options.weathermap]);
   const savedWm = useMemo(() => {
-    const normalized = normalizeWeathermap(options.weathermap);
+    const normalized = normalizeWeathermap(withPaths);
     if (normalized && needsMigration(normalized)) {
       return handleVersionedStateUpdates(JSON.parse(JSON.stringify(normalized)), theme);
     }
     return normalized;
-  }, [options.weathermap, theme]) as Weathermap;
+  }, [withPaths, theme]) as Weathermap;
 
   // Dashboards imported from the original knightss27 plugin carry query
   // bindings under the display names that plugin computed, which this fork's
@@ -472,7 +603,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // viewing changes the dashboard, and Grafana's pre-Scenes dashboards (11.0)
   // then ask an Editor to save changes they never made, on every visit. Viewed,
   // the map is drawn from the migrated copy and its saved form is left alone.
-  const needsMigrationPersist = Boolean(options.weathermap && needsMigration(options.weathermap) && !newerSchema);
+  const needsMigrationPersist = Boolean(
+    options.weathermap && (needsMigration(options.weathermap) || withPaths !== options.weathermap) && !newerSchema
+  );
   // The map this panel last wrote back. Grafana hands a write back as the
   // panel's new options: if those are exactly what was written and there is
   // nothing new to add, the migration could not finish that map, and writing
@@ -506,6 +639,26 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const [viewZoomDelta, setViewZoomDelta] = useState(0);
   const savedZoomScale = wm ? wm.settings.panel.zoomScale : 0;
   const renderedZoomScale = savedZoomScale + viewZoomDelta;
+
+  // The Timeline Slider bar sits on the panel's bottom edge. The map is drawn
+  // in the height above it, so the bar never covers the bottom of the map
+  // (#616). Its height is measured after each render, before paint (below).
+  // Without the bar it is 0 and the map fills the panel exactly as before.
+  const [timelineHeight, setTimelineHeight] = useState(0);
+
+  // Minimum Label Size (#545): the map's scale on screen right now (its
+  // Viewbox, zoom, and the panel's map area), and the font, in map units,
+  // that draws a label at the setting's size at that scale. 0, and nothing
+  // changes, when the setting is off (every map saved before it) or the
+  // scale already draws every label that size. Labels grow toward it after
+  // the map is laid out (labelGrowth, below).
+  const labelScale = wm
+    ? mapScale(wm.settings.panel.panelSize, Math.pow(1.2, renderedZoomScale), {
+        width: width2,
+        height: Math.max(0, height2 - timelineHeight),
+      })
+    : 0;
+  const labelFloorUnits = wm ? labelFloor(minLabelSize(wm.settings.fontSizing.minOnScreen), labelScale) : 0;
 
   const [draggedNode, setDraggedNode] = useState(null as unknown as DrawnNode);
   // The nodes selected for a group drag, by node id (#576). Positions in the
@@ -642,6 +795,68 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // side has none, on a link whose missing data shows as Unknown. DOWN wins.
   const halfUnknown = (d: DrawnLink, side: 'A' | 'Z') =>
     !d.isDown && (Boolean(d.statusUnknown) || d.sides[side].missingAs === 'unknown');
+
+  // A link's line style (#268): its own, else its type's, else solid (no
+  // dash). Its status still wins: the line halves use it only while neither
+  // down nor Unknown. Scaled to the link's set width, so both halves match.
+  const lineStyleOf = (d: DrawnLink) => lineStyleDash(d.presentation?.lineStyle ?? 'solid', d.stroke);
+  // A degraded link's outline (#557): a band along both edges of the line,
+  // set off from it by a gap in the map's background. Its color is the
+  // Degraded Color made to read against the map, or the map's contrast color
+  // where that is too close to the line's own (degradedOutlineColor): an
+  // amber band around an orange line would not read as one. Drawn under the
+  // line, around the wider of its two halves; it takes no hover. The ! badges
+  // say degraded without color.
+  const mapBackdrop = mapBackgroundColor(theme, wm?.settings?.panel?.backgroundColor);
+  // The colors a link's line is drawn in: each half's, A's only on a
+  // single-direction link.
+  const linkLineColors = (d: DrawnLink) =>
+    d.singleDirection ? [getSideColor(d.sides.A)] : [getSideColor(d.sides.A), getSideColor(d.sides.Z)];
+  // The width of a link's line: the wider of its two halves.
+  const linkLineWidth = (d: DrawnLink) =>
+    Math.max(
+      getLinkStroke(d.sides.A.currentValue, d.sides.A.bandwidth, d.stroke),
+      d.singleDirection ? 0 : getLinkStroke(d.sides.Z.currentValue, d.sides.Z.bandwidth, d.stroke)
+    );
+  // A backup link carrying traffic (#557): a translucent blue halo along its
+  // whole path, under the line and any degraded outline. It takes no hover.
+  const activeBackupHalo = (d: DrawnLink) => (
+    <polyline
+      data-testid="link-backup-halo"
+      pointerEvents="none"
+      points={pathToPoints(d.pathPoints ?? [d.lineStartA, d.lineStartZ])}
+      fill="none"
+      stroke={activeBackupHaloColor(linkLineColors(d), mapBackdrop)}
+      strokeOpacity={0.45}
+      strokeWidth={linkLineWidth(d) + 10}
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    />
+  );
+  const degradedOutline = (d: DrawnLink) => {
+    const points = pathToPoints(d.pathPoints ?? [d.lineStartA, d.lineStartZ]);
+    const width = linkLineWidth(d);
+    return (
+      <g pointerEvents="none" data-testid="link-degraded-outline">
+        <polyline
+          points={points}
+          fill="none"
+          stroke={degradedOutlineColor(d.statusDegradedColor || DEGRADED_COLOR, linkLineColors(d), mapBackdrop)}
+          strokeWidth={width + 6}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+        <polyline
+          points={points}
+          fill="none"
+          stroke={mapBackdrop}
+          strokeWidth={width + 2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      </g>
+    );
+  };
 
   // Color of one direction of a link, from the scale its value was read
   // with. On a signed scale a side with no reading (missing series, all-null
@@ -865,10 +1080,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         4: { numLinks: n.anchors[4].numLinks, numFilledLinks: 0 },
       };
     });
-    return linkList.filter(isDrawableLink).flatMap((d, i) => {
+    const drawnLinks = linkList.filter(isDrawableLink).flatMap((d, i) => {
       const drawn = generateDrawnLink(d, i, frameMap, signedMap, withMode, hasReading);
       return drawn ? [drawn] : [];
     });
+    // Once every link has its readings: a segment past a VIA reads its
+    // chain's (#722).
+    return setBackupRoles(drawnLinks, (n) => !!tempNodes[n.index]?.isConnection);
   }
 
   function generateDrawnLink(
@@ -886,6 +1104,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
     let toReturn: DrawnLink = { ...d, sides: { A: { ...d.sides.A }, Z: { ...d.sides.Z } } } as DrawnLink;
     toReturn.index = i;
+    // Link type (#268): the look the link's type and its own settings resolve
+    // to. The type's direction applies only where the link sets none.
+    toReturn.presentation = getLinkPresentation(d);
+    if (toReturn.presentation.singleDirection !== undefined) {
+      toReturn.singleDirection = toReturn.presentation.singleDirection;
+    }
 
     // Resolve Grafana template variables ($var) in all query and link strings
     (['A', 'Z'] as const).forEach((side) => {
@@ -923,6 +1147,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
     toReturn.secondaryUnits = interpolateField(toReturn.secondaryUnits, interpolate);
     toReturn.secondaryLabel = interpolateField(toReturn.secondaryLabel, interpolate);
+    // The link's name and its capacity's (#557).
+    toReturn.name = interpolateField(toReturn.name, interpolate);
+    toReturn.capacityLabel = interpolateField(toReturn.capacityLabel, interpolate);
     if (Array.isArray(toReturn.tooltipMetrics)) {
       toReturn.tooltipMetrics = interpolateMetrics(toReturn.tooltipMetrics, interpolate);
     }
@@ -1064,7 +1291,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           `${toReturn.sides[side].currentText}${SECOND_READING_SEPARATOR}${secondaryText}`;
       }
 
-      let scaledBandwidth = linkValueFormatter(toReturn.sides[side].bandwidth, linkDecimals);
+      // The link's own Bandwidth Decimals, else the panel's (#557).
+      let scaledBandwidth = linkValueFormatter(
+        toReturn.sides[side].bandwidth,
+        decimalsOrPanel(d.bandwidthDecimals, linkDecimals)
+      );
       toReturn.sides[side].currentBandwidthText = formatValueText(scaledBandwidth);
     }
 
@@ -1148,7 +1379,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // Single-direction links (#179): one full-length A line ending in one
     // arrow at the Z node edge. VIA middle segments (connection targets) are
     // already full-length with no arrows, so only final segments change.
-    if (d.singleDirection && !tempNodes[toReturn.target.index].isConnection) {
+    if (toReturn.singleDirection && !tempNodes[toReturn.target.index].isConnection) {
       distEndA = Math.max(0, totalLen - toReturn.arrows.height);
       toReturn.lineEndA = pointAtPathLength(pathPoints, distEndA);
       toReturn.arrowCenterA = { ...toReturn.lineStartZ };
@@ -1176,15 +1407,30 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       // The same key the value above is read with. Under Unknown, a scrubbed
       // time before the series' first sample has no reading (strict), as for
       // node status; Lowest threshold reads the first sample there.
-      if (missingData !== 'down' && hasReading && !hasReading(toReturn.statusQuery, missingData === 'unknown')) {
-        // No reading (#568): Unknown, or up for Lowest threshold. Down falls
-        // through to the rule below, where no reading is down.
-        toReturn.isDown = false;
+      //
+      // Whether there is a reading is settled before Status Mappings see it
+      // (#722): with none, sv is a stand-in 0 (or undefined), not a reading,
+      // and a mapping such as 0 -> Up must not turn it into a healthy link.
+      // Missing Data Shows As decides it, mappings or not: Down is down (as
+      // the no-mappings rule always read that 0), Unknown is unknown and
+      // Lowest threshold is up.
+      if (hasReading && !hasReading(toReturn.statusQuery, missingData === 'unknown', missingData === 'down')) {
+        toReturn.isDown = missingData === 'down';
         if (missingData === 'unknown') {
           toReturn.statusUnknown = true;
         }
+      } else if (sv === undefined) {
+        toReturn.isDown = true;
       } else {
-        toReturn.isDown = sv === undefined || sv < 1;
+        // Status Mappings (#557): what the reading means. Without any, a
+        // value under 1 is down, as it always was.
+        const mappings = linkStatusMappings(d.statusMappings);
+        const state = linkStatusState(sv, mappings);
+        toReturn.isDown = state === 'down';
+        if (mappings.length > 0) {
+          toReturn.statusReading = sv;
+          toReturn.statusDegraded = state === 'degraded';
+        }
       }
     } else {
       toReturn.isDown = false;
@@ -1201,6 +1447,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       toReturn.sides.A.currentText = 'DOWN';
       toReturn.sides.Z.currentText = 'DOWN';
     }
+
+    // A backup link's role is set in generateDrawnLinks, once a segment past
+    // a VIA can read its chain's A side (#722).
 
     return toReturn;
   }
@@ -1319,8 +1568,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     };
     // Every Value Display Mode has a value exactly when the series has a real
     // sample, so the raw reading answers for all of them.
-    const hasReading: HasReading = (name, strict) =>
-      !failedNames.has(name) && (strict ? signedLinkValues.get(name) : rawValues.get(name)) !== undefined;
+    const hasReading: HasReading = (name, strict, evenIfFailed) =>
+      (evenIfFailed === true || !failedNames.has(name)) &&
+      (strict ? signedLinkValues.get(name) : rawValues.get(name)) !== undefined;
     return {
       dataFrameMap: values,
       rawFrameMap: rawValues,
@@ -1582,12 +1832,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // write the panel options (it would also save back a locally repaired map).
   const gestureStartOffset = useRef<{ x: number; y: number } | null>(null);
 
-  // The Timeline Slider bar sits on the panel's bottom edge. The map is drawn
-  // in the height above it, so the bar never covers the bottom of the map
-  // (#616). Its height is measured after each render, before paint. Without
-  // the bar it is 0 and the map fills the panel exactly as before.
+  // The Timeline Slider bar's height (timelineHeight, above).
   const timelineRef = useRef<HTMLDivElement>(null);
-  const [timelineHeight, setTimelineHeight] = useState(0);
   // Measures after every render: whether the bar shows, and how tall it is,
   // depend on the options, the time range and the theme. State is set only
   // when the height changes, so this settles after one extra render.
@@ -1914,6 +2160,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       d = { ...withSideData(d, 'Z', chain.Z.sides.Z), target: chain.Z.target };
       ends.Z = chain.Z.target;
     }
+    // A chain is named by its first link (#557), as the screen reader names it.
+    if (chain.A && chain.A !== own) {
+      d = { ...d, name: chain.A.name };
+    }
 
     let mouseX = clientX;
     let mouseY = clientY;
@@ -1939,7 +2189,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // chain at full opacity and fades every other link and value label.
   const hoverChain =
     wm?.settings?.link?.hoverHighlight && hoveredLink ? resolveLinkChain(wm.links, hoveredLink.link.id) : null;
-  const linkOpacity = (id: string) => (hoverChain && !hoverChain.has(id) ? 0.12 : 1);
+  // An idle backup link (#557) is muted, on top of any hover fade.
+  const linkOpacity = (d: DrawnLink) =>
+    (hoverChain && !hoverChain.has(d.id) ? 0.12 : 1) * (d.backupActive === false ? IDLE_BACKUP_OPACITY : 1);
 
   // Zoom-dependent labels (#179): hide value labels once zoomed out past the
   // configured number of wheel steps.
@@ -2061,20 +2313,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // VIA-chain data collection for rendering (#201): a segment leaving a
   // connection node displays the incoming link's A-side data. Resolved once
   // per render into copies — the drawn-links state itself is never mutated.
+  // Multi-VIA chains show the origin link's data on every segment regardless
+  // of segment order in the links array. A backup's role reads the same
+  // walk (setBackupRoles).
   const resolvedLinks = links.map((d) => {
-    if (tempNodes[d.source.index]?.isConnection) {
-      // Walk back through consecutive connection nodes (same traversal as
-      // hover) so multi-VIA chains show the origin link's data on every
-      // segment regardless of segment order in the links array.
-      let prevLinks = links.filter((l) => l.target.id === d.source.id);
-      while (prevLinks.length === 1 && tempNodes[prevLinks[0].source.index]?.isConnection) {
-        prevLinks = links.filter((l) => l.target.id === prevLinks[0].source.id);
-      }
-      if (prevLinks.length === 1) {
-        return withSideData(d, 'A', prevLinks[0].sides.A);
-      }
-      warnMissingConnection(d.source, 'input');
+    const inputs = viaInputs(d, links, (n) => !!tempNodes[n.index]?.isConnection);
+    if (inputs === null) {
+      return d;
     }
+    if (inputs.length === 1) {
+      return withSideData(d, 'A', inputs[0].sides.A);
+    }
+    warnMissingConnection(d.source, 'input');
     return d;
   });
 
@@ -2101,6 +2351,19 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
     return boxes;
   };
+  // Every node's boxes, in node order, and a grid of them (#722): a label is
+  // checked against the nodes near it, not every node of the map. The boxes
+  // the grid gives are those of the whole list a label can meet, in the same
+  // order, so what is worked out from them is unchanged.
+  const nodeBoxGrid: { boxes: Box[] | null; index: BoxIndex | null } = { boxes: null, index: null };
+  const nodeBoxesNear = (query: Box): Box[] => {
+    if (!nodeBoxGrid.boxes || !nodeBoxGrid.index) {
+      nodeBoxGrid.boxes = tempNodes.flatMap((n) => boxesOf(n));
+      nodeBoxGrid.index = boxIndex(nodeBoxGrid.boxes);
+    }
+    const boxes = nodeBoxGrid.boxes;
+    return nodeBoxGrid.index.near(query).map((k) => boxes[k]);
+  };
   // Where a value label sits, as a fraction of the way from `start` (its
   // node's end) to `end`: `fraction`, moved further along the link only as
   // far as it takes to clear `node`, and never past `maxFraction`.
@@ -2110,21 +2373,23 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     end: Position,
     fraction: number,
     text: string,
-    maxFraction: number
+    maxFraction: number,
+    grown?: GrownValueLabel
   ): number => {
     const length = Math.hypot(end.x - start.x, end.y - start.y);
     if (length === 0) {
       return fraction;
     }
-    const fs = wm.settings.fontSizing.link;
+    const fs = grown?.fs ?? wm.settings.fontSizing.link;
+    const pad = grown?.pad ?? 0;
     const dir = { x: (end.x - start.x) / length, y: (end.y - start.y) / length };
     const from = fraction * length;
     const t = clearOfBoxes(
       start,
       dir,
       from,
-      { hw: (measureText(text, fs).width + fs * 1.5) / 2, hh: fs },
-      boxesOf(node),
+      { hw: (measureText(text, fs).width + fs * 1.5) / 2 + pad, hh: fs + pad },
+      grown?.boxes ?? boxesOf(node),
       Math.max(fraction, maxFraction) * length
     );
     return t === from ? fraction : t / length;
@@ -2139,14 +2404,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     path: Position[],
     percent: number,
     text: string,
-    maxPercent: number
+    maxPercent: number,
+    grown?: GrownValueLabel
   ): number => {
     const length = pathTotalLength(path);
     if (length === 0) {
       return percent;
     }
-    const fs = wm.settings.fontSizing.link;
-    const half = { hw: (measureText(text, fs).width + fs * 1.5) / 2, hh: fs };
+    const fs = grown?.fs ?? wm.settings.fontSizing.link;
+    const pad = grown?.pad ?? 0;
+    const half = { hw: (measureText(text, fs).width + fs * 1.5) / 2 + pad, hh: fs + pad };
+    const nodeBoxes = grown?.boxes ?? boxesOf(node);
     const from = (percent / 100) * length;
     let t = from;
     for (let i = 1, start = 0; i < path.length; i++) {
@@ -2154,7 +2422,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       if (len > 0 && t <= start + len) {
         const dir = { x: (path[i].x - path[i - 1].x) / len, y: (path[i].y - path[i - 1].y) / len };
         const at = t - start;
-        const clear = clearOfBoxes(path[i - 1], dir, at, half, boxesOf(node), Infinity);
+        const clear = clearOfBoxes(path[i - 1], dir, at, half, nodeBoxes, Infinity);
         if (clear === at) {
           break;
         }
@@ -2200,7 +2468,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // passes beneath: it would lose the end of its name or read as that
     // node's port. Leave it where it was.
     const at = { x: origin.x + dir.x * t, y: origin.y + dir.y * t };
-    return tempNodes.some((n) => labelHitsBoxes(at, half, boxesOf(n))) ? dist : t;
+    return labelHitsBoxes(at, half, nodeBoxesNear(labelReach(at, half))) ? dist : t;
   };
   // The same on a polyline (#618), with `path` running from the label's node
   // and `dist` measured along it. The label moves along the straight piece
@@ -2247,7 +2515,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const placements: LabelPlacement[] = [];
     const fs = wm.settings.fontSizing.link;
     for (const d of resolvedLinks) {
-      if (d.nodes[0].id === d.nodes[1].id) {
+      // A link whose value labels are off (#268) has none to move.
+      if (d.nodes[0].id === d.nodes[1].id || d.presentation?.valueLabels === false) {
         continue;
       }
       // Polyline links (#332) slide their labels along the drawn path. The
@@ -2298,7 +2567,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // drawn path (#332), at the collision solver's spot when it has one (that
   // spot already clears the node), otherwise moved off its node (#476, and
   // on a polyline #625).
-  const valueLabelPoint = (d: DrawnLink, side: 'A' | 'Z'): Position => {
+  // `grown` (#545): where it is drawn at another font size, kept clear of
+  // other boxes for its node.
+  const valueLabelPoint = (d: DrawnLink, side: 'A' | 'Z', grown?: GrownValueLabel): Position => {
     const bent = d.pathPoints && d.pathPoints.length > 2;
     if (side === 'A') {
       const solved = collisionOffsets?.get(`${d.id}:A`);
@@ -2313,7 +2584,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   d.pathPoints!,
                   pct,
                   `${d.sides.A.currentText}`,
-                  50
+                  50,
+                  grown
                 )) / 100
           )
         : getPercentPoint(
@@ -2327,7 +2599,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   d.lineStartZ,
                   pct / 100,
                   `${d.sides.A.currentText}`,
-                  0.5
+                  0.5,
+                  grown
                 )
           );
     }
@@ -2344,7 +2617,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   [...d.pathPoints!].reverse(),
                   pct,
                   `${d.sides.Z.currentText}`,
-                  50
+                  50,
+                  grown
                 )) /
               100
         )
@@ -2359,12 +2633,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 d.lineStartA,
                 pct / 100,
                 `${d.sides.Z.currentText}`,
-                0.5
+                0.5,
+                grown
               )
         );
   };
   const showsValueLabel = (d: DrawnLink, side: 'A' | 'Z'): boolean =>
     !hideValueLabels &&
+    d.presentation?.valueLabels !== false &&
     d.nodes[0].id !== d.nodes[1].id &&
     (side === 'A' || (!tempNodes[d.target.index].isConnection && !d.singleDirection));
 
@@ -2386,19 +2662,31 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
     return valuePillCache.pills;
   };
+  // The pills near a box, in the same order (#722).
+  const pillIndexCache: { of: Box[] | null; index: BoxIndex | null } = { of: null, index: null };
+  const valueLabelPillsNear = (query: Box): Box[] => {
+    const pills = valueLabelPills();
+    if (pillIndexCache.of !== pills || !pillIndexCache.index) {
+      pillIndexCache.of = pills;
+      pillIndexCache.index = boxIndex(pills);
+    }
+    return pillIndexCache.index.near(query).map((k) => pills[k]);
+  };
 
   // Where a down link's static ✕ badges go (#273). They belong at a quarter,
   // half and three quarters of the drawn path, but value labels sit half way
   // along each half by default, under the outer two, so the DOWN pills read
   // "D✕WN". Each badge keeps its spot when nothing is there; otherwise it
   // moves along the path, within its own third, to the nearest spot clear of
-  // every value label and node, and of the badges already drawn on other
-  // down links (parallel links run only a little apart, so badges at the
-  // same spot on each would fuse). Other links' badges never cost a badge:
-  // when no spot in the third clears them too, the badge takes the nearest
-  // spot clear of labels and nodes alone. An outer badge with no such spot
-  // is left out; the middle badge always stays, at the midpoint if its third
-  // is full.
+  // every value label and node, of the port labels (#722: a badge pushed off
+  // a pill toward its node landed on the port label beside it), and of the
+  // badges already drawn on other down links (parallel links run only a
+  // little apart, so badges at the same spot on each would fuse). Port labels
+  // and other links' badges never cost a badge: when no spot in the third
+  // clears the port labels, the badge takes the spot it would without them,
+  // and when none clears the other badges either, the nearest spot clear of
+  // value labels and nodes alone. An outer badge with no such spot is left
+  // out; the middle badge always stays, at the midpoint if its third is full.
   // Built up across the links of one render, in drawing order, so
   // downMarkerSpots must only be called from downBadgeSpots, once per link.
   const placedBadges: { boxes: Box[] } = { boxes: [] };
@@ -2413,10 +2701,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const [minX, maxX] = [Math.min(...xs) - reach, Math.max(...xs) + reach];
     const [minY, maxY] = [Math.min(...ys) - reach, Math.max(...ys) + reach];
     const near = (b: Box) => b.x1 < maxX && b.x2 > minX && b.y1 < maxY && b.y2 > minY;
-    const labelsAndNodes = [...valueLabelPills(), ...tempNodes.flatMap((n) => boxesOf(n))].filter(near);
+    // Looked up in grids of each kind of box (#722), in the same order.
+    const around = { x1: minX, y1: minY, x2: maxX, y2: maxY };
+    const labelsAndNodes = [...valueLabelPillsNear(around), ...nodeBoxesNear(around)].filter(near);
+    const ports = showPortLabels ? portLabelBoxesNear(around).filter(near) : [];
     const otherBadges = placedBadges.boxes.filter(near);
     const clearOfLabelsAndNodes = (p: Position) => !labelHitsBoxes(p, half, labelsAndNodes);
-    const clearOfAll = (p: Position) => clearOfLabelsAndNodes(p) && !labelHitsBoxes(p, half, otherBadges);
+    const clearOfBadges = (p: Position) => clearOfLabelsAndNodes(p) && !labelHitsBoxes(p, half, otherBadges);
+    const clearOfPorts = (p: Position) => clearOfLabelsAndNodes(p) && !labelHitsBoxes(p, half, ports);
+    const clearOfAll = (p: Position) => clearOfPorts(p) && !labelHitsBoxes(p, half, otherBadges);
     // The nearest spot to `home` within [lo, hi] that `clear` accepts.
     const nearestClear = (home: number, lo: number, hi: number, clear: (p: Position) => boolean) => {
       for (let step = 0; home - step >= lo || home + step <= hi; step++) {
@@ -2440,7 +2733,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       const lo = (i / 3) * length;
       const hi = ((i + 1) / 3) * length;
       const home = t * length;
-      const at = nearestClear(home, lo, hi, clearOfAll) ?? nearestClear(home, lo, hi, clearOfLabelsAndNodes);
+      const at =
+        nearestClear(home, lo, hi, clearOfAll) ??
+        nearestClear(home, lo, hi, clearOfPorts) ??
+        nearestClear(home, lo, hi, clearOfBadges) ??
+        nearestClear(home, lo, hi, clearOfLabelsAndNodes);
       if (at) {
         spots.push({ t, at });
       }
@@ -2498,6 +2795,43 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     );
   };
 
+  // A degraded link's ! badges (#557), at the spots downMarkerSpots picks, in
+  // the down badges' style: a disc in the theme's background, a ring in the
+  // Degraded Color made to read on it, and a theme-contrast !. `viewOnly`
+  // draws them hidden, as for the static ✕ badges.
+  const degradedBadges = (d: DrawnLink, key: string, viewOnly = false) => {
+    const ring = readableOn(d.statusDegradedColor || DEGRADED_COLOR, theme.colors.background.primary);
+    const { badgeR, spots } = downBadgeSpots().get(key) ?? { badgeR: downBadgeRadius(d), spots: [] };
+    return (
+      <g key={key} pointerEvents="none" {...(viewOnly ? { display: 'none', [VIEW_ONLY]: 'degraded-badges' } : {})}>
+        {spots.map(({ t, at }) => (
+          <g key={t} data-testid={viewOnly ? undefined : 'link-degraded-marker'}>
+            <circle
+              cx={at.x}
+              cy={at.y}
+              r={badgeR}
+              fill={theme.colors.background.primary}
+              stroke={ring}
+              strokeWidth={1.5}
+            />
+            <text
+              x={at.x}
+              y={at.y}
+              textAnchor="middle"
+              dominantBaseline="central"
+              alignmentBaseline="central"
+              fontSize={`${badgeR * 1.3}px`}
+              fontWeight="bold"
+              fill={theme.colors.text.primary}
+            >
+              {DEGRADED_GLYPH}
+            </text>
+          </g>
+        ))}
+      </g>
+    );
+  };
+
   // Where each port label is drawn before #480's move: its point on the link,
   // rotation, baseline across the link (as rendered: Z's is mirrored when
   // the labels are turned to stay upright), the direction along the link
@@ -2516,11 +2850,48 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const hasBends = Boolean(d.pathPoints && d.pathPoints.length > 2);
     const perpOffset = -(d.stroke / 2 + wm.settings.fontSizing.link / 2 + 2);
     // Baseline of each port label across the link; Z's is mirrored when flipped.
-    const aTextY = perpOffset - (d.sides.A.portLabelDistance ?? 0);
-    const zTextY = perpOffset - (d.sides.Z.portLabelDistance ?? 0);
+    let aTextY = perpOffset - (d.sides.A.portLabelDistance ?? 0);
+    let zTextY = perpOffset - (d.sides.Z.portLabelDistance ?? 0);
     const normalize = (raw: number) => {
       const isFlipped = raw > 90 || raw < -90;
       return { angle: isFlipped ? raw + 180 : raw, flipped: isFlipped };
+    };
+    // Port labels outside parallel links (#557). A port label sits on one
+    // side of its line: the A label on the left of the A->Z direction where
+    // that runs left to right and on the right where it is turned to stay
+    // upright, the Z label always on the left. On a link moved sideways by
+    // its Link Offset, with the panel's option on, each label goes to the
+    // side the offset moved the link to, the outer side of a parallel pair,
+    // so it never lands on the other link. `u` is the A->Z direction where
+    // the label is drawn: on a polyline the offset is one translation, so
+    // the outer side there is the one the translation points to. Mirroring
+    // keeps the text's middle as far from the line as before, on the other
+    // side, so Port Label Distance still pushes it away from the line. Off,
+    // or with no offset, nothing moves: saved maps keep every label.
+    const fs = wm.settings.fontSizing.link;
+    const outerSide = (u: Position): number => {
+      const o = d.pathOffset;
+      if (wm.settings.link.portLabelsOutside !== true || !o) {
+        return 0;
+      }
+      const across = -o.x * u.y + o.y * u.x;
+      return Math.abs(across) < 1e-9 ? 0 : Math.sign(across);
+    };
+    // Whether a label on `natural` side (-1 left, 1 right of A->Z) belongs
+    // on the other.
+    const crosses = (u: Position, natural: number) => {
+      const side = outerSide(u);
+      return side !== 0 && side !== natural;
+    };
+    // The A label's baseline is drawn as is; the Z label's is negated where
+    // the text is turned, so its mirror image differs by that sign.
+    const placeOutside = (aDir: Position, aFlip: boolean, zDir: Position, zFlip: boolean) => {
+      if (crosses(aDir, aFlip ? 1 : -1)) {
+        aTextY = -aTextY + 0.6 * fs;
+      }
+      if (crosses(zDir, -1)) {
+        zTextY = -zTextY + (zFlip ? -0.6 : 0.6) * fs;
+      }
     };
 
     let aPosX: number, aPosY: number, zPosX: number, zPosY: number;
@@ -2547,6 +2918,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       const labelDist = Math.min(lenA * 0.25, 30);
       let aDist = Math.max(0, labelDist + ((d.sides.A.portLabelOffset ?? 0) / 100) * lenA);
       let zDist = Math.max(0, labelDist + ((d.sides.Z.portLabelOffset ?? 0) / 100) * (lenZ || lenA));
+      // The side each label goes on, from the piece of the path it starts
+      // on: clearing its node below slides it along that piece only.
+      const aDir0 = directionAtPathLength(full, Math.min(aDist, fullLen));
+      const zDir0 = directionAtPathLength(full, Math.max(0, fullLen - zDist));
+      placeOutside(
+        aDir0,
+        normalize(Math.atan2(aDir0.y, aDir0.x) * (180 / Math.PI)).flipped,
+        zDir0,
+        normalize(Math.atan2(zDir0.y, zDir0.x) * (180 / Math.PI)).flipped
+      );
       // Keep each port label out from under its own node, as on a straight
       // link (#476, #618).
       if (d.sides.A.portLabel) {
@@ -2591,6 +2972,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       }
       const norm = normalize(Math.atan2(dy, dx) * (180 / Math.PI));
       const labelDist = Math.min(len * 0.25, 30);
+      placeOutside({ x: dx / len, y: dy / len }, norm.flipped, { x: dx / len, y: dy / len }, norm.flipped);
 
       // Slide the port label along the link axis (#309): add a signed
       // percentage of the link length to the default distance, clamped
@@ -2673,8 +3055,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
   // The text of a port label drawn at `spot`: its centre and half-sizes. The
   // glyphs are about 1 em tall, their middle 0.3 em above the baseline.
-  const portLabelShape = (spot: PortLabelSpot) => {
-    const fs = wm.settings.fontSizing.link;
+  // `fs`: drawn in another font size (#545).
+  const portLabelShape = (spot: PortLabelSpot, fs = wm.settings.fontSizing.link) => {
     const cos = Math.cos((spot.angle * Math.PI) / 180);
     const sin = Math.sin((spot.angle * Math.PI) / 180);
     const half = { hw: measureText(spot.text, fs).width / 2 + 1, hh: fs / 2, u: { x: cos, y: sin } };
@@ -2713,13 +3095,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const reach = half.hw + half.hh + Math.max(maxSlide, maxLift);
     const isNear = (b: Box) =>
       b.x1 - reach < center.x && center.x < b.x2 + reach && b.y1 - reach < center.y && center.y < b.y2 + reach;
-    const pills = valueLabelPills().filter(isNear);
+    const around = { x1: center.x - reach, y1: center.y - reach, x2: center.x + reach, y2: center.y + reach };
+    const pills = valueLabelPillsNear(around).filter(isNear);
     if (!labelHitsBoxes(center, half, pills)) {
       return spot;
     }
     const blocking = [
       ...pills,
-      ...tempNodes.flatMap((n) => boxesOf(n).filter(isNear)),
+      ...nodeBoxesNear(around).filter(isNear),
       ...labels.filter((b, j) => j !== self && isNear(b)),
     ];
     const away = across > 0 ? 1 : -1;
@@ -2818,6 +3201,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const staticDownLinks = wm
     ? resolvedLinks.filter((d) => d.isDown && d.nodes[0].id !== d.nodes[1].id && !animatedLinks.includes(d))
     : [];
+  // Degraded links (#557) get ! badges at the spots a down link's ✕ badges
+  // take, placed after them by the same rules, animated or not: traffic
+  // still flows on a degraded link, and the badges say its state without
+  // color.
+  const degradedLinks = wm
+    ? resolvedLinks.filter((d) => d.statusDegraded && !d.isDown && !d.statusUnknown && d.nodes[0].id !== d.nodes[1].id)
+    : [];
 
   // Every down link's ✕ badges, by the key they are drawn under: the
   // animated links' first, then the static ones, the order they are drawn
@@ -2832,6 +3222,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         [
           ...animatedLinks.filter((d) => d.isDown).map((d) => [d, `${d.id}-anim-down`] as const),
           ...staticDownLinks.map((d) => [d, `${d.id}-static-down`] as const),
+          ...degradedLinks.map((d) => [d, `${d.id}-degraded`] as const),
         ].map(([d, key]) => {
           const badgeR = downBadgeRadius(d);
           return [key, { badgeR, spots: downMarkerSpots(d, badgeR) }];
@@ -2842,8 +3233,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   };
   // A port label's text as boxes, in pieces about as long as it is tall: a
   // label turned with its link is covered closely, not by one box around it.
-  const portLabelBoxes = (spot: PortLabelSpot): Box[] => {
-    const { half, center, cos, sin } = portLabelShape(spot);
+  const portLabelBoxes = (spot: PortLabelSpot, fs?: number): Box[] => {
+    const { half, center, cos, sin } = portLabelShape(spot, fs);
     const pieces = Math.max(1, Math.ceil(half.hw / half.hh));
     const piece = half.hw / pieces;
     const rx = piece * Math.abs(cos) + half.hh * Math.abs(sin);
@@ -2855,14 +3246,394 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       return { x1: x - rx, y1: y - ry, x2: x + rx, y2: y + ry };
     });
   };
-  // What the zone labels keep clear of on the map: nodes, value labels, port
-  // labels and ✕ badges, the editor's hidden ones included. Worked out only
-  // for a map with zones.
-  const zoneLabelObstacles = (): Box[] => [
-    ...tempNodes.flatMap((n) => boxesOf(n)),
-    ...valueLabelPills(),
+  // Every port label's boxes as drawn, in link order, and a grid of them
+  // (#722): what a ✕ badge keeps clear of, looked up near its link.
+  const portBoxCache: { boxes: Box[] | null; index: BoxIndex | null } = { boxes: null, index: null };
+  const portLabelBoxesNear = (query: Box): Box[] => {
+    if (!portBoxCache.boxes || !portBoxCache.index) {
+      portBoxCache.boxes = portLabelLayout().flatMap((p) =>
+        [p?.A, p?.Z].flatMap((spot) => (spot ? portLabelBoxes(spot) : []))
+      );
+      portBoxCache.index = boxIndex(portBoxCache.boxes);
+    }
+    const boxes = portBoxCache.boxes;
+    return portBoxCache.index.near(query).map((k) => boxes[k]);
+  };
+  // Minimum Label Size (#545): each label as large as it can be drawn, up to
+  // the floor, without adding an overlap or a clip the map has with the
+  // option off (labelGrowth.ts). The map is laid out first, every label at
+  // its own size, exactly as with the option off; then the labels grow where
+  // there is room. Worked out on first use, and again only when what it
+  // depends on changes (the map, its data, a dragged node, the panel's size,
+  // the zoom), so a hover or a tooltip never works it out again.
+  const labelGrowth = (): LabelGrowth | null => {
+    if (!wm || !(labelFloorUnits > 0)) {
+      return null;
+    }
+    const key = [
+      labelFloorUnits,
+      labelScale,
+      wm,
+      nodes,
+      links,
+      width2,
+      mapHeight,
+      hideValueLabels,
+      showPortLabels,
+      animationActive,
+      isEditMode,
+      draggedNode,
+      selectedNodeIds,
+    ];
+    const cached = labelGrowthCache.get(nodes);
+    if (cached && cached.key.length === key.length && cached.key.every((v, k) => v === key[k])) {
+      return cached.growth;
+    }
+    const floor = labelFloorUnits;
+    const linkFont = wm.settings.fontSizing.link;
+    // A label that grows or moves keeps a screen pixel from everything else.
+    const gap = 1 / labelScale;
+    type Spot = { pos: Position; textY: number } | null;
+    type Kind = { node: number } | { value: string } | { port: string };
+    const items: Array<GrowItem<Spot>> = [];
+    const kinds: Kind[] = [];
+    const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+    // Nodes: each with a drawn label grows round its centre, as MapNode
+    // draws it. Every other node is in the way, at its size.
+    const nodeItem = new Map<number, number>();
+    const nodeLabelsShown = isLayerVisible(wm, 'nodeLabels');
+    tempNodes.forEach((n) => {
+      const boxes = boxesOf(n);
+      if (boxes.length === 0) {
+        return;
+      }
+      const own = n.fontSize ?? wm.settings.fontSizing.node;
+      const grows = finite(own) && nodeLabelsShown && !n.isConnection && Boolean(n.label) && n.showLabel !== false;
+      nodeItem.set(n.index, items.length);
+      kinds.push({ node: n.index });
+      // The node's box is sized from its own links only: the map with just
+      // those draws it the same, without going through every link each time.
+      const nodeWm = {
+        ...wm,
+        links: wm.links.filter((l) => isDrawableLink(l) && (l.nodes[0].id === n.id || l.nodes[1].id === n.id)),
+      };
+      items.push({
+        own,
+        max: grows ? flooredFont(own, floor) : own,
+        kind: 'node',
+        start: { shapes: boxes.map(boxShape), spot: null },
+        place: (size) => ({
+          shapes: nodeDrawnBoxes(atDrawnPosition(grownNode(tempNodes[n.index] ?? n, size)), nodeWm).map(boxShape),
+          spot: null,
+        }),
+        carries: [],
+      });
+    });
+
+    // Value labels: each takes the spot nearest its own, along its half of
+    // its link, clear of everything around it (it moves off its node as #476
+    // moves it, and round anything else in its way). Its node, and the port
+    // label at its end, carry it when they grow. A label the collision pass
+    // placed (#179) keeps that spot.
+    const valueItem = new Map<string, number>();
+    if (!hideValueLabels && finite(linkFont)) {
+      resolvedLinks.forEach((d, i) =>
+        (['A', 'Z'] as const)
+          .filter((side) => showsValueLabel(d, side))
+          .forEach((side) => {
+            const text = `${d.sides[side].currentText}`;
+            const shapeAt = (at: Position, size: number): Shape => ({
+              cx: at.x,
+              cy: at.y,
+              hw: (measureText(text, size).width + size * 1.5) / 2 + 1,
+              hh: size + 1,
+              ux: 1,
+              uy: 0,
+            });
+            const own = valueLabelPoint(d, side);
+            const nodeK = nodeItem.get(side === 'A' ? d.source.index : d.target.index);
+            const solved = collisionOffsets?.has(`${d.id}:${side}`) ?? false;
+            const path = d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : [d.lineStartA, d.lineStartZ];
+            const length = pathTotalLength(path);
+            const home = pathFractionOf(path, own) * length;
+            const [lo, hi] = side === 'A' ? [0, length / 2] : [length / 2, length];
+            const place = (size: number, around: (b: Box) => Shape[]) => {
+              const ownShape = shapeAt(own, size);
+              if (solved || !(length > 0)) {
+                return { shapes: [ownShape], spot: { pos: own, textY: 0 } };
+              }
+              const reach = {
+                x1: Math.min(...path.map((p) => p.x)) - ownShape.hw,
+                y1: Math.min(...path.map((p) => p.y)) - ownShape.hh,
+                x2: Math.max(...path.map((p) => p.x)) + ownShape.hw,
+                y2: Math.max(...path.map((p) => p.y)) + ownShape.hh,
+              };
+              const t = nearestClearAlong(
+                path,
+                home,
+                lo,
+                hi,
+                ownShape.hw,
+                ownShape.hh,
+                around(reach).map(shapeBounds),
+                gap
+              );
+              const at = t === null ? own : t === home ? own : pointAtPathLength(path, t);
+              return { shapes: [shapeAt(at, size)], spot: { pos: at, textY: 0 } };
+            };
+            const k = items.length;
+            valueItem.set(`${i}:${side}`, k);
+            kinds.push({ value: `${i}:${side}` });
+            items.push({
+              own: linkFont,
+              max: flooredFont(linkFont, floor),
+              kind: 'value',
+              start: { shapes: [shapeAt(own, linkFont)], spot: { pos: own, textY: 0 } },
+              place,
+            });
+            if (nodeK !== undefined) {
+              items[nodeK].carries!.push(k);
+            }
+          })
+      );
+    }
+
+    // Port labels: each keeps its end at its node and its edge along the
+    // link where they are, so it grows along the link away from the node and
+    // away from the line. It moves on along the link out of anything's way,
+    // by no more than its own length, so it stays by its node. Its node
+    // carries it when it grows.
+    if (showPortLabels && finite(linkFont)) {
+      portLabelLayout().forEach((spots, i) => {
+        (['A', 'Z'] as const).forEach((side) => {
+          const spot = spots?.[side];
+          if (!spot) {
+            return;
+          }
+          const d = resolvedLinks[i];
+          const nodeK = nodeItem.get(side === 'A' ? d.source.index : d.target.index);
+          const shapeAt = (at: PortLabelSpot, size: number): Shape => {
+            const { half, center, cos, sin } = portLabelShape(at, size);
+            return { cx: center.x, cy: center.y, hw: half.hw, hh: half.hh, ux: cos, uy: sin };
+          };
+          const ownWidth = measureText(spot.text, linkFont).width;
+          // Above the line (as drawn), its bottom edge stays; below, its top.
+          const above = spot.textY - 0.3 * linkFont < 0;
+          const place = (size: number, around: (b: Box) => Shape[]) => {
+            const shift = (measureText(spot.text, size).width - ownWidth) / 2;
+            const grow = size - linkFont;
+            let at: PortLabelSpot = {
+              ...spot,
+              pos: { x: spot.pos.x + spot.along.x * shift, y: spot.pos.y + spot.along.y * shift },
+              textY: above ? spot.textY - 0.2 * grow : spot.textY + 0.8 * grow,
+            };
+            const s = shapeAt(at, size);
+            const room = Math.max(0, Math.min(spot.room - shift, 2 * s.hw));
+            const from = shapeBounds(s);
+            const reach = {
+              x1: Math.min(from.x1, from.x1 + spot.along.x * room),
+              y1: Math.min(from.y1, from.y1 + spot.along.y * room),
+              x2: Math.max(from.x2, from.x2 + spot.along.x * room),
+              y2: Math.max(from.y2, from.y2 + spot.along.y * room),
+            };
+            const t = clearOfBoxes(
+              { x: s.cx, y: s.cy },
+              spot.along,
+              0,
+              { hw: s.hw + gap, hh: s.hh + gap, u: { x: s.ux, y: s.uy } },
+              around(reach).map(shapeBounds),
+              room
+            );
+            if (t > 0) {
+              at = { ...at, pos: { x: at.pos.x + spot.along.x * t, y: at.pos.y + spot.along.y * t } };
+            }
+            return { shapes: [shapeAt(at, size)], spot: { pos: at.pos, textY: at.textY } };
+          };
+          const k = items.length;
+          kinds.push({ port: `${i}:${side}` });
+          const valueK = valueItem.get(`${i}:${side}`);
+          items.push({
+            own: linkFont,
+            max: flooredFont(linkFont, floor),
+            kind: 'port',
+            start: { shapes: [shapeAt(spot, linkFont)], spot: { pos: spot.pos, textY: spot.textY } },
+            place,
+            carries: valueK === undefined ? [] : [valueK],
+          });
+          if (nodeK !== undefined) {
+            items[nodeK].carries!.push(k);
+          }
+        });
+      });
+    }
+
+    // A node moves its port labels before its value labels: a port label it
+    // moves can move one of them.
+    items.forEach((it) =>
+      it.carries?.sort((a, b) => Number('value' in kinds[a]) - Number('value' in kinds[b]) || a - b)
+    );
+
+    // The ✕ badges stay where they are, and nothing grows over them.
+    const fixed: Shape[] = Array.from(downBadgeSpots().values()).flatMap(({ badgeR, spots }) =>
+      spots.map(({ at }) => ({ cx: at.x, cy: at.y, hw: badgeR + 1, hh: badgeR + 1, ux: 1, uy: 0 }))
+    );
+    // The part of the map the panel shows, in map units, at its saved pan.
+    const savedShift = mapShiftOf(
+      { width: mapUnitsWide, height: mapUnitsHigh },
+      mapZoom,
+      finite(wm.settings.panel.offset?.x) && finite(wm.settings.panel.offset?.y)
+        ? wm.settings.panel.offset
+        : { x: 0, y: 0 }
+    );
+    const marginX = (width2 - mapUnitsWide * mapZoom * labelScale) / 2;
+    const marginY = (mapHeight - mapUnitsHigh * mapZoom * labelScale) / 2;
+    const region = {
+      x1: -marginX / labelScale - savedShift.x,
+      y1: -marginY / labelScale - savedShift.y,
+      x2: (width2 - marginX) / labelScale - savedShift.x,
+      y2: (mapHeight - marginY) / labelScale - savedShift.y,
+    };
+
+    const { sizes, spots } = growLabels(items, fixed, region, gap);
+    const growth: LabelGrowth = { nodes: new Map(), values: new Map(), ports: new Map() };
+    kinds.forEach((kind, k) => {
+      const spot = spots[k];
+      if (sizes[k] === items[k].own && spot === items[k].start.spot) {
+        return;
+      }
+      if ('node' in kind) {
+        growth.nodes.set(kind.node, sizes[k]);
+      } else if (spot && 'value' in kind) {
+        growth.values.set(kind.value, { fs: sizes[k], at: spot.pos });
+      } else if (spot && 'port' in kind) {
+        growth.ports.set(kind.port, { fs: sizes[k], pos: spot.pos, textY: spot.textY });
+      }
+    });
+    labelGrowthCache.set(nodes, { key, growth });
+    return growth;
+  };
+  // A node as drawn: in its grown font (#545), or as it is.
+  const drawnNodeOf = (n: DrawnNode): DrawnNode => {
+    const size = labelGrowth()?.nodes.get(n.index);
+    return size === undefined ? n : grownNode(n, size);
+  };
+  // The boxes a node covers as drawn: grown (#545), or as laid out.
+  const drawnBoxesOf = (n: DrawnNode): Box[] => {
+    const size = labelGrowth()?.nodes.get(n.index);
+    return size === undefined
+      ? boxesOf(n)
+      : nodeDrawnBoxes(atDrawnPosition(grownNode(tempNodes[n.index] ?? n, size)), wm);
+  };
+  // A value label's font and centre as drawn.
+  const drawnValueLabel = (d: DrawnLink, i: number, side: 'A' | 'Z') =>
+    labelGrowth()?.values.get(`${i}:${side}`) ?? { fs: wm.settings.fontSizing.link, at: valueLabelPoint(d, side) };
+  // Link type markers (#268): a small disc with the type's letter on each
+  // link that has a type, styled like the value labels. One per link, on a
+  // VIA chain's first segment, where it covers no value label, node, port
+  // label, ✕ badge, arrowhead or other marker: the nearest clear spot along
+  // the line from 40 % of the way (between the A label and where the arrows
+  // meet; half way on a one-way link). A link with no clear spot goes
+  // without, and a down link shows its ✕ badges instead: the line style, the
+  // tooltip, the legend row and the accessible name still give its type.
+  // Placed once per render, on first use, in link order, after Minimum Label
+  // Size (#545) has grown the labels: a marker keeps clear of the labels as
+  // drawn, grown ones included, so the growth never has to make room for it.
+  // The labels carry the data, the marker only repeats what the line style,
+  // tooltip, legend and accessible name already say, so the labels get the
+  // room first, and a marker with none left goes without.
+  const typeMarkerRadius = () => Math.max(5, wm.settings.fontSizing.link * 0.8);
+  const markerCache: { spots: Map<string, Position> | null } = { spots: null };
+  const typeMarkerSpots = (): Map<string, Position> => {
+    if (markerCache.spots) {
+      return markerCache.spots;
+    }
+    const spots = new Map<string, Position>();
+    markerCache.spots = spots;
+    const marked = isLayerVisible(wm, 'typeMarkers')
+      ? resolvedLinks.filter(
+          (d) =>
+            d.presentation?.marker &&
+            !d.isDown &&
+            d.nodes[0].id !== d.nodes[1].id &&
+            !tempNodes[d.source.index]?.isConnection
+        )
+      : [];
+    if (marked.length === 0) {
+      return spots;
+    }
+    const r = typeMarkerRadius();
+    const half: LabelHalf = { hw: r + 1, hh: r + 1 };
+    const square = (at: Position, h: number): Box => ({ x1: at.x - h, y1: at.y - h, x2: at.x + h, y2: at.y + h });
+    const fixed = drawnLabelObstacles();
+    const placed: Box[] = [];
+    for (const d of marked) {
+      const path = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
+      const length = pathTotalLength(path);
+      if (!(length > 4 * r)) {
+        continue;
+      }
+      // The arrowheads: where they meet, or a one-way link's at its Z end.
+      // A segment that ends at a VIA point draws none.
+      const endsAtNode = !tempNodes[d.target.index]?.isConnection;
+      const arrowReach = d.arrows.offset + d.arrows.height + r;
+      const meet = (Math.min(95, Math.max(5, d.arrowMeetPercent ?? 50)) / 100) * length;
+      const onArrow = (dist: number) =>
+        endsAtNode && (d.singleDirection ? dist > length - arrowReach : Math.abs(dist - meet) < arrowReach);
+      const xs = path.map((p) => p.x);
+      const ys = path.map((p) => p.y);
+      const [minX, maxX] = [Math.min(...xs) - half.hw, Math.max(...xs) + half.hw];
+      const [minY, maxY] = [Math.min(...ys) - half.hh, Math.max(...ys) + half.hh];
+      const blocking = [...fixed, ...placed].filter((b) => b.x1 < maxX && b.x2 > minX && b.y1 < maxY && b.y2 > minY);
+      const home = (d.singleDirection && endsAtNode ? 0.5 : 0.4) * length;
+      const step = Math.max(1, r / 2);
+      let found: Position | undefined;
+      for (let k = 0; !found && (home - k * step >= r || home + k * step <= length - r); k++) {
+        for (const dist of k === 0 ? [home] : [home + k * step, home - k * step]) {
+          if (dist < r || dist > length - r || onArrow(dist)) {
+            continue;
+          }
+          const at = pointAtPathLength(path, dist);
+          if (!labelHitsBoxes(at, half, blocking)) {
+            found = at;
+            break;
+          }
+        }
+      }
+      if (found) {
+        spots.set(d.id, found);
+        placed.push(square(found, half.hw));
+      }
+    }
+    return spots;
+  };
+
+  // Nodes, value labels, port labels and ✕ badges, the editor's hidden ones
+  // included, all as drawn: grown by Minimum Label Size (#545) when it grows
+  // them. What type markers (#268) and zone labels keep clear of.
+  const drawnLabelObstacles = (): Box[] => [
+    ...tempNodes.flatMap((n) => drawnBoxesOf(n)),
+    ...(labelGrowth()
+      ? resolvedLinks.flatMap((d, i) =>
+          (['A', 'Z'] as const)
+            .filter((side) => showsValueLabel(d, side))
+            .map((side) => {
+              const { fs, at } = drawnValueLabel(d, i, side);
+              const hw = (measureText(`${d.sides[side].currentText}`, fs).width + fs * 1.5) / 2 + 1;
+              return { x1: at.x - hw, y1: at.y - fs - 1, x2: at.x + hw, y2: at.y + fs + 1 };
+            })
+        )
+      : valueLabelPills()),
     ...(showPortLabels
-      ? portLabelLayout().flatMap((p) => [p?.A, p?.Z].flatMap((spot) => (spot ? portLabelBoxes(spot) : [])))
+      ? portLabelLayout().flatMap((p, i) =>
+          (['A', 'Z'] as const).flatMap((side) => {
+            const spot = p?.[side];
+            const grown = labelGrowth()?.ports.get(`${i}:${side}`);
+            return spot
+              ? portLabelBoxes(grown ? { ...spot, pos: grown.pos, textY: grown.textY } : spot, grown?.fs)
+              : [];
+          })
+        )
       : []),
     ...Array.from(downBadgeSpots().values()).flatMap(({ badgeR, spots }) =>
       spots.map(({ at }) => ({
@@ -2872,6 +3643,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         y2: at.y + badgeR + 1,
       }))
     ),
+  ];
+
+  // What the zone labels keep clear of on the map: the labels, nodes and
+  // badges as drawn, and the link type markers (#268). Worked out only for a
+  // map with zones.
+  const zoneLabelObstacles = (): Box[] => [
+    ...drawnLabelObstacles(),
+    ...Array.from(typeMarkerSpots().values()).map((at) => {
+      const h = typeMarkerRadius() + 1;
+      return { x1: at.x - h, y1: at.y - h, x2: at.x + h, y2: at.y + h };
+    }),
   ];
 
   // Zones (#530) wrap their nodes as drawn, so a fit zone follows a node
@@ -2886,7 +3668,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           wm,
           nodes: tempNodes,
           links,
-          boxesOf,
+          boxesOf: drawnBoxesOf,
           series: data.series,
           timeAxis: timeAxisMemo(data),
           scrubTimeMs: useTimeline ? effectiveScrub : null,
@@ -3089,11 +3871,38 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // half is hovered (#571), so a value never moves between columns.
   const TOOLTIP_SIDES = ['A', 'Z'] as const;
 
+  // One value of a tooltip row, its number and unit, never broken across two
+  // lines (#722): a narrow tooltip read "200.0" on one line and "Mb/s" on the
+  // next. A row still wraps between its name and its values, and between the
+  // A and the Z side.
+  const tooltipValue = (text: string) => <span style={{ whiteSpace: 'nowrap' }}>{text}</span>;
+  // The sides of a row, "at CORE-A: 200.0 Mb/s, at CORE-B: 100.0 Mb/s".
+  const tooltipSideParts = (parts: Array<{ name: string; value: string }>) =>
+    parts.map((part, k) => (
+      <React.Fragment key={k}>
+        {k > 0 ? ', ' : ''}
+        {part.name}: {tooltipValue(part.value)}
+      </React.Fragment>
+    ));
+
   // The tooltip rows of an unknown link (#568), one for each reading that is
   // unknown, each named after what it is about: the status, then the A side
   // and the Z side, named as the other rows name them. Empty when nothing on
   // the link is unknown. A DOWN link has none. The rows are keyed by their
   // place: two sides can read the same ("at SW" at both ends).
+  // The status row of a link with Status Mappings (#557): its state and the
+  // reading it was mapped from, "Status: Degraded (0.75)". Null on a link
+  // without mappings, which keeps the tooltip it always had, and on one with
+  // no reading (its Unknown row says so).
+  const linkStatusRow = (d: DrawnLink): string | null => {
+    if (d.statusReading === undefined || d.statusUnknown) {
+      return null;
+    }
+    const state = d.isDown ? 'down' : d.statusDegraded ? 'degraded' : 'up';
+    // The reading as it was compared, to three decimals at most: "0.75".
+    return `Status: ${linkStatusLabel(state)} (${Number(d.statusReading.toFixed(3))})`;
+  };
+
   const linkNoDataRows = (hovered: HoveredLink): string[] => {
     const d = hovered.link;
     if (d.isDown) {
@@ -3125,12 +3934,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // name (a VIA chain can show two links' sides), so "Traffic - at CORE-A: …,
   // at CORE-B: …" when both share one, a row each when they differ, and
   // "Second reading" for a side without one. Empty when neither side has one.
-  const tooltipSecondReadings = (hovered: HoveredLink): Array<{ name: string; parts: string[] }> => {
-    const rows: Array<{ name: string; parts: string[] }> = [];
+  const tooltipSecondReadings = (
+    hovered: HoveredLink
+  ): Array<{ name: string; parts: Array<{ name: string; value: string }> }> => {
+    const rows: Array<{ name: string; parts: Array<{ name: string; value: string }> }> = [];
     const link = hovered.link;
     TOOLTIP_SIDES.filter((side) => link.sides[side].secondaryQuery).forEach((side) => {
       const name = link.sides[side].secondaryName ?? 'Second reading';
-      const part = `${tooltipSideName(hovered, side)}: ${link.sides[side].secondaryText ?? 'n/a'}`;
+      const part = { name: tooltipSideName(hovered, side), value: link.sides[side].secondaryText ?? 'n/a' };
       const row = rows.find((r) => r.name === name);
       if (row) {
         row.parts.push(part);
@@ -3389,6 +4200,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       canBeUnknown &&
       (resolvedLinks.some((d) => d.nodes[0].id !== d.nodes[1].id && (halfUnknown(d, 'A') || halfUnknown(d, 'Z'))) ||
         nodes.some((n) => !n.isConnection && n.label !== undefined && nodeIsUnknown(n)));
+    // The link types the map uses (#268), listed under the status rows when
+    // the status legend is set to list them.
+    const typeLegendRows =
+      wm.settings.statusLegend?.enabled && wm.settings.statusLegend.linkTypes === true
+        ? linkTypeLegendRows(resolvedLinks.filter((d) => d.nodes[0].id !== d.nodes[1].id).map((d) => d.presentation))
+        : [];
+    // A degraded link on the map (#557): the status legend gains a Degraded
+    // row, in the first one's outline color, only then.
+    const degradedLegendColor = wm.settings.statusLegend?.enabled
+      ? (() => {
+          const first = resolvedLinks.find(
+            (d) => d.statusDegraded && !d.isDown && !d.statusUnknown && d.nodes[0].id !== d.nodes[1].id
+          );
+          return first ? first.statusDegradedColor || DEGRADED_COLOR : null;
+        })()
+      : null;
     // The corner timestamp. With the timeline bar shown it is drawn inside the
     // bar and lifted just above it, so the bar never covers it whatever the
     // bar's height; without the bar it sits in the corner as before. Inside
@@ -3522,8 +4349,28 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 justifyContent: 'center',
               }}
             >
-              {hoveredLink.link.source.label} {hoveredLink.side === 'A' ? '→' : '←'} {hoveredLink.link.target.label}
+              {linkDisplayName(hoveredLink.link) ?? (
+                <>
+                  {hoveredLink.link.source.label} {hoveredLink.side === 'A' ? '→' : '←'} {hoveredLink.link.target.label}
+                </>
+              )}
             </div>
+            {hoveredLink.link.presentation?.name && (
+              // The link's type (#268).
+              <div data-testid="weathermap-tooltip-link-type" style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                Type: {hoveredLink.link.presentation.name}
+              </div>
+            )}
+            {linkStatusRow(hoveredLink.link) !== null && (
+              <div data-testid="weathermap-tooltip-link-status" style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                {linkStatusRow(hoveredLink.link)}
+              </div>
+            )}
+            {isLinkRole(hoveredLink.link.role) && (
+              <div data-testid="weathermap-tooltip-link-role" style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                Role: {linkRoleText(hoveredLink.link.role, hoveredLink.link.backupActive)}
+              </div>
+            )}
             {linkNoDataRows(hoveredLink).map((row, i) => (
               <div key={i} data-testid="weathermap-tooltip-no-data" style={{ fontSize: wm.settings.tooltip.fontSize }}>
                 {row}
@@ -3531,35 +4378,42 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             ))}
             <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
               Usage -{' '}
-              {TOOLTIP_SIDES.map(
-                (side) => `${tooltipSideName(hoveredLink, side)}: ${hoveredLink.link.sides[side].currentValueText}`
-              ).join(', ')}
+              {tooltipSideParts(
+                TOOLTIP_SIDES.map((side) => ({
+                  name: tooltipSideName(hoveredLink, side),
+                  value: hoveredLink.link.sides[side].currentValueText,
+                }))
+              )}
             </div>
             {tooltipSecondReadings(hoveredLink).map((row) => (
               <div key={row.name} style={{ fontSize: wm.settings.tooltip.fontSize }}>
-                {row.name} - {row.parts.join(', ')}
+                {row.name} - {tooltipSideParts(row.parts)}
               </div>
             ))}
             {tooltipCapacitySides(hoveredLink.link).length > 0 && (
               <>
+                {/* A capacity that isn't bandwidth goes by its own name, and
+                    the share of it is "Used" (#557). */}
                 <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
-                  Bandwidth -{' '}
-                  {tooltipCapacitySides(hoveredLink.link)
-                    .map(
-                      (side) =>
-                        `${tooltipSideName(hoveredLink, side)}: ${hoveredLink.link.sides[side].currentBandwidthText}`
-                    )
-                    .join(', ')}
+                  {capacityName(hoveredLink.link) ?? 'Bandwidth'} -{' '}
+                  {tooltipSideParts(
+                    tooltipCapacitySides(hoveredLink.link).map((side) => ({
+                      name: tooltipSideName(hoveredLink, side),
+                      value: hoveredLink.link.sides[side].currentBandwidthText,
+                    }))
+                  )}
                 </div>
                 <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
-                  Throughput (%) -{' '}
-                  {tooltipCapacitySides(hoveredLink.link)
-                    .map(
-                      (side) =>
-                        // A side with no reading: "n/a".
-                        `${tooltipSideName(hoveredLink, side)}: ${hoveredLink.link.sides[side].hasValue ? hoveredLink.link.sides[side].currentPercentageText : 'n/a'}`
-                    )
-                    .join(', ')}
+                  {capacityName(hoveredLink.link) ? 'Used' : 'Throughput'} (%) -{' '}
+                  {tooltipSideParts(
+                    tooltipCapacitySides(hoveredLink.link).map((side) => ({
+                      name: tooltipSideName(hoveredLink, side),
+                      // A side with no reading: "n/a".
+                      value: hoveredLink.link.sides[side].hasValue
+                        ? hoveredLink.link.sides[side].currentPercentageText
+                        : 'n/a',
+                    }))
+                  )}
                 </div>
               </>
             )}
@@ -3573,7 +4427,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   const fmt = getlinkValueFormatter(
                     metric.units || linkUnits(hoveredLink.link, scales, wm.settings.link.defaultUnits)
                   );
-                  const linkDecimals = wm.settings.link.linkDecimals;
+                  // The metric's own Decimals, else the panel's (#557).
+                  const linkDecimals = decimalsOrPanel(metric.decimals, wm.settings.link.linkDecimals);
                   const aSideValue = metric.queryA
                     ? valueWithMode(metric.queryA, metric.valueMappingMode, true)
                     : undefined;
@@ -3584,19 +4439,33 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     if (v === undefined) {
                       return 'n/a';
                     }
-                    return formatValueText(fmt(v, linkDecimals));
+                    // A mapped reading shows its text (#557).
+                    return mappedMetricText(v, metric.valueMappings) ?? formatValueText(fmt(v, linkDecimals));
                   };
-                  const parts: string[] = [];
-                  if (metric.queryA !== undefined && metric.queryA !== '') {
-                    parts.push(`${tooltipSideName(hoveredLink, 'A')}: ${fmtVal(aSideValue)}`);
+                  const hasA = metric.queryA !== undefined && metric.queryA !== '';
+                  const hasZ = metric.queryZ !== undefined && metric.queryZ !== '';
+                  // A reading of the whole link (#557), latency or a BGP
+                  // session's state: one row with no side, read from its
+                  // query (the A side's, else the Z side's).
+                  if (isWholeLinkMetric(metric)) {
+                    return (
+                      <div key={idx} style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                        {metric.label}
+                        {hasA || hasZ ? <>: {tooltipValue(fmtVal(hasA ? aSideValue : zSideValue))}</> : ''}
+                      </div>
+                    );
                   }
-                  if (metric.queryZ !== undefined && metric.queryZ !== '') {
-                    parts.push(`${tooltipSideName(hoveredLink, 'Z')}: ${fmtVal(zSideValue)}`);
+                  const parts: Array<{ name: string; value: string }> = [];
+                  if (hasA) {
+                    parts.push({ name: tooltipSideName(hoveredLink, 'A'), value: fmtVal(aSideValue) });
+                  }
+                  if (hasZ) {
+                    parts.push({ name: tooltipSideName(hoveredLink, 'Z'), value: fmtVal(zSideValue) });
                   }
                   return (
                     <div key={idx} style={{ fontSize: wm.settings.tooltip.fontSize }}>
                       {metric.label}
-                      {parts.length > 0 ? ` - ${parts.join(', ')}` : ''}
+                      {parts.length > 0 ? <> - {tooltipSideParts(parts)}</> : ''}
                     </div>
                   );
                 })}
@@ -3668,7 +4537,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               const raw = metric.query ? valueWithMode(metric.query, metric.valueMappingMode, true) : undefined;
               let valueText = 'n/a';
               if (raw !== undefined) {
-                valueText = formatValueText(fmt(raw, wm.settings.link.linkDecimals));
+                // A mapped reading shows its text (#557).
+                valueText =
+                  mappedMetricText(raw, metric.valueMappings) ??
+                  formatValueText(fmt(raw, decimalsOrPanel(metric.decimals, wm.settings.link.linkDecimals)));
               }
               return (
                 <div key={idx} style={{ fontSize: wm.settings.tooltip.fontSize }}>
@@ -3690,7 +4562,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             settings={legendSettings(wm.settings)}
             stacked={profileLegends.length > 0}
             panel={{ width: width2, height: height2 }}
-            nodes={nodes.flatMap((n) => boxesOf(n)).map(onPanel)}
+            nodes={nodes.flatMap((n) => drawnBoxesOf(n)).map(onPanel)}
             avoid={compactAround ? (box?: LegendBox) => overlaysAround(compactAround, box) : []}
             map={onPanel({
               x1: 0,
@@ -3852,7 +4724,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ) : (
           ''
         )}
-        {wm.settings.statusLegend?.enabled && (wm.settings.statusLegend.items.length > 0 || mapHasUnknown) ? (
+        {wm.settings.statusLegend?.enabled &&
+        (wm.settings.statusLegend.items.length > 0 ||
+          mapHasUnknown ||
+          degradedLegendColor !== null ||
+          typeLegendRows.length > 0) ? (
           <div
             className={css`
               position: absolute;
@@ -3900,6 +4776,99 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   style={{ border: `2px dashed ${unknownColor(theme, theme.colors.background.secondary)}` }}
                 ></span>
                 Unknown
+              </div>
+            )}
+            {degradedLegendColor !== null && (
+              // A degraded link's ! badge (#557), as the map draws it.
+              <div className={legendRowClass} data-testid="status-legend-degraded">
+                <span
+                  className={css`
+                    width: ${theme.spacing(1.5)};
+                    height: ${theme.spacing(1.5)};
+                    border-radius: ${theme.shape.radius.circle};
+                    color: ${theme.colors.text.primary};
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    box-sizing: border-box;
+                    font-size: ${theme.typography.pxToRem(9)};
+                    font-weight: ${theme.typography.fontWeightBold};
+                  `}
+                  style={{
+                    border: `1.5px solid ${readableOn(degradedLegendColor, theme.colors.background.secondary)}`,
+                  }}
+                >
+                  {DEGRADED_GLYPH}
+                </span>
+                Degraded
+              </div>
+            )}
+            {typeLegendRows.length > 0 && (
+              // Link types (#268): each type's line, its marker and its name.
+              <div
+                data-testid="status-legend-link-types"
+                className={css`
+                  display: flex;
+                  flex-direction: column;
+                  ${
+                    wm.settings.statusLegend.items.length > 0 || mapHasUnknown || degradedLegendColor !== null
+                      ? `margin-top: ${theme.spacing(0.5)};
+                       padding-top: ${theme.spacing(0.5)};
+                       border-top: 1px solid ${theme.colors.border.weak};`
+                      : ''
+                  }
+                `}
+              >
+                <div
+                  className={css`
+                    color: ${theme.colors.text.secondary};
+                    line-height: ${theme.typography.bodySmall.lineHeight};
+                  `}
+                >
+                  Link types
+                </div>
+                {typeLegendRows.map((row) => (
+                  <div key={row.key} className={legendRowClass} data-testid="status-legend-link-type">
+                    <svg width={44} height={14} viewBox="0 0 44 14" aria-hidden="true" focusable="false">
+                      <line
+                        x1={1}
+                        y1={7}
+                        x2={row.singleDirection ? 22 : 27}
+                        y2={7}
+                        stroke={theme.colors.text.secondary}
+                        strokeWidth={2}
+                        {...lineStyleDash(row.lineStyle, 2)}
+                      />
+                      {row.singleDirection && <polygon points="21,3 28,7 21,11" fill={theme.colors.text.secondary} />}
+                      <circle
+                        cx={37}
+                        cy={7}
+                        r={6}
+                        fill={getSolidFromAlphaColor(
+                          wm.settings.link.label.background,
+                          wm.settings.panel.backgroundColor
+                        )}
+                        stroke={getSolidFromAlphaColor(
+                          wm.settings.link.label.border,
+                          wm.settings.panel.backgroundColor
+                        )}
+                        strokeWidth={1}
+                      />
+                      <text
+                        x={37}
+                        y={7}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize={row.marker.length > 1 ? 6 : 7.5}
+                        fontWeight="bold"
+                        fill={wm.settings.link.label.font}
+                      >
+                        {row.marker}
+                      </text>
+                    </svg>
+                    {row.name}
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -4161,7 +5130,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     key={i}
                     className="line"
                     data-testid="link"
-                    opacity={linkOpacity(d.id)}
+                    opacity={linkOpacity(d)}
                     strokeOpacity={1}
                     width={Math.abs(d.target.x - d.source.x)}
                     height={Math.abs(d.target.y - d.source.y)}
@@ -4169,6 +5138,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     onDoubleClick={(e) => handleAddVia(d.id, e)}
                     onContextMenu={(e) => handleAddWaypointAt(d, e)}
                   >
+                    {d.backupActive ? activeBackupHalo(d) : null}
+                    {d.statusDegraded && !d.isDown && !d.statusUnknown ? degradedOutline(d) : null}
                     <polyline
                       strokeWidth={getLinkStroke(d.sides.A.currentValue, d.sides.A.bandwidth, d.stroke)}
                       stroke={
@@ -4180,7 +5151,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                               ? `url(#${svgId(`grad-a-${d.id}`)})`
                               : getSideColor(d.sides.A)
                       }
-                      strokeDasharray={d.isDown ? DOWN_DASH : halfUnknown(d, 'A') ? UNKNOWN_DASH : undefined}
+                      strokeDasharray={
+                        d.isDown ? DOWN_DASH : halfUnknown(d, 'A') ? UNKNOWN_DASH : lineStyleOf(d).strokeDasharray
+                      }
+                      strokeLinecap={d.isDown || halfUnknown(d, 'A') ? undefined : lineStyleOf(d).strokeLinecap}
                       fill="none"
                       strokeLinejoin="round"
                       points={pathToPoints(d.pathPointsA ?? [d.lineStartA, d.lineEndA])}
@@ -4268,7 +5242,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                                       ? `url(#${svgId(`grad-z-${d.id}`)})`
                                       : getSideColor(d.sides.Z)
                               }
-                              strokeDasharray={d.isDown ? DOWN_DASH : halfUnknown(d, 'Z') ? UNKNOWN_DASH : undefined}
+                              strokeDasharray={
+                                d.isDown
+                                  ? DOWN_DASH
+                                  : halfUnknown(d, 'Z')
+                                    ? UNKNOWN_DASH
+                                    : lineStyleOf(d).strokeDasharray
+                              }
+                              strokeLinecap={d.isDown || halfUnknown(d, 'Z') ? undefined : lineStyleOf(d).strokeLinecap}
                               fill="none"
                               strokeLinejoin="round"
                               points={pathToPoints(d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ])}
@@ -4410,7 +5391,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                             data-testid="link-anim-dot"
                             r={Math.max(1.5, d.stroke / 4)}
                             fill={color}
-                            opacity={0.9}
+                            // An idle backup's dots are as muted as its line (#557).
+                            opacity={d.backupActive === false ? 0.9 * IDLE_BACKUP_OPACITY : 0.9}
                           >
                             <animateMotion
                               path={pathToSvg(dir.path)}
@@ -4437,18 +5419,67 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 they never move one.
               */}
               {staticDownLinks.map((d) => downBadges(d, `${d.id}-static-down`, isEditMode))}
+              {degradedLinks.map((d) => degradedBadges(d, `${d.id}-degraded`, isEditMode))}
             </g>
+            {/* Link type markers (#268), over the lines and under the value
+                and port labels. Nothing is drawn on a map without them. */}
+            {typeMarkerSpots().size > 0 && (
+              <g pointerEvents="none">
+                {resolvedLinks.map((d) => {
+                  const at = typeMarkerSpots().get(d.id);
+                  const marker = d.presentation?.marker;
+                  if (!at || !marker) {
+                    return null;
+                  }
+                  const r = typeMarkerRadius();
+                  return (
+                    <g
+                      key={d.id}
+                      data-testid="link-type-marker"
+                      data-link-type={d.presentation?.type}
+                      opacity={linkOpacity(d)}
+                    >
+                      <circle
+                        cx={at.x}
+                        cy={at.y}
+                        r={r}
+                        fill={getSolidFromAlphaColor(
+                          wm.settings.link.label.background,
+                          wm.settings.panel.backgroundColor
+                        )}
+                        stroke={getSolidFromAlphaColor(
+                          wm.settings.link.label.border,
+                          wm.settings.panel.backgroundColor
+                        )}
+                        strokeWidth={1.5}
+                      />
+                      <text
+                        x={at.x}
+                        y={at.y}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize={`${r * (marker.length > 1 ? 0.95 : 1.2)}px`}
+                        fontWeight="bold"
+                        fill={wm.settings.link.label.font}
+                      >
+                        {marker}
+                      </text>
+                    </g>
+                  );
+                })}
+              </g>
+            )}
             <g>
               {resolvedLinks.map((d, i) => {
-                if (d.nodes[0].id === d.nodes[1].id || hideValueLabels) {
+                if (!showsValueLabel(d, 'A')) {
                   return;
                 }
-                const transform = valueLabelPoint(d, 'A');
+                const { fs: labelFs, at: transform } = drawnValueLabel(d, i, 'A');
                 return (
                   <g
                     data-testid="link-value-label"
                     fontStyle={'italic'}
-                    opacity={linkOpacity(d.id)}
+                    opacity={linkOpacity(d)}
                     transform={`translate(${transform.x},${transform.y})`}
                     onMouseMove={(e) => {
                       handleLinkHover(d, 'A', e);
@@ -4467,31 +5498,23 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     key={i}
                   >
                     <rect
-                      x={
-                        -measureText(`${d.sides.A.currentText}`, wm.settings.fontSizing.link).width / 2 -
-                        (wm.settings.fontSizing.link * 1.5) / 2
-                      }
-                      y={-wm.settings.fontSizing.link}
-                      width={
-                        measureText(`${d.sides.A.currentText}`, wm.settings.fontSizing.link).width +
-                        wm.settings.fontSizing.link * 1.5
-                      }
-                      height={wm.settings.fontSizing.link * 2}
+                      x={-measureText(`${d.sides.A.currentText}`, labelFs).width / 2 - (labelFs * 1.5) / 2}
+                      y={-labelFs}
+                      width={measureText(`${d.sides.A.currentText}`, labelFs).width + labelFs * 1.5}
+                      height={labelFs * 2}
                       fill={getSolidFromAlphaColor(
                         wm.settings.link.label.background,
                         wm.settings.panel.backgroundColor
                       )}
                       stroke={getSolidFromAlphaColor(wm.settings.link.label.border, wm.settings.panel.backgroundColor)}
                       strokeWidth={2}
-                      rx={(wm.settings.fontSizing.link + 8) / 2}
+                      rx={(labelFs + 8) / 2}
                     ></rect>
                     <text
                       x={0}
-                      y={
-                        measureText(`${d.sides.A.currentText}`, wm.settings.fontSizing.link).actualBoundingBoxAscent / 2
-                      }
+                      y={measureText(`${d.sides.A.currentText}`, labelFs).actualBoundingBoxAscent / 2}
                       textAnchor={'middle'}
-                      fontSize={`${wm.settings.fontSizing.link}px`}
+                      fontSize={`${labelFs}px`}
                       fill={wm.settings.link.label.font}
                     >
                       {valueLabelContent(d.sides.A, secondOpacity)}
@@ -4502,20 +5525,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             </g>
             <g>
               {resolvedLinks.map((d, i) => {
-                if (
-                  d.nodes[0].id === d.nodes[1].id ||
-                  tempNodes[d.target.index].isConnection ||
-                  d.singleDirection ||
-                  hideValueLabels
-                ) {
+                if (!showsValueLabel(d, 'Z')) {
                   return;
                 }
-                const transform = valueLabelPoint(d, 'Z');
+                const { fs: labelFs, at: transform } = drawnValueLabel(d, i, 'Z');
                 return (
                   <g
                     data-testid="link-value-label"
                     fontStyle={'italic'}
-                    opacity={linkOpacity(d.id)}
+                    opacity={linkOpacity(d)}
                     transform={`translate(${transform.x},${transform.y})`}
                     onMouseMove={(e) => {
                       handleLinkHover(d, 'Z', e);
@@ -4534,31 +5552,23 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     key={i}
                   >
                     <rect
-                      x={
-                        -measureText(`${d.sides.Z.currentText}`, wm.settings.fontSizing.link).width / 2 -
-                        (wm.settings.fontSizing.link * 1.5) / 2
-                      }
-                      y={-wm.settings.fontSizing.link}
-                      width={
-                        measureText(`${d.sides.Z.currentText}`, wm.settings.fontSizing.link).width +
-                        wm.settings.fontSizing.link * 1.5
-                      }
-                      height={wm.settings.fontSizing.link * 2}
+                      x={-measureText(`${d.sides.Z.currentText}`, labelFs).width / 2 - (labelFs * 1.5) / 2}
+                      y={-labelFs}
+                      width={measureText(`${d.sides.Z.currentText}`, labelFs).width + labelFs * 1.5}
+                      height={labelFs * 2}
                       fill={getSolidFromAlphaColor(
                         wm.settings.link.label.background,
                         wm.settings.panel.backgroundColor
                       )}
                       stroke={getSolidFromAlphaColor(wm.settings.link.label.border, wm.settings.panel.backgroundColor)}
                       strokeWidth={2}
-                      rx={(wm.settings.fontSizing.link + 8) / 2}
+                      rx={(labelFs + 8) / 2}
                     ></rect>
                     <text
                       x={0}
-                      y={
-                        measureText(`${d.sides.Z.currentText}`, wm.settings.fontSizing.link).actualBoundingBoxAscent / 2
-                      }
+                      y={measureText(`${d.sides.Z.currentText}`, labelFs).actualBoundingBoxAscent / 2}
                       textAnchor={'middle'}
-                      fontSize={`${wm.settings.fontSizing.link}px`}
+                      fontSize={`${labelFs}px`}
                       fill={wm.settings.link.label.font}
                     >
                       {valueLabelContent(d.sides.Z, secondOpacity)}
@@ -4574,8 +5584,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 }
                 // Hidden port labels skip the layout pass, and its text measuring, entirely.
                 const spots = showPortLabels ? portLabelLayout()[i] : null;
-                const a = spots?.A;
-                const z = spots?.Z;
+                // As drawn: grown toward Minimum Label Size (#545), or as laid out.
+                const grownA = spots?.A && labelGrowth()?.ports.get(`${i}:A`);
+                const grownZ = spots?.Z && labelGrowth()?.ports.get(`${i}:Z`);
+                const a =
+                  spots?.A && (grownA ? { ...spots.A, ...grownA } : { ...spots.A, fs: wm.settings.fontSizing.link });
+                const z =
+                  spots?.Z && (grownZ ? { ...spots.Z, ...grownZ } : { ...spots.Z, fs: wm.settings.fontSizing.link });
                 if (!a && !z) {
                   return;
                 }
@@ -4593,7 +5608,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           y={a.textY}
                           textAnchor="middle"
                           dominantBaseline="auto"
-                          fontSize={`${wm.settings.fontSizing.link}px`}
+                          fontSize={`${a.fs}px`}
                           fill={wm.settings.link.label.font}
                           className={styles.noSelect}
                         >
@@ -4608,7 +5623,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           y={z.textY}
                           textAnchor="middle"
                           dominantBaseline="auto"
-                          fontSize={`${wm.settings.fontSizing.link}px`}
+                          fontSize={`${z.fs}px`}
                           fill={wm.settings.link.label.font}
                           className={styles.noSelect}
                         >
@@ -4635,7 +5650,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   <MapNode
                     key={d.id}
                     {...{
-                      node: d,
+                      node: drawnNodeOf(d),
                       draggedNode: draggedNode,
                       selectedNodeIds: selectedNodeIds,
                       wm: wm,
@@ -4746,7 +5761,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 resolvedLinks.map((d) => {
                   const isDraggingThis = wpDrag && wpDrag.linkId === d.id;
                   const wps = isDraggingThis ? wpDrag!.wps : sanitizeWaypoints(d.waypoints);
-                  const linkLabel = `${d.source?.label || 'A'} – ${d.target?.label || 'Z'}`;
+                  const linkLabel = linkDisplayName(d) ?? `${d.source?.label || 'A'} – ${d.target?.label || 'Z'}`;
                   // Waypoints are STORED unshifted; the line is DRAWN shifted by
                   // linkOffset (#336). Handles must sit on the drawn line, so the
                   // circles render at wp + pathOffset while every value written
@@ -4932,7 +5947,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           {!isEditMode && (
             <MapA11yLayer
               transform={mapTransform}
-              nodes={nodes}
+              nodes={labelGrowth() ? nodes.map(drawnNodeOf) : nodes}
               links={links}
               wm={wm}
               series={data.series}

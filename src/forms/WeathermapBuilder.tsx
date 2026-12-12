@@ -8,6 +8,7 @@ import { ColorForm } from './ColorForm';
 import { PanelForm } from './PanelForm';
 import { DEFAULT_SCALE, NEW_MAP_VIEWBOX, STARTER_NODE_POSITIONS } from './newItemDefaults';
 import { ZonesForm } from './ZonesForm';
+import { NEW_MAP_MIN_LABEL_SIZE } from 'labelFloor';
 import { v4 as uuidv4 } from 'uuid';
 import { useTheme2 } from '@grafana/ui';
 import {
@@ -67,6 +68,9 @@ export const WeathermapBuilder = (props: Props) => {
         dynamicStroke: { enabled: false, minWidth: 1, maxWidth: 10 },
         flowAnimation: { enabled: false, speed: 2 },
         gradientColor: false,
+        // New maps put the port labels of parallel links on their outer
+        // sides (#557). Saved maps without the key keep theirs where they are.
+        portLabelsOutside: true,
       },
       // New maps show missing data as Unknown (#568). Saved maps without the
       // key keep Down: they are never given it by a migration.
@@ -74,6 +78,10 @@ export const WeathermapBuilder = (props: Props) => {
       fontSizing: {
         node: 10,
         link: 7,
+        // New maps keep their labels readable on a small panel (#545). Saved
+        // maps without the key have no minimum: they are never given it by a
+        // migration.
+        minOnScreen: NEW_MAP_MIN_LABEL_SIZE,
       },
       panel: {
         backgroundColor: theme.colors.background.primary,

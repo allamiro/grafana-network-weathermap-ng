@@ -2835,8 +2835,7 @@
                   "anchor": 0,
                   "dashboardLink": "",
                   "directionLabel": "to STREAMCO",
-                  "portLabel": "PNI-2",
-                  "portLabelDistance": -22
+                  "portLabel": "PNI-2"
                 },
                 "Z": {
                   "bandwidth": 100000000000,
@@ -4757,14 +4756,42 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "BGP state (6 = Established)",
+                  "label": "BGP state",
                   "queryA": "STATE nw-br1<->rs1",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 }
               ],
               "statusQuery": "BGP nw-br1<->rs1",
               "statusDownColor": "#8F3BB8",
               "statusBlink": false,
+              "capacityLabel": "Max-prefix limit",
               "animation": "disabled"
             },
             {
@@ -4913,14 +4940,42 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "BGP state (6 = Established)",
+                  "label": "BGP state",
                   "queryA": "STATE nw-br1<->rs2",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 }
               ],
               "statusQuery": "BGP nw-br1<->rs2",
               "statusDownColor": "#8F3BB8",
               "statusBlink": false,
+              "capacityLabel": "Max-prefix limit",
               "animation": "disabled"
             },
             {
@@ -5069,14 +5124,42 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "BGP state (6 = Established)",
+                  "label": "BGP state",
                   "queryA": "STATE nw-br2<->rs1",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 }
               ],
               "statusQuery": "BGP nw-br2<->rs1",
               "statusDownColor": "#8F3BB8",
               "statusBlink": false,
+              "capacityLabel": "Max-prefix limit",
               "animation": "disabled"
             },
             {
@@ -5225,14 +5308,42 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "BGP state (6 = Established)",
+                  "label": "BGP state",
                   "queryA": "STATE nw-br2<->rs2",
-                  "units": "none"
+                  "units": "none",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 }
               ],
               "statusQuery": "BGP nw-br2<->rs2",
               "statusDownColor": "#8F3BB8",
               "statusBlink": false,
+              "capacityLabel": "Max-prefix limit",
               "animation": "disabled"
             }
           ],
@@ -5287,6 +5398,7 @@
               },
               "gradientColor": false,
               "labelCollision": true,
+              "portLabelsOutside": true,
               "timeline": {
                 "enabled": true
               }

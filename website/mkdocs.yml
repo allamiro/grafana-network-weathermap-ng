@@ -35,6 +35,7 @@ nav:
       - Getting Started: guide/getting-started.md
       - Migrating from knightss27: guide/migrating.md
       - Nodes (Devices): guide/nodes.md
+      - Port Grids and Racks: guide/generators.md
       - Links: guide/links.md
       - Panel Options: guide/panel-options.md
       - Zones: guide/zones.md
@@ -46,5 +47,6 @@ nav:
   - Customization: customization.md
   - Icon Reference: icons.md
   - Reference: reference.md
+  - Performance: performance.md
   - FAQ: faq.md
   - Contributing: https://github.com/allamiro/grafana-network-weathermap-ng/blob/main/CONTRIBUTING.md

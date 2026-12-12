@@ -431,7 +431,6 @@ export const ComputerIcons = [
   'virtual-pc',
 ];
 
-
 // ISO 3166-1 alpha-2 country flags (circle style), from HatScripts/circle-flags (MIT).
 export const FlagIcons = [
   'ac',
@@ -1025,13 +1024,7 @@ export const LanguageIcons = [
 ];
 
 // Aerospace symbols (airplane, drone, satellite, ...) for wireless/air-gap/space links.
-export const AerospaceIcons = [
-  'airplane',
-  'drone',
-  'helicopter',
-  'satellite',
-  'satellite-dish',
-];
+export const AerospaceIcons = ['airplane', 'drone', 'helicopter', 'satellite', 'satellite-dish'];
 
 // Network and server hardware vendor icons. Plain names ('juniper') are the
 // brand logo (Simple Icons, CC0), filled with the brand color — or a light
@@ -1139,3 +1132,23 @@ export const OpticalIcons = [
   'transceiver',
   'transponder',
 ];
+
+// Every bundled icon set by its folder under src/icons, which the build copies
+// to icons/ in the plugin. The node editor's picker and the knightss27 path
+// migration (#722) both read this, so an icon is drawn from this plugin only
+// when it is really here.
+export const ICON_SETS: Readonly<Record<string, readonly string[]>> = {
+  cisco: CiscoIcons,
+  networking: NetworkingIcons,
+  optical: OpticalIcons,
+  databases: DatabaseIcons,
+  computers_monitors: ComputerIcons,
+  flags: FlagIcons,
+  flags_square: FlagSquareIcons,
+  rack: RackIcons,
+  platforms: PlatformIcons,
+  languages: LanguageIcons,
+  aerospace: AerospaceIcons,
+  vendors: VendorIcons,
+  cloud: CloudIcons,
+};

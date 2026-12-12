@@ -792,28 +792,58 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "State (6=Established)",
+                  "label": "State",
                   "queryA": "EDGE1>TRANSIT-A/ipv4 state",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 },
                 {
                   "label": "Uptime",
                   "queryA": "EDGE1>TRANSIT-A/ipv4 uptime",
                   "queryZ": "",
-                  "units": "s"
+                  "units": "s",
+                  "scope": "link"
                 },
                 {
                   "label": "Flaps",
                   "queryA": "EDGE1>TRANSIT-A/ipv4 flaps",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "scope": "link"
                 }
               ],
               "statusQuery": "EDGE1>TRANSIT-A/ipv4 up",
               "statusDownColor": "#8F3BB8",
               "statusBlink": true,
-              "linkOffset": -7
+              "linkOffset": -7,
+              "capacityLabel": "Max-prefix limit"
             },
             {
               "id": "bgp-edge1-transit-a-ipv6",
@@ -971,28 +1001,58 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "State (6=Established)",
+                  "label": "State",
                   "queryA": "EDGE1>TRANSIT-A/ipv6 state",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 },
                 {
                   "label": "Uptime",
                   "queryA": "EDGE1>TRANSIT-A/ipv6 uptime",
                   "queryZ": "",
-                  "units": "s"
+                  "units": "s",
+                  "scope": "link"
                 },
                 {
                   "label": "Flaps",
                   "queryA": "EDGE1>TRANSIT-A/ipv6 flaps",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "scope": "link"
                 }
               ],
               "statusQuery": "EDGE1>TRANSIT-A/ipv6 up",
               "statusDownColor": "#8F3BB8",
               "statusBlink": true,
-              "linkOffset": 7
+              "linkOffset": 7,
+              "capacityLabel": "Max-prefix limit"
             },
             {
               "id": "bgp-edge1-peer-x-ipv4",
@@ -1150,28 +1210,58 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "State (6=Established)",
+                  "label": "State",
                   "queryA": "EDGE1>PEER-X/ipv4 state",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 },
                 {
                   "label": "Uptime",
                   "queryA": "EDGE1>PEER-X/ipv4 uptime",
                   "queryZ": "",
-                  "units": "s"
+                  "units": "s",
+                  "scope": "link"
                 },
                 {
                   "label": "Flaps",
                   "queryA": "EDGE1>PEER-X/ipv4 flaps",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "scope": "link"
                 }
               ],
               "statusQuery": "EDGE1>PEER-X/ipv4 up",
               "statusDownColor": "#8F3BB8",
               "statusBlink": true,
-              "linkOffset": 0
+              "linkOffset": 0,
+              "capacityLabel": "Max-prefix limit"
             },
             {
               "id": "bgp-edge2-peer-y-ipv4",
@@ -1329,28 +1419,58 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "State (6=Established)",
+                  "label": "State",
                   "queryA": "EDGE2>PEER-Y/ipv4 state",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 },
                 {
                   "label": "Uptime",
                   "queryA": "EDGE2>PEER-Y/ipv4 uptime",
                   "queryZ": "",
-                  "units": "s"
+                  "units": "s",
+                  "scope": "link"
                 },
                 {
                   "label": "Flaps",
                   "queryA": "EDGE2>PEER-Y/ipv4 flaps",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "scope": "link"
                 }
               ],
               "statusQuery": "EDGE2>PEER-Y/ipv4 up",
               "statusDownColor": "#8F3BB8",
               "statusBlink": true,
-              "linkOffset": 0
+              "linkOffset": 0,
+              "capacityLabel": "Max-prefix limit"
             },
             {
               "id": "bgp-edge2-transit-b-ipv4",
@@ -1508,28 +1628,58 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "State (6=Established)",
+                  "label": "State",
                   "queryA": "EDGE2>TRANSIT-B/ipv4 state",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 },
                 {
                   "label": "Uptime",
                   "queryA": "EDGE2>TRANSIT-B/ipv4 uptime",
                   "queryZ": "",
-                  "units": "s"
+                  "units": "s",
+                  "scope": "link"
                 },
                 {
                   "label": "Flaps",
                   "queryA": "EDGE2>TRANSIT-B/ipv4 flaps",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "scope": "link"
                 }
               ],
               "statusQuery": "EDGE2>TRANSIT-B/ipv4 up",
               "statusDownColor": "#8F3BB8",
               "statusBlink": true,
-              "linkOffset": -7
+              "linkOffset": -7,
+              "capacityLabel": "Max-prefix limit"
             },
             {
               "id": "bgp-edge2-transit-b-ipv6",
@@ -1687,28 +1837,58 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "State (6=Established)",
+                  "label": "State",
                   "queryA": "EDGE2>TRANSIT-B/ipv6 state",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 },
                 {
                   "label": "Uptime",
                   "queryA": "EDGE2>TRANSIT-B/ipv6 uptime",
                   "queryZ": "",
-                  "units": "s"
+                  "units": "s",
+                  "scope": "link"
                 },
                 {
                   "label": "Flaps",
                   "queryA": "EDGE2>TRANSIT-B/ipv6 flaps",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "scope": "link"
                 }
               ],
               "statusQuery": "EDGE2>TRANSIT-B/ipv6 up",
               "statusDownColor": "#8F3BB8",
               "statusBlink": true,
-              "linkOffset": 7
+              "linkOffset": 7,
+              "capacityLabel": "Max-prefix limit"
             },
             {
               "id": "bgp-core1-edge1-ipv4",
@@ -1866,22 +2046,51 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "State (6=Established)",
+                  "label": "State",
                   "queryA": "CORE1>EDGE1/ipv4 state",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 },
                 {
                   "label": "Uptime",
                   "queryA": "CORE1>EDGE1/ipv4 uptime",
                   "queryZ": "",
-                  "units": "s"
+                  "units": "s",
+                  "scope": "link"
                 },
                 {
                   "label": "Flaps",
                   "queryA": "CORE1>EDGE1/ipv4 flaps",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "scope": "link"
                 }
               ],
               "statusQuery": "CORE1>EDGE1/ipv4 up",
@@ -2045,22 +2254,51 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "State (6=Established)",
+                  "label": "State",
                   "queryA": "CORE2>EDGE2/ipv4 state",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 },
                 {
                   "label": "Uptime",
                   "queryA": "CORE2>EDGE2/ipv4 uptime",
                   "queryZ": "",
-                  "units": "s"
+                  "units": "s",
+                  "scope": "link"
                 },
                 {
                   "label": "Flaps",
                   "queryA": "CORE2>EDGE2/ipv4 flaps",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "scope": "link"
                 }
               ],
               "statusQuery": "CORE2>EDGE2/ipv4 up",
@@ -2224,22 +2462,51 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "State (6=Established)",
+                  "label": "State",
                   "queryA": "CORE1>CORE2/ipv4 state",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 },
                 {
                   "label": "Uptime",
                   "queryA": "CORE1>CORE2/ipv4 uptime",
                   "queryZ": "",
-                  "units": "s"
+                  "units": "s",
+                  "scope": "link"
                 },
                 {
                   "label": "Flaps",
                   "queryA": "CORE1>CORE2/ipv4 flaps",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "scope": "link"
                 }
               ],
               "statusQuery": "CORE1>CORE2/ipv4 up",
@@ -2403,22 +2670,51 @@
               "showThroughputPercentage": false,
               "tooltipMetrics": [
                 {
-                  "label": "State (6=Established)",
+                  "label": "State",
                   "queryA": "CORE1>LB1/ipv4 state",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "valueMappings": [
+                    {
+                      "value": 1,
+                      "text": "Idle"
+                    },
+                    {
+                      "value": 2,
+                      "text": "Connect"
+                    },
+                    {
+                      "value": 3,
+                      "text": "Active"
+                    },
+                    {
+                      "value": 4,
+                      "text": "OpenSent"
+                    },
+                    {
+                      "value": 5,
+                      "text": "OpenConfirm"
+                    },
+                    {
+                      "value": 6,
+                      "text": "Established"
+                    }
+                  ],
+                  "scope": "link"
                 },
                 {
                   "label": "Uptime",
                   "queryA": "CORE1>LB1/ipv4 uptime",
                   "queryZ": "",
-                  "units": "s"
+                  "units": "s",
+                  "scope": "link"
                 },
                 {
                   "label": "Flaps",
                   "queryA": "CORE1>LB1/ipv4 flaps",
                   "queryZ": "",
-                  "units": "short"
+                  "units": "short",
+                  "scope": "link"
                 }
               ],
               "statusQuery": "CORE1>LB1/ipv4 up",

@@ -35,13 +35,19 @@ export const nodeName = (label: string | undefined, status: NodeStatus): string 
   }
 };
 
-// A link: "A to Z", then each direction's value as its label shows it, and
+// A link: its name when it has one (#557), "A to Z", then each direction's
+// value as its label shows it, and
 // DOWN when its status query reports down, e.g.
 // "CORE-A to EDGE-1, 1.2 Gb/s; EDGE-1 to CORE-A, 300 Mb/s". A value label that
 // already reads DOWN is not repeated. A status with no reading, shown as
 // Unknown (#568), reads "status unknown"; a value with none reads "no data",
-// as its label does.
+// as its label does. A link with a type (#268) says it after its ends:
+// "PDU-A to SRV-1, type Power, 310 W". A status mapped to degraded (#557)
+// reads "degraded", where DOWN or "status unknown" would. A link with a
+// role (#557) says it next: "primary", "backup, idle".
 export const linkName = (opts: {
+  // The link's own name (#557), said first: "VPN tunnel 1, FW to TGW, …".
+  name?: string;
   from: string | undefined;
   to: string | undefined;
   aText: string | undefined;
@@ -56,6 +62,11 @@ export const linkName = (opts: {
   aSecondLabel?: string;
   zSecondLabel?: string;
   unknown?: boolean;
+  // What the link's type is called (#268), e.g. "Fiber".
+  type?: string;
+  degraded?: boolean;
+  // The link's role in words (linkRoleText), when it has one.
+  role?: string;
 }): string => {
   const from = clean(opts.from) || 'A';
   const to = clean(opts.to) || 'Z';
@@ -65,11 +76,20 @@ export const linkName = (opts: {
     secondText === undefined ? clean(text) : `${clean(text)}, ${clean(label) || 'second reading'} ${clean(secondText)}`;
   const a = reading(opts.aText, opts.aSecondText, opts.aSecondLabel);
   const z = reading(opts.zText, opts.zSecondText, opts.zSecondLabel);
-  let name = `${from} to ${to}`;
+  const own = clean(opts.name);
+  let name = own ? `${own}, ${from} to ${to}` : `${from} to ${to}`;
+  if (clean(opts.type)) {
+    name += `, type ${clean(opts.type)}`;
+  }
   if (opts.down) {
     name += ', DOWN';
   } else if (opts.unknown) {
     name += ', status unknown';
+  } else if (opts.degraded) {
+    name += ', degraded';
+  }
+  if (opts.role) {
+    name += `, ${opts.role.toLowerCase()}`;
   }
   if (a && a !== 'DOWN') {
     name += `, ${a}`;

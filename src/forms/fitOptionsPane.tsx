@@ -43,8 +43,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
       min-width: 0;
     }
     /* A text or number input reads fine at 140 px, so it stays beside its
-       label down to that width before it moves under it. */
-    label + div:has(input:not([type='checkbox'])):not(:has([role='combobox'], .rc-slider)) {
+       label down to that width before it moves under it. A radio group
+       (a metric's Scope) can't shrink, so like a select it moves under its
+       label when it does not fit beside it. */
+    label + div:has(input:not([type='checkbox']):not([type='radio'])):not(:has([role='combobox'], .rc-slider)) {
       flex-grow: 1;
       flex-basis: 140px;
     }

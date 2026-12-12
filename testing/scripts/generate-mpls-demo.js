@@ -115,7 +115,8 @@ const baseLink = (a, z, name, cap) => {
 // What core and PE links show in the tooltip: the LSPs riding them each way
 // and the packets the sending end drops.
 const transitMetrics = (name) => [
-  { label: 'RSVP-TE LSPs', queryA: `LSPS ${name} a-z`, queryZ: `LSPS ${name} z-a`, units: 'none' },
+  // A count: no decimal places (#557).
+  { label: 'RSVP-TE LSPs', queryA: `LSPS ${name} a-z`, queryZ: `LSPS ${name} z-a`, units: 'none', decimals: 0 },
   { label: 'Discards', queryA: `DISC ${name} a-z`, queryZ: `DISC ${name} z-a`, units: 'pps' },
 ];
 
@@ -188,6 +189,8 @@ function dashboard(animated) {
     defaultUnits: 'bps',
     linkDecimals: 1,
     labelCollision: true,
+    // The ATL-DAL pair's port labels each on its outer side (#557).
+    portLabelsOutside: true,
     // Scrub the window to replay the hour's faults.
     timeline: { enabled: true },
   };

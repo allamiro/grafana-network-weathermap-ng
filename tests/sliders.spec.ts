@@ -12,7 +12,8 @@ import dashboard from './fixtures/sliders-dashboard.json';
 // has a waypoint (Corner Radius), and the grid, flow animation, dynamic stroke
 // and status legend are on.
 
-const SLIDERS = 34;
+// 35 with Minimum Label Size (#545).
+const SLIDERS = 35;
 
 // Text spare in each box beyond its value: the box leaves 4 px for digits
 // wider than 0 and the caret, so a box with less than this left is too tight.
