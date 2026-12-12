@@ -44,6 +44,19 @@ jobs:
         run: npm run build
       - name: Verify dist packaging
         run: node scripts/verify-dist.js
+      # The catalog validator reads the lockfile and runs govulncheck over the
+      # whole source tree, test stack included. A finding there is a warning on
+      # every submission (1.8.1 was flagged for the demo exporter's Go), so
+      # nothing is signed while either check fails.
+      - name: npm audit
+        run: npm audit --audit-level=low
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Go vulnerability check
+        run: scripts/check-go-vulns.sh
 
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')

@@ -2,7 +2,7 @@ module github.com/allamiro/wm-prometheus
 
 go 1.26.0
 
-toolchain go1.26.6
+toolchain go1.27.5
 
 require (
 	github.com/aquilax/go-perlin v1.1.0
