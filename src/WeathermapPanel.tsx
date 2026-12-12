@@ -1,7 +1,7 @@
-import React, { useEffect, useId, useLayoutEffect, useState, useRef, useMemo } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useState, useRef, useMemo } from 'react';
 import {
-  dateTimeForTimeZone,
   dateTimeFormat,
+  FieldType,
   getTimeZone,
   GrafanaTheme2,
   LoadingState,
@@ -20,13 +20,15 @@ import {
   SimpleOptions,
   Position,
   Weathermap,
+  WeathermapSettings,
   HoveredLink,
   HoveredNode,
   NodeTooltipMetric,
-  Threshold,
+  ResolvedScale,
   ValueMappingMode,
 } from 'types';
 import { isValueMappingMode } from 'valueDisplayModes';
+import { tooltipNudge, tooltipTransform } from './tooltipPlacement';
 import { css, cx, keyframes } from '@emotion/css';
 import { Button, Slider, useStyles2, useTheme2 } from '@grafana/ui';
 import { getTemplateSrv, locationService } from '@grafana/runtime';
@@ -34,14 +36,17 @@ import {
   MAP_FONT_FAMILY,
   measureText,
   finitePosition,
+  contrastTextOn,
   getSolidFromAlphaColor,
   nearestMultiple,
   calculateRectangleAutoWidth,
   calculateRectangleAutoHeight,
   needsMigration,
+  normalizeWeathermap,
   resolveTooltipTextColor,
   isNewerSchema,
   CURRENT_VERSION,
+  getTimeField,
   getValueSeries,
   formatValueText,
   isDrawableLink,
@@ -53,13 +58,17 @@ import {
   sanitizeImageSource,
   safeCssColor,
   safeCssNumber,
+  timeRangeEndsNow,
   isLayerVisible,
+  templatedStrings,
   aggregateFieldValues,
-  getTimeField,
   sampleAtTime,
+  seriesTimes,
+  timeAxisMemo,
   valueAtTime,
   addViaToLink,
   removeVia,
+  chainEndLinks,
   clampUtilization,
   utilizationToSpeed,
   utilizationToDotCount,
@@ -78,20 +87,65 @@ import {
   translatePoint,
   translatePath,
   pathGradientStops,
+  resolveScales,
+  scaleForLink,
   sortThresholds,
+  linkUnits,
+  opaqueOver,
+  fitLegendStack,
+  secondReadingLabel,
+  secondReadingOpacity,
+  secondReadingUnits,
+  splitSecondReading,
+  SECOND_READING_SEPARATOR,
   getUnitFormatter,
   nodeDrawnBoxes,
   clearOfBoxes,
   labelHitsBoxes,
   LabelHalf,
   Box,
+  toReading,
+  mappedStatusText,
+  nodeStatus,
+  realSampleTimes,
+  SampleTimes,
 } from 'utils';
+import {
+  DOWN_DASH,
+  failedRefIds,
+  isFailedFrame,
+  noDataText,
+  panelMissingData,
+  resolveMissingData,
+  StatusOptions,
+  UNKNOWN_DASH,
+  UNKNOWN_TEXT,
+  unknownColor,
+  unrecognizedText,
+} from './missingData';
 import MapNode from './components/MapNode';
-import { registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
-import ColorScale from 'components/ColorScale';
+import { EditPanelButton } from './components/EditPanelButton';
+import { EDIT_ONLY, VIEW_ONLY, registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
+import ColorScale, { keyboardScroll, LEGEND_STACK_LABEL, legendStackFocus } from 'components/ColorScale';
+import {
+  Box as LegendBox,
+  overlaysAround,
+  screenScaleOf,
+  Shift,
+  shiftTransform,
+  useLegendSpots,
+} from 'legendPlacement';
+import { mapOnScreen, mapShiftOf } from 'mapOnScreen';
+import CompactColorScale from 'components/CompactColorScale';
+import { mapBoxToPanel, showsCompactLegend } from 'compactLegend';
 import { LinkTooltipGraph } from './components/LinkTooltipGraph';
+import { useTouchZoomPan } from './components/useTouchZoomPan';
+import { getLinkGraphSeries } from './components/linkGraphSeries';
+import { measuredAtName } from './sideNames';
 import { A11yHandlers, isA11yLinkStart, LinkFocusRing, linkChainFrom, MapA11yLayer } from './components/MapA11yLayer';
 import { mapLabel } from './a11y';
+import { MapZoneLabels, MapZones, MapZonesA11y } from './components/MapZones';
+import { DrawnZone, layoutZones, overlayMapBoxes, registerDrawnZones, unregisterDrawnZones } from './zones';
 
 // Link animations used to be emitted as raw <style> tags holding global
 // `@keyframes link-flow-forward` / `link-blink` rules. A global animation name
@@ -113,6 +167,20 @@ const linkBlinkAnimation = keyframes`
   50% { opacity: 0.15; }
 `;
 
+// The animation legend's inline style: lifted above the timeline bar (#677),
+// and shifted off the corner timestamp (#711) or another overlay (#544) if it
+// covers one. None when neither applies, so it renders exactly as before.
+function animationLegendStyle(timelineHeight: number, shift?: Shift): React.CSSProperties | undefined {
+  const style: React.CSSProperties = {};
+  if (timelineHeight > 0) {
+    style.bottom = `calc(1% + ${timelineHeight}px)`;
+  }
+  if (shift) {
+    style.transform = shiftTransform(shift);
+  }
+  return Object.keys(style).length > 0 ? style : undefined;
+}
+
 // Whether a link takes part in traffic animation (#264/#273): the panel
 // switch, or the link's own override.
 function animationEligible(wm: Weathermap, link: Pick<Link, 'animation'>): boolean {
@@ -120,12 +188,46 @@ function animationEligible(wm: Weathermap, link: Pick<Link, 'animation'>): boole
   return (wm.settings.animation?.enabled ?? false) ? override !== 'disabled' : override === 'enabled';
 }
 
+// Whether a bound series has a real reading for the moment shown (#568):
+// not from a failed query, and with a real sample. `strict` is the signed
+// link values' reading, where a scrubbed time before the first sample is none.
+type HasReading = (name: string, strict: boolean) => boolean;
+
 // Resolves one series with a per-metric Value Display Mode override.
 type ValueWithMode = (
   name: string,
   override: ValueMappingMode | undefined,
   preserveNegative: boolean
 ) => number | undefined;
+
+// Resolve template variables in an optional saved string (#565). Saved
+// options are hand-editable, so anything that isn't a non-empty string is
+// returned as it is.
+const interpolateField = <T,>(value: T, interpolate: (s: string) => string): T =>
+  typeof value === 'string' && value !== '' ? (interpolate(value) as unknown as T) : value;
+
+// A copy of a tooltip metric list with its label, queries and units resolved
+// (#565). The tooltips read these drawn copies, never the saved options.
+function interpolateMetrics<
+  T extends { label?: string; query?: string; queryA?: string; queryZ?: string; units?: string },
+>(metrics: T[] | undefined, interpolate: (s: string) => string): T[] | undefined {
+  if (!Array.isArray(metrics)) {
+    return metrics;
+  }
+  const keys = ['label', 'query', 'queryA', 'queryZ', 'units'] as const;
+  return metrics.map((m) => {
+    if (!m || typeof m !== 'object') {
+      return m;
+    }
+    const copy = { ...m };
+    keys.forEach((k) => {
+      if (k in copy) {
+        copy[k] = interpolateField(copy[k], interpolate);
+      }
+    });
+    return copy;
+  });
+}
 
 // Calculate node position, width, etc.
 function generateDrawnNode(d: Node, i: number, wm: Weathermap, interpolate: (s: string) => string): DrawnNode {
@@ -150,6 +252,10 @@ function generateDrawnNode(d: Node, i: number, wm: Weathermap, interpolate: (s: 
   if (toReturn.dashboardLink) {
     toReturn.dashboardLink = interpolate(toReturn.dashboardLink);
   }
+  // Tooltip metrics too (#565): label, query and units.
+  if (Array.isArray(toReturn.tooltipMetrics)) {
+    toReturn.tooltipMetrics = interpolateMetrics(toReturn.tooltipMetrics, interpolate);
+  }
 
   toReturn.labelWidth = measureText(
     toReturn.label ? toReturn.label : '',
@@ -170,22 +276,54 @@ function generateDrawnNodes(wm: Weathermap | undefined, interpolate: (s: string)
   return wm ? wm.nodes.map((d, i) => generateDrawnNode(d, i, wm, interpolate)) : [];
 }
 
+// One template string through the panel's replaceVariables, or the global
+// template service on hosts without one: the same lookup as the panel's
+// `interpolate`, usable outside the component (#566).
+function resolveTemplate(replaceVariables: ((s: string) => string) | undefined, s: string): string {
+  return replaceVariables ? replaceVariables(s) : (getTemplateSrv()?.replace(s) ?? s);
+}
+
 // Format link values as the proper prefix of bits
 const getlinkValueFormatter = (fmt_id: string) => getUnitFormatter(fmt_id);
+// A value label's text: one text run as before, or, when the side shows a
+// second reading (#470), the first reading followed by a dimmed run holding
+// the separator and the second reading. A DOWN label has no second run. The
+// dimmed run is the label's own font color at `opacity` (see
+// secondReadingOpacity): opacity rather than a lighter weight or a theme
+// color, so the glyphs keep the width the pill is measured with, and it
+// works on any label colors a map sets.
+const valueLabelContent = (side: DrawnLinkSide, opacity: number): React.ReactNode => {
+  const { first, second } = splitSecondReading(side);
+  if (second === undefined) {
+    return first;
+  }
+  return (
+    <>
+      {first}
+      <tspan data-testid="link-second-reading" fillOpacity={opacity}>
+        {`${SECOND_READING_SEPARATOR}${second}`}
+      </tspan>
+    </>
+  );
+};
 
-/**
- * Saved dashboards can carry missing or partial weathermap options
- * (hand-edited JSON, provisioning, interrupted saves). Normalize the shape so
- * render code never dereferences a missing array; a missing weathermap stays
- * undefined and renders the empty state.
- */
-const normalizeWeathermap = (raw: Weathermap | undefined | null): Weathermap | undefined =>
-  raw ? { ...raw, nodes: raw.nodes ?? [], links: raw.links ?? [], scale: raw.scale ?? [] } : undefined;
+// When the in-panel notice moves beside the color scale's title (#668), it
+// keeps the first clear of the title's text and the second clear of the
+// panel's far edge, and is never narrowed below the third.
+const NOTICE_TITLE_GAP = 8;
+const NOTICE_EDGE_GAP = 8;
+const NOTICE_MIN_WIDTH = 160;
+// A notice line where the browser doesn't give one in px: 12 px text at 1.5.
+const NOTICE_LINE = 18;
 
 // First path segments of Grafana's own pages. Only these get Grafana's
 // sub-path: a root-relative link to another app on the same host (say
 // /netbox/dcim/devices/1 next to Grafana at /grafana) must keep opening there,
 // as it always has.
+// Room kept between the stack of legend blocks and the panel's edges, and
+// above the bottom overlays (#469).
+const LEGEND_GAP = 8;
+
 const GRAFANA_ROUTES = new Set([
   'a',
   'admin',
@@ -252,6 +390,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const { replaceVariables } = props;
   const interpolate = (s: string): string =>
     replaceVariables ? replaceVariables(s) : (getTemplateSrv()?.replace(s) ?? s);
+  // The legend title can carry a variable (#565). The saved settings object
+  // is passed on unchanged when the title resolves to itself.
+  const legendSettings = (settings: WeathermapSettings): WeathermapSettings => {
+    const title = settings.scale?.title;
+    const resolved = interpolateField(title, interpolate);
+    return resolved === title ? settings : { ...settings, scale: { ...settings.scale, title: resolved } };
+  };
+  // A scale profile's legend title (#469) resolves its variables the same way.
+  const legendScale = (scale: ResolvedScale): ResolvedScale => {
+    const resolved = interpolateField(scale.title, interpolate);
+    return resolved === scale.title ? scale : { ...scale, title: resolved };
+  };
   // SVG ids are global to the page. Repeated or duplicated panels carry the
   // same link ids, so without a per-panel prefix one panel's url(#…) paints
   // with another panel's gradient or grid pattern.
@@ -309,21 +459,38 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     [savedTooltip, theme]
   );
 
+  // Check for editing-related feature set
+  const isEditMode = locationService.getSearch().has('editPanel');
+
   // Persist the migrated options only after commit: calling onOptionsChange
   // during render is illegal in React (it updates the panel wrapper while this
   // component renders). The render above already uses the migrated copy, so
   // nothing is visually stale while the write is pending. Once it lands,
   // options.weathermap.version === CURRENT_VERSION and this effect goes quiet.
+  // Only in the panel editor (#575): a write from a dashboard someone is only
+  // viewing changes the dashboard, and Grafana's pre-Scenes dashboards (11.0)
+  // then ask an Editor to save changes they never made, on every visit. Viewed,
+  // the map is drawn from the migrated copy and its saved form is left alone.
   const needsMigrationPersist = Boolean(options.weathermap && needsMigration(options.weathermap) && !newerSchema);
+  // The map this panel last wrote back. Grafana hands a write back as the
+  // panel's new options: if those are exactly what was written and there is
+  // nothing new to add, the migration could not finish that map, and writing
+  // it again would only start the next round of an endless loop (#584). A
+  // rebind that became possible since (the queries finished loading after
+  // the migration was written) is new, and is written once.
+  const lastWrite = useRef<string | null>(null);
   useEffect(() => {
-    if (needsMigrationPersist || reboundWm) {
+    if (isEditMode && (needsMigrationPersist || reboundWm)) {
+      const next = JSON.stringify(wm);
+      const handedBack = lastWrite.current !== null && JSON.stringify(options.weathermap) === lastWrite.current;
+      if (handedBack && (!reboundWm || next === lastWrite.current)) {
+        return;
+      }
+      lastWrite.current = next;
       onOptionsChange({ weathermap: wm });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsMigrationPersist, reboundWm, wm]);
-
-  // Check for editing-related feature set
-  const isEditMode = locationService.getSearch().has('editPanel');
+  }, [isEditMode, needsMigrationPersist, reboundWm, wm]);
 
   // A viewer's zoom and pan live in LOCAL state: they are never written into
   // the saved panel options (viewers may not even have edit rights, and one
@@ -340,7 +507,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const renderedZoomScale = savedZoomScale + viewZoomDelta;
 
   const [draggedNode, setDraggedNode] = useState(null as unknown as DrawnNode);
-  const [selectedNodes, setSelectedNodes] = useState([] as DrawnNode[]);
+  // The nodes selected for a group drag, by node id (#576). Positions in the
+  // node list change when a node is removed, so an index would point at
+  // another node.
+  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  // Is this node being dragged, on its own or as part of the selection?
+  const isNodeDragged = (d: DrawnNode) =>
+    Boolean(draggedNode) && (draggedNode.id === d.id || selectedNodeIds.includes(d.id));
 
   // Background image health (#344). A background that 404s, is refused, or is
   // rejected by the sanitizer renders as nothing at all — the map draws its
@@ -422,26 +595,25 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const effectiveScrub = scrubTime === null ? null : Math.min(timeToMs, Math.max(timeFromMs, scrubTime));
   const useTimeline = timelineEnabled && effectiveScrub !== null;
 
-  // Signed link values (#461): optical levels (dBm) and other non-throughput
-  // readings keep their sign and their "no data" state. Off (absent) = the
-  // throughput behavior every existing map was saved with.
-  const signedValues = wm?.settings?.link?.signedValues === true;
-  // The lookup below assigns the LAST threshold at or under the value, which
-  // assumes ascending order. Signed maps sort a copy so a hand-edited scale
-  // with negative stops still resolves; other maps keep the saved order, so
-  // their rendering is exactly as before.
-  const savedScale = wm?.scale;
-  const scaleThresholds = useMemo(
-    () => (signedValues ? sortThresholds(savedScale) : (savedScale ?? [])),
-    [signedValues, savedScale]
-  );
+  // The map's color scales (#469): the default scale, read from the
+  // panel-wide fields exactly as before, and any scale profiles. Each link
+  // resolves its scale once, in generateDrawnLink, and its sides keep a
+  // reference to it.
+  //
+  // Signed values (#461): optical levels (dBm) and other non-throughput
+  // readings keep their sign and their "no data" state. The lookup below
+  // assigns the LAST threshold at or under the value, which assumes ascending
+  // order: a signed default scale and every profile are sorted, and an
+  // unsigned default keeps its saved order, so existing maps render exactly
+  // as before.
+  const scales = useMemo(() => resolveScales(wm), [wm]);
 
-  function getScaleColor(current: number, max: number) {
+  function getScaleColor(current: number, max: number, scale: ResolvedScale) {
     const defaultColor = getSolidFromAlphaColor(wm.settings.link.stroke.color, wm.settings.panel.backgroundColor);
     let assignedColor = defaultColor;
 
-    if (wm.settings.colorScaleMode === 'value') {
-      scaleThresholds.forEach((threshold: Threshold) => {
+    if (scale.mode === 'value') {
+      scale.thresholds.forEach((threshold) => {
         if (threshold.percent <= current) {
           assignedColor = threshold.color;
         }
@@ -451,7 +623,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         return defaultColor;
       }
       const percent = (current / max) * 100;
-      scaleThresholds.forEach((threshold: Threshold) => {
+      scale.thresholds.forEach((threshold) => {
         if (threshold.percent <= percent) {
           assignedColor = threshold.color;
         }
@@ -461,14 +633,37 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return assignedColor;
   }
 
-  // Color of one direction of a link. On signed maps a side with no reading
-  // (missing series, all-null data, no sample yet at the scrubbed time) keeps
-  // the plain link color, so it never looks like a real reading of 0 (#461).
+  // Missing data (#568): the grey that unknown links and nodes are drawn in,
+  // read against the map's own background.
+  const unknownStroke = unknownColor(theme, wm?.settings?.panel?.backgroundColor);
+
+  // A half of a link drawn as unknown: its status has no reading, or its own
+  // side has none, on a link whose missing data shows as Unknown. DOWN wins.
+  const halfUnknown = (d: DrawnLink, side: 'A' | 'Z') =>
+    !d.isDown && (Boolean(d.statusUnknown) || d.sides[side].missingAs === 'unknown');
+
+  // Color of one direction of a link, from the scale its value was read
+  // with. On a signed scale a side with no reading (missing series, all-null
+  // data, no sample yet at the scrubbed time) keeps the plain link color, so
+  // it never looks like a real reading of 0 (#461). A side whose missing data
+  // shows as Unknown is grey, and as Lowest threshold takes the lowest
+  // threshold of that same scale (#568): the link's profile (#469), or the
+  // default.
   function getSideColor(side: DrawnLinkSide) {
-    if (signedValues && !side.hasValue) {
+    const scale = side.scale ?? scales.fallback;
+    if (side.missingAs === 'unknown') {
+      return unknownStroke;
+    }
+    if (side.missingAs === 'lowestThreshold') {
+      return (
+        sortThresholds(scale.thresholds)[0]?.color ??
+        getSolidFromAlphaColor(wm.settings.link.stroke.color, wm.settings.panel.backgroundColor)
+      );
+    }
+    if (scale.signed && !side.hasValue) {
       return getSolidFromAlphaColor(wm.settings.link.stroke.color, wm.settings.panel.backgroundColor);
     }
-    return getScaleColor(side.currentValue, side.bandwidth);
+    return getScaleColor(side.currentValue, side.bandwidth, scale);
   }
 
   function getLinkStroke(currentValue: number, bandwidth: number, fixedStroke: number): number {
@@ -507,6 +702,21 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return { p1: v1, p2: v2 };
   }
 
+  // What the map's template variables resolve to right now (#566). The drawn
+  // nodes and links hold interpolated strings (labels, drill-down links,
+  // queries), so they are rebuilt when this changes, not only when the
+  // options or data do: Grafana 12.4 renders the panel again after a
+  // variable change with the same options and data (and possibly the same
+  // replaceVariables function), when no query uses the variable.
+  const mapTemplates = useMemo(() => (wm ? Array.from(new Set(templatedStrings([wm.nodes, wm.links]))) : []), [wm]);
+  // Resolved once per render from Grafana, which passes a new props object
+  // (on 12.4 a variable change sends only a new renderCounter), and not on
+  // the panel's own hover, drag and pan renders, which keep the same props.
+  const variablesKey = useMemo(
+    () => mapTemplates.map((s) => resolveTemplate(props.replaceVariables, s)).join('\u0000'),
+    [mapTemplates, props]
+  );
+
   // The initial drawn nodes are built lazily, on the mount render only.
   // Passed as a value, the argument was evaluated on every render, so each
   // render (each mouse move of a drag) generated every node again and threw
@@ -525,12 +735,23 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const [linksState, setLinks] = useState<DrawnLink[]>([]);
   let links = linksState;
 
-  // Calculate aspect-ratio corrected drag positions
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  // Screen pixels per CSS pixel of the panel, across and down: 1 unless an
+  // ancestor scales it (a CSS transform: scale() or zoom, as kiosk and TV
+  // setups use). Pointers report where they are and how far they moved in
+  // screen pixels (clientX, movementX); the map and its overlays are laid out
+  // in the panel's CSS pixels.
+  const panelScale = () => (wrapperRef.current ? screenScaleOf(wrapperRef.current) : { x: 1, y: 1 });
+
+  // A pointer move, in screen pixels, in map units: corrected for the zoom,
+  // the aspect ratio and the panel's scale on screen, so what is dragged
+  // keeps up with the pointer.
   function getScaledMousePos(pos: { x: number; y: number }): { x: number; y: number } {
     const zoomAmt = Math.pow(1.2, renderedZoomScale);
+    const scaled = panelScale();
     return {
-      x: pos.x * zoomAmt * aspectMultiplier,
-      y: pos.y * zoomAmt * aspectMultiplier,
+      x: (pos.x / scaled.x) * zoomAmt * aspectMultiplier,
+      y: (pos.y / scaled.y) * zoomAmt * aspectMultiplier,
     };
   }
 
@@ -561,18 +782,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     let y = d.y;
 
     // Set x and y to the rounded value if we are using the grid
-    x =
-      wm.settings.panel.grid.enabled &&
-      draggedNode &&
-      (draggedNode.index === d.index || selectedNodes.find((n) => n.index === d.index))
-        ? nearestMultiple(d.x, wm.settings.panel.grid.size)
-        : x;
-    y =
-      wm.settings.panel.grid.enabled &&
-      draggedNode &&
-      (draggedNode.index === d.index || selectedNodes.find((n) => n.index === d.index))
-        ? nearestMultiple(d.y, wm.settings.panel.grid.size)
-        : y;
+    x = wm.settings.panel.grid.enabled && isNodeDragged(d) ? nearestMultiple(d.x, wm.settings.panel.grid.size) : x;
+    y = wm.settings.panel.grid.enabled && isNodeDragged(d) ? nearestMultiple(d.y, wm.settings.panel.grid.size) : y;
 
     // The maximum link width on this anchor point.
     // Math.max(...[]) returns -Infinity for empty arrays, which corrupts
@@ -641,7 +852,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     linkList: Link[],
     frameMap: Map<string, number>,
     signedMap: Map<string, number | undefined>,
-    withMode?: ValueWithMode
+    withMode?: ValueWithMode,
+    hasReading?: HasReading
   ): DrawnLink[] {
     // Reset the per-anchor fill counters once per pass. Resetting inside
     // generateDrawnLink at index 0 was skipped whenever the first saved link
@@ -657,7 +869,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       };
     });
     return linkList.filter(isDrawableLink).flatMap((d, i) => {
-      const drawn = generateDrawnLink(d, i, frameMap, signedMap, withMode);
+      const drawn = generateDrawnLink(d, i, frameMap, signedMap, withMode, hasReading);
       return drawn ? [drawn] : [];
     });
   }
@@ -667,7 +879,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     i: number,
     frameMap: Map<string, number>,
     signedMap: Map<string, number | undefined>,
-    withMode?: ValueWithMode
+    withMode?: ValueWithMode,
+    hasReading?: HasReading
   ): DrawnLink | null {
     // Callers pass drawable links only; keep the guard so a partial saved
     // link (#392) can never reach the dereferences below.
@@ -685,18 +898,58 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       if (toReturn.sides[side].query) {
         toReturn.sides[side].query = interpolate(toReturn.sides[side].query!);
       }
+      // The second reading (#470). Saved JSON is hand-editable: anything but
+      // a non-empty string is no second reading. The drawn side always has
+      // the key (undefined then), like the reading fields below, so a VIA
+      // chain that shows another link's side (withSideData) takes all of it.
+      const secondaryQuery: unknown = toReturn.sides[side].secondaryQuery;
+      toReturn.sides[side].secondaryQuery =
+        typeof secondaryQuery === 'string' && secondaryQuery !== '' ? interpolate(secondaryQuery) : undefined;
       if (toReturn.sides[side].dashboardLink) {
         toReturn.sides[side].dashboardLink = interpolate(toReturn.sides[side].dashboardLink);
+      }
+      // Port and direction labels are user text too (#565).
+      if (toReturn.sides[side].portLabel) {
+        toReturn.sides[side].portLabel = interpolateField(toReturn.sides[side].portLabel, interpolate);
+      }
+      if (toReturn.sides[side].directionLabel) {
+        toReturn.sides[side].directionLabel = interpolateField(toReturn.sides[side].directionLabel, interpolate);
       }
     });
     if (toReturn.statusQuery) {
       toReturn.statusQuery = interpolate(toReturn.statusQuery);
     }
+    // Link units and tooltip metrics (#565), and the second reading's unit
+    // and name (#470).
+    if (toReturn.units) {
+      toReturn.units = interpolateField(toReturn.units, interpolate);
+    }
+    toReturn.secondaryUnits = interpolateField(toReturn.secondaryUnits, interpolate);
+    toReturn.secondaryLabel = interpolateField(toReturn.secondaryLabel, interpolate);
+    if (Array.isArray(toReturn.tooltipMetrics)) {
+      toReturn.tooltipMetrics = interpolateMetrics(toReturn.tooltipMetrics, interpolate);
+    }
 
-    const linkValueFormatter = getlinkValueFormatter(
-      d.units ? d.units : wm.settings.link.defaultUnits ? wm.settings.link.defaultUnits : 'bps'
+    // The link's color scale (#469): its profile, or the default.
+    const scale = scaleForLink(scales, d);
+    // A link on a value-mode profile without Link Units of its own reads in
+    // the profile's Scale Unit (an optical profile in dBm). Links on the
+    // default scale keep today's chain: Link Units, Default Link Units, bps.
+    // The tooltip rows and graph use the same rule (linkUnits).
+    const linkValueFormatter = getlinkValueFormatter(linkUnits(toReturn, scales, wm.settings.link.defaultUnits));
+    // The second reading's unit (#470): its own, or the link's, through the
+    // same chain (secondReadingUnits).
+    const secondaryFormatter = getlinkValueFormatter(
+      secondReadingUnits(toReturn, scales, wm.settings.link.defaultUnits)
     );
     const linkDecimals = wm.settings.link.linkDecimals;
+    const signedValues = scale.signed;
+    // A value-mode profile's link shows its value even with "Toggle all as
+    // Percentage" on: a percentage of an optical level means nothing, and no
+    // saved map has a profile yet. The default scale keeps today's rule.
+    const valueOnly = scale.key !== undefined && scale.mode === 'value';
+    // Missing data shows as (#568): the link's own choice, else the panel's.
+    const missingData = resolveMissingData(d.missingData, panelMissingData(wm.settings.missingData));
 
     // Set the link's source and target node. A link referencing a node that no
     // longer exists (hand-edited JSON, partial provisioning) is skipped by the
@@ -717,13 +970,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         toReturn.sides[side].bandwidth = bwValue !== undefined ? bwValue : 0;
       }
 
+      toReturn.sides[side].scale = scale;
       // Set the display value to zero, just in case nothing exists
       toReturn.sides[side].currentValue = 0;
       toReturn.sides[side].hasValue = false;
       toReturn.sides[side].currentText = 'n/a';
       toReturn.sides[side].currentValueText = 'n/a';
-      toReturn.sides[side].currentPercentageText = 'n/a%';
+      // No reading, or no bandwidth to divide by: "n/a", never "n/a%".
+      toReturn.sides[side].currentPercentageText = 'n/a';
       toReturn.sides[side].currentBandwidthText = 'n/a';
+      toReturn.sides[side].secondaryValue = undefined;
+      toReturn.sides[side].secondaryText = undefined;
+      // What this side's second reading is called, carried with the side, so
+      // a VIA chain that shows another segment's side shows its name too.
+      toReturn.sides[side].secondaryName = toReturn.sides[side].secondaryQuery
+        ? secondReadingLabel(toReturn)
+        : undefined;
 
       // Check if we have a query to run for this side's throughput
       if (toReturn.sides[side].query) {
@@ -746,18 +1008,63 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           toReturn.sides[side].currentPercentageText =
             toReturn.sides[side].bandwidth > 0
               ? `${((toReturn.sides[side].currentValue / toReturn.sides[side].bandwidth) * 100).toFixed(linkDecimals ?? 2)}%`
-              : 'n/a%';
+              : 'n/a';
         }
       }
 
+      // Missing data shows as (#568): a bound side with no reading is drawn
+      // as the link's choice says, not as a real reading of 0. Down keeps
+      // exactly the side it always had. Under Unknown, a scrubbed time before
+      // the series' first sample has no reading either (strict), as for a
+      // signed side; Lowest threshold reads the first sample there, as always.
+      const sideQuery = toReturn.sides[side].query;
+      if (
+        missingData !== 'down' &&
+        sideQuery &&
+        hasReading &&
+        !hasReading(sideQuery, signedValues || missingData === 'unknown')
+      ) {
+        toReturn.sides[side].currentValue = 0;
+        toReturn.sides[side].hasValue = false;
+        toReturn.sides[side].currentValueText = missingData === 'unknown' ? UNKNOWN_TEXT : 'n/a';
+        // No reading: "n/a", never "n/a%" (#695).
+        toReturn.sides[side].currentPercentageText = 'n/a';
+        toReturn.sides[side].missingAs = missingData;
+      }
+
       // Display throughput % when necessary. A signed side with no reading
-      // stays a plain "n/a" (#461) rather than the "n/a%" placeholder.
-      if (signedValues && !toReturn.sides[side].hasValue) {
+      // stays a plain "n/a" (#461), whichever text the link shows.
+      if (toReturn.sides[side].missingAs === 'unknown') {
+        toReturn.sides[side].currentText = UNKNOWN_TEXT;
+      } else if (signedValues && !toReturn.sides[side].hasValue) {
         toReturn.sides[side].currentText = 'n/a';
-      } else if (toReturn.showThroughputPercentage || wm.settings.link.showAllWithPercentage) {
+      } else if (!valueOnly && (toReturn.showThroughputPercentage || wm.settings.link.showAllWithPercentage)) {
         toReturn.sides[side].currentText = toReturn.sides[side].currentPercentageText;
       } else {
         toReturn.sides[side].currentText = toReturn.sides[side].currentValueText;
+      }
+
+      // The second reading (#470) follows the first on the same line. It is
+      // always read signed (a missing series or a scrubbed time before its
+      // first sample is n/a) and never drives the color, so it needs neither
+      // the throughput clamp nor the percentage form. The label stays one
+      // line, so everything that measures currentText (the pill, the
+      // collision solver, node and port-label clearance, down badges)
+      // measures both readings. A down link still reads DOWN (below).
+      if (toReturn.sides[side].secondaryQuery) {
+        const secondaryQuery = toReturn.sides[side].secondaryQuery!;
+        // A failed query's series holds no reading (#568), for the second
+        // reading as for the first, except where missing data shows as Down.
+        const secondaryValue =
+          missingData !== 'down' && hasReading && !hasReading(secondaryQuery, true)
+            ? undefined
+            : signedMap.get(secondaryQuery);
+        const secondaryText =
+          secondaryValue === undefined ? 'n/a' : formatValueText(secondaryFormatter(secondaryValue, linkDecimals));
+        toReturn.sides[side].secondaryValue = secondaryValue;
+        toReturn.sides[side].secondaryText = secondaryText;
+        toReturn.sides[side].currentText =
+          `${toReturn.sides[side].currentText}${SECOND_READING_SEPARATOR}${secondaryText}`;
       }
 
       let scaledBandwidth = linkValueFormatter(toReturn.sides[side].bandwidth, linkDecimals);
@@ -862,12 +1169,26 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     toReturn.pathPointsA = subPath(pathPoints, 0, distEndA);
     toReturn.pathPointsZ = subPath(pathPoints, distEndZ, totalLen).reverse();
 
-    if (d.statusQuery) {
+    // Looked up by the resolved name, as the side queries are: the saved one
+    // may hold template variables ($dev status) that name no series (#612).
+    if (toReturn.statusQuery) {
       const sv =
         withMode && d.statusValueMappingMode
-          ? withMode(d.statusQuery, d.statusValueMappingMode, false)
-          : frameMap.get(d.statusQuery);
-      toReturn.isDown = sv === undefined || sv < 1;
+          ? withMode(toReturn.statusQuery, d.statusValueMappingMode, false)
+          : frameMap.get(toReturn.statusQuery);
+      // The same key the value above is read with. Under Unknown, a scrubbed
+      // time before the series' first sample has no reading (strict), as for
+      // node status; Lowest threshold reads the first sample there.
+      if (missingData !== 'down' && hasReading && !hasReading(toReturn.statusQuery, missingData === 'unknown')) {
+        // No reading (#568): Unknown, or up for Lowest threshold. Down falls
+        // through to the rule below, where no reading is down.
+        toReturn.isDown = false;
+        if (missingData === 'unknown') {
+          toReturn.statusUnknown = true;
+        }
+      } else {
+        toReturn.isDown = sv === undefined || sv < 1;
+      }
     } else {
       toReturn.isDown = false;
     }
@@ -899,38 +1220,65 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // (a tooltip metric's or the status query's override). With no override, or
   // an unknown one, it is the map lookup above; so it is while the timeline is
   // scrubbed, because a scrubbed value is the sample at that time in every
-  // mode.
+  // mode. A series with no time axis reads as it does live then, override
+  // included (#676).
   const linkValueMappingMode = wm?.settings?.link?.valueMappingMode;
-  const { dataFrameMap, signedFrameMap, valueWithMode } = useMemo(() => {
+  const { dataFrameMap, signedFrameMap, valueWithMode, seriesWithData, hasReading, failedSeries } = useMemo(() => {
     const mode = linkValueMappingMode;
     const values = new Map<string, number>();
     const rawValues = new Map<string, number | undefined>();
     const signedLinkValues = new Map<string, number | undefined>();
     const seriesValues = new Map<string, Array<number | null | undefined>>();
+    // The series that have at least one reading (#569), for the no-data
+    // notice. A reading is what value resolution accepts (toReading): a
+    // finite number, a numeric string or a boolean. A frame with no value
+    // field (Prometheus answers an empty result with one frame with no
+    // fields) or a series of nulls has none.
+    const withData = new Set<string>();
+    const anyReading = (fieldValues: unknown[]) => fieldValues.some((v) => toReading(v) !== undefined);
+    // Series whose query failed (#568): they hold no reading, except where
+    // missing data shows as Down, which reads them as it always has.
+    const failedNames = new Set<string>();
+    const failed = failedRefIds(data);
     const scrubbing = useTimeline && effectiveScrub !== null;
+    // Scrubbing one data update works its time axes out once (#707).
+    const memo = scrubbing ? timeAxisMemo(data) : undefined;
+    // Series read as they are live even while the timeline is scrubbed.
+    const readLive = new Set<string>();
     data.series.forEach((frame) => {
-      if (frame.fields.length < 2) {
+      // A frame with fewer than two fields has no series unless its one field
+      // is a number: a query that matched nothing has no fields, and a time
+      // column alone has no value. A single value field with no time column
+      // (a Reduce transformation's output) is a series. Node status reads it,
+      // so node tooltip metrics, which read this map, do too (#626).
+      if (frame.fields.length < 2 && frame.fields[0]?.type !== FieldType.number) {
         return;
       }
+      const frameFailed = isFailedFrame(frame, failed);
       try {
+        // The frame's time axis while scrubbing, found once for all its
+        // series (#707).
+        const time = scrubbing ? getTimeField(frame, memo) : undefined;
         // Wide frames carry one bindable series per value field (#260).
         for (const { name, field } of getValueSeries(frame, data.series)) {
           const fieldValues = field.values as Array<number | null | undefined>;
-          const times = getTimeField(frame)?.values as Array<number | null | undefined>;
+          // While scrubbed, a series reads the sample at the selected time on
+          // its frame's time axis. One with no time axis has no history: it
+          // reads its live value at every moment, as node status does. That is
+          // a table with no time column (#676), and a single value field, which
+          // getTimeField would hand back as its own time axis (#626, #665).
+          const times = scrubbing ? seriesTimes(frame, field, time) : undefined;
+          // The time to read the series at, or null to read it as it is live.
+          const at = times ? effectiveScrub : null;
           const resolvedValue =
-            useTimeline && effectiveScrub !== null
-              ? valueAtTime(times, fieldValues, effectiveScrub)
-              : aggregateFieldValues(fieldValues, mode);
+            at !== null ? valueAtTime(times, fieldValues, at, memo) : aggregateFieldValues(fieldValues, mode);
           // Preserve missing extra metrics as undefined (n/a), while keeping
           // genuine zero and signed readings (#370, #373).
           const rawValue =
-            useTimeline && effectiveScrub !== null
-              ? sampleAtTime(times, fieldValues, effectiveScrub)
+            at !== null
+              ? sampleAtTime(times, fieldValues, at, { memo })
               : aggregateFieldValues(fieldValues, mode, { preserveNegative: true });
-          const signedValue =
-            useTimeline && effectiveScrub !== null
-              ? sampleAtTime(times, fieldValues, effectiveScrub, { strict: true })
-              : rawValue;
+          const signedValue = at !== null ? sampleAtTime(times, fieldValues, at, { strict: true, memo }) : rawValue;
           // Duplicate display names (#204): keep the FIRST series' value. The
           // query dropdown de-duplicates by first occurrence (buildQueryOptions)
           // and node status resolution takes the first match, so a last-wins
@@ -942,6 +1290,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             rawValues.set(name, rawValue);
             signedLinkValues.set(name, signedValue);
             seriesValues.set(name, fieldValues);
+            if (at === null) {
+              readLive.add(name);
+            }
+            if (anyReading(fieldValues)) {
+              withData.add(name);
+            }
+            if (frameFailed) {
+              failedNames.add(name);
+            }
           }
         }
       } catch (e) {
@@ -956,17 +1313,130 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       preserveNegative: boolean
     ): number | undefined => {
       const series = seriesValues.get(name);
-      if (!isValueMappingMode(override) || scrubbing || !series) {
+      if (!isValueMappingMode(override) || (scrubbing && !readLive.has(name)) || !series) {
         return preserveNegative ? rawValues.get(name) : values.get(name);
       }
       return preserveNegative
         ? aggregateFieldValues(series, override, { preserveNegative: true })
         : aggregateFieldValues(series, override);
     };
-    return { dataFrameMap: values, rawFrameMap: rawValues, signedFrameMap: signedLinkValues, valueWithMode };
+    // Every Value Display Mode has a value exactly when the series has a real
+    // sample, so the raw reading answers for all of them.
+    const hasReading: HasReading = (name, strict) =>
+      !failedNames.has(name) && (strict ? signedLinkValues.get(name) : rawValues.get(name)) !== undefined;
+    return {
+      dataFrameMap: values,
+      rawFrameMap: rawValues,
+      signedFrameMap: signedLinkValues,
+      valueWithMode,
+      seriesWithData: withData,
+      hasReading,
+      failedSeries: failedNames as ReadonlySet<string>,
+    };
   }, [data, linkValueMappingMode, useTimeline, effectiveScrub]);
 
-  // Rebuild the drawn nodes when the options or data change. Done while
+  // The series the map is bound to, and whether any of them has a reading
+  // (#569), for the no-data notice: link sides, their second readings (#532),
+  // bandwidth and status, link and node tooltip metrics, and node status, with
+  // template variables resolved as the panel resolves them. Worked out when the
+  // map, the data or the resolved template variables (variablesKey, #566)
+  // change, not on every render: hovering renders the panel on each mouse
+  // move. A variable change can come with the same options, data and
+  // replaceVariables function.
+  const boundSeries = useMemo(() => {
+    const resolve = (s: string): string => resolveTemplate(replaceVariables, s);
+    const bound = new Set<string>();
+    const bind = (name: unknown) => {
+      if (typeof name === 'string' && name !== '') {
+        bound.add(resolve(name));
+      }
+    };
+    wm?.links?.forEach((l) => {
+      // Optional reads: partial saved links (#392) may lack a side.
+      (['A', 'Z'] as const).forEach((side) => {
+        bind(l?.sides?.[side]?.query);
+        bind(l?.sides?.[side]?.secondaryQuery);
+        bind(l?.sides?.[side]?.bandwidthQuery);
+      });
+      bind(l?.statusQuery);
+      l?.tooltipMetrics?.forEach((m) => {
+        bind(m?.queryA);
+        bind(m?.queryZ);
+      });
+    });
+    wm?.nodes?.forEach((n) => {
+      bind(n?.statusQuery);
+      n?.tooltipMetrics?.forEach((m) => bind(m?.query));
+    });
+    return { expected: bound.size > 0, withData: Array.from(bound).some((name) => seriesWithData.has(name)) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- replaceVariables can resolve anew with the same identity (#566)
+  }, [wm, seriesWithData, replaceVariables, variablesKey]);
+
+  // Missing data (#568): what node status needs besides the node and the
+  // data, shared by the drawn nodes, their accessible names and the legend.
+  const panelMissing = panelMissingData(wm?.settings?.missingData);
+  const statusOptions = useMemo<StatusOptions>(
+    () => ({ missingData: panelMissing, failedRefIds: failedRefIds(data) }),
+    [panelMissing, data]
+  );
+
+  // Whether anything on the map can be drawn as unknown. Maps that show
+  // missing data as Down (every map saved before the option) do none of the
+  // work below.
+  const canBeUnknown = useMemo(
+    () =>
+      panelMissing === 'unknown' ||
+      Boolean(wm?.links?.some((l) => l?.missingData === 'unknown')) ||
+      Boolean(wm?.nodes?.some((n) => n?.missingData === 'unknown')),
+    [panelMissing, wm]
+  );
+
+  // The tooltip of an unknown link or node says since when there has been no
+  // data (#568). The moment shown is the scrubbed time, or the range's end.
+  const momentShown = useTimeline && effectiveScrub !== null ? effectiveScrub : timeToMs;
+  const sampleTimes = useMemo(
+    () =>
+      canBeUnknown ? realSampleTimes(data.series, momentShown, timeAxisMemo(data)) : new Map<string, SampleTimes>(),
+    [canBeUnknown, data, momentShown]
+  );
+  // The latest real sample of each binding in any response so far, so a data
+  // source that goes down while the map is open still says since when.
+  // Updated while rendering, as other state that follows props here is, once
+  // per data snapshot (a refresh may reuse the series list, #707).
+  const [lastSeen, setLastSeen] = useState<{ data: unknown; times: Map<string, number> }>({
+    data: null,
+    times: new Map(),
+  });
+  if (canBeUnknown && lastSeen.data !== data) {
+    const times = new Map(lastSeen.times);
+    realSampleTimes(data.series, Infinity, timeAxisMemo(data)).forEach(({ last }, name) => {
+      if (last !== undefined && last > (times.get(name) ?? -Infinity)) {
+        times.set(name, last);
+      }
+    });
+    setLastSeen({ data, times });
+  }
+  // What the tooltip of an unknown link or node says about one binding: since
+  // when it has had no data, or, for a series that came back with samples of
+  // which none is a reading (text that is no status word, NaN), what it holds.
+  const noDataSince = (name: string | undefined): string => {
+    const now = name ? sampleTimes.get(name) : undefined;
+    let last = now?.last;
+    const seen = name ? lastSeen.times.get(name) : undefined;
+    if (last === undefined && seen !== undefined && seen >= timeFromMs && seen <= momentShown) {
+      last = seen;
+    }
+    if (last === undefined && now?.other !== undefined && name !== undefined && !failedSeries.has(name)) {
+      return unrecognizedText(now.other);
+    }
+    const day = (ms: number) => dateTimeFormat(ms, { timeZone, format: 'YYYY-MM-DD' });
+    return noDataText(last, now?.next, (ms) =>
+      dateTimeFormat(ms, { timeZone, format: day(ms) === day(momentShown) ? 'HH:mm' : 'YYYY-MM-DD HH:mm' })
+    );
+  };
+
+  // Rebuild the drawn nodes when the options, the data or the resolved
+  // template variables (variablesKey, #566) change. Done while
   // rendering (React's pattern for state that follows props), not in an
   // effect, so no frame is committed with nodes from the previous options.
   // The mount render already built them in useState above.
@@ -977,22 +1447,46 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // against the new one (React re-runs the render with the new state) point
   // one node off after a removed node, and past the end of the list for the
   // last node, which crashed the panel on Remove Node.
-  const [nodesBuiltFrom, setNodesBuiltFrom] = useState({ options, data });
-  if (nodesBuiltFrom.options !== options || nodesBuiltFrom.data !== data) {
-    setNodesBuiltFrom({ options, data });
+  const [nodesBuiltFrom, setNodesBuiltFrom] = useState({ options, data, variablesKey });
+  if (
+    nodesBuiltFrom.options !== options ||
+    nodesBuiltFrom.data !== data ||
+    nodesBuiltFrom.variablesKey !== variablesKey
+  ) {
+    setNodesBuiltFrom({ options, data, variablesKey });
     if (wm) {
       nodes = generateDrawnNodes(wm, interpolate);
       setNodes(nodes);
+      // The selection keeps only nodes that still exist (#576), so a node
+      // removed and later restored (an undo, a reload) is not selected again.
+      const kept = selectedNodeIds.filter((id) => wm.nodes.some((n) => n.id === id));
+      if (kept.length !== selectedNodeIds.length) {
+        setSelectedNodeIds(kept);
+      }
     }
   }
 
   tempNodes = nodes.slice();
 
+  // Whether a node's status is unknown (#568), for its tooltip and the
+  // legend. Worked out only where asked: for the node under the pointer, and
+  // for the legend only when it is on.
+  const nodeScrub = useTimeline ? effectiveScrub : null;
+  // With the data snapshot's time-axis memo, so scrubbing works each time
+  // axis out once (#707).
+  const nodeStatusOptions = { ...statusOptions, memo: timeAxisMemo(data) };
+  const nodeIsUnknown = (node: DrawnNode) =>
+    canBeUnknown && nodeStatus(node, data.series, nodeScrub, nodeStatusOptions).state === 'unknown';
+
   // Rebuild the drawn links when the options, data, nodes or resolved values
-  // change, the same way, and draw them in this render too. The mount render
-  // built them before any values were resolved, so the first pass always
-  // rebuilds.
-  const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap };
+  // (and which of them have a reading, #568) change, the same way, and draw
+  // them in this render too. A template variable change rebuilds the nodes
+  // above, so it rebuilds the links too. The mount render built them before
+  // any values were resolved, so the first pass always rebuilds.
+  // The zones' status roll-up (src/zones.ts) caches its answers per `links`
+  // array, so it relies on this rebuild happening on every data, timeline
+  // scrub, options and node change: keep those in linkInputs.
+  const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap, hasReading };
   const [linksBuiltFrom, setLinksBuiltFrom] = useState<typeof linkInputs | null>(null);
   if (
     !linksBuiltFrom ||
@@ -1000,7 +1494,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   ) {
     setLinksBuiltFrom(linkInputs);
     if (wm) {
-      links = generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode);
+      links = generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode, hasReading);
       setLinks(links);
     }
   }
@@ -1084,8 +1578,46 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // write the panel options (it would also save back a locally repaired map).
   const gestureStartOffset = useRef<{ x: number; y: number } | null>(null);
 
+  // The Timeline Slider bar sits on the panel's bottom edge. The map is drawn
+  // in the height above it, so the bar never covers the bottom of the map
+  // (#616). Its height is measured after each render, before paint. Without
+  // the bar it is 0 and the map fills the panel exactly as before.
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const [timelineHeight, setTimelineHeight] = useState(0);
+  // Measures after every render: whether the bar shows, and how tall it is,
+  // depend on the options, the time range and the theme. State is set only
+  // when the height changes, so this settles after one extra render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    // In CSS pixels, the pixels the map's height is given in: the bar's box
+    // is on screen, and under a scaled ancestor (transform: scale(), zoom) a
+    // screen pixel isn't a CSS pixel. Rounded down, so a fraction of a pixel
+    // of the map stays under the bar rather than leaving a seam between them;
+    // a thousandth of a pixel is allowed for the division's rounding error.
+    const bar = timelineRef.current;
+    const panel = bar?.parentElement;
+    const next = bar && panel ? Math.floor(bar.getBoundingClientRect().height / screenScaleOf(panel).y + 0.001) : 0;
+    if (next !== timelineHeight) {
+      setTimelineHeight(next);
+    }
+  });
+  const mapHeight = Math.max(0, height2 - timelineHeight);
+  // What the timeline handle says. The slider runs on a 0 to 500 step index
+  // (#277), so its handle's aria-valuenow is a step, and with the number box
+  // hidden a screen reader heard "250", not a time. The handle says the time
+  // label's text instead. Grafana's Slider has no prop for aria-valuetext, so
+  // it is set on the handle after each render, from the label itself.
+  const timelineTimeRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const handle = timelineRef.current?.querySelector('[role="slider"]');
+    const text = timelineTimeRef.current?.textContent;
+    if (handle && text && handle.getAttribute('aria-valuetext') !== text) {
+      handle.setAttribute('aria-valuetext', text);
+    }
+  });
+
   const aspectX = wm ? wm.settings.panel.panelSize.width / width2 : 1;
-  const aspectY = wm ? wm.settings.panel.panelSize.height / height2 : 1;
+  const aspectY = wm ? wm.settings.panel.panelSize.height / mapHeight : 1;
   const aspectMultiplier = Math.max(aspectX, aspectY);
 
   const [offset, setOffset] = useState(wm ? wm.settings.panel.offset : { x: 0, y: 0 });
@@ -1121,22 +1653,211 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
   }
 
+  // The map is drawn in a group moved by mapShift, in map units: it centres
+  // the zoomed map on the panel, then pans it. The svg's viewBox shows the
+  // map zoomed by mapZoom.
+  const mapZoom = Math.pow(1.2, renderedZoomScale);
+  const mapUnitsWide = wm ? wm.settings.panel.panelSize.width : 0;
+  const mapUnitsHigh = wm ? wm.settings.panel.panelSize.height : 0;
+  const mapShift = mapShiftOf({ width: mapUnitsWide, height: mapUnitsHigh }, mapZoom, offset);
+  // Where the map is on screen right now (see mapOnScreen). A callback the
+  // legend measurement below depends on, so it is made again only when the
+  // map's size, zoom or pan changes.
+  const { x: mapShiftX, y: mapShiftY } = mapShift;
+  const mapScreen = useCallback(
+    () =>
+      svgElRef.current
+        ? mapOnScreen(
+            svgElRef.current.getBoundingClientRect(),
+            { width: width2, height: mapHeight },
+            { width: mapUnitsWide * mapZoom, height: mapUnitsHigh * mapZoom },
+            { x: mapShiftX, y: mapShiftY }
+          )
+        : null,
+    [width2, mapHeight, mapUnitsWide, mapUnitsHigh, mapZoom, mapShiftX, mapShiftY]
+  );
+
   const drag = (e: React.MouseEvent<SVGSVGElement, MouseEvent>) => {
     if (e.ctrlKey || e.metaKey || e.buttons === 4 || e.shiftKey || (viewInteractions && e.buttons === 1)) {
       e.nativeEvent.preventDefault();
-      const zoomAmt = Math.pow(1.2, renderedZoomScale);
+      // movementX/Y are in screen pixels, as the nodes' drags are.
+      const moved = getScaledMousePos({ x: e.nativeEvent.movementX, y: e.nativeEvent.movementY });
 
       setOffset((prev) => {
         return {
-          x: prev.x + e.nativeEvent.movementX * zoomAmt * aspectMultiplier,
-          y: prev.y + e.nativeEvent.movementY * zoomAmt * aspectMultiplier,
+          x: prev.x + moved.x,
+          y: prev.y + moved.y,
         };
       });
     }
   };
 
-  const wrapperRef = useRef<HTMLDivElement>(null);
+  // Back to the saved view: double-click, or a double tap.
+  const resetViewerView = () => {
+    setViewZoomDelta(0);
+    setOffset({ x: savedOffsetX, y: savedOffsetY });
+  };
+
+  // Touch pan and pinch zoom for viewers, with View Mode Zoom & Pan on
+  // (#573). With it off nothing is bound, so a touch scrolls the page as
+  // before. The view the gesture has built so far is kept here rather than
+  // read from state, which may not have rendered between two touchmoves.
+  const touchView = useRef<{ offset: { x: number; y: number }; zoomDelta: number } | null>(null);
+  useTouchZoomPan({
+    ref: svgElRef,
+    enabled: viewInteractions,
+    onStep: ({ from, to, scale }) => {
+      const svg = svgElRef.current;
+      if (!svg) {
+        return;
+      }
+      if (!touchView.current) {
+        // A tooltip opened by a tap would be left behind as the map moves.
+        setHoveredLink(null as unknown as HoveredLink);
+        setHoveredNode(null as unknown as HoveredNode);
+      }
+      const start = touchView.current ?? { offset, zoomDelta: viewZoomDelta };
+      // Zoom levels are powers of 1.2, as with the wheel: spreading the
+      // fingers 1.2 times as far apart is one wheel step in.
+      const zoomDelta = start.zoomDelta - Math.log(scale) / Math.log(1.2);
+      // Map units per CSS pixel of the panel before and after this step, as
+      // the mouse drag uses them.
+      const before = Math.pow(1.2, savedZoomScale + start.zoomDelta) * aspectMultiplier;
+      const after = Math.pow(1.2, savedZoomScale + zoomDelta) * aspectMultiplier;
+      // The map is drawn centred in the svg, so measure from its centre: the
+      // map point that was under the fingers at `from` ends up under `to`.
+      // The fingers are in screen pixels: under a scaled panel each is
+      // `scale` screen pixels to a CSS pixel.
+      const r = svg.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const scaled = panelScale();
+      const next = {
+        offset: {
+          x: start.offset.x + ((to.x - cx) * after - (from.x - cx) * before) / scaled.x,
+          y: start.offset.y + ((to.y - cy) * after - (from.y - cy) * before) / scaled.y,
+        },
+        zoomDelta,
+      };
+      touchView.current = next;
+      setOffset(next.offset);
+      setViewZoomDelta(next.zoomDelta);
+    },
+    onEnd: () => {
+      touchView.current = null;
+    },
+    onDoubleTap: resetViewerView,
+  });
+
   const [hoveredLink, setHoveredLink] = useState(null as unknown as HoveredLink);
+
+  // The notice over the map is centred at the top, up to about half the
+  // map's width. On a narrow panel it can reach the color scale's title at
+  // the top left (#668). There it moves beside the title instead: it starts
+  // 8 px past the title's text and keeps its width, or widens into the room
+  // up to 8 px from the panel's far edge. Only a notice wider than that room
+  // is narrowed, never below 160 px, with long words broken to fit. The move
+  // is undone if the notice would then cover a scale label it didn't, or
+  // grow by more than a line. A notice that already clears the title keeps
+  // its usual layout and no inline style. Measured only when the notice, the
+  // scale, where the legend is put or the panel's size change, not on each
+  // hover render. Set on the
+  // element here, before paint, rather than through state: one pass, with
+  // no render to undo.
+  const noticeLayout = useRef('');
+  useLayoutEffect(() => {
+    const wrapper = wrapperRef.current;
+    const notice = wrapper?.querySelector<HTMLElement>('[data-testid="weathermap-data-notice"]');
+    const title = wrapper?.querySelector<HTMLElement>('[data-testid="color-scale"] > :first-child');
+    // The scale's text is its title and its labels. Where the legend is put
+    // is in its inline style: a legend moved to fit the panel (#620), or the
+    // compact legend where it docks (#545), which can change after the
+    // notice was placed.
+    const key =
+      notice && title?.textContent
+        ? JSON.stringify([
+            notice.textContent,
+            title.parentElement?.textContent,
+            width2,
+            height2,
+            wm?.settings?.scale ?? null,
+            title.parentElement?.getAttribute('style') ?? null,
+            title.closest('[data-testid="color-scale-stack"]')?.getAttribute('style') ?? null,
+          ])
+        : '';
+    if (key === noticeLayout.current) {
+      return;
+    }
+    noticeLayout.current = key;
+    if (!wrapper || !notice || !title) {
+      return;
+    }
+    const placed = ['left', 'right', 'transform', 'maxWidth', 'overflowWrap'] as const;
+    const reset = () => placed.forEach((name) => (notice.style[name] = ''));
+    // Measured where it usually is.
+    reset();
+    // A label's text, not its row: the rows run the scale's full width.
+    const textBox = (el: HTMLElement) => {
+      const range = el.ownerDocument.createRange();
+      range.selectNodeContents(el);
+      return typeof range.getBoundingClientRect === 'function'
+        ? range.getBoundingClientRect()
+        : el.getBoundingClientRect();
+    };
+    // The boxes are on screen; the notice is placed in the panel's CSS
+    // pixels, which a scaled ancestor makes `scale` screen pixels each.
+    const scale = screenScaleOf(wrapper);
+    // A length on screen in CSS pixels, without the float noise the division
+    // leaves (90.00000000000001 would round up a whole pixel).
+    const css = (length: number) => Math.round((length / scale.x) * 1000) / 1000;
+    const text = textBox(title);
+    const at = notice.getBoundingClientRect();
+    const meets =
+      text.top < at.bottom &&
+      text.bottom > at.top &&
+      text.left < at.right + NOTICE_TITLE_GAP * scale.x &&
+      text.right > at.left - NOTICE_TITLE_GAP * scale.x;
+    if (!meets) {
+      return;
+    }
+    // Beside the title, on whichever side of the notice it is: from the
+    // title's text to the panel's far edge.
+    const panel = wrapper.getBoundingClientRect();
+    const onLeft = text.left + text.right <= at.left + at.right;
+    const offset = Math.ceil(css(onLeft ? text.right - panel.left : panel.right - text.left) + NOTICE_TITLE_GAP);
+    const room = Math.floor(css(panel.width) - offset - NOTICE_EDGE_GAP);
+    // Too little room to read. A notice already narrower than 160 px only
+    // needs its own width.
+    if (room < Math.min(NOTICE_MIN_WIDTH, Math.ceil(css(at.width)))) {
+      return;
+    }
+    notice.style.left = onLeft ? `${offset}px` : 'auto';
+    notice.style.right = onLeft ? 'auto' : `${offset}px`;
+    notice.style.transform = 'none';
+    notice.style.maxWidth = `${room}px`;
+    // A word longer than the room, such as a URL in a query error, breaks to
+    // fit. Text that fits breaks where it did.
+    notice.style.overflowWrap = 'anywhere';
+    // Narrowed, it is taller. Keep the move only if it covers no scale label
+    // the notice didn't cover before and grew by at most about a line;
+    // otherwise it would trade the title for the labels under it, or for
+    // more of the map.
+    const moved = notice.getBoundingClientRect();
+    const style = notice.ownerDocument.defaultView?.getComputedStyle(notice);
+    const px = (value?: string) => (value?.endsWith('px') ? parseFloat(value) : NaN);
+    const line = px(style?.lineHeight) || px(style?.fontSize) * 1.5 || NOTICE_LINE;
+    const covers = (box: DOMRect, label: DOMRect) =>
+      label.top < box.bottom && label.bottom > box.top && label.left < box.right && label.right > box.left;
+    const labels = Array.from(wrapper.querySelectorAll<HTMLElement>('[data-testid="scale-item"] > :last-child')).map(
+      textBox
+    );
+    if (
+      (moved.bottom - at.bottom) / scale.y > line * 1.5 ||
+      labels.some((label) => covers(moved, label) && !covers(at, label))
+    ) {
+      reset();
+    }
+  });
 
   // VIA-chain data resolution: return a copy of `link` whose given side
   // carries `src`'s data (everything except the per-segment labelOffset and
@@ -1162,56 +1883,45 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   };
 
   // Opens the link tooltip at a point in client coordinates: the cursor on
-  // hover, the link itself on keyboard focus.
+  // hover, the link itself on keyboard focus. On a link through VIA nodes the
+  // tooltip shows the whole chain: the A data and the start node come from its
+  // first link, the Z data and the end node from its last, so the header names
+  // the chain's real ends, not a hidden VIA (#627).
   const openLinkTooltip = (d: DrawnLink, side: 'A' | 'Z', clientX: number, clientY: number) => {
-    if (tempNodes[d.source.index].isConnection) {
-      // If this link is coming from a connection, we want
-      // to take the link to that connection's data
-
-      // Find the link with that data
-      let prevLinks = links.filter((l) => l.target.id === d.source.id);
-
-      // Find previous links
-      while (prevLinks.length === 1 && tempNodes[prevLinks[0].source.index].isConnection) {
-        prevLinks = links.filter((l) => l.target.id === prevLinks[0].source.id);
-      }
-
-      // Check there is only one connection (otherwise this doesn't work)
-      if (prevLinks.length === 1) {
-        d = withSideData(d, 'A', prevLinks[0].sides.A);
-      } else {
-        warnMissingConnection(d.source, 'input');
-      }
+    // The nodes each side's reading comes from, which the tooltip names (#596).
+    const ends = { A: d.source, Z: d.target };
+    // The link editor resolves the same segments to name the sides (#697).
+    const own = d;
+    const chain = chainEndLinks(
+      links,
+      own,
+      (l) => [l.source, l.target] as const,
+      (n) => !!tempNodes[n.index]?.isConnection
+    );
+    if (!chain.A) {
+      warnMissingConnection(own.source, 'input');
+    } else if (chain.A !== own) {
+      d = { ...withSideData(d, 'A', chain.A.sides.A), source: chain.A.source };
+      ends.A = chain.A.source;
     }
-
-    if (tempNodes[d.target.index].isConnection) {
-      // If this link is going to a connection, we want
-      // to get the forward data as well.
-
-      // Find the link with that data
-      let forwardLinks = links.filter((l) => l.source.id === d.target.id);
-
-      // Find forward links
-      while (forwardLinks.length === 1 && tempNodes[forwardLinks[0].target.index].isConnection) {
-        forwardLinks = links.filter((l) => l.source.id === forwardLinks[0].target.id);
-      }
-
-      // Check there is only one connection (otherwise this doesn't work)
-      if (forwardLinks.length === 1) {
-        d = withSideData(d, 'Z', forwardLinks[0].sides.Z);
-      } else {
-        warnMissingConnection(d.target, 'output');
-      }
+    if (!chain.Z) {
+      warnMissingConnection(own.target, 'output');
+    } else if (chain.Z !== own) {
+      d = { ...withSideData(d, 'Z', chain.Z.sides.Z), target: chain.Z.target };
+      ends.Z = chain.Z.target;
     }
 
     let mouseX = clientX;
     let mouseY = clientY;
     if (wrapperRef.current) {
+      // The tooltip is placed in the panel's CSS pixels; the pointer is on
+      // screen.
       const rect = wrapperRef.current.getBoundingClientRect();
-      mouseX = clientX - rect.left;
-      mouseY = clientY - rect.top;
+      const scaled = panelScale();
+      mouseX = (clientX - rect.left) / scaled.x;
+      mouseY = (clientY - rect.top) / scaled.y;
     }
-    setHoveredLink({ link: d, side, mouseX, mouseY });
+    setHoveredLink({ link: d, side, mouseX, mouseY, ends });
   };
 
   const handleLinkHoverLoss = (e: React.MouseEvent<SVGElement>) => {
@@ -1249,6 +1959,101 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     setHoveredLink(null as unknown as HoveredLink);
   }
 
+  // Legend blocks for the scale profiles drawn links use (#469), in profile
+  // order. Empty on every map without profiles in use.
+  const profilesInUse = new Set(links.map((l) => scaleForLink(scales, l).key));
+  const profileLegends = Array.from(scales.byId.values()).filter((sc) => sc.showLegend && profilesInUse.has(sc.key));
+  // The default scale's block shows while a drawn link uses it, and on any
+  // map whose links use no profile (links or not), exactly as before. When
+  // every link is on a profile, its thresholds color nothing, so it would only
+  // contradict the blocks that do (#588).
+  const showDefaultLegend = profilesInUse.size === 0 || profilesInUse.has(undefined);
+  const legendTop = safeCssNumber(wm?.settings?.scale?.position?.y, 0);
+  const legendLeft = safeCssNumber(wm?.settings?.scale?.position?.x, 0);
+  // The stack's backing: the panel background color, so links and labels
+  // under the legend don't cross its text. An image background keeps its
+  // color part.
+  // A transparent or half-transparent panel color is blended over the theme
+  // background, so the backing really hides what is under it.
+  const panelBackground = wm?.settings?.panel?.backgroundColor ?? '';
+  const legendBacking = opaqueOver(
+    safeCssColor(
+      panelBackground.startsWith('image') ? panelBackground.split('|', 3)[1] : panelBackground,
+      theme.colors.background.primary
+    ),
+    theme.colors.background.primary
+  );
+  // The stack is fitted into the panel and its bottom fade (data-more-below,
+  // a cue that overlay scrollbars don't give) is set on the DOM after each
+  // commit and on scroll, never through React state: a state update here
+  // would render the whole panel twice for every hover, drag or pan.
+  const legendStackRef = useRef<HTMLDivElement>(null);
+  // The corner timestamp, one of the overlays the stack keeps clear of.
+  const timestampRef = useRef<HTMLElement | null>(null);
+  // Each edge fades while blocks are hidden past it: the bottom until the
+  // stack is scrolled to its end, the top once it is scrolled at all.
+  const markLegendFade = useCallback(() => {
+    const el = legendStackRef.current;
+    if (!el) {
+      return;
+    }
+    const mark = (name: string, on: boolean) => (on ? el.setAttribute(name, 'true') : el.removeAttribute(name));
+    mark('data-more-above', el.scrollTop > 1);
+    mark('data-more-below', el.scrollHeight - el.clientHeight - el.scrollTop > 1);
+    keyboardScroll(el);
+  }, []);
+  // Fitted with the corner timestamp and the animation legend under it,
+  // where the legend placement below puts them.
+  const fitStack = (animationLegend: LegendBox | undefined, timestamp: LegendBox | undefined) => {
+    const stack = legendStackRef.current;
+    const panel = wrapperRef.current;
+    if (stack && panel) {
+      fitLegendStack(
+        stack,
+        panel,
+        legendTop,
+        legendLeft,
+        LEGEND_GAP,
+        [timestamp, animationLegend],
+        screenScaleOf(panel)
+      );
+    }
+  };
+  // The user-placed legends, kept inside the panel and above the timeline bar
+  // when they don't fit where they were put (#620), and every legend kept off
+  // the corner timestamp (#711) and each other (#544). The legend stack is
+  // fitted as they are placed, so the other legends keep clear of where the
+  // stack ends up, and the stack ends above where the animation legend and
+  // the timestamp end up.
+  // On a narrow panel drawing the map shrunk, the legend turns compact
+  // (#545): see compactLegend.ts for when, and why only then. It docks
+  // itself, so its stack is not fitted here: it docks where it leaves the
+  // other overlays room, worked out from where they are before they are
+  // moved (compactAround, overlaysAround), its stack cut short above them
+  // where it must be, and they keep clear of where it docks.
+  const compactLegend = wm ? showsCompactLegend(width2, wm.settings.panel.panelSize.width) : false;
+  const legendSpots = useLegendSpots(
+    wrapperRef,
+    wm?.settings,
+    theme.spacing.gridSize / 2,
+    timestampRef,
+    compactLegend ? undefined : fitStack,
+    compactLegend
+  );
+  const compactAround = legendSpots.compactAround;
+  useLayoutEffect(() => {
+    markLegendFade();
+  });
+
+  // How far a label's second reading is dimmed (#470), from the map's own
+  // label colors: as far as it keeps 4.5:1 against the pill.
+  const secondOpacity = secondReadingOpacity(
+    wm?.settings?.link?.label?.font ?? '',
+    wm?.settings?.link?.label?.background ?? '',
+    wm?.settings?.panel?.backgroundColor ?? '',
+    theme.colors.background.primary
+  );
+
   // VIA-chain data collection for rendering (#201): a segment leaving a
   // connection node displays the incoming link's A-side data. Resolved once
   // per render into copies — the drawn-links state itself is never mutated.
@@ -1277,9 +2082,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // The node as drawn: while it is dragged with the grid on, MapNode and its
   // links (getMultiLinkPosition) snap it to the grid.
   const atDrawnPosition = (d: DrawnNode): DrawnNode =>
-    wm.settings.panel.grid.enabled &&
-    draggedNode &&
-    (draggedNode.index === d.index || selectedNodes.find((n) => n.index === d.index))
+    wm.settings.panel.grid.enabled && isNodeDragged(d)
       ? {
           ...d,
           x: nearestMultiple(d.x, wm.settings.panel.grid.size),
@@ -1322,6 +2125,47 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     );
     return t === from ? fraction : t / length;
   };
+  // The same on a polyline (#625), in percent of the path's length, with
+  // `path` running from the label's node. The label moves along the path,
+  // round a bend if it has to: its pill is drawn level wherever it sits, so
+  // unlike a port label it does not turn with the path. A label already
+  // clear of the node keeps its percent exactly, so it is drawn where it was.
+  const polylineValueLabelPercent = (
+    node: DrawnNode,
+    path: Position[],
+    percent: number,
+    text: string,
+    maxPercent: number
+  ): number => {
+    const length = pathTotalLength(path);
+    if (length === 0) {
+      return percent;
+    }
+    const fs = wm.settings.fontSizing.link;
+    const half = { hw: (measureText(text, fs).width + fs * 1.5) / 2, hh: fs };
+    const from = (percent / 100) * length;
+    let t = from;
+    for (let i = 1, start = 0; i < path.length; i++) {
+      const len = Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+      if (len > 0 && t <= start + len) {
+        const dir = { x: (path[i].x - path[i - 1].x) / len, y: (path[i].y - path[i - 1].y) / len };
+        const at = t - start;
+        const clear = clearOfBoxes(path[i - 1], dir, at, half, boxesOf(node), Infinity);
+        if (clear === at) {
+          break;
+        }
+        if (clear <= len) {
+          t = start + clear;
+          break;
+        }
+        // Clear only past the bend: carry on from it along the next piece.
+        t = start + len;
+      }
+      start += len;
+    }
+    t = Math.min(t, Math.max(from, (Math.max(percent, maxPercent) / 100) * length));
+    return t === from ? percent : (100 * t) / length;
+  };
   // Distance along a straight link at which a port label clears its node. The
   // label is drawn as the renderer draws it: text rotated by `angle` degrees,
   // its baseline `textY` px across the link from its point. A label already
@@ -1354,6 +2198,43 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const at = { x: origin.x + dir.x * t, y: origin.y + dir.y * t };
     return tempNodes.some((n) => labelHitsBoxes(at, half, boxesOf(n))) ? dist : t;
   };
+  // The same on a polyline (#618), with `path` running from the label's node
+  // and `dist` measured along it. The label moves along the straight piece
+  // of the path it is on, and only as far as all of its text stays on that
+  // piece: never round a bend. Its text runs along the A-to-Z path, turned to
+  // stay upright, and a turned Z label has its baseline mirrored, so `isZ`
+  // says the path runs backwards from Z.
+  const polylinePortLabelDistance = (
+    node: DrawnNode,
+    path: Position[],
+    dist: number,
+    text: string,
+    textY: number,
+    isZ: boolean
+  ) => {
+    for (let i = 1, from = 0; i < path.length; i++) {
+      const len = Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+      if (len > 0 && dist <= from + len) {
+        const dir = { x: (path[i].x - path[i - 1].x) / len, y: (path[i].y - path[i - 1].y) / len };
+        const raw = (Math.atan2(isZ ? -dir.y : dir.y, isZ ? -dir.x : dir.x) * 180) / Math.PI;
+        const flipped = raw > 90 || raw < -90;
+        const halfWidth = measureText(text, wm.settings.fontSizing.link).width / 2 + 1;
+        const t = portLabelDistance(
+          node,
+          path[i - 1],
+          dir,
+          dist - from,
+          text,
+          flipped ? raw + 180 : raw,
+          isZ && flipped ? -textY : textY,
+          len - halfWidth
+        );
+        return from + t;
+      }
+      from += len;
+    }
+    return dist;
+  };
 
   // Label collision avoidance (#179): opt-in greedy pass that nudges value
   // labels along their own link until they stop overlapping each other.
@@ -1372,8 +2253,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       // collision solver evaluates boxes at the mirror-image position and
       // resolves overlaps that don't exist while missing real ones.
       // Each label's segment starts at its own node, as the render measures
-      // it. On a straight link the label starts where it clears that node
-      // (#476) and the solver never moves it back over the node.
+      // it. The label starts where it clears that node (#476; on a polyline,
+      // #625) and the solver never moves it back over the node.
       const pts = d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : undefined;
       const source = tempNodes[d.source.index] ?? d.source;
       const target = tempNodes[d.target.index] ?? d.target;
@@ -1384,11 +2265,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         segment: { x1: d.lineStartA.x, y1: d.lineStartA.y, x2: d.lineStartZ.x, y2: d.lineStartZ.y },
         path: pts,
         offsetPercent: pts
-          ? aPct
+          ? polylineValueLabelPercent(source, pts, aPct, aText, 50)
           : 100 * valueLabelFraction(source, d.lineStartA, d.lineStartZ, aPct / 100, aText, 0.5),
         width: measureText(aText, fs).width + fs * 1.5,
         height: fs * 2,
-        avoid: pts ? undefined : boxesOf(source),
+        avoid: boxesOf(source),
       });
       if (!tempNodes[d.target.index].isConnection && !d.singleDirection) {
         const zText = `${d.sides.Z.currentText}`;
@@ -1398,11 +2279,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           segment: { x1: d.lineStartZ.x, y1: d.lineStartZ.y, x2: d.lineStartA.x, y2: d.lineStartA.y },
           path: pts ? [...pts].reverse() : undefined,
           offsetPercent: pts
-            ? zPct
+            ? polylineValueLabelPercent(target, [...pts].reverse(), zPct, zText, 50)
             : 100 * valueLabelFraction(target, d.lineStartZ, d.lineStartA, zPct / 100, zText, 0.5),
           width: measureText(zText, fs).width + fs * 1.5,
           height: fs * 2,
-          avoid: pts ? undefined : boxesOf(target),
+          avoid: boxesOf(target),
         });
       }
     }
@@ -1411,14 +2292,26 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
   // Where each value label is drawn: measured from its own node along the
   // drawn path (#332), at the collision solver's spot when it has one (that
-  // spot already clears the node), otherwise moved off its node (#476).
+  // spot already clears the node), otherwise moved off its node (#476, and
+  // on a polyline #625).
   const valueLabelPoint = (d: DrawnLink, side: 'A' | 'Z'): Position => {
     const bent = d.pathPoints && d.pathPoints.length > 2;
     if (side === 'A') {
       const solved = collisionOffsets?.get(`${d.id}:A`);
       const pct = solved ?? (tempNodes[d.target.index].isConnection ? 1 : 0.5) * d.sides.A.labelOffset;
       return bent
-        ? pointAtPathPercent(d.pathPoints!, pct / 100)
+        ? pointAtPathPercent(
+            d.pathPoints!,
+            (solved !== undefined
+              ? pct
+              : polylineValueLabelPercent(
+                  tempNodes[d.source.index] ?? d.source,
+                  d.pathPoints!,
+                  pct,
+                  `${d.sides.A.currentText}`,
+                  50
+                )) / 100
+          )
         : getPercentPoint(
             d.lineStartZ,
             d.lineStartA,
@@ -1437,7 +2330,20 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const solved = collisionOffsets?.get(`${d.id}:Z`);
     const pct = solved ?? 0.5 * d.sides.Z.labelOffset;
     return bent
-      ? pointAtPathPercent(d.pathPoints!, 1 - pct / 100)
+      ? pointAtPathPercent(
+          d.pathPoints!,
+          1 -
+            (solved !== undefined
+              ? pct
+              : polylineValueLabelPercent(
+                  tempNodes[d.target.index] ?? d.target,
+                  [...d.pathPoints!].reverse(),
+                  pct,
+                  `${d.sides.Z.currentText}`,
+                  50
+                )) /
+              100
+        )
       : getPercentPoint(
           d.lineStartA,
           d.lineStartZ,
@@ -1490,7 +2396,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // is left out; the middle badge always stays, at the midpoint if its third
   // is full.
   // Built up across the links of one render, in drawing order, so
-  // downMarkerSpots must only be called from the render path, once per link.
+  // downMarkerSpots must only be called from downBadgeSpots, once per link.
   const placedBadges: { boxes: Box[] } = { boxes: [] };
   const downMarkerSpots = (d: DrawnLink, badgeR: number): Array<{ t: number; at: Position }> => {
     const path = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
@@ -1549,16 +2455,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Badge styling (not a plain red glyph): the utilization scale also ends in
   // red, so a red ✕ read as "95-100%". A neutral disc with a down-colored ring
   // and a theme-contrast ✕ stays unambiguous next to any line color.
-  const downBadges = (d: DrawnLink, key: string) => {
+  // `viewOnly` draws them hidden, for Export SVG to show (see below).
+  const downBadgeRadius = (d: DrawnLink) => Math.max(6, d.stroke);
+  const downBadges = (d: DrawnLink, key: string, viewOnly = false) => {
     const downColor = d.statusDownColor || '#d32f2f';
-    const badgeR = Math.max(6, d.stroke);
+    const { badgeR, spots } = downBadgeSpots().get(key) ?? { badgeR: downBadgeRadius(d), spots: [] };
     return (
-      <g key={key} pointerEvents="none">
-        {downMarkerSpots(d, badgeR).map(({ t, at: mPos }) => {
+      <g key={key} pointerEvents="none" {...(viewOnly ? { display: 'none', [VIEW_ONLY]: 'down-badges' } : {})}>
+        {spots.map(({ t, at: mPos }) => {
           const mx = mPos.x;
           const my = mPos.y;
           return (
-            <g key={t} data-testid="link-down-marker">
+            <g key={t} data-testid={viewOnly ? undefined : 'link-down-marker'}>
               <circle
                 cx={mx}
                 cy={my}
@@ -1633,8 +2541,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         return null;
       }
       const labelDist = Math.min(lenA * 0.25, 30);
-      const aDist = Math.max(0, labelDist + ((d.sides.A.portLabelOffset ?? 0) / 100) * lenA);
-      const zDist = Math.max(0, labelDist + ((d.sides.Z.portLabelOffset ?? 0) / 100) * (lenZ || lenA));
+      let aDist = Math.max(0, labelDist + ((d.sides.A.portLabelOffset ?? 0) / 100) * lenA);
+      let zDist = Math.max(0, labelDist + ((d.sides.Z.portLabelOffset ?? 0) / 100) * (lenZ || lenA));
+      // Keep each port label out from under its own node, as on a straight
+      // link (#476, #618).
+      if (d.sides.A.portLabel) {
+        const node = tempNodes[d.source.index] ?? d.source;
+        aDist = polylinePortLabelDistance(node, full, aDist, d.sides.A.portLabel, aTextY, false);
+      }
+      if (d.sides.Z.portLabel) {
+        const node = tempNodes[d.target.index] ?? d.target;
+        zDist = polylinePortLabelDistance(node, [...full].reverse(), zDist, d.sides.Z.portLabel, zTextY, true);
+      }
       const aPos = pointAtPathLength(full, aDist);
       const zPos = pointAtPathLength(full, Math.max(0, fullLen - zDist));
       const aDir = directionAtPathLength(full, aDist);
@@ -1860,35 +2778,201 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return portLabelCache.layout;
   };
 
+  // The viewer's own reduced-motion setting always applies. A map saved
+  // with Respect Reduced Motion off used to animate for viewers who had
+  // asked their system for less motion; the saved option is kept, so such
+  // maps still load and save unchanged, but it no longer overrides them.
+  const reducedMotion =
+    typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Whether traffic-flow particles are actually being painted this render —
+  // the same gates the particle layer applies below. The built-in legend
+  // keys off this so it never advertises "moving dots" while animation is
+  // paused (reduced motion, edit mode, or timeline scrubbing).
+  // `l?.`: a saved map can hold a null link (#581); skip it rather than
+  // crash the panel.
+  const animationConfigured =
+    !!wm && ((wm.settings.animation?.enabled ?? false) || wm.links.some((l) => l?.animation === 'enabled'));
+  const animationActive =
+    animationConfigured &&
+    !reducedMotion &&
+    !((wm.settings.animation?.pauseInEditMode ?? true) && isEditMode) &&
+    !(useTimeline && effectiveScrub !== null);
+  // The links the particle layer animates: the eligible ones, up to the
+  // cap, while animation runs. It also draws their ✕ badges when they are
+  // down. Every other down link gets the same badges, static: one with
+  // animation off, and one whose animation is paused for reduced motion or
+  // the timeline, or is over the cap, so a link never loses its down mark
+  // because it is not moving. Edit mode draws the static ones hidden, for
+  // Export SVG to show, and the zone labels keep clear of them there too, so
+  // the editor, the exported file and the viewer place them alike.
+  const animatedLinks = animationActive
+    ? resolvedLinks
+        .filter((d) => animationEligible(wm, d))
+        .slice(0, Math.max(0, wm.settings.animation?.maxAnimatedLinks ?? 100))
+    : [];
+  const staticDownLinks = wm
+    ? resolvedLinks.filter((d) => d.isDown && d.nodes[0].id !== d.nodes[1].id && !animatedLinks.includes(d))
+    : [];
+
+  // Every down link's ✕ badges, by the key they are drawn under: the
+  // animated links' first, then the static ones, the order they are drawn
+  // in (downMarkerSpots places each link's clear of those before it). Placed
+  // once per render, on first use: the zone labels keep clear of them, and
+  // the render draws them.
+  type BadgeSpots = { badgeR: number; spots: Array<{ t: number; at: Position }> };
+  const badgeCache: { spots: Map<string, BadgeSpots> | null } = { spots: null };
+  const downBadgeSpots = () => {
+    if (!badgeCache.spots) {
+      badgeCache.spots = new Map(
+        [
+          ...animatedLinks.filter((d) => d.isDown).map((d) => [d, `${d.id}-anim-down`] as const),
+          ...staticDownLinks.map((d) => [d, `${d.id}-static-down`] as const),
+        ].map(([d, key]) => {
+          const badgeR = downBadgeRadius(d);
+          return [key, { badgeR, spots: downMarkerSpots(d, badgeR) }];
+        })
+      );
+    }
+    return badgeCache.spots;
+  };
+  // A port label's text as boxes, in pieces about as long as it is tall: a
+  // label turned with its link is covered closely, not by one box around it.
+  const portLabelBoxes = (spot: PortLabelSpot): Box[] => {
+    const { half, center, cos, sin } = portLabelShape(spot);
+    const pieces = Math.max(1, Math.ceil(half.hw / half.hh));
+    const piece = half.hw / pieces;
+    const rx = piece * Math.abs(cos) + half.hh * Math.abs(sin);
+    const ry = piece * Math.abs(sin) + half.hh * Math.abs(cos);
+    return Array.from({ length: pieces }, (_, k) => {
+      const along = piece * (2 * k + 1) - half.hw;
+      const x = center.x + along * cos;
+      const y = center.y + along * sin;
+      return { x1: x - rx, y1: y - ry, x2: x + rx, y2: y + ry };
+    });
+  };
+  // What the zone labels keep clear of on the map: nodes, value labels, port
+  // labels and ✕ badges, the editor's hidden ones included. Worked out only
+  // for a map with zones.
+  const zoneLabelObstacles = (): Box[] => [
+    ...tempNodes.flatMap((n) => boxesOf(n)),
+    ...valueLabelPills(),
+    ...(showPortLabels
+      ? portLabelLayout().flatMap((p) => [p?.A, p?.Z].flatMap((spot) => (spot ? portLabelBoxes(spot) : [])))
+      : []),
+    ...Array.from(downBadgeSpots().values()).flatMap(({ badgeR, spots }) =>
+      spots.map(({ at }) => ({
+        x1: at.x - badgeR - 1,
+        y1: at.y - badgeR - 1,
+        x2: at.x + badgeR + 1,
+        y2: at.y + badgeR + 1,
+      }))
+    ),
+  ];
+
+  // Zones (#530) wrap their nodes as drawn, so a fit zone follows a node
+  // while it is dragged. Their labels keep clear of the nodes, the value
+  // and port labels, the ✕ badges and the legends drawn over the map. The
+  // legends are HTML laid over the SVG, so their boxes are measured after
+  // each render (below) and come back in map coordinates.
+  const [legendBoxes, setLegendBoxes] = useState<Box[]>([]);
+  const drawnZones =
+    wm && isLayerVisible(wm, 'zones')
+      ? layoutZones({
+          wm,
+          nodes: tempNodes,
+          links,
+          boxesOf,
+          series: data.series,
+          timeAxis: timeAxisMemo(data),
+          scrubTimeMs: useTimeline ? effectiveScrub : null,
+          statusOptions,
+          interpolate,
+          theme,
+          obstacles: () => [...zoneLabelObstacles(), ...legendBoxes],
+        })
+      : [];
+  // In edit mode the editor's Fixed Area takes the box as drawn here.
+  const zoneMapId = wm && isEditMode ? wm.id : undefined;
+  useEffect(() => {
+    if (!zoneMapId) {
+      return;
+    }
+    registerDrawnZones(zoneMapId, drawnZones);
+    return () => unregisterDrawnZones(zoneMapId, drawnZones);
+  });
+  const measuresLegends = drawnZones.some((z) => z.labelBox);
+  // Held while the pointer pans the map: the labels keep their places, and a
+  // move renders once, not again for new legend boxes. Released, the
+  // measurement runs again and the labels settle.
+  const measureLegendBoxes = useCallback(() => {
+    if (isDragging) {
+      return;
+    }
+    const next = measuresLegends ? overlayMapBoxes(wrapperRef.current, mapScreen()) : [];
+    // Only a real change re-renders, so this settles after one pass. Compared
+    // with the boxes held, not inside a state updater: an updater that hands
+    // back the same boxes still renders the panel once more, on every resize,
+    // zoom, pan and scrub step, and on maps without zones too. Within a pixel
+    // of the boxes held counts as the same, not the same once rounded: a box
+    // that reads 6.495 and then 6.505 rounds to 6 and then 7, and would store
+    // and render again on every read, without end. Compared with what is
+    // held, a box that creeps by less than a pixel at a time is stored again
+    // once it has moved a whole pixel.
+    const near = (a: number, b: number) => Math.abs(a - b) < 1;
+    const same =
+      next.length === legendBoxes.length &&
+      next.every((b, i) => {
+        const held = legendBoxes[i];
+        return near(b.x1, held.x1) && near(b.y1, held.y1) && near(b.x2, held.x2) && near(b.y2, held.y2);
+      });
+    if (!same) {
+      setLegendBoxes(next);
+    }
+  }, [measuresLegends, isDragging, legendBoxes, mapScreen]);
+  // Measured after every render, as the legend spots and the timeline bar
+  // are: a legend's box depends on more than any list of inputs (a legend
+  // moved into the panel in a render of its own (#620), the timeline bar
+  // that appears, the viewer's reduced-motion setting, the theme, the zoom
+  // and the pan), so it has no dependency list. It reads the page only while
+  // a zone has a label, and renders again only when a box changed.
+  useLayoutEffect(() => {
+    measureLegendBoxes();
+  });
+  // And when a legend scrolls (a stack of legend blocks too tall for the
+  // panel): scroll events don't bubble, so the wrapper listens in capture.
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el || !measuresLegends) {
+      return;
+    }
+    el.addEventListener('scroll', measureLegendBoxes, true);
+    return () => el.removeEventListener('scroll', measureLegendBoxes, true);
+  }, [measuresLegends, measureLegendBoxes]);
+
   // VIA editing on the canvas (#67): double-click a link to insert a waypoint
   // (a connection node at the link midpoint, which can then be dragged), and
   // right-click a VIA to remove it and merge the two segments back together.
   // Right-click a link in edit mode to insert a WAYPOINT at the clicked spot
-  // (#336): the complement of double-click-adds-VIA. The click position maps
-  // to panel coordinates through the element's own screen CTM (covers zoom,
-  // pan, panel offset, and browser zoom); the new point is inserted into the
-  // waypoint list at the segment nearest the click so the path keeps its
-  // order. jsdom has no CTM — fall back to the path midpoint there.
+  // (#336): the complement of double-click-adds-VIA. The new point is
+  // inserted into the waypoint list at the segment nearest the click so the
+  // path keeps its order. jsdom lays nothing out: the path midpoint there.
   const handleAddWaypointAt = (d: DrawnLink, e: React.MouseEvent<SVGElement>) => {
     if (!isEditMode) {
       return;
     }
     e.preventDefault();
     e.stopPropagation();
-    // Map the click through the SVG ROOT's CTM: the panel pans/zooms via the
-    // viewBox (no inner transform group), so root-CTM inverse == panel
-    // coordinates regardless of WHICH child was clicked — the line, an arrow,
-    // or a translated value-label group.
-    const owner = (e.currentTarget as SVGGraphicsElement).ownerSVGElement;
-    let clickPt: Position | null = null;
-    const ctm = owner && typeof owner.getScreenCTM === 'function' ? owner.getScreenCTM() : null;
-    if (ctm && owner && typeof owner.createSVGPoint === 'function') {
-      const sp = owner.createSVGPoint();
-      sp.x = e.clientX;
-      sp.y = e.clientY;
-      const local = sp.matrixTransform(ctm.inverse());
-      clickPt = { x: Math.round(local.x), y: Math.round(local.y) };
-    }
+    // The click in map units, from where the map is on screen: the same for
+    // whichever part of the link was clicked (the line, an arrow, a value
+    // label). Not through the svg's screen CTM, which put the waypoint away
+    // from the click: it leaves out the shift of the group the map is drawn
+    // in, as far off as the map was panned or zoomed, and Firefox's leaves
+    // out an ancestor's CSS zoom (#719).
+    const onScreen = mapScreen();
+    const clickPt: Position | null = onScreen
+      ? { x: Math.round((e.clientX - onScreen.e) / onScreen.a), y: Math.round((e.clientY - onScreen.f) / onScreen.d) }
+      : null;
     const raw = sanitizeWaypoints(d.waypoints);
     // Hit math runs in DRAWN space (the click landed on the shifted line, and
     // d.lineStartA/Z are already shifted), but waypoints are STORED unshifted —
@@ -1937,6 +3021,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   };
 
   const [hoveredNode, setHoveredNode] = useState(null as unknown as HoveredNode);
+  // A node's mapped status in words (#685), read as the node is drawn: with
+  // the map's missing-data choice (#568).
+  const nodeMappedText = (d: DrawnNode) =>
+    mappedStatusText(nodeStatus(d, data.series, nodeScrub, nodeStatusOptions), wm?.settings?.statusLegend?.items);
+  // A node has a tooltip when it has metrics, when its status is mapped (the
+  // tooltip says it in words), or when its status is unknown (#568): then the
+  // tooltip says since when there has been no data.
+  const hasNodeTooltip = (d: DrawnNode) =>
+    (d.tooltipMetrics?.length ?? 0) > 0 || nodeIsUnknown(d) || nodeMappedText(d) !== null;
 
   const handleNodeHover = (d: DrawnNode, e: React.MouseEvent<SVGElement>) => {
     // Only show a tooltip when the node actually has metrics configured, and
@@ -1952,16 +3045,19 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Opens the node tooltip at a point in client coordinates: the cursor on
   // hover, the node itself on keyboard focus.
   const openNodeTooltip = (d: DrawnNode, clientX: number, clientY: number) => {
-    if (draggedNode || !d.tooltipMetrics || d.tooltipMetrics.length === 0) {
+    if (draggedNode || !hasNodeTooltip(d)) {
       setHoveredNode(null as unknown as HoveredNode);
       return;
     }
     let mouseX = clientX;
     let mouseY = clientY;
     if (wrapperRef.current) {
+      // The tooltip is placed in the panel's CSS pixels; the pointer is on
+      // screen.
       const rect = wrapperRef.current.getBoundingClientRect();
-      mouseX = clientX - rect.left;
-      mouseY = clientY - rect.top;
+      const scaled = panelScale();
+      mouseX = (clientX - rect.left) / scaled.x;
+      mouseY = (clientY - rect.top) / scaled.y;
     }
     setHoveredNode({ node: d, mouseX, mouseY });
   };
@@ -1973,17 +3069,73 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     setHoveredNode(null as unknown as HoveredNode);
   };
 
-  // Resolve the tooltip label for a given link side, preferring an explicit
-  // per-side direction label (#70) and falling back to the generic wording.
-  const sideDirectionLabel = (link: DrawnLink, side: 'A' | 'Z', fallback: string): string => {
-    const label = link.sides[side].directionLabel;
-    return label && label.trim() !== '' ? label : fallback;
+  // The tooltip's name for one side of the hovered link: its direction label
+  // (#70) when set, otherwise the end it was measured at, "at CORE-A" (#596).
+  // Every row and the graph legend use it, so a side reads the same
+  // everywhere. A node without a label reads "A side" or "Z side".
+  const tooltipSideName = (hovered: HoveredLink, side: 'A' | 'Z'): string => {
+    const label = hovered.link.sides[side].directionLabel;
+    if (label && label.trim() !== '') {
+      return label;
+    }
+    return measuredAtName(hovered.ends[side].label, side);
   };
 
-  const tooltipCapacitySides = (link: DrawnLink, hoveredSide: 'A' | 'Z') =>
-    (signedValues ? [] : ([hoveredSide === 'A' ? 'Z' : 'A', hoveredSide] as const)).filter(
-      (side) => link.sides[side].bandwidth > 0
+  // Every row of a link tooltip lists the A side, then the Z side, whichever
+  // half is hovered (#571), so a value never moves between columns.
+  const TOOLTIP_SIDES = ['A', 'Z'] as const;
+
+  // The tooltip rows of an unknown link (#568), one for each reading that is
+  // unknown, each named after what it is about: the status, then the A side
+  // and the Z side, named as the other rows name them. Empty when nothing on
+  // the link is unknown. A DOWN link has none. The rows are keyed by their
+  // place: two sides can read the same ("at SW" at both ends).
+  const linkNoDataRows = (hovered: HoveredLink): string[] => {
+    const d = hovered.link;
+    if (d.isDown) {
+      return [];
+    }
+    const rows: string[] = [];
+    if (d.statusUnknown && d.statusQuery) {
+      rows.push(`Status: ${noDataSince(d.statusQuery)}`);
+    }
+    for (const side of TOOLTIP_SIDES) {
+      const query = d.sides[side].query;
+      if (d.sides[side].missingAs === 'unknown' && query) {
+        rows.push(`${tooltipSideName(hovered, side)}: ${noDataSince(query)}`);
+      }
+    }
+    return rows;
+  };
+
+  // A signed reading (#461) has no capacity, so its side lists no Bandwidth
+  // or Throughput row. Signed comes from the side's own scale (#469).
+  const tooltipCapacitySides = (link: DrawnLink) =>
+    TOOLTIP_SIDES.filter(
+      (side) => !(link.sides[side].scale ?? scales.fallback).signed && link.sides[side].bandwidth > 0
     );
+
+  // The tooltip's second reading rows (#470), worded like the Usage row: A
+  // then Z (#571), each side named as the other rows name it. Only the sides
+  // that have a second reading, one row per name: each side carries its own
+  // name (a VIA chain can show two links' sides), so "Traffic - at CORE-A: …,
+  // at CORE-B: …" when both share one, a row each when they differ, and
+  // "Second reading" for a side without one. Empty when neither side has one.
+  const tooltipSecondReadings = (hovered: HoveredLink): Array<{ name: string; parts: string[] }> => {
+    const rows: Array<{ name: string; parts: string[] }> = [];
+    const link = hovered.link;
+    TOOLTIP_SIDES.filter((side) => link.sides[side].secondaryQuery).forEach((side) => {
+      const name = link.sides[side].secondaryName ?? 'Second reading';
+      const part = `${tooltipSideName(hovered, side)}: ${link.sides[side].secondaryText ?? 'n/a'}`;
+      const row = rows.find((r) => r.name === name);
+      if (row) {
+        row.parts.push(part);
+      } else {
+        rows.push({ name, parts: [part] });
+      }
+    });
+    return rows;
+  };
 
   // Navigate to a user-provided dashboard link only if it passes URL validation.
   // Values may have been produced by template-variable substitution at runtime,
@@ -1995,12 +3147,82 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
   };
 
+  // A zone's dashboard link opens the way a node's does (#530).
+  const openZoneLink = (zone: DrawnZone) => openDashboardLink(zone.link, zone.openInSameTab);
+
   // Keyboard access in view mode (MapA11yLayer). Focus opens the same tooltip
   // as hover, at the focused element; blur and Escape close it; Enter and
   // Space open the drill-down link exactly as a click does. The only state
   // added is which link shows a focus ring: one id for the whole panel.
   const linkTooltipId = useId();
   const nodeTooltipId = useId();
+  // Hover tooltips open beside the cursor and are then kept inside the panel
+  // (#572): each is measured after it renders, and moved only if it would
+  // overflow an edge. It depends on what the tooltip shows: the hovered item
+  // (a new object on every move), the data and the tooltip settings.
+  // The size is stored only when it changes, so a move costs one extra render
+  // only then. It is compared here, not in a state updater: React renders the
+  // panel again to run an updater, even one that returns the same size, and
+  // that doubled the renders of every mouse move.
+  const linkTooltipRef = useRef<HTMLDivElement>(null);
+  const nodeTooltipRef = useRef<HTMLDivElement>(null);
+  const [linkTooltipSize, setLinkTooltipSize] = useState({ width: 0, height: 0 });
+  const [nodeTooltipSize, setNodeTooltipSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const measure = (
+      el: HTMLDivElement | null,
+      stored: { width: number; height: number },
+      store: (size: { width: number; height: number }) => void
+    ) => {
+      if (!el) {
+        return;
+      }
+      const width = el.offsetWidth;
+      const height = el.offsetHeight;
+      if (width !== stored.width || height !== stored.height) {
+        store({ width, height });
+      }
+    };
+    measure(linkTooltipRef.current, linkTooltipSize, setLinkTooltipSize);
+    measure(nodeTooltipRef.current, nodeTooltipSize, setNodeTooltipSize);
+  }, [hoveredLink, hoveredNode, data, wm?.settings?.tooltip, linkTooltipSize, nodeTooltipSize]);
+  // Whether the hovered link's tooltip draws a graph, known before the
+  // tooltip is first measured. Keyed on the link's queries, not on the
+  // hovered object, which is new on every pointer move.
+  const hoveredQueryA = hoveredLink?.link.sides.A.query;
+  const hoveredQueryZ = hoveredLink?.link.sides.Z.query;
+  const linkTooltipHasGraph = useMemo(
+    () => getLinkGraphSeries(data.series, hoveredQueryA, hoveredQueryZ).length > 0,
+    [data, hoveredQueryA, hoveredQueryZ]
+  );
+  // Sized by its content, never wider than the panel (#631). Left to itself,
+  // an absolutely positioned box is only as wide as the room between `left`
+  // and the panel's right edge, and the flip is a transform, which doesn't
+  // change layout, so near the right edge the tooltip wrapped into a narrow
+  // column. A tooltip with a graph is as wide as the graph, which has a fixed
+  // width, and its text wraps at word boundaries to fit: sized by its longest
+  // line instead, it left an empty strip beside the graph. Without a graph it
+  // is as wide as its longest line. A word wider than the panel, such as a
+  // node label with no spaces, breaks wherever it must: otherwise it ran past
+  // the capped box, and the centred headers cut off both of its ends.
+  const tooltipStyle = (
+    mouseX: number,
+    mouseY: number,
+    size: { width: number; height: number },
+    sizedByGraph = false
+  ) => ({
+    top: mouseY - 10,
+    left: mouseX + 14,
+    width: sizedByGraph ? 'min-content' : 'max-content',
+    maxWidth: width2,
+    overflowWrap: 'anywhere' as const,
+    transform: tooltipTransform(
+      mouseX,
+      mouseY,
+      width2,
+      tooltipNudge({ x: mouseX, y: mouseY, ...size, boundsWidth: width2, boundsHeight: height2 })
+    ),
+  });
   const [focusRingLinkId, setFocusRingLinkId] = useState<string | null>(null);
   // The handlers run in events, after commit; refreshing them after each
   // render keeps them reading this render's state without re-rendering the
@@ -2071,9 +3293,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   );
   // The target whose tooltip is open, so that tooltip describes it. Plain
   // strings, so the memoized layer re-renders only when they change.
+  // A hovered or focused node's mapped status in words. A mapped status shows
+  // only as the node's color, so its tooltip says it too, for a viewer who
+  // can't tell the colors apart; a node with no tooltip metrics gets a
+  // tooltip for it.
+  const hoveredNodeStatusText = hoveredNode && wm ? nodeMappedText(hoveredNode.node) : null;
+  const hoveredNodeHasTooltip = Boolean(hoveredNode && hasNodeTooltip(hoveredNode.node));
   const describedKey = hoveredLink
     ? `link:${hoveredLink.link.id}`
-    : hoveredNode && hoveredNode.node.tooltipMetrics && hoveredNode.node.tooltipMetrics.length > 0
+    : hoveredNode && hoveredNodeHasTooltip
       ? `node:${hoveredNode.node.id}`
       : null;
   const describedById = hoveredLink ? linkTooltipId : describedKey ? nodeTooltipId : null;
@@ -2113,49 +3341,34 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         message: `This map was saved by a newer version of the plugin (map version ${options.weathermap.version}). This release supports map version ${CURRENT_VERSION}, so it won't save changes to the map's format. Update the plugin to edit it safely.`,
       };
     }
-    // Only warn about missing data when the map actually expects some — i.e. at
-    // least one node or link has a query configured. A topology-only map is fine.
-    const expectsData = Boolean(
-      wm?.links?.some(
-        (l) =>
-          // Optional reads: partial saved links (#392) may lack a side.
-          l?.sides?.A?.query ||
-          l?.sides?.Z?.query ||
-          l?.sides?.A?.bandwidthQuery ||
-          l?.sides?.Z?.bandwidthQuery ||
-          l?.statusQuery
-      ) || wm?.nodes?.some((n) => n.statusQuery)
-    );
-    if (expectsData && data.series.length === 0 && data.state !== LoadingState.Loading) {
+    // Only warn about missing data when the map actually expects some: at
+    // least one node or link is bound to a series. A topology-only map is
+    // fine. The notice shows exactly when none of the bound series has a
+    // reading (#569), resolved as the panel resolves them, so one empty query
+    // on an otherwise healthy map never raises it. Kept short: it sits over
+    // the map, on one line on a wide panel. It wraps as every notice does, at
+    // about half the panel's width, which keeps a narrow panel's legend
+    // title clear. What to check is in the FAQ (website/docs/faq.md).
+    if (boundSeries.expected && !boundSeries.withData && data.state !== LoadingState.Loading) {
       return {
         level: 'info',
         message:
-          'No data returned by the panel’s queries. Check the queries, the data source, and the dashboard time range.',
+          seriesWithData.size === 0
+            ? 'No data returned by the panel’s queries.'
+            : 'Data returned, but none for this map’s series.',
       };
     }
     return null;
   })();
 
   if (wm) {
-    const reducedMotion =
-      (wm.settings.animation?.respectReducedMotion ?? true) &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    // Whether traffic-flow particles/down-markers are actually being painted
-    // this render — the same gates the particle layer applies below. The
-    // built-in legend keys off this so it never advertises "moving dots" while
-    // animation is paused (reduced motion, edit mode, or timeline scrubbing).
-    const animationActive = (() => {
-      const anim = wm.settings.animation;
-      const paused =
-        reducedMotion || ((anim?.pauseInEditMode ?? true) && isEditMode) || (useTimeline && effectiveScrub !== null);
-      if (paused) {
-        return false;
-      }
-      return (anim?.enabled ?? false) || wm.links.some((l) => l.animation === 'enabled');
-    })();
-
+    // Whether anything drawn is unknown (#568): the status legend gains its
+    // Unknown row only then.
+    const mapHasUnknown =
+      Boolean(wm.settings.statusLegend?.enabled) &&
+      canBeUnknown &&
+      (resolvedLinks.some((d) => d.nodes[0].id !== d.nodes[1].id && (halfUnknown(d, 'A') || halfUnknown(d, 'Z'))) ||
+        nodes.some((n) => !n.isConnection && n.label !== undefined && nodeIsUnknown(n)));
     // The corner timestamp. With the timeline bar shown it is drawn inside the
     // bar and lifted just above it, so the bar never covers it whatever the
     // bar's height; without the bar it sits in the corner as before. Inside
@@ -2165,21 +3378,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       const Tag = aboveTimeline ? 'span' : 'div';
       return (
         <Tag
+          ref={timestampRef as React.Ref<HTMLDivElement & HTMLSpanElement>}
+          // Moved off a legend that had no room to move off it, or off the
+          // notice (#544); no style otherwise, exactly as before.
+          style={legendSpots.timestamp && { transform: shiftTransform(legendSpots.timestamp) }}
           className={cx(
             styles.timeText,
             aboveTimeline && styles.timeTextAboveTimeline,
             css`
-              color: ${theme.colors.getContrastText(
-                wm.settings.panel.backgroundColor.startsWith('image')
-                  ? wm.settings.panel.backgroundColor.split('|', 3)[1]
-                  : wm.settings.panel.backgroundColor
-              )};
+              color: ${contrastTextOn(wm.settings.panel.backgroundColor, theme)};
             `
           )}
         >
-          {/* Same text as the time range's own toString(), but in the dashboard's
-              time zone rather than whichever zone the range was parsed in. */}
-          {wm.settings.panel.showTimestamp ? dateTimeForTimeZone(timeZone, timeRange.to.valueOf()).toString() : ''}
+          {/* The end of the range in Grafana's own date format and the
+              dashboard's time zone, as the time picker and the timeline label
+              show times. */}
+          {wm.settings.panel.showTimestamp ? dateTimeFormat(timeRange.to.valueOf(), { timeZone }) : ''}
         </Tag>
       );
     };
@@ -2201,14 +3415,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const hoveredLinkBorder = hoveredLink
       ? safeCssColor(getSideColor(hoveredLink.link.sides[hoveredLink.side]), theme.colors.border.medium)
       : '';
+    // Where a box on the map is drawn in the panel, in the map's saved view,
+    // for docking the compact legend (#545): in the height the map is drawn
+    // in, above the timeline bar (#616).
+    const onPanel = (b: { x1: number; y1: number; x2: number; y2: number }) =>
+      mapBoxToPanel(
+        b,
+        { panelSize: wm.settings.panel.panelSize, zoomScale: savedZoomScale, offset: wm.settings.panel.offset },
+        { width: width2, height: mapHeight }
+      );
     // Pan and zoom: centers the zoomed viewBox on the panel, then pans.
-    const mapTransform = `translate(${
-      (wm.settings.panel.panelSize.width * Math.pow(1.2, renderedZoomScale) - wm.settings.panel.panelSize.width) / 2 +
-      offset.x
-    }, ${
-      (wm.settings.panel.panelSize.height * Math.pow(1.2, renderedZoomScale) - wm.settings.panel.panelSize.height) / 2 +
-      offset.y
-    })`;
+    const mapTransform = `translate(${mapShift.x}, ${mapShift.y})`;
 
     return (
       <div
@@ -2259,14 +3476,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           <div
             data-testid="weathermap-link-tooltip"
             id={linkTooltipId}
+            ref={linkTooltipRef}
             role="tooltip"
-            style={{
-              top: hoveredLink.mouseY - 10,
-              left: hoveredLink.mouseX + 14,
-              transform: `translate(${hoveredLink.mouseX > width2 * 0.65 ? '-100%' : '0%'}, ${
-                hoveredLink.mouseY < 120 ? '0%' : '-100%'
-              })`,
-            }}
+            style={tooltipStyle(hoveredLink.mouseX, hoveredLink.mouseY, linkTooltipSize, linkTooltipHasGraph)}
             className={css`
               position: absolute;
               pointer-events: none;
@@ -2292,30 +3504,40 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             >
               {hoveredLink.link.source.label} {hoveredLink.side === 'A' ? '→' : '←'} {hoveredLink.link.target.label}
             </div>
+            {linkNoDataRows(hoveredLink).map((row, i) => (
+              <div key={i} data-testid="weathermap-tooltip-no-data" style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                {row}
+              </div>
+            ))}
             <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
-              Usage - {sideDirectionLabel(hoveredLink.link, hoveredLink.side === 'A' ? 'Z' : 'A', 'Inbound')}:{' '}
-              {hoveredLink.link.sides[hoveredLink.side === 'A' ? 'Z' : 'A'].currentValueText},{' '}
-              {sideDirectionLabel(hoveredLink.link, hoveredLink.side, 'Outbound')}:{' '}
-              {hoveredLink.link.sides[hoveredLink.side === 'A' ? 'A' : 'Z'].currentValueText}
+              Usage -{' '}
+              {TOOLTIP_SIDES.map(
+                (side) => `${tooltipSideName(hoveredLink, side)}: ${hoveredLink.link.sides[side].currentValueText}`
+              ).join(', ')}
             </div>
-            {tooltipCapacitySides(hoveredLink.link, hoveredLink.side).length > 0 && (
+            {tooltipSecondReadings(hoveredLink).map((row) => (
+              <div key={row.name} style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                {row.name} - {row.parts.join(', ')}
+              </div>
+            ))}
+            {tooltipCapacitySides(hoveredLink.link).length > 0 && (
               <>
                 <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
                   Bandwidth -{' '}
-                  {tooltipCapacitySides(hoveredLink.link, hoveredLink.side)
+                  {tooltipCapacitySides(hoveredLink.link)
                     .map(
                       (side) =>
-                        `${sideDirectionLabel(hoveredLink.link, side, side === hoveredLink.side ? 'Outbound' : 'Inbound')}: ${hoveredLink.link.sides[side].currentBandwidthText}`
+                        `${tooltipSideName(hoveredLink, side)}: ${hoveredLink.link.sides[side].currentBandwidthText}`
                     )
                     .join(', ')}
                 </div>
                 <div style={{ fontSize: wm.settings.tooltip.fontSize }}>
                   Throughput (%) -{' '}
-                  {tooltipCapacitySides(hoveredLink.link, hoveredLink.side)
+                  {tooltipCapacitySides(hoveredLink.link)
                     .map(
                       (side) =>
-                        // A side with no reading: "n/a", not the map label's "n/a%".
-                        `${sideDirectionLabel(hoveredLink.link, side, side === hoveredLink.side ? 'Outbound' : 'Inbound')}: ${hoveredLink.link.sides[side].hasValue ? hoveredLink.link.sides[side].currentPercentageText : 'n/a'}`
+                        // A side with no reading: "n/a".
+                        `${tooltipSideName(hoveredLink, side)}: ${hoveredLink.link.sides[side].hasValue ? hoveredLink.link.sides[side].currentPercentageText : 'n/a'}`
                     )
                     .join(', ')}
                 </div>
@@ -2326,19 +3548,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 style={{ borderTop: `1px solid ${theme.colors.border.medium}`, marginTop: '4px', paddingTop: '4px' }}
               >
                 {hoveredLink.link.tooltipMetrics.map((metric: LinkTooltipMetric, idx: number) => {
+                  // A metric without units of its own is written in the
+                  // link's units, profile-aware (#469).
                   const fmt = getlinkValueFormatter(
-                    metric.units ||
-                      (hoveredLink.link.units
-                        ? hoveredLink.link.units
-                        : wm.settings.link.defaultUnits
-                          ? wm.settings.link.defaultUnits
-                          : 'bps')
+                    metric.units || linkUnits(hoveredLink.link, scales, wm.settings.link.defaultUnits)
                   );
                   const linkDecimals = wm.settings.link.linkDecimals;
-                  const inboundVal = metric.queryA
+                  const aSideValue = metric.queryA
                     ? valueWithMode(metric.queryA, metric.valueMappingMode, true)
                     : undefined;
-                  const outboundVal = metric.queryZ
+                  const zSideValue = metric.queryZ
                     ? valueWithMode(metric.queryZ, metric.valueMappingMode, true)
                     : undefined;
                   const fmtVal = (v: number | undefined) => {
@@ -2349,10 +3568,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   };
                   const parts: string[] = [];
                   if (metric.queryA !== undefined && metric.queryA !== '') {
-                    parts.push(`${sideDirectionLabel(hoveredLink.link, 'A', 'Inbound')}: ${fmtVal(inboundVal)}`);
+                    parts.push(`${tooltipSideName(hoveredLink, 'A')}: ${fmtVal(aSideValue)}`);
                   }
                   if (metric.queryZ !== undefined && metric.queryZ !== '') {
-                    parts.push(`${sideDirectionLabel(hoveredLink.link, 'Z', 'Outbound')}: ${fmtVal(outboundVal)}`);
+                    parts.push(`${tooltipSideName(hoveredLink, 'Z')}: ${fmtVal(zSideValue)}`);
                   }
                   return (
                     <div key={idx} style={{ fontSize: wm.settings.tooltip.fontSize }}>
@@ -2374,26 +3593,21 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               timeZone={timeZone}
               settings={tooltipSettings}
               bandwidth={hoveredLink.link.sides[hoveredLink.side].bandwidth}
-              units={hoveredLink.link.units || wm.settings.link.defaultUnits || 'bps'}
-              inboundLabel={sideDirectionLabel(hoveredLink.link, 'Z', 'Inbound')}
-              outboundLabel={sideDirectionLabel(hoveredLink.link, 'A', 'Outbound')}
+              units={linkUnits(hoveredLink.link, scales, wm.settings.link.defaultUnits)}
+              inboundLabel={tooltipSideName(hoveredLink, 'Z')}
+              outboundLabel={tooltipSideName(hoveredLink, 'A')}
             />
           </div>
         ) : (
           ''
         )}
-        {hoveredNode && hoveredNode.node.tooltipMetrics && hoveredNode.node.tooltipMetrics.length > 0 ? (
+        {hoveredNode && hoveredNodeHasTooltip ? (
           <div
             data-testid="weathermap-node-tooltip"
             id={nodeTooltipId}
+            ref={nodeTooltipRef}
             role="tooltip"
-            style={{
-              top: hoveredNode.mouseY - 10,
-              left: hoveredNode.mouseX + 14,
-              transform: `translate(${hoveredNode.mouseX > width2 * 0.65 ? '-100%' : '0%'}, ${
-                hoveredNode.mouseY < 120 ? '0%' : '-100%'
-              })`,
-            }}
+            style={tooltipStyle(hoveredNode.mouseX, hoveredNode.mouseY, nodeTooltipSize)}
             className={css`
               position: absolute;
               pointer-events: none;
@@ -2419,7 +3633,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             >
               {hoveredNode.node.label}
             </div>
-            {hoveredNode.node.tooltipMetrics.map((metric: NodeTooltipMetric, idx: number) => {
+            {hoveredNodeStatusText !== null && (
+              <div data-testid="weathermap-node-tooltip-status" style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                Status: {hoveredNodeStatusText}
+              </div>
+            )}
+            {nodeIsUnknown(hoveredNode.node) && (
+              <div data-testid="weathermap-tooltip-no-data" style={{ fontSize: wm.settings.tooltip.fontSize }}>
+                Status: {noDataSince(hoveredNode.node.statusQuery)}
+              </div>
+            )}
+            {(hoveredNode.node.tooltipMetrics ?? []).map((metric: NodeTooltipMetric, idx: number) => {
               const fmt = getlinkValueFormatter(metric.units || 'none');
               const raw = metric.query ? valueWithMode(metric.query, metric.valueMappingMode, true) : undefined;
               let valueText = 'n/a';
@@ -2437,15 +3661,123 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ) : (
           ''
         )}
-        <ColorScale thresholds={wm.scale} settings={wm.settings} />
+        {compactLegend ? (
+          // One bar per block, docked where it covers no node (#545). Docked
+          // against the map's saved view, so it stays put while a viewer pans
+          // or zooms.
+          <CompactColorScale
+            scales={(showDefaultLegend ? [scales.fallback, ...profileLegends] : profileLegends).map(legendScale)}
+            settings={legendSettings(wm.settings)}
+            stacked={profileLegends.length > 0}
+            panel={{ width: width2, height: height2 }}
+            nodes={nodes.flatMap((n) => boxesOf(n)).map(onPanel)}
+            avoid={compactAround ? (box?: LegendBox) => overlaysAround(compactAround, box) : []}
+            map={onPanel({
+              x1: 0,
+              y1: 0,
+              x2: wm.settings.panel.panelSize.width,
+              y2: wm.settings.panel.panelSize.height,
+            })}
+            // The timeline bar's measured height; before it is measured, the
+            // height it usually is.
+            bottomReserve={timelineEnabled && timeToMs > timeFromMs ? timelineHeight || theme.spacing.gridSize * 6 : 0}
+            backing={legendBacking}
+          />
+        ) : profileLegends.length === 0 ? (
+          showDefaultLegend && (
+            <ColorScale thresholds={wm.scale} settings={legendSettings(wm.settings)} spot={legendSpots.colorScale} />
+          )
+        ) : (
+          // Scale profiles in use (#469): their blocks stack below the default
+          // block (while a link uses it), in one column at the default block's
+          // position. The stack stays inside the panel and scrolls when it
+          // doesn't fit. Maps without profiles in use render the default
+          // block alone, exactly as before.
+          <div
+            ref={legendStackRef}
+            onScroll={markLegendFade}
+            data-testid="color-scale-stack"
+            role="group"
+            aria-label={LEGEND_STACK_LABEL}
+            className={css`
+              background: ${legendBacking};
+              border-radius: ${theme.shape.radius.default};
+              /* A thin scrollbar in theme colors, not the native one. */
+              scrollbar-width: thin;
+              scrollbar-color: ${theme.colors.border.strong} transparent;
+              &::-webkit-scrollbar {
+                width: ${theme.spacing(0.75)};
+              }
+              &::-webkit-scrollbar-thumb {
+                background: ${theme.colors.border.strong};
+                border-radius: ${theme.shape.radius.default};
+              }
+              /* Soft edges: each one fades only while blocks are hidden past it. */
+              --nwm-legend-fade-top: 0px;
+              --nwm-legend-fade-bottom: 0px;
+              &[data-more-above='true'] {
+                --nwm-legend-fade-top: ${theme.spacing(3)};
+              }
+              &[data-more-below='true'] {
+                --nwm-legend-fade-bottom: ${theme.spacing(3)};
+              }
+              &[data-more-above='true'],
+              &[data-more-below='true'] {
+                mask-image: linear-gradient(
+                  to bottom,
+                  transparent 0,
+                  black var(--nwm-legend-fade-top),
+                  black calc(100% - var(--nwm-legend-fade-bottom)),
+                  transparent 100%
+                );
+              }
+              ${legendStackFocus(theme)}
+              position: relative;
+              top: ${legendTop}%;
+              left: ${legendLeft}%;
+              /* Fallbacks until fitLegendStack measures the panel. */
+              max-height: calc(${Math.max(0, 100 - legendTop)}% - ${LEGEND_GAP}px);
+              max-width: calc(${Math.max(0, 100 - legendLeft)}% - ${LEGEND_GAP}px);
+              overflow: auto;
+              /* Local stacking above the map SVG, like the default block. */
+              z-index: 2;
+              display: flex;
+              flex-direction: column;
+              align-items: flex-start;
+              gap: ${theme.spacing(1)};
+              width: fit-content;
+            `}
+          >
+            {showDefaultLegend && <ColorScale thresholds={wm.scale} settings={legendSettings(wm.settings)} stacked />}
+            {profileLegends.map((scale) => (
+              <ColorScale
+                key={scale.key}
+                thresholds={scale.thresholds}
+                settings={wm.settings}
+                scale={legendScale(scale)}
+                stacked
+              />
+            ))}
+          </div>
+        )}
         {/*
           Built-in animation legend (#273): explains the animation glyphs and
-          renders ONLY while animation is active on this panel, so maps
-          without animation never show it (and it cannot be confused with the
-          utilization scale).
+          renders ONLY on a panel with animation turned on, so maps without
+          animation never show it (and it cannot be confused with the
+          utilization scale). The moving-dots row shows only while dots are
+          drawn. In view mode, with animation paused for reduced motion or the
+          timeline, the legend stays, static, for the ✕ badges still drawn;
+          in edit mode, which shows no static badges, it shows only while
+          animation runs, as before.
         */}
-        {(wm.settings.animation?.showLegend ?? true) && animationActive ? (
+        {(wm.settings.animation?.showLegend ?? true) && (animationActive || (animationConfigured && !isEditMode)) ? (
           <div
+            // With the Timeline Slider on, the legend sits above the bar, as
+            // the corner timestamp does, so it never covers the bar's time
+            // label (#677). Without the bar it stays where it always was.
+            // On a panel too narrow for both, it moves off the corner
+            // timestamp (#711).
+            style={animationLegendStyle(timelineHeight, legendSpots.animationLegend)}
             className={css`
               position: absolute;
               bottom: 1%;
@@ -2463,18 +3795,20 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             `}
             data-testid="animation-legend"
           >
-            <div className={legendRowClass}>
-              <span
-                className={css`
-                  width: ${theme.spacing(1)};
-                  height: ${theme.spacing(1)};
-                  border-radius: ${theme.shape.radius.circle};
-                  background-color: ${theme.colors.success.main};
-                  display: inline-block;
-                `}
-              ></span>
-              moving dots — live traffic (speed &amp; density follow utilization)
-            </div>
+            {animationActive && (
+              <div className={legendRowClass}>
+                <span
+                  className={css`
+                    width: ${theme.spacing(1)};
+                    height: ${theme.spacing(1)};
+                    border-radius: ${theme.shape.radius.circle};
+                    background-color: ${theme.colors.success.main};
+                    display: inline-block;
+                  `}
+                ></span>
+                moving dots — live traffic (speed &amp; density follow utilization)
+              </div>
+            )}
             <div className={legendRowClass}>
               <span
                 className={css`
@@ -2498,7 +3832,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ) : (
           ''
         )}
-        {wm.settings.statusLegend?.enabled && wm.settings.statusLegend.items.length > 0 ? (
+        {wm.settings.statusLegend?.enabled && (wm.settings.statusLegend.items.length > 0 || mapHasUnknown) ? (
           <div
             className={css`
               position: absolute;
@@ -2515,6 +3849,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               pointer-events: none;
             `}
             data-testid="status-legend"
+            style={legendSpots.statusLegend}
           >
             {wm.settings.statusLegend.items.map((item, i) => (
               <div key={i} className={legendRowClass}>
@@ -2527,9 +3862,26 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   `}
                   style={{ backgroundColor: item.color }}
                 ></span>
-                {item.label}
+                {typeof item.label === 'string' ? interpolate(item.label) : item.label}
               </div>
             ))}
+            {mapHasUnknown && (
+              // Only while something on the map is unknown (#568). A dashed
+              // outline, as the links and nodes draw it, not a color swatch.
+              <div className={legendRowClass} data-testid="status-legend-unknown">
+                <span
+                  className={css`
+                    width: ${theme.spacing(1.25)};
+                    height: ${theme.spacing(1.25)};
+                    border-radius: ${theme.shape.radius.default};
+                    display: inline-block;
+                    box-sizing: border-box;
+                  `}
+                  style={{ border: `2px dashed ${unknownColor(theme, theme.colors.background.secondary)}` }}
+                ></span>
+                Unknown
+              </div>
+            )}
           </div>
         ) : (
           ''
@@ -2539,6 +3891,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             position: 'absolute',
             top: 0,
             left: 0,
+            // With View Mode Zoom & Pan on, the map owns touch panning and
+            // zooming (#573); off, the page scrolls past it as before.
+            touchAction: viewInteractions ? 'none' : undefined,
             backgroundImage:
               wm.settings.panel.backgroundImage && !wm.settings.panel.backgroundImage.attachToCanvas && bgSafeSrc
                 ? `url(${bgSafeSrc})`
@@ -2560,7 +3915,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             links.filter((l) => isA11yLinkStart(l, tempNodes)).length
           )}
           width={width2}
-          height={height2}
+          height={mapHeight}
           xmlns="http://www.w3.org/2000/svg"
           xmlnsXlink="http://www.w3.org/1999/xlink"
           viewBox={`0 0 ${wm.settings.panel.panelSize.width * Math.pow(1.2, renderedZoomScale)} ${
@@ -2606,11 +3961,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             });
           }}
           onDoubleClick={() => {
-            setSelectedNodes([]);
+            setSelectedNodeIds([]);
             if (viewInteractions) {
               // Double-click resets the viewer-local zoom/pan to the saved view.
-              setViewZoomDelta(0);
-              setOffset({ x: savedOffsetX, y: savedOffsetY });
+              resetViewerView();
             }
           }}
         >
@@ -2714,6 +4068,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             {isEditMode && wm.settings.panel.grid.guidesEnabled ? (
               <>
                 <rect
+                  {...{ [EDIT_ONLY]: 'grid' }}
                   x={
                     wm.nodes.length > 0
                       ? finitePosition(wm.nodes[0].position)[0] -
@@ -2734,6 +4089,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             ) : (
               ''
             )}
+            <MapZones zones={drawnZones} />
           </g>
           <g transform={mapTransform} aria-hidden={isEditMode ? undefined : true}>
             {!isEditMode && focusRingLinkId
@@ -2788,11 +4144,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       stroke={
                         d.isDown
                           ? d.statusDownColor || '#d32f2f'
-                          : wm.settings.link.gradientColor
-                            ? `url(#${svgId(`grad-a-${d.id}`)})`
-                            : getSideColor(d.sides.A)
+                          : halfUnknown(d, 'A')
+                            ? unknownStroke
+                            : wm.settings.link.gradientColor
+                              ? `url(#${svgId(`grad-a-${d.id}`)})`
+                              : getSideColor(d.sides.A)
                       }
-                      strokeDasharray={d.isDown ? '8 4' : undefined}
+                      strokeDasharray={d.isDown ? DOWN_DASH : halfUnknown(d, 'A') ? UNKNOWN_DASH : undefined}
                       fill="none"
                       strokeLinejoin="round"
                       points={pathToPoints(d.pathPointsA ?? [d.lineStartA, d.lineEndA])}
@@ -2805,11 +4163,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           openDashboardLink(d.sides.A.dashboardLink);
                         }
                       }}
+                      // Status overrides flow animation (#613): a down half
+                      // blinks or keeps its 8 4 dash, never the moving flow
+                      // dash of traffic. So does the Z half below.
                       style={{
                         ...(d.sides.A.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}),
                         ...(!reducedMotion && d.isDown && d.statusBlink
                           ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
-                          : !reducedMotion && wm.settings.link.flowAnimation?.enabled
+                          : !reducedMotion &&
+                              !d.isDown &&
+                              wm.settings.link.flowAnimation?.enabled &&
+                              !halfUnknown(d, 'A')
                             ? {
                                 strokeDasharray: '10 5',
                                 animation: `${linkFlowForwardAnimation} ${wm.settings.link.flowAnimation.speed}s linear infinite`,
@@ -2822,7 +4186,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         cx={d.lineStartA.x}
                         cy={d.lineStartA.y}
                         r={prevLinks.length > 0 ? Math.max(d.stroke, prevLinks[0].stroke) / 2 : d.stroke / 2}
-                        fill={getSideColor(d.sides.A)}
+                        fill={halfUnknown(d, 'A') ? unknownStroke : getSideColor(d.sides.A)}
                         style={{ paintOrder: 'stroke' }}
                       ></circle>
                     ) : (
@@ -2844,9 +4208,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           fill={
                             d.isDown
                               ? d.statusDownColor || '#d32f2f'
-                              : wm.settings.link.gradientColor
-                                ? `url(#${svgId(`grad-a-${d.id}`)})`
-                                : getSideColor(d.sides.A)
+                              : halfUnknown(d, 'A')
+                                ? unknownStroke
+                                : wm.settings.link.gradientColor
+                                  ? `url(#${svgId(`grad-a-${d.id}`)})`
+                                  : getSideColor(d.sides.A)
                           }
                           onMouseMove={(e) => {
                             handleLinkHover(d, 'A', e);
@@ -2866,11 +4232,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                               stroke={
                                 d.isDown
                                   ? d.statusDownColor || '#d32f2f'
-                                  : wm.settings.link.gradientColor
-                                    ? `url(#${svgId(`grad-z-${d.id}`)})`
-                                    : getSideColor(d.sides.Z)
+                                  : halfUnknown(d, 'Z')
+                                    ? unknownStroke
+                                    : wm.settings.link.gradientColor
+                                      ? `url(#${svgId(`grad-z-${d.id}`)})`
+                                      : getSideColor(d.sides.Z)
                               }
-                              strokeDasharray={d.isDown ? '8 4' : undefined}
+                              strokeDasharray={d.isDown ? DOWN_DASH : halfUnknown(d, 'Z') ? UNKNOWN_DASH : undefined}
                               fill="none"
                               strokeLinejoin="round"
                               points={pathToPoints(d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ])}
@@ -2887,7 +4255,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                                 ...(d.sides.Z.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}),
                                 ...(!reducedMotion && d.isDown && d.statusBlink
                                   ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
-                                  : !reducedMotion && wm.settings.link.flowAnimation?.enabled
+                                  : !reducedMotion &&
+                                      !d.isDown &&
+                                      wm.settings.link.flowAnimation?.enabled &&
+                                      !halfUnknown(d, 'Z')
                                     ? {
                                         strokeDasharray: '10 5',
                                         animation: `${linkFlowForwardAnimation} ${wm.settings.link.flowAnimation.speed}s linear infinite`,
@@ -2907,9 +4278,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                               fill={
                                 d.isDown
                                   ? d.statusDownColor || '#d32f2f'
-                                  : wm.settings.link.gradientColor
-                                    ? `url(#${svgId(`grad-z-${d.id}`)})`
-                                    : getSideColor(d.sides.Z)
+                                  : halfUnknown(d, 'Z')
+                                    ? unknownStroke
+                                    : wm.settings.link.gradientColor
+                                      ? `url(#${svgId(`grad-z-${d.id}`)})`
+                                      : getSideColor(d.sides.Z)
                               }
                               onMouseMove={(e) => {
                                 handleLinkHover(d, 'Z', e);
@@ -2929,6 +4302,111 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   </g>
                 );
               })}
+            </g>
+            <g>
+              {/*
+                Traffic-flow particles (#264/#273). Opt-in at every level:
+                panel master switch (or per-link 'enabled' override), gated by
+                prefers-reduced-motion, edit-mode pause, timeline-scrub pause
+                (animation reflects live motion; scrubbing is a replay), link
+                down state, and the max-animated-links cap. Dots are SMIL
+                animateMotion elements — the compositor animates them with no
+                React re-renders and no requestAnimationFrame.
+
+                Paint order (#617): this layer, dots and ✕ badges, is drawn
+                over the link lines but before the value and port labels
+                below, so the labels' digits stay on top of the moving dots.
+                Only the order is set here; positions come from the links.
+              */}
+              {(() => {
+                // Same gate the legend's moving-dots row uses (reduced
+                // motion, edit mode, timeline scrub) — keep the two in
+                // lockstep so the legend never advertises motion that isn't
+                // painted.
+                if (!animationActive) {
+                  return null;
+                }
+                return animatedLinks.map((d) => {
+                  // Down link (#273): traffic cannot flow, so instead of dots
+                  // the link gets static ✕ markers in its down color — never
+                  // animated, on both halves plus the middle.
+                  if (d.isDown) {
+                    return downBadges(d, `${d.id}-anim-down`);
+                  }
+                  // Unknown (#568): nothing is known to flow, and nothing moves.
+                  if (d.statusUnknown) {
+                    return null;
+                  }
+                  // Dots travel the full drawn path (#332): the straight chord
+                  // for ordinary links, the polyline for waypointed ones.
+                  const fullPath = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
+                  const dirs: Array<{ key: 'A' | 'Z'; path: Position[]; value: number; bandwidth: number }> = [
+                    {
+                      key: 'A',
+                      path: fullPath,
+                      value: d.sides.A.currentValue,
+                      bandwidth: d.sides.A.bandwidth,
+                    },
+                  ];
+                  if (!d.singleDirection) {
+                    dirs.push({
+                      key: 'Z',
+                      path: [...fullPath].reverse(),
+                      value: d.sides.Z.currentValue,
+                      bandwidth: d.sides.Z.bandwidth,
+                    });
+                  }
+                  return dirs.map((dir) => {
+                    // Zero, missing, NaN, or negative traffic — and a missing
+                    // or zero bandwidth — all resolve to "no dots".
+                    const utilization =
+                      dir.bandwidth > 0 ? clampUtilization(Math.max(0, dir.value) / dir.bandwidth) : 0;
+                    const dotCount = utilizationToDotCount(utilization);
+                    const speed = utilizationToSpeed(utilization);
+                    if (dotCount === 0 || speed === 0) {
+                      return null;
+                    }
+                    const length = pathTotalLength(dir.path);
+                    if (!Number.isFinite(length) || length === 0) {
+                      return null;
+                    }
+                    const dur = length / speed;
+                    const color = getScaleColor(dir.value, dir.bandwidth, d.sides[dir.key].scale ?? scales.fallback);
+                    return (
+                      <g key={`${d.id}-anim-${dir.key}`} pointerEvents="none">
+                        {Array.from({ length: dotCount }, (_, dotIndex) => (
+                          <circle
+                            key={dotIndex}
+                            data-testid="link-anim-dot"
+                            r={Math.max(1.5, d.stroke / 4)}
+                            fill={color}
+                            opacity={0.9}
+                          >
+                            <animateMotion
+                              path={pathToSvg(dir.path)}
+                              dur={`${dur}s`}
+                              begin={`${-((dotIndex * dur) / dotCount)}s`}
+                              repeatCount="indefinite"
+                            />
+                          </circle>
+                        ))}
+                      </g>
+                    );
+                  });
+                });
+              })()}
+              {/*
+                Static down state for every down link the particle layer does
+                not animate (animation off, paused, or over the cap): the same
+                ✕ badges, drawn after the animated ones so those keep their
+                spots. Edit mode hides them, as it leaves out animated links'
+                badges while animation pauses there, so labels and nodes stay
+                easy to grab. They are still drawn there, hidden, because
+                Export SVG copies the editor's drawing and shows them, as a
+                viewer sees them. Placed after every badge the editor shows,
+                they never move one.
+              */}
+              {staticDownLinks.map((d) => downBadges(d, `${d.id}-static-down`, isEditMode))}
             </g>
             <g>
               {resolvedLinks.map((d, i) => {
@@ -2986,7 +4464,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       fontSize={`${wm.settings.fontSizing.link}px`}
                       fill={wm.settings.link.label.font}
                     >
-                      {`${d.sides.A.currentText}`}
+                      {valueLabelContent(d.sides.A, secondOpacity)}
                     </text>
                   </g>
                 );
@@ -3053,7 +4531,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       fontSize={`${wm.settings.fontSizing.link}px`}
                       fill={wm.settings.link.label.font}
                     >
-                      {`${d.sides.Z.currentText}`}
+                      {valueLabelContent(d.sides.Z, secondOpacity)}
                     </text>
                   </g>
                 );
@@ -3112,104 +4590,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 );
               })}
             </g>
-            <g>
-              {/*
-                Traffic-flow particles (#264/#273). Opt-in at every level:
-                panel master switch (or per-link 'enabled' override), gated by
-                prefers-reduced-motion, edit-mode pause, timeline-scrub pause
-                (animation reflects live motion; scrubbing is a replay), link
-                down state, and the max-animated-links cap. Dots are SMIL
-                animateMotion elements — the compositor animates them with no
-                React re-renders and no requestAnimationFrame.
-              */}
-              {(() => {
-                const anim = wm.settings.animation;
-                // Same gate the legend uses (reduced motion, edit mode,
-                // timeline scrub) — keep the two in lockstep so the legend
-                // never advertises motion that isn't painted.
-                if (!animationActive) {
-                  return null;
-                }
-                const animated = resolvedLinks
-                  .filter((d) => animationEligible(wm, d))
-                  .slice(0, Math.max(0, anim?.maxAnimatedLinks ?? 100));
-                return animated.map((d) => {
-                  // Down link (#273): traffic cannot flow, so instead of dots
-                  // the link gets static ✕ markers in its down color — never
-                  // animated, on both halves plus the middle.
-                  if (d.isDown) {
-                    return downBadges(d, `${d.id}-anim-down`);
-                  }
-                  // Dots travel the full drawn path (#332): the straight chord
-                  // for ordinary links, the polyline for waypointed ones.
-                  const fullPath = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
-                  const dirs: Array<{ key: string; path: Position[]; value: number; bandwidth: number }> = [
-                    {
-                      key: 'A',
-                      path: fullPath,
-                      value: d.sides.A.currentValue,
-                      bandwidth: d.sides.A.bandwidth,
-                    },
-                  ];
-                  if (!d.singleDirection) {
-                    dirs.push({
-                      key: 'Z',
-                      path: [...fullPath].reverse(),
-                      value: d.sides.Z.currentValue,
-                      bandwidth: d.sides.Z.bandwidth,
-                    });
-                  }
-                  return dirs.map((dir) => {
-                    // Zero, missing, NaN, or negative traffic — and a missing
-                    // or zero bandwidth — all resolve to "no dots".
-                    const utilization =
-                      dir.bandwidth > 0 ? clampUtilization(Math.max(0, dir.value) / dir.bandwidth) : 0;
-                    const dotCount = utilizationToDotCount(utilization);
-                    const speed = utilizationToSpeed(utilization);
-                    if (dotCount === 0 || speed === 0) {
-                      return null;
-                    }
-                    const length = pathTotalLength(dir.path);
-                    if (!Number.isFinite(length) || length === 0) {
-                      return null;
-                    }
-                    const dur = length / speed;
-                    const color = getScaleColor(dir.value, dir.bandwidth);
-                    return (
-                      <g key={`${d.id}-anim-${dir.key}`} pointerEvents="none">
-                        {Array.from({ length: dotCount }, (_, dotIndex) => (
-                          <circle
-                            key={dotIndex}
-                            data-testid="link-anim-dot"
-                            r={Math.max(1.5, d.stroke / 4)}
-                            fill={color}
-                            opacity={0.9}
-                          >
-                            <animateMotion
-                              path={pathToSvg(dir.path)}
-                              dur={`${dur}s`}
-                              begin={`${-((dotIndex * dur) / dotCount)}s`}
-                              repeatCount="indefinite"
-                            />
-                          </circle>
-                        ))}
-                      </g>
-                    );
-                  });
-                });
-              })()}
-              {/*
-                Static down state for links without traffic animation: the
-                same ✕ badges, drawn after the animated ones so those keep
-                their spots. Edit mode leaves them out, as it does for animated
-                links while animation pauses there, so labels and nodes stay
-                easy to grab.
-              */}
-              {!isEditMode &&
-                resolvedLinks
-                  .filter((d) => d.isDown && d.nodes[0].id !== d.nodes[1].id && !animationEligible(wm, d))
-                  .map((d) => downBadges(d, `${d.id}-static-down`))}
-            </g>
+            <MapZoneLabels zones={drawnZones} interactive={!isEditMode} onOpen={openZoneLink} />
             <g>
               {/*
                 Paint nodes in z-index order (#280): higher zIndex renders later,
@@ -3226,9 +4607,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     {...{
                       node: d,
                       draggedNode: draggedNode,
-                      selectedNodes: selectedNodes,
+                      selectedNodeIds: selectedNodeIds,
                       wm: wm,
                       scrubTimeMs: useTimeline ? effectiveScrub : null,
+                      statusOptions,
                       onDrag: (e, position) => {
                         // Return early if we actually want to just pan the whole weathermap.
                         if (e.ctrlKey || e.metaKey) {
@@ -3239,7 +4621,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         setDraggedNode(d);
                         setNodes((prevState) =>
                           prevState.map((val, index) => {
-                            if (index === d.index || selectedNodes.find((n) => n.id === nodes[index].id)) {
+                            if (val.id === d.id || selectedNodeIds.includes(val.id)) {
                               const scaledPos = getScaledMousePos({ x: position.deltaX, y: position.deltaY });
                               // Saved position is read back here, so an unreadable
                               // one would otherwise write NaN into the options the
@@ -3267,20 +4649,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         setDraggedNode(null as unknown as DrawnNode);
                         // Build the persisted positions immutably: writing into
                         // wm.nodes[..] hands Grafana the same references (#225).
-                        const movedIndexes = new Set<number>([d.index, ...selectedNodes.map((n) => n.index)]);
-                        const snappedPosition = (index: number): [number, number] => [
+                        // The dragged node and the selection, by id (#576).
+                        const movedIds = new Set<string>([d.id, ...selectedNodeIds]);
+                        const snappedPosition = (drawn: DrawnNode): [number, number] => [
                           wm.settings.panel.grid.enabled
-                            ? nearestMultiple(nodes[index].x, wm.settings.panel.grid.size)
-                            : nodes[index].x,
+                            ? nearestMultiple(drawn.x, wm.settings.panel.grid.size)
+                            : drawn.x,
                           wm.settings.panel.grid.enabled
-                            ? nearestMultiple(nodes[index].y, wm.settings.panel.grid.size)
-                            : nodes[index].y,
+                            ? nearestMultiple(drawn.y, wm.settings.panel.grid.size)
+                            : drawn.y,
                         ];
                         const current: Weathermap = {
                           ...wm,
-                          nodes: wm.nodes.map((n, ni) =>
-                            movedIndexes.has(ni) ? { ...n, position: snappedPosition(ni) } : n
-                          ),
+                          nodes: wm.nodes.map((n) => {
+                            const drawn = movedIds.has(n.id) ? nodes.find((dn) => dn.id === n.id) : undefined;
+                            return drawn ? { ...n, position: snappedPosition(drawn) } : n;
+                          }),
                         };
 
                         onOptionsChange({
@@ -3291,12 +4675,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       onClick: (e) => {
                         const clicked = tempNodes[d.index];
                         if ((e.ctrlKey || e.metaKey) && isEditMode) {
-                          setSelectedNodes((v) => {
+                          setSelectedNodeIds((v) =>
                             // Return a NEW array: mutating and returning the same
                             // reference makes React skip selection re-renders (#225).
-                            const cIndex = v.findIndex((n) => n.id === clicked.id);
-                            return cIndex > -1 ? v.filter((_, vi) => vi !== cIndex) : [...v, clicked];
-                          });
+                            v.includes(clicked.id) ? v.filter((id) => id !== clicked.id) : [...v, clicked.id]
+                          );
                         } else if (!isEditMode && clicked.dashboardLink) {
                           openDashboardLink(clicked.dashboardLink, clicked.openInSameTab);
                         }
@@ -3371,6 +4754,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     return (
                       <g
                         key={`${d.id}-wp-${wi}`}
+                        {...{ [EDIT_ONLY]: 'waypoint-handle' }}
                         onPointerDown={(e) => {
                           // Modifier-drags stay pan gestures; only the primary
                           // button starts a waypoint drag. (button ?? 0: jsdom
@@ -3446,7 +4830,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           wpPointerRef.current = null;
                           wpDragRef.current = null;
                           setWpDrag(null);
-                          setLinks(generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode));
+                          setLinks(
+                            generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode, hasReading)
+                          );
                         }}
                         onContextMenu={(e) => {
                           e.preventDefault();
@@ -3473,7 +4859,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           strokeWidth={2}
                           style={{ cursor: isDraggingThis ? 'grabbing' : 'grab' }}
                           tabIndex={0}
-                          role="button"
+                          // Not a button: Enter and Space do nothing here. The handle is
+                          // moved with the arrow keys and removed with Delete, so it is
+                          // announced as a "waypoint handle" that says how to use it.
+                          role="group"
+                          aria-roledescription="waypoint handle"
                           aria-label={`Waypoint ${wi + 1} of link ${linkLabel}. Arrow keys move, Delete removes.`}
                           onKeyDown={(e) => {
                             const step = e.shiftKey
@@ -3508,6 +4898,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 })}
             </g>
           </g>
+          {!isEditMode && <MapZonesA11y transform={mapTransform} zones={drawnZones} onOpen={openZoneLink} />}
           {!isEditMode && (
             <MapA11yLayer
               transform={mapTransform}
@@ -3515,7 +4906,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               links={links}
               wm={wm}
               series={data.series}
+              timeAxis={timeAxisMemo(data)}
               scrubTimeMs={useTimeline ? effectiveScrub : null}
+              statusOptions={statusOptions}
               describedKey={describedKey}
               describedById={describedById}
               handlers={a11yHandlers}
@@ -3538,9 +4931,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             // The readable timestamp is shown in the label to the left.
             const STEPS = 500;
             const span = toMs - fromMs;
+            // Live only when the range runs up to now (#619). A range that
+            // ended in the past shows its latest values, which aren't live.
+            // "Now" is when the data was requested. Without a request time an
+            // absolute range is judged at its own end, so it reads as live,
+            // as before.
+            const endsNow = timeRangeEndsNow(timeRange, data.request?.startTime ?? toMs);
             const position = Math.round(((current - fromMs) / span) * STEPS);
             return (
               <div
+                ref={timelineRef}
                 data-testid="weathermap-timeline"
                 className={css`
                   position: absolute;
@@ -3556,6 +4956,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 `}
               >
                 <span
+                  ref={timelineTimeRef}
                   className={css`
                     font-size: ${theme.typography.bodySmall.fontSize};
                     white-space: nowrap;
@@ -3563,19 +4964,38 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     min-width: ${theme.spacing(16)};
                   `}
                 >
-                  {useTimeline ? dateTimeFormat(current, { timeZone }) : 'Live (latest)'}
+                  {useTimeline ? dateTimeFormat(current, { timeZone }) : endsNow ? 'Live (latest)' : 'Latest in range'}
                 </span>
-                <div style={{ flex: '1 1 auto' }}>
+                <div
+                  data-testid="weathermap-timeline-track"
+                  className={css`
+                    flex: 1 1 auto;
+                    /* The handle is centred on the track's ends: room for it,
+                       and its focus ring, beside the label and Live. Padding,
+                       not margin: Grafana's slider inherits its parent's
+                       margin, and would overflow by it. */
+                    padding: 0 ${theme.spacing(1.5)};
+                    /* Grafana's number box beside the track would show the
+                       0 to 500 step index, a number that means nothing to a
+                       viewer (and clipped on a narrow panel). The time label
+                       already says where the handle is, so the box is hidden;
+                       the handle keeps its arrow keys. */
+                    .rc-slider + div {
+                      display: none;
+                    }
+                  `}
+                >
                   <Slider
                     min={0}
                     max={STEPS}
                     step={1}
                     value={position}
+                    ariaLabelForHandle="Timeline"
                     onChange={(v) => setScrubTime(Math.round(fromMs + (v / STEPS) * span))}
                   />
                 </div>
                 <Button variant="secondary" size="sm" disabled={!useTimeline} onClick={() => setScrubTime(null)}>
-                  Live
+                  {endsNow ? 'Live' : 'Latest'}
                 </Button>
                 {cornerTimestamp(true)}
               </div>
@@ -3585,10 +5005,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     );
   } else {
     // A panel with no map saved yet (added by API or provisioning, or saved
-    // before the editor opened): say what to do instead of showing nothing.
+    // before the editor opened): say what to do instead of showing nothing,
+    // and give someone who can edit the dashboard a way to do it. A viewer
+    // keeps the plain message; in the panel editor the editor is already open.
     return (
       <div data-testid="weathermap-empty" className={styles.empty}>
-        No map yet. Edit the panel to add nodes and links.
+        <span>No map yet. Edit the panel to add nodes and links.</span>
+        {!isEditMode && <EditPanelButton panelId={props.id} dashboardUid={interpolate('${__dashboard.uid}')} />}
       </div>
     );
   }
@@ -3616,6 +5039,9 @@ const getStyles = (theme: GrafanaTheme2) => {
       position: absolute;
       bottom: 0;
       right: 0;
+      /* Laid over the map's bottom-right corner: a label only, so a node or
+         link under it still takes hover and clicks (#657). */
+      pointer-events: none;
       color: black;
       padding: ${theme.spacing(0.625, 1.25)};
       font-size: ${theme.typography.bodySmall.fontSize};
@@ -3633,6 +5059,8 @@ const getStyles = (theme: GrafanaTheme2) => {
     // Styled like Grafana's own panel message (PanelDataErrorView).
     empty: css`
       display: flex;
+      flex-direction: column;
+      gap: ${theme.spacing(1)};
       align-items: center;
       justify-content: center;
       height: 100%;

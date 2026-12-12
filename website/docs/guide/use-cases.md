@@ -61,7 +61,7 @@ Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
 1. Enable **Panel Options → Timeline Slider**.
 2. Set the dashboard time range to span the incident.
 3. In view mode, **drag the slider** to the moment the incident began and step forward — link colors and values update to that time.
-4. Use the timestamp label to correlate with alerts/logs. Press **Live** to return to now.
+4. Use the timestamp label to correlate with alerts/logs. Press **Live** to return to now; for a time range that ended in the past, the button reads **Latest** and returns to the latest values in the range.
 
 **Demo:** *WAN Demo — Incident Replay (timeline)* — `SITE-DFW` goes down for ~2 minutes every 10; scrub back to watch its link collapse and recover.
 
@@ -310,10 +310,11 @@ The layout follows the PON application diagram in OptCore's [Passive Optical Net
 3. GPON is asymmetric: give the PON links **Bandwidth #** = `2488320000` on the A side and `1244160000` on the Z side. Utilization is then measured against each direction's real line rate.
 4. Add **Port Labels** where the interface matters (`GPON`, `GE`, `E1`, `VDSL2`) and set **Port Label Distance** = `10` so each one sits beside the link, clear of the value label.
 5. On each ONU/ONT node, set the **Status → Query** to the unit's status series (`1` = up, `0` = loss of signal). A unit that loses its light turns red. Give its links a **Status Query** too, so they read **DOWN** and stop animating instead of showing `0 b/s`.
-6. Add a node **Tooltip** metric for **Rx power** with **Units** = `dBm`. Hovering a unit shows its receive power (e.g. `-23.8 dBm`). Compare the units behind the splitter (SBU, CBU, the home ONT, MxU) with the GPON class B+ budget (about `-28 dBm`), and the VIP ONT and curb unit with the budget of their point-to-point GE optics.
+6. Add a node **Tooltip** metric for **Rx power** with **Units** = `dBm`. Hovering a unit shows its receive power (e.g. `-23.8 dBm`). Compare the units behind the splitter (SBU, CBU, the home ONT, MxU) with the GPON class B+ budget (about `-28 dBm`), and the VIP ONT and curb unit with the budget of their point-to-point GE optics. To color fibers by receive power on this traffic map, put those links on a [scale profile](panel-options.md#scale-profiles-mixed-traffic-and-optical-maps) in dBm; class B+ and the GE optics can each have their own profile and thresholds.
 7. Optional: group the access scenarios in dashed boxes, drawn as an SVG background image in the map's own coordinates with **Move With Map** on, so the boxes stay under their nodes when you pan or zoom. Step by step: [Panel Options → Zones](panel-options.md#zones-dashed-boxes-that-group-nodes).
+8. Or let the panel draw those boxes, with status, as [zones](zones.md); the demo does. Make one zone per access scenario: **FTTO** (router, PBX, switch, SBU), **Base station access** (BTS, Node B, CBU), **FTTH** (PC, phone, home ONT, STB), **FTTB** (MxU, building) and **FTTC** (curb unit, two subscribers). In **Zones**, **Add Zone**, name it, and pick its nodes in **Nodes in this zone**; the box fits them and follows them when they move. Turn on **Status → Show Status** so a zone turns red, with a ✕ by its name, when one of its units or a link between two of its nodes is down.
 
-**Demo:** *FTTx Demo — PON access network (animated)*. The traffic adds up the way a real PON does. Each branch carries its subscribers' traffic plus GEM framing overhead, and the OLT's PON port carries the sum of the branches. The voice trunks (PBX, BTS, Node B) go out over SDH, and the rest goes over the packet network. Every 9 minutes the home ONT's drop fiber is bent for 90 seconds: its receive power falls to about `-31.5 dBm`, below the class B+ sensitivity, so the ONT loses signal, turns red, and its links go **DOWN**.
+**Demo:** *FTTx Demo — PON access network (animated)*. The traffic adds up the way a real PON does. Each branch carries its subscribers' traffic plus GEM framing overhead, and the OLT's PON port carries the sum of the branches. The voice trunks (PBX, BTS, Node B) go out over SDH, and the rest goes over the packet network. Every 9 minutes the home ONT's drop fiber is bent for 90 seconds: its receive power falls to about `-31.5 dBm`, below the class B+ sensitivity, so the ONT loses signal, turns red, and its links go **DOWN**. The FTTH zone turns red with a ✕ until the light comes back; the other zones stay grey.
 
 ---
 
@@ -327,9 +328,9 @@ Each link is one span, the fiber pair between two amplifier sites (a ROADM or an
 
 1. Use the **Optical** icons: `optical/roadm` for the add/drop sites and `optical/amplifier` for the in-line amplifier (ILA) huts. See the [Icon Reference](../icons.md).
 2. Point every span the same way round the ring (**A** sends to **Z**). Bind **A Side Query** to the per-channel receive power at **Z** (the light A sent) and **Z Side Query** to the receive power at **A**. Name the sides after where the light is read: **Direction Label** = `Rx at ILA-1` on A and `Rx at ROADM-1` on Z. Bandwidth isn't used; leave it at `0`.
-3. **Signed Values** = on, **Default Link Units** = `dBm`, **Link Value Decimal Places** = `1`, and **Color Scale Mode = Absolute Value** with thresholds for an amplifier's input: below `-25 dBm` red (out of OSNR margin), `-25` to `-22 dBm` orange (low margin), `-22` to `-8 dBm` green, `-8 dBm` and above purple (preamplifier overload). See [use case 14](#14-optical-level-maps-dbm) for how signed values and the thresholds behave.
+3. **Signed Values** = on, **Default Link Units** = `dBm`, **Link Value Decimal Places** = `1`, and **Color Scale Mode = Absolute Value** with thresholds for an amplifier's input: below `-25 dBm` red (out of OSNR margin), `-25` to `-22 dBm` orange (low margin), `-22` to `-8 dBm` green, `-8 dBm` and above purple (preamplifier overload). See [use case 14](#14-optical-level-maps-dbm) for how signed values and the thresholds behave. If the ring shares a map with traffic links, put these settings in a [scale profile](panel-options.md#scale-profiles-mixed-traffic-and-optical-maps) and pick it on each span instead.
 4. **Value Display Mode** = `Min`. Each span then shows the lowest receive power it had in the window, not the last sample, so a span that sagged for a minute an hour ago is still orange when you look. The mode applies to every series on the panel that has no mode of its own, status included: a span that lost its light at any time in the window reads **DOWN** until the event leaves the window. Turn on the **Timeline Slider** to scrub to the moment it happened.
-5. Give each span a **Status Query** on the line system's loss-of-signal state (`1` = light on both fibers, `0` = LOS). With **Enable Traffic Animation** on, a span in LOS reads **DOWN** with ✕ badges, which is not the same as **n/a** (no reading collected). The ✕ badges are hidden in edit mode and when the viewer's system asks for reduced motion; **DOWN** still shows. The spans have no bandwidth, so no dots move; turn **Show Animation Legend** off, since there is no traffic for it to explain.
+5. Give each span a **Status Query** on the line system's loss-of-signal state (`1` = light on both fibers, `0` = LOS). With **Enable Traffic Animation** on, a span in LOS reads **DOWN** with ✕ badges, which is not the same as **n/a** (no reading collected). The ✕ badges are hidden only in edit mode, where **DOWN** still shows; a viewer whose system asks for reduced motion sees them too. The spans have no bandwidth, so no dots move; turn **Show Animation Legend** off, since there is no traffic for it to explain.
 6. Add four **Tooltip Extra Metrics** per span, one series per direction: span loss (Tx at A minus Rx at Z, **Units** = `dB`), OSNR (`dB`), pre-FEC BER (`sci`, scientific notation, so it reads `1.6e-3`) and Q-factor (`dB`). For OSNR and Q the worst is the lowest value, which the panel's **Value Display Mode = Min** already gives. For span loss and BER the worst is the highest, so set those two metrics' own **Metric N Value Display Mode** to `Max` in the link editor, and label them that way, e.g. *Span loss (max)*. All four are plain range queries, so they follow the timeline when you scrub it. A range query is sampled once per panel step, so a peak shorter than one step can be missed; if you need the exact worst value in the window, use an instant `max_over_time(…[$__range])` query instead, which doesn't follow the timeline.
 7. Hover a span: the mini graph under the tooltip plots both directions' receive power over the window. Launch power is held constant, so a falling line is the span loss rising, and its slope tells you how long until it crosses the red threshold.
 
@@ -436,8 +437,208 @@ Many radio MIBs report the modulation as an enumeration (`qpsk(1)`, `qam16(2)`, 
 
 ---
 
+## 19. Data-centre leaf-spine fabric (ECMP, MLAG, LACP)
+
+**Goal:** one map of a data-centre fabric, every leaf-to-spine uplink colored by its utilization. It shows whether ECMP is spreading the load evenly, which spine is out, which uplink is flapping, which bundle has lost a member, and which border link is running out of room.
+
+![Leaf-spine demo](../img/use-cases/wm-leaf-spine.png)
+
+In a leaf-spine (Clos) fabric every leaf has one uplink to every spine and runs a routing protocol over each, usually eBGP. So every leaf has as many equal-cost paths to every other leaf as there are spines, and hashes each flow onto one of them (ECMP). When a spine fails, the leaves spread its share over the others: with four spines, each remaining uplink carries a third more. The two leaves of a rack pair up as an MLAG (vPC) pair, joined by a peer link, so a server's bundle can span both. Heavy links outside the fabric, such as border leaf to firewall, are LACP bundles of several ports. A bundle that loses a member stays up with less capacity, so the same traffic fills it further.
+
+1. Use the **Cisco** icons `cisco/nexus-7000` for the spines, `cisco/nexus-5000` for the leaves and `cisco/layer-3-switch` for the border leaves, with `vendors/paloalto-firewall` and `networking/cloud` for the firewalls and the internet. See the [Icon Reference](../icons.md). Put the spines in a row at the top and the leaves in a row below, each MLAG pair side by side.
+2. Point every uplink from the leaf (**A**) to the spine (**Z**). **A Side Query** = what the leaf sends up (the leaf interface's transmit rate), **Z Side Query** = what comes down (its receive rate), **Bandwidth** = `400000000000` on both sides. Set **A Side Anchor Point** = *Top* and **Z Side Anchor Point** = *Bottom*, so the uplinks spread along each node's edge instead of meeting in its center. Put both interfaces in the **Direction Label**s, e.g. `Upstream (LEAF-1 Ethernet1/49)` and `Downstream (SPINE-1 Ethernet1/1)`, so the tooltip names them.
+3. Keep 64 value labels readable. Turn on **Toggle all as Percentage Throughput**, set **Link Value Decimal Places** = `0` and **Link Font Size** = `9`. Then give each spine's uplinks their own **Label Offset %**, the same on both sides: `40` for SPINE-1's, `54`, `68` and `82` for SPINE-4's. The labels then stand in one row per spine, four rows near the spines (downstream) and four near the leaves (upstream). Leave **Port Label** off the uplinks: four of them meet at every leaf and eight at every spine, too many for labels. The direction labels carry the interfaces instead.
+4. MLAG peer links: **A Side Anchor Point** = *Right*, **Z Side Anchor Point** = *Left*, **Bandwidth** = `200000000000` (2 x 100G) and **Port Label** = `Po1`.
+5. For each LACP bundle, set **A Bandwidth Query** and **Z Bandwidth Query** to the bundle's live capacity: the members that are up times the member speed. Its utilization then follows the members. A 4 x 100G bundle that loses one is a 300G bundle, and the same 200 Gb/s reads 67% instead of 50%. Without the series, the side has no bandwidth and reads `n/a`. Add **Tooltip Extra Metrics** for the members up and the bundle capacity, and one row per member, with **Metric N A Side Query** on the member's transmit and **Metric N Z Side Query** on its receive.
+6. Give every link a **Status Query** on its operational status (`1` = up, `0` = down; a bundle is up while any member is), and every switch a node **Status Query**. With **Enable Traffic Animation** on, a link that goes down reads **DOWN**, dashed, with ✕ badges, and **Blink when down** makes it blink. The demo has a second dashboard with animation off: the down links read **DOWN**, dashed, with ✕ badges just the same, but no dots move and nothing blinks.
+7. Add a node tooltip metric for the established fabric BGP sessions. On a leaf that is its number of ECMP paths, `4` until a spine or an uplink goes down. Add **CRC errors** to every link's tooltip and **Output discards** to the transit links'.
+8. **Value Display Mode** = `Last`, and turn on the **Timeline Slider** to replay a spine reload or a flapping uplink.
+
+The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_ls_link_bps` | `{{link}} {{direction}}` | A/Z Side Query (`tx` = A to Z, `rx` = Z to A) |
+| `wm_ls_link_status` | `LINK {{link}}` | Status Query |
+| `wm_ls_device_status` | `STATUS {{device}}` | Node Status Query |
+| `wm_ls_lag_capacity_bps` | `CAP {{link}}` | A/Z Bandwidth Query (bundles); tooltip: Bundle capacity |
+| `wm_ls_lag_members_up` | `MEMBERS {{link}}` | Tooltip: LACP members up |
+| `wm_ls_lag_member_bps` | `MEMBER {{link}} {{member}} {{direction}}` | Tooltip: one row per member |
+| `wm_ls_link_errors` | `ERR {{link}}` | Tooltip: CRC errors |
+| `wm_ls_link_discards` | `DISC {{link}} {{direction}}` | Tooltip: Output discards (transit links) |
+| `wm_ls_bgp_peers_up` | `BGP {{device}}` | Node tooltip: BGP peers up / ECMP uplinks |
+
+In production the rates come from the interface counters, e.g. `rate(ifHCOutOctets{ifName="Ethernet1/49"}[2m]) * 8` from `snmp_exporter`'s `if_mib`, the status from `ifOperStatus`, and a bundle's capacity from `ifHighSpeed` on the port-channel (in Mb/s, so `* 1e6`), which most switches lower as members drop out. Use the same legends and the links find their series.
+
+**Demo:** *Leaf-spine Demo — DC fabric, ECMP and LACP*, and the same map with animation off, *Leaf-spine Demo — DC fabric, ECMP and LACP (static)*. Four spines and eight leaves: three MLAG pairs of server leaves (LEAF-3 and LEAF-4 are the storage pair) and a pair of border leaves. Every uplink is 400G and runs at about 10 to 50% through the compressed day, with a 40-second microburst on each leaf every 11 minutes. The border leaves hairpin traffic through a firewall each over a 4 x 100G bundle (Po10) and reach the internet over two 100G transit links. Every hour:
+
+- Minutes 5 to 13: BORDER-2 ↔ FW-2's Po10 loses Ethernet1/43. The bundle stays up on 300G and its utilization rises by a third, for example from 50% to 67% (yellow to orange). The tooltip shows 3 members up, a 300 Gb/s capacity and 0 b/s on Ethernet1/43.
+- Minutes 17 to 23: SPINE-3 reloads. The node turns red and its eight uplinks read **DOWN**. Every leaf moves SPINE-3's share to the other three spines, so their uplinks rise by a third (30% becomes 40%), and every leaf's BGP count drops to 3.
+- Minutes 28 to 36: LEAF-4's uplink to SPINE-2 flaps on a failing optic: down for 45 seconds of every 2 minutes, with 120 to 380 CRC errors a second while it is up. Each time it drops, LEAF-4's other three uplinks rise by a third. Scrub the timeline to watch it go down and come back.
+- Minutes 42 to 54: a backup job from the storage leaves fills BORDER-1's transit link. Its egress sits at 95 to 98.5% (dark red) and the output discards climb to about 150,000 packets a second. LEAF-3's uplinks and BORDER-1's downstream carry the extra.
+
+The map draws a bundle as one link, so its members are only in the tooltip, and the four uplinks of a leaf are four separate links. Nothing on the map groups them as one ECMP set.
+
+---
+
+## 20. SD-WAN overlay (tunnels over MPLS, internet and LTE)
+
+**Goal:** one map of an SD-WAN: the hub data centre, every branch, and each branch's circuits with the overlay tunnel that runs over them. It shows how full each circuit is, which tunnels are down, and each tunnel's latency, jitter, loss and SLA class, so a carrier brownout, traffic steered to broadband, a branch running on LTE and a dead tunnel all show at a glance.
+
+![SD-WAN overlay demo](../img/use-cases/wm-sdwan-overlay.png)
+
+An SD-WAN edge builds an IPsec tunnel to the hub over each of its circuits and probes every tunnel (BFD) for latency, jitter and loss in each direction. App-aware routing places each application on a tunnel that meets its SLA class, and moves it when the tunnel stops meeting it. In a hub-and-spoke design each branch has one tunnel per circuit, so draw each branch's circuit to its transport (a cloud for the MPLS carrier, the internet and the LTE carrier) and bind that tunnel's metrics to it: the link is the circuit and the tunnel over it. The plugin draws a link between two nodes; it can't draw the tunnel as a path of its own over the circuits.
+
+1. Use `cisco/branch-office` for the branches, `cisco/router` for the hub's SD-WAN edges, `cisco/layer-3-switch` for the data centre's core, and `networking/mpls`, `networking/cloud` and `cisco/radio-tower` for the transports. See the [Icon Reference](../icons.md).
+2. Draw one link per branch and transport, with **A** = the branch. Bind **A Side Query** to the tunnel's traffic toward the hub and **Z Side Query** to its traffic toward the branch, and set each side's **Bandwidth** to the circuit's rate in that direction. Broadband is asymmetric (`500M/50M`), so its upload side fills long before its download side. Name the sides with **Direction Label** = `to the hub` on A and `to BR-NYC` on Z, and put the circuit's rate in A's **Port Label**.
+3. Leave **Color Scale Mode** on **Percentage**, so a link is colored by how full its circuit is, and keep **Value Display Mode** = `Last` to see the current state. Turn on the **Timeline Slider** to replay an hour, and **Panel Options → Label Collision Avoidance**, since eight links meet at each transport.
+4. Give each link a **Status Query** on the tunnel's BFD state (`1` = up). A tunnel that is down reads **DOWN**, dashed, with ✕ badges, whether its circuit failed or only the tunnel did (an IPsec rekey failure, a BFD timeout). Set **Down Color** to a color that isn't on the utilization scale (the demo uses purple, `#8F3BB8`), so a dead tunnel never looks like a full one.
+5. Add four **Tooltip Extra Metrics**, each with **A** = the reading toward the hub and **Z** = the reading toward the branch: **Latency** (`ms`), **Jitter** (`ms`), **Loss** (`percent`) and the **SLA class** the tunnel meets that way (`none`). The demo codes the class as a number, `2` = voice, `1` = business, `0` = default only; a tooltip metric shows numbers, so say what they mean in its label.
+6. Draw the hub's own circuits (its MPLS port, internet port and the LTE carrier's private APN) and its LAN links the same way, each bound to the sum of the tunnels over it. Route a circuit around a node in its way with waypoints, as the demo does for the LTE circuit under the INTERNET cloud (see [Polyline links](links.md)).
+7. On each branch and hub edge add a node **Tooltip Extra Metric** with how many of its tunnels are up.
+
+The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_sdwan_tunnel_bps` | `{{tunnel}} {{direction}}` | A/Z Side Query of a branch link (`br-nyc/mpls to-hub`, `br-nyc/mpls to-branch`) |
+| `wm_sdwan_tunnel_up` | `BFD {{tunnel}}` | Status Query of a branch link |
+| `wm_sdwan_tunnel_latency_ms` | `LAT {{tunnel}} {{direction}}` | Tooltip: Latency |
+| `wm_sdwan_tunnel_jitter_ms` | `JIT {{tunnel}} {{direction}}` | Tooltip: Jitter |
+| `wm_sdwan_tunnel_loss_pct` | `LOSS {{tunnel}} {{direction}}` | Tooltip: Loss |
+| `wm_sdwan_tunnel_sla_class` | `SLA {{tunnel}} {{direction}}` | Tooltip: SLA class |
+| `wm_sdwan_link_bps` | `{{link}} {{direction}}` | A/Z Side Query of the hub's circuits and LAN links |
+| `wm_sdwan_link_up` | `LINK {{link}}` | Status Query of the hub's circuits and LAN links |
+| `wm_sdwan_tunnels_up` | `TUNNELS {{device}}` | Node tooltip: Tunnels up |
+
+In production these come from the SD-WAN controller's API (per-tunnel BFD state and the probes' latency, jitter and loss, as Cisco Catalyst SD-WAN Manager reports them in its app-route statistics) through an exporter, and from the edges' tunnel interface counters over SNMP or gNMI. A down tunnel reports 100 % loss and no latency or jitter, as the demo's do.
+
+**Demo:** *SD-WAN Demo — Hub and branches over MPLS, internet and LTE*, and the same map with traffic animation off, *(static)*. The hub's DC-EDGE-1 terminates the MPLS L3VPN and DC-EDGE-2 the internet and the LTE carrier's private APN. Eight branches have an MPLS circuit (50 to 200 Mb/s) and, all but BR-PHX, broadband (300 Mb/s to 1 Gb/s down); BR-SEA and BR-PHX also have an LTE router as a last resort, whose tunnel carries only probes while it waits. Voice, video and ERP (45 % of a branch's traffic) prefer MPLS and the rest goes over broadband. A tunnel meets the voice SLA class with at most 100 ms latency, 1 % loss and 30 ms jitter one way, and the business class with 200 ms, 3 % and 50 ms. Internet traffic is backhauled through the hub's firewalls, so a branch circuit carries only its tunnel. One hour is one business day: branches are quiet at night, back up to the hub over MPLS between 01:00 and 03:00, and are busy from 08:00 to 17:00. Every hour:
+
+- Minutes 14 to 19: BR-CHI's broadband tunnel fails an IPsec rekey and goes down while the circuit stays up. Its link reads **DOWN** with 100 % loss in the tooltip, and BR-CHI's MPLS link carries all its traffic.
+- Minutes 24 to 34: a brownout on the MPLS carrier's east PE. The MPLS tunnels of BR-NYC, BR-BOS, BR-PHL and BR-ATL lose up to 4.5 % of their packets and gain up to 140 ms of latency and 38 ms of jitter; their SLA class drops to `0`. From minute 25.5 app-aware routing steers their voice and business traffic to broadband: the four MPLS links empty to a trickle, their broadband links fill, and so does the hub's internet port. The traffic moves back at minute 36.5, once the MPLS tunnels have met their SLA for a while.
+- Minutes 38 to 45: a backhoe cuts the fiber into BR-SEA's building, and its MPLS and broadband circuits, which share the conduit, both go down. BR-SEA runs on LTE alone: its MPLS and broadband links read **DOWN**, and its LTE link fills to its 100 Mb/s, red at first, with higher latency and jitter and only the business SLA class.
+
+---
+
+## 21. MPLS core with RSVP-TE LSPs (fast reroute, a PE outage)
+
+**Goal:** one map of a service provider's MPLS backbone: P routers on 100G links, the PE routers on its edge and the customer sites behind them. It shows how full each link is, which links and routers are down, the RSVP-TE LSPs riding each link, and, for each customer VPN, whether its traffic is on the primary or the backup LSP, so a fiber cut and the reroute it causes show at a glance.
+
+![MPLS core demo](../img/use-cases/wm-mpls-core.png)
+
+Each VPN service rides an RSVP-TE LSP per direction from its head-end PE to its tail-end PE, signalled over a primary path with a backup path that avoids it. When a link on the primary path fails, fast reroute (FRR) first sends the traffic around the failed link over a bypass, within milliseconds; then the head end switches the LSP to its backup path, and the links of the primary path empty. The map draws the physical links, so the reroute shows as traffic leaving one set of links and filling another. The plugin can't draw an LSP's path over the links or highlight it, so each customer access link shows its LSPs' traffic in the tooltip instead.
+
+1. Use `cisco/carrier-routing-system` for the P routers, `cisco/router` for the PE routers and `cisco/router-in-building` for the customer sites (CE routers). See the [Icon Reference](../icons.md).
+2. Bind **A Side Query** and **Z Side Query** of every link to its traffic each way, with each side's **Bandwidth** at the interface's speed (100G in the core). Name the sides with **Direction Label** = `to P-CHI` on A and `to P-NYC` on Z, and put the interface names in **Port Label** on the core links (`Hu0/0/0/0`).
+3. Two links between the same pair of routers (here the two 100G links between P-ATL and P-DAL, which share their traffic equally) need a **Link Offset** each, e.g. `-14` and `14`, so they are drawn side by side with their own labels.
+4. Give each link a **Status Query** on its operational status and each router a node **Status Query** on whether it is up. A link that is down reads **DOWN**, dashed, with ✕ badges; set **Down Color** off the utilization scale (the demo uses purple, `#8F3BB8`) so a cut link never looks like a full one. A router that is down turns red.
+5. On core and PE links, add **Tooltip Extra Metrics** for the number of RSVP-TE LSPs riding each direction (`none`) and the discards at each sending end (`pps`), so a reroute shows as LSPs moving and congestion as discards.
+6. On each customer access link add two **Tooltip Extra Metrics**, **Primary LSP** and **Backup LSP** (`bps`), each with **A** = the LSP that carries what this site sends and **Z** = the LSP that brings what it receives. Name the access link's sides after the VPN's other site (`to ACME-DC`, `from ACME-DC`). After a reroute, the primary reads `0 b/s` and the backup carries the traffic.
+7. Keep **Value Display Mode** = `Last` and turn on the **Timeline Slider** to replay an hour.
+
+The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_mpls_link_bps` | `{{link}} {{direction}}` | A/Z Side Query (`p-nyc<->p-chi a-z`, `p-nyc<->p-chi z-a`) |
+| `wm_mpls_link_up` | `LINK {{link}}` | Status Query |
+| `wm_mpls_device_up` | `STATUS {{device}}` | Node Status Query |
+| `wm_mpls_link_lsps` | `LSPS {{link}} {{direction}}` | Tooltip: RSVP-TE LSPs |
+| `wm_mpls_link_discards_pps` | `DISC {{link}} {{direction}}` | Tooltip: Discards |
+| `wm_mpls_lsp_bps` | `LSP {{lsp}} {{path}}` | Tooltip on access links: Primary LSP, Backup LSP (`LSP acme:nyc->dal primary`) |
+
+In production the link series are interface counters and `ifOperStatus` over SNMP, or gNMI. LSP traffic comes from the head end: `mplsTunnelPerfHCOctets` in the MPLS-TE-STD-MIB (RFC 3812), or the OpenConfig MPLS tunnel counters over gNMI, one series per LSP and path.
+
+**Demo:** *MPLS Demo — Core with RSVP-TE LSPs, fast reroute and a PE outage*, and the same map with traffic animation off, *(static)*. Four P routers, P-NYC, P-CHI, P-ATL and P-DAL, in a square of 100G links, with two between P-ATL and P-DAL. PE-NYC and PE-DAL are dual-homed to two P routers each; PE-CHI and PE-MIA have one uplink. Three L3VPN customers, ACME (New York HQ and Dallas data centre), GLOBEX (New York and Chicago) and INITECH (Miami plant and Dallas office), each have an LSP per direction with a hot-standby backup path. The rest of the network's traffic crosses the core between the P routers over LDP. One hour is one day: the VPNs follow the business day and the rest of the traffic the residential one, busiest in the evening. Every hour:
+
+- Minutes 30 to 37: the P-NYC ↔ P-CHI fiber is cut and the link reads **DOWN**. For the first minute fast reroute carries the ACME and GLOBEX LSPs around the cut over P-NYC, P-ATL, P-DAL and P-CHI, so P-NYC ↔ P-ATL fills. Then PE-NYC, PE-DAL and PE-CHI switch them to their backup paths: PE-NYC's uplink to P-NYC and PE-DAL's to P-CHI empty, PE-NYC's uplink to P-ATL and PE-DAL's to P-DAL fill, and the ACME and GLOBEX access links show their traffic on the backup LSP. The IGP moves the rest of the traffic onto the same detour, so P-ATL ↔ P-DAL and P-DAL → P-CHI run hotter.
+- Minutes 42 to 46: PE-MIA reloads after a line-card crash. It turns red, its uplink and INITECH-MIA's access link read **DOWN**, and INITECH's LSPs carry nothing, on either path: a single-homed site has no way round its PE.
+- Minutes 49 to 57: a live sports stream from the CDN cache behind P-CHI peaks with the evening, and P-CHI → P-DAL runs out of capacity. It carries 97 to 99 % (dark red), and the tooltip shows the discards climbing.
+
+---
+
+## 22. Internet exchange peering (route servers, PNIs, transit)
+
+**Goal:** one map of a network's peering edge at an internet exchange (IX): its border routers, the IX's switches and route servers, the other members' ports, its private interconnects (PNIs) and its transit. It shows how full each port is, which ports and BGP sessions are down, how close each route-server session is to its max-prefix limit, and where the traffic goes when peering fails, so a dead member port, lost route-server sessions and a congested port show at a glance.
+
+![IX peering demo](../img/use-cases/wm-ix-peering.png)
+
+At an IX, members connect a port to the exchange's switches and exchange routes over BGP: with most members through the IX's route servers (multilateral peering), with a few in sessions of their own (bilateral), and with the biggest over a PNI, a cross-connect of their own. What no peer offers comes from transit. Traffic follows the routes, so when sessions go down their traffic moves to transit. Many IXs publish their members' port traffic and port speeds to their members, so one map can show the exchange next to your own edge. BGP sessions are links too: see [BGP neighbor maps](bgp.md).
+
+1. Use `cisco/router` for your border routers, `cisco/nexus-7000` for the IX's switches, `networking/server` for the route servers, `networking/cloud` for transit providers and cloud members, and an icon per kind of member (`networking/web-service` and `cisco/web-cluster` for content and CDNs, `cisco/university` for a research network, `cisco/radio-tower` for a mobile operator). Put each member's ASN in its node label (`STREAMCO AS64501`). See the [Icon Reference](../icons.md).
+2. Draw every port as a link from the IX switch (**A**) to the member (**Z**). Bind **A Side Query** to the traffic the switch sends to the member and **Z Side Query** to what the member sends, set **Bandwidth** to the port speed, and put the speed in Z's **Port Label** (`4×100G`, `2×10G`). Name the sides `to STREAMCO` and `to IX-SW-1` with **Direction Label**. Add the port's discards each way as a **Tooltip Extra Metric** (`pps`).
+3. Draw your own IX ports, PNIs, transit and core links the same way. A PNI of two links needs a **Link Offset** each (`-13`, `13`). Both links' port labels sit on the same side of their link, so the second one lands on the first link; give it a negative **Port Label Distance** (`-22`) to put it on the outer side. A PNI that would cross the exchange can go round it through waypoints, as the demo's do (see [Polyline links](links.md)).
+4. Draw each of your route-server sessions as a link from your router (**A**) to the route server (**Z**): **A Side Query** = the prefixes you advertise, **Z Side Query** = the prefixes you receive, **Units** = `short`. Set Z's **Bandwidth** to your max-prefix limit for the session and A's to the route server's limit for you: the color then shows how close the session is to tearing down. Set the link's **Traffic Animation** to `Disabled`, since prefixes aren't traffic, and add the raw BGP state as a **Tooltip Extra Metric**.
+5. Give every link a **Status Query**: the port's operational status, or the session's state (`1` = Established). A link that is down reads **DOWN**, dashed, with ✕ badges; set **Down Color** off the utilization scale (the demo uses purple, `#8F3BB8`).
+6. Keep **Value Display Mode** = `Last`, turn on the **Timeline Slider** to replay an hour, and **Panel Options → Label Collision Avoidance**, since five ports meet at each switch.
+
+The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_ix_link_bps` | `{{link}} {{direction}}` | A/Z Side Query of ports, PNIs, transit and core links (`ix-sw-1<->streamco a-z`) |
+| `wm_ix_link_up` | `LINK {{link}}` | Status Query of those links |
+| `wm_ix_link_discards_pps` | `DISC {{link}} {{direction}}` | Tooltip: Discards |
+| `wm_ix_bgp_prefixes` | `PFX {{session}} {{direction}}` | A/Z Side Query of a session (`PFX nw-br1<->rs1 advertised`, `… received`) |
+| `wm_ix_bgp_up` | `BGP {{session}}` | Status Query of a session |
+| `wm_ix_bgp_state` | `STATE {{session}}` | Tooltip: BGP state |
+
+In production your own links come from SNMP or gNMI and your sessions from the router: `bgpPeerState` in the BGP4-MIB, or the OpenConfig BGP neighbor state and received-prefix counters over gNMI. The other members' port traffic comes from the IX's member portal or API, where it publishes it.
+
+**Demo:** *IX Demo — Peering edge with route servers, PNIs and transit*, and the same map with traffic animation off, *(static)*. Northwind (AS64500), a regional ISP, has two border routers behind its core: NW-BR1 with a 100G port on IX-SW-1, a 2×100G PNI to STREAMCO and 100G of transit from TRANSIT-A, and NW-BR2 with a 100G port on IX-SW-2, a 100G PNI to CLOUDNINE and 100G of transit from TRANSIT-B. Each border router has a session with both route servers, receiving about 112k prefixes against a max-prefix limit of 200k. Ten other members are on the exchange, at 10G to 400G: content networks mostly send, eyeball networks (METRO-ISP, MOBILE-ONE) mostly receive. Northwind peers bilaterally over the IX with METRO-ISP and MOBILE-ONE, and through the route servers with the rest. One hour is one day, busiest from 20:00 to 22:00. Every hour:
+
+- Minutes 12 to 17: GAMEHOST's 2×10G port goes down with a failed line card. Its link reads **DOWN**, and what Northwind exchanged with GAMEHOST moves to transit.
+- Minutes 28 to 34: a member leaks a full table to the route servers, which pass it on. Northwind's four route-server sessions turn red as the prefixes climb past 190k, and at minute 28.4 max-prefix tears them all down: they read **DOWN**. Northwind's IX ports drop to its two bilateral peers' traffic, both transit links fill, and the ports of the members it reached through the route servers dip. At minute 34 the IX has filtered the leak, the sessions come back, the full table loads again within half a minute and the traffic returns.
+- METRO-ISP's 100G port is too small for its evenings: it runs above 80 % (red) from about 18:00, and at the peak (about minutes 49 to 57) it can't take what the content networks send it. It runs at 98.5 % (dark red), and the tooltip shows the switch discarding what it can't send.
+
+---
+
+## 23. Hybrid cloud: Direct Connect, VPN and VPCs
+
+**Goal:** one map from the on-prem data centre to the cloud: the Direct Connect and VPN paths into an AWS transit gateway, the VPCs behind it, and the way out to the internet and SaaS. It shows which path carries the traffic, when the VPN fails over to its backup tunnel, when the internet path to AWS degrades, and when a VPC drops off the transit gateway.
+
+![Hybrid cloud demo](../img/use-cases/wm-cloud-hybrid.png)
+
+A transit gateway (TGW) is the cloud side's router: on-prem reaches it over Direct Connect (a private circuit from a colocation facility, through a Direct Connect gateway) and over a site-to-site IPsec VPN across the internet, and every VPC joins it with an attachment. An AWS VPN connection has two tunnels, to two AWS endpoints, each good for up to 1.25 Gb/s. With BGP over both, one tunnel is usually preferred and the other is the backup. Traffic from the VPCs to the internet and to SaaS leaves through an egress VPC: its NAT gateway translates the private addresses and its internet gateway (IGW) sends the traffic out. Azure (ExpressRoute and a virtual WAN hub) and Google Cloud (Interconnect and Cloud Router) map the same way.
+
+1. Icons: `cisco/layer-3-switch` for the on-prem core, `vendors/fortinet-firewall` for the firewall that terminates the VPN, `cisco/router` for the router in the colocation facility, `networking/cloud` for the internet, and from the **Cloud** set `cloud/aws-router` for the TGW, `cloud/aws-cloud` for the VPCs, `cloud/aws-firewall` for the NAT gateway and `cloud/aws-switch` for the IGW, with `networking/web-service` for SaaS. See the [Icon Reference](../icons.md). On-prem on the left, the cloud on the right.
+2. Point every link away from on-prem (**A** = the on-prem end; the TGW for its attachments). **A Side Query** = what A sends, **Z Side Query** = what comes back. **Bandwidth**: `10000000000` for the on-prem links and Direct Connect, `1250000000` per VPN tunnel (AWS's per-tunnel maximum), and `100000000000` for each TGW attachment (its maximum per Availability Zone, each way). The labels show throughput, colored by utilization, so a tunnel near its 1.25 Gb/s turns red long before the 10G Direct Connect does.
+3. Draw the two VPN tunnels as two links between the firewall and the TGW, with **Link Offset** = `-10` and `10` to put them side by side, and the same two **waypoints** to route both past the internet node: the tunnels run over the internet, and the map shows it. Put the tunnel's name in its **Port Label** (`tun1`, `tun2`) and in its **Direction Label**s (`tun1 (primary) to AWS`). The tooltip's header names only the two nodes, the same for both tunnels, so the direction labels are what tell them apart there. Push the lower tunnel's port label below its line with a negative **Port Label Distance**.
+4. Give every link a **Status Query**: a tunnel's IPsec state, the Direct Connect's BGP state, an attachment's state (`1` = up, `0` = down). With **Enable Traffic Animation** on, a tunnel or attachment that goes down reads **DOWN**, dashed, with ✕ badges. The demo has a second dashboard with animation off, which shows the same down state without moving dots or blinking.
+5. Add **Tooltip Extra Metrics** to the tunnels and the Direct Connect: latency (`ms`), packet loss (`percent`), jitter (`ms`) and the BGP prefixes received from AWS. These are measured on the path, not per direction, so bind only **Metric N A Side Query**.
+6. Color the internet node by the loss on the path to AWS: its **Status Query** on the loss, with **Threshold Mappings** `0 → green`, `1 → orange` (voice and interactive traffic suffer) and `2.5 → red` (TCP throughput collapses), and **Color Target** = *Border*. Its tooltip shows the loss, latency and jitter. The tunnels' own values don't change color when the path degrades; the node does.
+7. Put each VPC's CIDR in the **Z Port Label** of its attachment (`10.10.0.0/16`), the TGW's no-route drops in its node tooltip, and the NAT gateway's active connections and port allocation errors in its own.
+8. **Value Display Mode** = `Last`, and turn on the **Timeline Slider** to replay a failover.
+
+The Prometheus queries, each with its **Legend** so the link and node fields can pick the series by name:
+
+| Query | Legend | Bound to |
+|---|---|---|
+| `wm_cloud_link_bps` | `{{link}} {{direction}}` | A/Z Side Query (`tx` = A to Z, `rx` = Z to A) |
+| `wm_cloud_link_status` | `LINK {{link}}` | Status Query |
+| `wm_cloud_path_latency_ms` | `LAT {{link}}` | Tooltip: Latency (tunnels, Direct Connect); internet node tooltip (`LAT internet`) |
+| `wm_cloud_path_loss_pct` | `LOSS {{link}}` | Tooltip: Packet loss; internet node Status Query and tooltip (`LOSS internet`) |
+| `wm_cloud_path_jitter_ms` | `JITTER {{link}}` | Tooltip: Jitter; internet node tooltip (`JITTER internet`) |
+| `wm_cloud_bgp_prefixes` | `PFX {{link}}` | Tooltip: BGP prefixes from AWS |
+| `wm_cloud_tgw_noroute_drops_pps` | `NOROUTE {{device}}` | TGW node tooltip |
+| `wm_cloud_nat_active_connections` | `CONN {{device}}` | NAT gateway node tooltip |
+| `wm_cloud_nat_port_alloc_errors` | `PORTERR {{device}}` | NAT gateway node tooltip |
+
+In production these come from the firewall and the colocation router over SNMP (interface rates, the tunnel interfaces' state, BGP), from a probe such as `blackbox_exporter` for latency and loss, and from CloudWatch through the CloudWatch data source or `yet-another-cloudwatch-exporter`: `TunnelState`, `TunnelDataIn` and `TunnelDataOut` (AWS/VPN), `ConnectionState` and `ConnectionBpsEgress` (AWS/DX), `BytesIn`, `BytesOut` and `PacketDropCountNoRoute` per attachment (AWS/TransitGateway), and `ActiveConnectionCount` and `ErrorPortAllocation` (AWS/NATGateway). The byte counts (`TunnelDataIn`, `BytesIn` and the rest) are per period: divide the period's sum by its length in seconds and multiply by 8 for bits per second.
+
+**Demo:** *Cloud Demo — Hybrid cloud, Direct Connect, VPN and VPCs*, and the same map with animation off, *Cloud Demo — Hybrid cloud, Direct Connect, VPN and VPCs (static)*. The prod and data VPCs reach on-prem over the 10G Direct Connect (about 9 ms), staging and shared services over the VPN on tunnel 1 (about 27 ms), with tunnel 2 idle apart from BGP keepalives. Every flow follows the compressed day, with a 30-second burst per VPC every 9 minutes. Every hour:
+
+- Minutes 5 to 13: tunnel 1 goes down (dead peer detection). It reads **DOWN**, its latency, loss and jitter stop, and BGP moves its traffic to tunnel 2, whose label jumps from a few kb/s to several hundred Mb/s.
+- Minutes 20 to 32: the internet path to AWS browns out. Loss climbs to about 4.5% and latency from about 24 to 105 ms at minute 26, then recovers. The internet node turns orange, then red, and back. TCP backs off, so the tunnel's throughput sags by up to a third. The Direct Connect is unaffected.
+- Minutes 40 to 46: the data VPC's attachment is deleted and re-created in a change. It reads **DOWN** and carries nothing. The Direct Connect gateway still advertises the VPC's CIDR, since its allowed prefixes are set by hand, so on-prem keeps sending to the VPC: the Direct Connect still carries that traffic toward AWS, the TGW drops it, and its no-route drops climb into the hundreds of thousands of packets a second. Nothing comes back, so only the Direct Connect's traffic toward on-prem falls, by the data VPC's share. The tunnels' BGP prefixes fall from 18 to 13 and the Direct Connect's stay at 18.
+
+The map can't show that a tunnel rides the internet beyond drawing it past the internet node: the brownout colors the node, not the tunnels. Nor does it mark which tunnel is the backup, so the failover shows only as the traffic moving from one tunnel to the other.
+
+---
+
 ## Tips that apply everywhere
 
-- **Template variables** (`$var`, `${var}`) are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries — build one panel that serves many sites.
+- **Template variables** (`$var`, `${var}`) are resolved at draw time in labels (node, port, direction, legend and status legend), queries, status queries, dashboard links, bandwidth queries, link units, second readings (query, unit and label) and tooltip metrics — build one panel that serves many sites.
 - **Export SVG/JSON** from the Export section to share diagrams or move a map between panels.
 - Keep series **display names unique and readable** — that's how weathermap matches queries to links/nodes.

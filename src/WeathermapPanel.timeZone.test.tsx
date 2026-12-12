@@ -1,10 +1,12 @@
 import React from 'react';
 import {
   dateTime,
+  dateTimeFormat,
   FieldType,
   LoadingState,
   PanelProps,
   setTimeZoneResolver,
+  systemDateFormats,
   TimeZone,
   toDataFrame,
 } from '@grafana/data';
@@ -74,14 +76,42 @@ const panelProps = (timeZone: TimeZone | undefined, timeline = false): PanelProp
   } as unknown as PanelProps<SimpleOptions>;
 };
 
+// The corner timestamp is in Grafana's date format, as the time picker and the
+// timeline label show times. It used to be moment's toString(),
+// "Sun Mar 01 2026 12:00:00 GMT+0000", the only date on the dashboard in that
+// form.
 describe('corner timestamp', () => {
+  const STAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
   test.each([
-    ['utc', 'Sun Mar 01 2026 12:00:00 GMT+0000'],
-    ['Asia/Tokyo', 'Sun Mar 01 2026 21:00:00 GMT+0900'],
-    ['America/Los_Angeles', 'Sun Mar 01 2026 04:00:00 GMT-0800'],
-  ])('shows the end of the range in the dashboard zone %s', (zone, expected) => {
+    ['utc', '2026-03-01 12:00:00'],
+    ['Asia/Tokyo', '2026-03-01 21:00:00'],
+    ['America/Los_Angeles', '2026-03-01 04:00:00'],
+    // The jest setup runs in UTC, so the browser zone is UTC here.
+    ['browser', '2026-03-01 12:00:00'],
+  ])('shows the end of the range in the dashboard zone %s, in Grafana date format', (zone, expected) => {
     render(<WeathermapPanel {...panelProps(zone)} />);
-    expect(screen.getByText(/GMT[+-]\d{4}$/).textContent).toBe(expected);
+    expect(screen.getByText(STAMP).textContent).toBe(expected);
+  });
+
+  test('follows the date format Grafana is configured with, as the time picker does', () => {
+    const fullDate = systemDateFormats.fullDate;
+    systemDateFormats.update({
+      fullDate: 'DD/MM/YYYY HH:mm',
+      interval: systemDateFormats.interval,
+      useBrowserLocale: false,
+    });
+    try {
+      render(<WeathermapPanel {...panelProps('utc')} />);
+      expect(screen.getByText('01/03/2026 12:00')).toBeInTheDocument();
+    } finally {
+      systemDateFormats.update({ fullDate, interval: systemDateFormats.interval, useBrowserLocale: false });
+    }
+  });
+
+  test('reads the same as the timeline label at the same time', () => {
+    render(<WeathermapPanel {...panelProps('Asia/Tokyo')} />);
+    expect(screen.getByText(STAMP).textContent).toBe(dateTimeFormat(T, { timeZone: 'Asia/Tokyo' }));
   });
 });
 

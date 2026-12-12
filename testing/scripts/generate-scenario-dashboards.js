@@ -29,6 +29,13 @@ const path = require('path');
 const OUT_DIR = path.join(__dirname, '..', 'grafana', 'dashboards');
 const VERSION = 14; // CURRENT_VERSION in src/utils.ts
 
+// The Prometheus data source by the uid it is provisioned with
+// (testing/grafana/provisioning/datasources/prometheus.yml), not by name: a
+// public dashboard runs its queries on the server from the saved JSON, which
+// can't look a data source up by name (#578). Every Prometheus demo inherits
+// this reference from the dashboards written here.
+const PROMETHEUS = { type: 'prometheus', uid: 'prometheus-wm' };
+
 // Background art (rack elevations, floor plan, world map) is served by the
 // exporter container, and the URL is resolved by the VIEWER'S BROWSER — so it
 // has to be an absolute host:port, not a compose service name.
@@ -509,7 +516,7 @@ function makeDashboard({ uid, title, description, weathermap, refresh = '10s', t
     version: 1,
     panels: [
       {
-        datasource: 'Prometheus',
+        datasource: PROMETHEUS,
         gridPos: { h: height, w: 24, x: 0, y: 0 },
         id: 1,
         title,

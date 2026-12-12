@@ -46,6 +46,8 @@ export interface LayerVisibility {
   valueLabels?: boolean;
   /** Per-side interface names drawn alongside each link. */
   portLabels?: boolean;
+  /** Zone outlines and their labels (#530). */
+  zones?: boolean;
 }
 
 export interface TooltipOptions {
@@ -67,6 +69,19 @@ export interface AreaSize {
 // How a metric value is resolved from the data points within the selected
 // dashboard time range.
 export type ValueMappingMode = 'last' | 'avg' | 'min' | 'max' | 'p95';
+
+// How a reading that isn't there is drawn (#568): a query error, no series,
+// or a bound series with no real sample for the moment shown.
+// - 'unknown': a third state, neither up nor down. Grey, short-dashed, "no
+//   data" on links and a "?" badge on nodes;
+// - 'down': the behaviour before the option existed. A missing status is
+//   DOWN and a missing value takes the color scale's color for 0;
+// - 'lowestThreshold': a missing value takes the lowest threshold's color and
+//   a missing status reads up.
+// Absent on the panel means 'down', so maps saved before the option render
+// as they always have; new maps save 'unknown'. Absent on a link or node
+// means the panel's.
+export type MissingDataMode = 'unknown' | 'down' | 'lowestThreshold';
 
 export enum Anchor {
   Center = 0,
@@ -141,6 +156,9 @@ export interface Node {
   statusValueMappingMode?: ValueMappingMode;
   statusValueMappings?: NodeStatusValueMapping[];
   nodeStatusColorTarget?: 'border' | 'background' | 'both';
+  // Missing data shows as (#568), for this node's status only. Absent follows
+  // the panel's settings.missingData.
+  missingData?: MissingDataMode;
   // Per-node font overrides (#179): structural labels can stay small/muted
   // while important device names stand out. Fall back to the global
   // settings.fontSizing.node when unset.
@@ -168,8 +186,13 @@ export interface LinkSide {
   portLabelDistance?: number;
   // Optional explicit direction label for this side (e.g. "Inbound", "Outbound",
   // "To WAN"). When set, the hover tooltip labels this side's value with it
-  // instead of the generic Inbound/Outbound wording.
+  // instead of the end it was measured at ("at CORE-A", #596).
   directionLabel?: string;
+  // A second reading on this side's label (#470), e.g. traffic next to Rx
+  // power: "-23.1 dBm, 4.2 Gb/s". The series name, as for `query`. Text
+  // only: the color, sign rule and no-data look follow `query`. Unset (or
+  // empty) means one reading, as before.
+  secondaryQuery?: string;
 }
 
 export interface LinkTooltipMetric {
@@ -210,6 +233,9 @@ export interface Link {
   statusValueMappingMode?: ValueMappingMode;
   statusDownColor?: string;
   statusBlink?: boolean;
+  // Missing data shows as (#568), for this link's values and status. Absent
+  // follows the panel's settings.missingData.
+  missingData?: MissingDataMode;
   // Render only the A->Z direction (#179): one full-length line, one arrow at
   // the Z end, and only the A-side value label. For flows that physically go
   // one way (power feeds, unidirectional replication).
@@ -225,6 +251,19 @@ export interface Link {
   // linkOffset is applied at render time (see chordNormalOffset), so changing
   // the offset never rewrites saved waypoint coordinates.
   waypoints?: Position[];
+  // The color scale this link uses (#469): the id of one of the map's
+  // scaleProfiles. Absent, or an id that matches no profile (deleted, or a
+  // hand-edited map), means the default scale: the panel-wide scale, Color
+  // Scale Mode, scale unit and Signed Values, exactly as before profiles.
+  scaleProfile?: string;
+  // Grafana unit of both sides' second reading (#470). Unset uses the unit
+  // the link's own values read in: `units`, then a value-mode profile's
+  // unit, then the panel's default unit, then bps.
+  secondaryUnits?: string;
+  // What both sides' second reading is called (#470), e.g. "Traffic": the
+  // tooltip row and the screen-reader name use it. Unset (or blank) keeps the
+  // generic "Second reading" wording.
+  secondaryLabel?: string;
   // Rounded corner radius in px for waypoint bends (#336). Each bend is
   // replaced by a flattened quadratic curve of this radius (clamped to half
   // of each adjacent segment). Unset/0 = sharp corners, exactly as before —
@@ -257,6 +296,23 @@ export interface DrawnLinkSide extends LinkSide {
   currentBandwidthText: string;
   currentValueText: string;
   currentPercentageText: string;
+  // The color scale this side's value was read and is colored with (#469).
+  // Render only, never saved. Kept on the side rather than the link because a
+  // segment leaving a VIA shows the incoming link's A side, and the color
+  // must follow the scale that value was read with.
+  scale?: ResolvedScale;
+  // The second reading (#470), render only: its signed value (undefined when
+  // the series has no sample) and its formatted text ('n/a' then). Set only
+  // on a side with a secondaryQuery; currentText already ends with it.
+  secondaryValue?: number;
+  secondaryText?: string;
+  // The second reading's name (the link's secondaryLabel), kept on the side
+  // so a VIA chain that shows another segment's side keeps its name.
+  secondaryName?: string;
+  // Set when this side's query is bound but has no reading and the link's
+  // Missing data shows as is not Down (#568): how the side is drawn. Absent
+  // otherwise, so Down maps keep exactly the side they always had.
+  missingAs?: 'unknown' | 'lowestThreshold';
 }
 export interface DrawnLink extends Link {
   sides: {
@@ -275,6 +331,9 @@ export interface DrawnLink extends Link {
   arrowCenterZ: Position;
   arrowPolygonZ: any;
   isDown: boolean;
+  // The status query is bound but has no reading, and the link's Missing data
+  // shows as is Unknown (#568). Never true together with isDown.
+  statusUnknown?: boolean;
   // Polyline geometry (#332). pathPoints is the full drawn path
   // [lineStartA, ...waypoints, lineStartZ]; the halves are the sub-paths each
   // direction renders (A: node -> its arrow end; Z: node -> its arrow end).
@@ -296,6 +355,9 @@ export interface HoveredLink {
   side: 'A' | 'Z';
   mouseX: number;
   mouseY: number;
+  // The nodes each side's reading comes from (#596): the link's own ends, or
+  // across a VIA the first link's A node and the last link's Z node.
+  ends: { A: DrawnNode; Z: DrawnNode };
 }
 
 export interface HoveredNode {
@@ -366,15 +428,18 @@ export interface WeathermapSettings {
   animation?: {
     // Master switch for all animation. Default false.
     enabled: boolean;
-    // AND-gate with the OS prefers-reduced-motion preference. Default true.
+    // No longer read: the viewer's OS prefers-reduced-motion setting always
+    // applies, and the editor no longer shows the switch. Kept so maps saved
+    // with it load and save unchanged.
     respectReducedMotion?: boolean;
     // Hard cap on concurrently animated links. Default 100.
     maxAnimatedLinks?: number;
     // Pause all animation while the panel is being edited. Default true.
     pauseInEditMode?: boolean;
     // Show the built-in legend explaining the animation glyphs (moving dot =
-    // live traffic, ✕ = down). Rendered only while animation is active, so a
-    // panel without animation never shows it. Default true.
+    // live traffic, ✕ = down). Rendered only on a panel with animation on, so
+    // a panel without animation never shows it; while animation is paused it
+    // keeps only the ✕ row. Default true.
     showLegend?: boolean;
   };
   fontSizing: {
@@ -388,6 +453,9 @@ export interface WeathermapSettings {
   // Show/hide categories of map content without deleting any of it (#269).
   // Absent = every layer visible, so existing maps are unchanged.
   layers?: LayerVisibility;
+  // Missing data shows as (#568) for every link and node that doesn't set its
+  // own. Absent = 'down', the behaviour of maps saved before the option.
+  missingData?: MissingDataMode;
   // Optional built-in legend explaining status colors (#179), positioned in
   // panel percent coordinates like the utilization scale.
   statusLegend?: {
@@ -424,13 +492,55 @@ export interface TrafficPanelSettings {
   scaleUnit?: string;
 }
 
+// A named color scale for links that are not traffic, or that need their own
+// thresholds (#469): optical receive power in dBm next to traffic, LR and ZR
+// optics, PON classes. A link picks one with Link.scaleProfile. The default
+// scale (panel-wide `scale`, `settings.colorScaleMode`,
+// `settings.scale.scaleUnit`, `settings.link.signedValues`) is not stored
+// here; scaleProfiles holds only the extra ones.
+export interface ScaleProfile {
+  // Generated, never shown. Links refer to the profile by it.
+  id: string;
+  // Shown in the editor and the link's Color scale dropdown.
+  name: string;
+  // Absent = 'percent', the same default as settings.colorScaleMode.
+  mode?: 'percent' | 'value';
+  // Same shape as Weathermap.scale: `percent` holds the value in value mode.
+  // Always applied low to high, whatever order they are saved in.
+  thresholds: Threshold[];
+  // Grafana unit id for the legend labels in value mode, like scaleUnit.
+  unit?: string;
+  // Like settings.link.signedValues, for the links on this profile.
+  signedValues?: boolean;
+  // title absent = the profile name; show absent = shown while a link uses it.
+  legend?: { title?: string; show?: boolean };
+}
+
+// A color scale as the panel applies it (#469): the default one or a
+// profile, read once per options change. Render only, never saved.
+export interface ResolvedScale {
+  // The profile id; undefined for the default scale.
+  key: string | undefined;
+  thresholds: Threshold[];
+  mode: 'percent' | 'value';
+  unit?: string;
+  signed: boolean;
+  title: string;
+  showLegend: boolean;
+}
+
 export interface Weathermap {
   version: number;
   id: string;
   nodes: Node[];
   links: Link[];
   scale: Threshold[];
+  // Extra color scales (#469). Absent or empty = every link uses the default
+  // scale, as on every map saved before profiles.
+  scaleProfiles?: ScaleProfile[];
   settings: WeathermapSettings;
+  // Zones (#530), drawn in list order: a later zone draws on top.
+  zones?: Zone[];
 }
 
 export interface SimpleOptions {
@@ -439,4 +549,41 @@ export interface SimpleOptions {
 
 export interface DataFrameWithId extends DataFrame {
   id: string;
+}
+
+/**
+ * A labelled box around a group of nodes (#530): a site, a building, a network
+ * segment. Drawn by the panel under the links and nodes. Every field but `id`
+ * and `label` is optional, and a map without `zones` has none, so maps saved
+ * before zones existed render exactly as before (no migration).
+ */
+export interface Zone {
+  id: string;
+  label: string;
+  // A fit zone: a box around these nodes (plus padding) that follows them
+  // when they move. Unknown ids are ignored.
+  nodes?: string[];
+  // A fixed zone, in map coordinates, for an outline with no nodes (a campus
+  // boundary, a room). Used only when `nodes` is empty.
+  area?: { x: number; y: number; width: number; height: number };
+  // Space between the member nodes and a fit zone's outline. Default 24. On
+  // the label's side it is at least the label's line, so the label never
+  // covers a node.
+  padding?: number;
+  style?: {
+    line?: 'dashed' | 'dotted' | 'solid'; // default dashed
+    // Outline and label color. Default: a grey that reads on the map
+    // background, light on dark maps and dark on light ones.
+    color?: string;
+    fill?: string; // optional tint, default none
+    labelPosition?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'; // default top-left
+  };
+  // Status roll-up, off by default: the outline takes statusDownColor and the
+  // label gets a ✕ when a member node is down, or a link with both ends in
+  // the zone is down.
+  showStatus?: boolean;
+  statusDownColor?: string; // default #d32f2f, as for links
+  // Clicking the zone opens this, like a node's dashboard link.
+  dashboardLink?: string;
+  openInSameTab?: boolean;
 }

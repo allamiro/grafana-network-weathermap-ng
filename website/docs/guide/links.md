@@ -4,6 +4,8 @@ A **link** connects two nodes and visualizes the traffic between them. Each link
 
 Open **Panel options → Links**, select a link from the dropdown, or click **Add Link**.
 
+**Add Link** needs two nodes on the map. It joins the node selected in the node editor (else the last node) to the nearest node it isn't linked to yet, along a line that passes no other node; change either end with **A Side** and **Z Side**. A [VIA](#vias-waypoints) takes one link in and one out, so a new link doesn't start or end at a VIA that already has them. **Delete Link** and the section's **Clear All** ask before they delete anything.
+
 ---
 
 ## A / Z sides and endpoints
@@ -26,10 +28,13 @@ For each side:
 | Field | Purpose |
 |---|---|
 | **Side Query** | The series whose value drives this side's color/label (e.g. bits sent). |
+| **Second reading** | Optional: a second series shown after the first on this side's label (see [Second reading](#second-reading-two-values-per-side)). |
 | **Bandwidth #** | A fixed capacity (e.g. `20000000000` for 20 Gbps) so utilization can show as a percentage. |
 | **Bandwidth Query** | Use a series for capacity instead of a fixed number (e.g. interface speed). |
 
 With bandwidth set, the tooltip and coloring can express **throughput %** (current ÷ bandwidth), which is how the color scale bands are matched by default.
+
+Type **Bandwidth #** in the same unit as the side's value, the link's [Link Units](#units-and-decimals). The field ends in that unit when it has a symbol, such as `bps`, `%` or `B/s`. Once you type a bandwidth, and the side has no **Bandwidth Query**, a hint under the field shows the number as the tooltip will, for example `= 20 Gb/s`. With Link Units set to *Percent (0.0-1.0)* the field says `fraction (0–1)`: type `1` for 100%.
 
 ![Hover tooltip showing usage, bandwidth and throughput percent](../img/getting-started/08-view-tooltip.png)
 
@@ -41,6 +46,29 @@ With bandwidth set, the tooltip and coloring can express **throughput %** (curre
 - **Link Value Decimal Places** (panel option) — fixes the number of decimals on all link labels; leave blank for automatic precision.
 
 Link values are treated as throughput by default: a negative reading shows as `0`. For signed readings such as optical receive power in dBm, turn on the panel's [Signed Values](panel-options.md#signed-values-optical-levels-dbm) option **and** set **Color Scale Mode = Absolute Value** (otherwise thresholds are still matched against a percentage of bandwidth). Labels then keep the sign (`-23 dBm`), thresholds can be negative and are matched against the reading itself, and a side with no data shows `n/a` in the plain link color instead of looking like a reading of `0`.
+
+## Color scale (scale profiles)
+
+**Link Options → Color Scale** picks the color scale this link is colored by. **Default (panel scale)** is the panel's Color Scale; any other choice is one of the map's [scale profiles](panel-options.md#scale-profiles-mixed-traffic-and-optical-maps), for example an `Optical Rx` profile in dBm on an otherwise traffic map. The select appears once the map has at least one profile.
+
+The profile decides the link's side colors, whether its values keep their sign, and how a side with no data looks. Bandwidth, link status and the animation dot count don't change. Choosing **Default (panel scale)** removes the setting from the link. On a profile in Absolute Value mode the link always shows its value, so **Show Throughput as Percentage** is greyed out for it, and a link without its own **Link Units** reads in the profile's Scale Unit.
+
+Each segment of a VIA chain is a link of its own with its own **Color Scale**. Adding or removing a VIA keeps the profile on every segment, but if you change it later, set it on each segment of the chain.
+
+## Second reading (two values per side)
+
+A side can show a second value after its first, on the same label: `-23.1 dBm, 4.20 Gb/s` for receive power and traffic, Tx and Rx power, or RSSI and SNR on a radio link.
+
+1. Under **A Side Options** / **Z Side Options**, pick a series in the side's **Second reading** field, just below the side's query. The field is named by the side's **Direction Label**, else by its node: **Second reading at CORE-A**. A saved series the data no longer returns shows with a `(no data)` mark in front.
+2. Under **Link Options**, set **Second reading units** (for example `bits/sec` next to a dBm link). Left empty, the second reading uses the link's own unit (**Link Units**, or its scale profile's unit), and the editor names that unit under the field.
+3. Optionally, give it a **Second reading label**, such as `Traffic`. The tooltip row and screen readers use it; empty says *Second reading*.
+
+The second reading is text only, drawn a little dimmer than the first (never below 4.5:1 contrast against the label). The color, the sign and the `n/a` look of a side all come from its first reading, through the link's [color scale](#color-scale-scale-profiles). The second reading always keeps its sign, is never shown as a percentage, and shows `n/a` on its own when its series has no data. The tooltip lists it in its own row (`Traffic - at CORE-A: 4.2 Gb/s, at CORE-B: 1.5 Gb/s`), and on the [timeline slider](panel-options.md#timeline-slider) both readings follow the scrubbed time. A down link still reads `DOWN`. Clear **Second reading** to go back to one value; clearing the last one also clears its unit and label.
+
+Two readings make each label's pill wider, so on a dense map neighbouring labels can overlap: turn on **Panel Options → Label Collision Avoidance**, or move labels apart with each side's [Label Offset](#labels-and-label-offset).
+
+!!! tip "A reading worked out from two series (span loss = Tx at A − Rx at Z)"
+    Build it as a query and pick the result as the second reading. Grafana's server-side Expressions (`$A - $B`) work with any backend data source, and the **Add field from calculation → Binary operation** transformation works with every data source. The result is an ordinary series, so it also follows the [Value Display Mode](panel-options.md#value-display-mode) and the timeline. Subtracting point by point before the panel reduces the series is what gives the true worst span loss under **Min**, **Max** or **95th Percentile**.
 
 ---
 
@@ -61,7 +89,7 @@ Link values are treated as throughput by default: a negative reading shows as `0
 3. **Save** the dashboard — the label sits where you placed it.
 
 !!! tip "Label overlapping a node?"
-    Port labels sit ~25% from each endpoint, so on dense maps they can overlap the node icon or its label. Nudge **Offset %** positive (toward the midpoint, away from the node) and/or **Distance** to lift it off the icon.
+    Port labels sit ~25% from each endpoint. A port or value label that would be drawn under its own node's box or icon is moved along the link where there's room, on bent [waypoint](#waypoints-polyline-links) links too, only as far as it takes to clear that node; a label already clear keeps its place. On a dense map a label can still overlap another node, an arrow or a parallel link. Nudge **Offset %** positive (toward the midpoint, away from the node) and/or **Distance** to lift it off.
 
 !!! tip "Too many labels to place individually?"
     On a really dense map, positioning every label one by one is the wrong tool. **Panel Options → [Layers](panel-options.md#layers-hide-what-you-dont-need-right-now)** switches whole categories — port labels, value labels, node labels — off for the panel and back on again, without deleting anything.
@@ -72,11 +100,13 @@ Link values are treated as throughput by default: a negative reading shows as `0
 
 ---
 
-## Direction labels (inbound / outbound)
+<a id="direction-labels-inbound-outbound"></a>
 
-By default the tooltip labels values as generic *Inbound / Outbound*. Set an explicit **Direction Label** per side (e.g. `TX-UPLINK`, `RX-DOWNLINK`, `To WAN`) and the tooltip uses your wording instead — removing the implicit A/Z ambiguity. Because each value is labeled by its own side, the naming stays correct no matter which side you hover.
+## Direction labels
 
-Leave the fields blank to keep the classic Inbound/Outbound behavior.
+By default the tooltip names each value after the end it was measured at: the A side's reading is `at <A node>` and the Z side's is `at <Z node>`, for example `Usage - at CORE-A: 1.2 Gb/s, at CORE-B: 3.4 Gb/s`. Every row (Usage, Bandwidth, Throughput, the extra metrics) and the graph legend use the same names and list the A side first, then the Z side, whichever half of the link you hover. The tooltip's header names the two ends, `CORE-A → CORE-B` on the A half and `CORE-A ← CORE-B` on the Z half. A link through [VIAs](#vias-waypoints) names its real end nodes, in the header too. In the rows, a node without a label reads `A side` or `Z side`.
+
+Set an explicit **Direction Label** per side (e.g. `TX-UPLINK`, `RX-DOWNLINK`, `To WAN`) and the tooltip uses your wording instead. Leave a field blank to name that side after its end; the empty field shows that name. On a link through VIAs, set the A side's label on the chain's first segment and the Z side's on its last: those are the sides the tooltip reads. The help on a tooltip metric's **A Side Query** and **Z Side Query** shows the name the tooltip uses and where to change it.
 
 ---
 
@@ -158,10 +188,15 @@ The demo above ships as the `WAN Demo — Polyline Links + Link Offset` dashboar
 
 Give a link a **Status Query** so it can render as *down*:
 
-- When the status value is `0` or absent, the link uses a configurable **down color** and a **dashed** stroke.
+- When the status value is below `1`, the link uses a configurable **down color** and a **dashed** stroke.
+- A status query that returns text reads the status words `up`, `ok`, `online`, `true` and `yes` as 1 and `down`, `offline`, `false`, `no`, `fail`, `failed`, `failure`, `error` and `critical` as 0, in any case, as node status does ([Text status](nodes.md#status-coloring-node-health)). Any other text is no reading, so the link follows **Missing Data Shows As** (below): down on maps saved before 1.8.0.
 - Optional **blink** animation draws attention to down links.
 - While down, status rendering overrides gradient/flow-animation.
 - Both sides are labelled **DOWN** instead of a stale throughput, and three static **✕ badges** mark the link, with or without [traffic animation](animation.md#down-links). On an animated link they take the place of the moving dots.
+
+When the status has **no reading** (the query failed, returned no series, or the series is all `null`), the link follows **Missing Data Shows As**. With **Unknown** it is grey with a short `4 4` dash, has no ✕ badges and doesn't blink or animate; with **Down** (maps saved before 1.8.0) it is DOWN as above; with **Lowest threshold** it reads up. The same choice covers a side whose traffic query has no reading: **Unknown** draws that side grey and dashed with a **no data** label. A side with no query isn't missing data and keeps its `n/a`.
+
+**Missing Data Shows As** in the link's **Link Status** section overrides the panel's choice for this link; **Panel default** follows it. See [Missing data shows as](panel-options.md#missing-data-shows-as).
 
 ---
 
@@ -181,7 +216,7 @@ Animation uses this link's existing A/Z values and bandwidths — no extra queri
 
 ## Tooltip extra metrics
 
-Add extra rows to the link's hover tooltip (errors, discards, drops, latency, …). In the link's **Tooltip Extra Metrics** section, **Add Metric** with a **Label**, an optional **Inbound Query** and **Outbound Query**, and a **Units** formatter. These rows use your [direction labels](#direction-labels-inbound-outbound) when set. Each metric can also set its own **Value Display Mode**; the default follows the [panel's](panel-options.md#value-display-mode).
+Add extra rows to the link's hover tooltip (errors, discards, drops, latency, …). In the link's **Tooltip Extra Metrics** section, **Add Metric** with a **Label**, an optional **A Side Query** and **Z Side Query**, and a **Units** formatter. These rows name each reading like the rest of the tooltip: your [direction labels](#direction-labels) when set, otherwise the end it was measured at. Each metric can also set its own **Value Display Mode**; the default follows the [panel's](panel-options.md#value-display-mode).
 
 ---
 
@@ -205,8 +240,10 @@ A **VIA** is an intermediate bend point on a link — useful to route a link aro
 
 **Edit a VIA directly on the canvas (edit mode):**
 
-- **Add** — **double-click** a link. A VIA is inserted at the link midpoint (the link splits into A→C and C→Z, preserving each side's query data).
+- **Add** — **double-click** a link. A VIA is inserted at the link midpoint (the link splits into A→C and C→Z, preserving each side's query data). Each segment gets its own copy of the link's settings, so editing one segment's tooltip metrics or arrows leaves the other alone.
 - **Move** — **drag** the VIA like any node.
-- **Delete** — **right-click** the VIA; the two segments merge back into one link.
+- **Delete** — **right-click** the VIA; the two segments merge back into one link. The merged link keeps the link settings of the segment before the VIA (units, status query, tooltip metrics, …) and takes any setting that segment leaves unset from the segment after it, so a Link Units set only on the segment after the VIA isn't lost. Its arrows, **Single Direction** and **Arrow Meeting Point** come from the segment after the VIA.
+
+A link through VIAs draws its arrows on the last segment only, the one that ends at a real node. Set **Arrow Width**, **Arrow Height** and **Arrow Offset** there (the other segments don't show them), and **Single Direction** and **Arrow Meeting Point** too: the other segments show those two, but only the last segment's take effect.
 
 See [Interactions & Editing](interactions.md) for the full gesture reference.

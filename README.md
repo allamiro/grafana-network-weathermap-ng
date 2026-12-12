@@ -179,7 +179,7 @@ Need the official AWS/Azure/GCP architecture packs? <code>scripts/fetch-cloud-ic
 **Build your first map:**
 
 1. <kbd>Add panel</kbd> → pick **Network Weathermap NG** as the visualization
-2. Open the **Map Editor** in the panel options
+2. In the options pane, under **Network Weathermap NG**, open the **Edit Weathermap** editor
 3. Add nodes, draw links between them, bind each link side to a query
 4. Set your color-scale thresholds — the map starts breathing 🌡️
 

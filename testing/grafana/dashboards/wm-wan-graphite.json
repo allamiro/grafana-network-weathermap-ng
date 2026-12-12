@@ -26,6 +26,7 @@
   "panels": [
     {
       "datasource": {
+        "type": "graphite",
         "uid": "graphite-wm"
       },
       "gridPos": {
@@ -43,6 +44,7 @@
           "target": "aliasSub(aliasByTags(seriesByTag('name=wm'), 'series'), '__', ' ')",
           "textEditor": true,
           "datasource": {
+            "type": "graphite",
             "uid": "graphite-wm"
           }
         }

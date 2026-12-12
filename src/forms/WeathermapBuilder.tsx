@@ -3,8 +3,11 @@ import { StandardEditorProps } from '@grafana/data';
 import { Anchor, Weathermap } from 'types';
 import { NodeForm } from './NodeForm';
 import { LinkForm } from './LinkForm';
+import { ScaleProfilesForm } from './ScaleProfilesForm';
 import { ColorForm } from './ColorForm';
 import { PanelForm } from './PanelForm';
+import { DEFAULT_SCALE } from './newItemDefaults';
+import { ZonesForm } from './ZonesForm';
 import { v4 as uuidv4 } from 'uuid';
 import { useTheme2 } from '@grafana/ui';
 import {
@@ -14,6 +17,7 @@ import {
   handleVersionedStateUpdates,
   isNewerSchema,
   needsMigration,
+  normalizeWeathermap,
 } from 'utils';
 
 interface Settings {
@@ -24,6 +28,8 @@ interface Props extends StandardEditorProps<Weathermap, Settings> {}
 
 export const WeathermapBuilder = (props: Props) => {
   const theme = useTheme2();
+  // The node selected in the node editor: Add Link starts from it.
+  const [selectedNodeId, setSelectedNodeId] = React.useState<string | undefined>();
 
   const defaultNodes = [generateBasicNode('Node A', [200, 300], theme), generateBasicNode('Node B', [400, 300], theme)];
 
@@ -36,7 +42,7 @@ export const WeathermapBuilder = (props: Props) => {
       return v;
     }),
     links: [generateBasicLink([defaultNodes[0], defaultNodes[1]])],
-    scale: [],
+    scale: DEFAULT_SCALE.map((step) => ({ ...step })),
     settings: {
       link: {
         spacing: {
@@ -44,7 +50,10 @@ export const WeathermapBuilder = (props: Props) => {
           vertical: 5,
         },
         stroke: {
-          color: theme.colors.secondary.main,
+          // A link with no reading is drawn in this color: a grey that keeps
+          // at least 3:1 against the map background in both themes (the old
+          // secondary.main was about 1.2:1).
+          color: theme.colors.text.disabled,
         },
         label: {
           background: theme.colors.secondary.main,
@@ -56,6 +65,9 @@ export const WeathermapBuilder = (props: Props) => {
         flowAnimation: { enabled: false, speed: 2 },
         gradientColor: false,
       },
+      // New maps show missing data as Unknown (#568). Saved maps without the
+      // key keep Down: they are never given it by a migration.
+      missingData: 'unknown',
       fontSizing: {
         node: 10,
         link: 7,
@@ -93,13 +105,15 @@ export const WeathermapBuilder = (props: Props) => {
           x: 0,
           y: 0,
         },
+        // Small enough not to dominate a default-height panel.
         size: {
-          width: 50,
-          height: 200,
+          width: 30,
+          height: 120,
         },
         title: 'Traffic Load',
+        // Grafana's body and small text sizes (typography.size md and sm).
         fontSizing: {
-          title: 16,
+          title: 14,
           threshold: 12,
         },
       },
@@ -126,22 +140,36 @@ export const WeathermapBuilder = (props: Props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, theme]);
 
+  // The map last written back: if Grafana hands exactly that back and it
+  // still needs migrating, writing it again would never end (#584).
+  const lastWrite = React.useRef<string | null>(null);
   React.useEffect(() => {
     // Only persist when render had to substitute a default or migrated copy.
     // Once the write lands, wm === value and this effect goes quiet. A map
     // saved by a newer plugin release is never written back on its own.
     if (wm !== value && !isNewerSchema(value)) {
+      if (lastWrite.current !== null && JSON.stringify(value) === lastWrite.current) {
+        return;
+      }
+      lastWrite.current = JSON.stringify(wm);
       props.onChange(wm);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wm, value]);
 
+  // The forms read the map as the panel draws it (normalizeWeathermap). This
+  // copy is not written back on its own: an edit saves it, opening the editor
+  // doesn't.
+  const formValue = React.useMemo(() => normalizeWeathermap(wm) ?? wm, [wm]);
+
   return (
     <React.Fragment>
-      <NodeForm {...props} value={wm}></NodeForm>
-      <LinkForm {...props} value={wm}></LinkForm>
-      <ColorForm {...props} value={wm}></ColorForm>
-      <PanelForm {...props} value={wm}></PanelForm>
+      <NodeForm {...props} value={formValue} onSelectNode={setSelectedNodeId}></NodeForm>
+      <LinkForm {...props} value={formValue} selectedNodeId={selectedNodeId}></LinkForm>
+      <ZonesForm {...props} value={formValue} />
+      <ColorForm {...props} value={formValue}></ColorForm>
+      <ScaleProfilesForm {...props} value={formValue}></ScaleProfilesForm>
+      <PanelForm {...props} value={formValue}></PanelForm>
     </React.Fragment>
   );
 };

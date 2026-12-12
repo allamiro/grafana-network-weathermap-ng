@@ -2,7 +2,14 @@ import { PanelPlugin } from '@grafana/data';
 import { SimpleOptions } from './types';
 import { WeathermapPanel } from './WeathermapPanel';
 import { WeathermapBuilder } from 'forms/WeathermapBuilder';
+import { fitOptionsPane } from 'forms/fitOptionsPane';
 import { ExportForm } from 'forms/ExportForm';
+
+// Wrapped once, here: Grafana runs the setPanelOptions callback again each
+// time it rebuilds the options pane, and a new component type on every run
+// would remount the editor, losing the selected node and link and the open
+// sections after each edit.
+const WeathermapEditor = fitOptionsPane(WeathermapBuilder);
 
 export const plugin = new PanelPlugin<SimpleOptions>(WeathermapPanel).setPanelOptions((builder) => {
   return builder
@@ -11,7 +18,7 @@ export const plugin = new PanelPlugin<SimpleOptions>(WeathermapPanel).setPanelOp
       path: 'weathermap',
       name: 'Edit Weathermap',
       description: 'Add, remove, and edit weathermap nodes and links.',
-      editor: WeathermapBuilder,
+      editor: WeathermapEditor,
       settings: {
         placeholder: 'This is my placeholder.',
       },

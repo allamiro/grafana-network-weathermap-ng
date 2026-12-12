@@ -23,7 +23,8 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 | - Horizontal | `number` | Padding to the left and right of the label |
 | - Vertical | `number` | Padding above and below the label |
 | **Status** |
-| - Query | `Query` | Query for the Node's status. 0 or null is DOWN, 1 or above is UP |
+| - Query | `Query` | Query for the Node's status. Below 1 is DOWN, 1 or above is UP; no reading follows Missing Data Shows As |
+| - Missing Data Shows As | `select` | Panel default, Unknown, Down or Lowest threshold, for a status with no reading |
 | - StatusDown Color | `picker` | The color to outline the node with when DOWN |
 | **Advanced:** |
 | - Constant Spacing | `boolean` | Use global link spacing values for this node |
@@ -43,19 +44,51 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 | **A/Z Side:** |
 | - Side | `Node ` |
 | - Query | `Query` | Query for link throughput |
+| - Second reading | `Query` | Optional second value shown after the first on this side's label, e.g. traffic next to Rx power. Text only: the color follows Query. The field is named by the side's Direction Label, else its node ("Second reading at CORE-A") |
 | - Bandwidth # | `number` | Manual entry for link bandwidth |
-| - Bandiwdth Query | `Query` | Query for link bandwidth |
+| - Bandwidth Query | `Query` | Query for link bandwidth |
 | - Label Offset % | `number` | Distance along this link at which to draw the throughput information |
 | - Anchor Point | `Anchor` |
 | - Dashboard Link | `string` | URL which clicking on this link will take you to |
 | **Options:** |
+| - Color Scale | `Scale profile` | The color scale this link uses: Default (panel scale), or one of the map's scale profiles. Shown once the map has a profile |
 | - Units | `Unit` | The units for this link's throughput and bandwidth queries, defaults to `bits/sec (IEC)` |
+| - Second reading units | `Unit` | The units of both sides' second reading; empty uses the link's own unit (Units, or its scale profile's unit). Shown once a side has a second reading |
+| - Second reading label | `string` | What the second reading is, e.g. `Traffic`, for the tooltip and screen readers; empty says "Second reading". Shown once a side has a second reading |
 | - Show Throughput as Percentage | `boolean` | Whether or not to show the throughput labels as percentages of bandwidth |
+| **Link Status:** |
+| - Status Query | `Query` | Below 1 is DOWN; no reading follows Missing Data Shows As |
+| - Missing Data Shows As | `select` | Panel default, Unknown, Down or Lowest threshold, for this link's values and status |
 | **Stroke and Arrow** |
 | - Stroke Width | `number` | Width of each link |
 | - Arrow Width | `number` | Distance from left vertex to right vertex of the arrow |
 | - Arrow Height | `number` | Distance from base to tip vertiex of the arrow |
 | - Arrow Offset | `number` | Distance between arrow tips in links |
+
+## Zone
+
+---
+
+A labelled box around a group of nodes. See [Zones](guide/zones.md).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| Label | `string` | Text in the zone's corner |
+| Fixed Area | `boolean` | Off: the zone fits its nodes. On: it's drawn at X, Y, Width and Height |
+| Nodes in this zone | `Node[]` | The nodes the zone is drawn around (fit zones). A node can be in several zones |
+| Padding | `number` | Space between the nodes and the outline, default `24` |
+| X / Y / Width / Height | `number` | The area of a fixed zone, in map coordinates |
+| **Style:** |
+| - Line | `Dashed`, `Dotted`, `Solid` | Default dashed |
+| - Color | `picker` | Outline and label color. Default: a grey that reads on the map background |
+| - Fill | `picker` | Optional tint inside the zone |
+| - Label Position | `Top left`, `Top right`, `Bottom left`, `Bottom right` | Default top left |
+| **Status:** (fit zones) |
+| - Show Status | `boolean` | Turn the outline to the down color, with a ✕, when a node in the zone or a link between two of its nodes is down |
+| - Down Color | `picker` | Default `#d32f2f` |
+| **Link:** |
+| - Dashboard Link | `string` | Page opened by clicking the zone's label |
+| - Open in Same Tab | `boolean` | Open it in this tab instead of a new one |
 
 ## Global
 
@@ -79,6 +112,7 @@ This page lists editing fields and the [saved map JSON format](#saved-map-json),
 | Field | Type | Description |
 |-------|------|-------------|
 | Toggle All as Percentage Throughput | `boolean` | Shows all link labels as percentages (but does not override individual link settings when turned off) |
+| Missing Data Shows As | `select` | Unknown, Down or Lowest threshold: how a failed query, no series or an all-null series is drawn. New maps: Unknown; maps saved before 1.8.0: Down |
 | Default Link Units | `Unit` | The default units used when no specific unit has yet been set on a link |
 | Base Color | `picker` | Link color displayed when no data is available |
 | Spacing Horizontal | `number` | Constant spacing used between links on `Top` or `Bottom` anchors |
@@ -97,6 +131,7 @@ Show or hide a whole category of map content. All default to **on**; an absent s
 | Show Node Labels | `boolean` | Node names. A node's own `Show Label` still applies when this is on |
 | Show Value Labels | `boolean` | The throughput value on each link. Still hidden past the Hide Labels When Zoomed Out threshold |
 | Show Port Labels | `boolean` | Per-side interface names alongside each link |
+| Show Zones | `boolean` | Zone outlines and their labels |
 
 ### Grid Options
 
@@ -120,8 +155,8 @@ Show or hide a whole category of map content. All default to **on**; an absent s
 | Background Color | `picker` |
 | Text Color | `picker` |
 | Font Size | `number` |
-| Inbound Graph Color | `picker` |
-| Outbound Graph Color | `picker` |
+| A Side Graph Color | `picker` |
+| Z Side Graph Color | `picker` |
 
 ### Scale Options
 
@@ -154,8 +189,9 @@ omitted; required nested objects should be retained from an export.
 
 JSON cannot contain `undefined`, `NaN` or `Infinity`. Omit optional properties
 instead of writing `undefined`; use finite numbers for sizes, coordinates and
-thresholds. Saved colors are CSS color strings, and units are Grafana unit IDs
-such as `bps`, `ms`, `percent` or `dBm`, not display labels.
+thresholds. Saved colors are CSS color strings: hex (3, 4, 6 or 8 digits),
+`rgb()`/`rgba()`, `hsl()` or a name such as `white` or `transparent`. Units are
+Grafana unit IDs such as `bps`, `ms`, `percent` or `dBm`, not display labels.
 
 ### Envelope and shared shapes
 
@@ -170,13 +206,19 @@ values the renderer necessarily writes into a saved dashboard.
 | `nodes`    | Node[]             | Node objects described below; defaults to `[]` during normalization.                                    |
 | `links`    | Link[]             | Link objects described below; defaults to `[]`.                                                         |
 | `scale`    | Threshold[]        | Color stops; defaults to `[]`. Each entry has `percent` (number) and `color` (CSS color string).        |
+| `scaleProfiles?` | ScaleProfile[] | Extra named color scales that links can use; absent or empty means every link uses the default scale. See below. |
 | `settings` | WeathermapSettings | The panel, link, tooltip, legend and display settings below.                                            |
+| `zones?`   | Zone[]             | Labelled boxes around groups of nodes, described below. Absent means no zones.                          |
 
 A `Position` is `{ "x": number, "y": number }`. An `AreaSize` is
 `{ "width": number, "height": number }`. Node `position` is instead the tuple
 `[x, y]`. Node positions, link waypoints, dimensions and offsets use map/SVG
 coordinates unless a table explicitly says percent. Scale and status-legend
-positions use percentages of the panel.
+positions use percentages of the panel. Where a legend doesn't fit at its saved
+position (a narrow panel, the edit preview), the panel draws it the least
+distance away that keeps it inside the panel and above the timeline bar, and
+moves the status legend clear of the color scale. The saved position doesn't
+change, so the legend goes back to it once the panel is big enough.
 
 The numeric `Anchor` enum is serialized as `0` = Center, `1` = Top,
 `2` = Bottom, `3` = Left, `4` = Right. JSON object keys for anchors are strings
@@ -205,12 +247,15 @@ The numeric `Anchor` enum is serialized as `0` = Center, `1` = Top,
 | `statusQuery?`             | string                   | Status series display name. Without it there is no query-driven node coloring. Live node status uses the latest sample; timeline mode uses the sample at the selected time. |
 | `statusValueMappings?`     | NodeStatusValueMapping[] | Each row has `value` (number) and `color` (CSS color string). The highest threshold at or below the status sample wins; below every threshold there is no mapped override.  |
 | `nodeStatusColorTarget?`   | string                   | `border` (default), `background` or `both`: where the resolved status color is applied.                                                                                     |
+| `missingData?`             | string                   | `unknown`, `down` or `lowestThreshold`: how this node's status shows no reading. Absent follows `settings.missingData`.                                                      |
 | `fontSize?`                | number                   | Node font size in pixels, falling back to `settings.fontSizing.node`. VIA labels use their connection-specific size.                                                        |
 | `fontBold?`                | boolean                  | Bold device text; absent/false keeps normal weight.                                                                                                                         |
 
-Without status mappings, a node status below `1`, a missing series or a missing
-sample uses `colors.statusDown`; a value of `1` or more keeps normal colors.
-Missing data still uses the down color when mappings are present.
+Without status mappings, a node status below `1` uses `colors.statusDown`; a
+value of `1` or more keeps normal colors. A status with no reading (a failed
+query, no series, or no real sample) follows `missingData`, with or without
+mappings: `down` uses `colors.statusDown` and the ✕ badge, `unknown` draws a
+grey dashed outline and a `?` badge, and `lowestThreshold` reads up.
 
 The `Icon` object has these saved fields:
 
@@ -229,20 +274,24 @@ The `Icon` object has these saved fields:
 | `id`                       | string                   | Unique link ID; generated UUID for a new link.                                                                                                                                                   |
 | `nodes`                    | [Node, Node]             | Endpoint node objects, first A/source then Z/target. Exported JSON includes node objects, not just ID strings. The renderer matches their `id` against `nodes[]`; missing endpoints are skipped. |
 | `sides`                    | object                   | Required `A` and `Z` LinkSide objects, described below.                                                                                                                                          |
-| `units`                    | string, omitted if unset | Overrides `settings.link.defaultUnits`; final fallback `bps`. Values and bandwidth must be in the same base unit.                                                                                |
+| `units`                    | string, omitted if unset | Overrides `settings.link.defaultUnits`; final fallback `bps`. On a link whose scale profile is in `value` mode, the profile's `unit` comes before `defaultUnits`. Values and bandwidth must be in the same base unit. |
 | `arrows`                   | ArrowOptions             | Numeric `width` (`8`), `height` (`10`) and `offset` (`2`), in map coordinates. Offset separates arrow tips.                                                                                      |
 | `stroke`                   | number                   | Fixed stroke width, default `8`; dynamic stroke can override it.                                                                                                                                 |
 | `showThroughputPercentage` | boolean                  | Show this link's value labels as utilization percentages; default `false`.                                                                                                                       |
 | `linkOffset?`              | number                   | Perpendicular shift of the entire link, default `0`, useful for parallel links.                                                                                                                  |
 | `arrowMeetPercent?`        | number                   | Arrow meeting point along A→Z; default `50`, clamped to `5`–`95` for drawing.                                                                                                                    |
 | `tooltipMetrics?`          | LinkTooltipMetric[]      | Extra tooltip rows. Each has `label` (string), `queryA?`, `queryZ?` (series display names) and `units?` (Grafana unit ID; unset inherits the link units).                                        |
-| `statusQuery?`             | string                   | Link status series. Missing data or a resolved value below `1` means down; absent query means no status-driven down state.                                                                       |
+| `statusQuery?`             | string                   | Link status series. A resolved value below `1` means down; no reading follows `missingData`; absent query means no status-driven down state.                                                    |
 | `statusDownColor?`         | string                   | Down-link color, default `#d32f2f`.                                                                                                                                                              |
 | `statusBlink?`             | boolean                  | When true, a down link blinks, whether or not traffic animation is on, and the blink replaces the flow dash. Absent/false means no blink. Viewers who prefer reduced motion see a steady down state.                                                 |
+| `missingData?`             | string                   | `unknown`, `down` or `lowestThreshold`: how this link shows a value or status with no reading. Absent follows `settings.missingData`.                                                            |
 | `singleDirection?`         | boolean                  | Draw one full A→Z direction, its arrow and A-side value; default `false`.                                                                                                                        |
 | `animation?`               | string                   | `inherit` (default), `enabled` or `disabled`; overrides the panel's traffic-particle switch for this link.                                                                                       |
 | `waypoints?`               | Position[]               | Ordered bends from A to Z; absent/empty gives a straight link. Store unshifted `{x,y}` coordinates: `linkOffset` is applied only when drawing.                                                   |
 | `cornerRadius?`            | number                   | Waypoint bend radius, default `0` (sharp). Clamped per bend to half each adjacent segment; irrelevant without waypoints.                                                                         |
+| `scaleProfile?`            | string                   | The `id` of one of the map's `scaleProfiles`. Absent, or an id that matches no profile, means the default scale. |
+| `secondaryUnits?`          | string                   | Grafana unit ID for both sides' `secondaryQuery`; absent uses the link's own unit: `units`, then a `value`-mode profile's `unit`, then `settings.link.defaultUnits`, then `bps`. |
+| `secondaryLabel?`          | string                   | Name of both sides' second reading, e.g. `Traffic`, used by the tooltip row and screen readers; absent or blank says "Second reading". |
 
 Each `sides.A` / `sides.Z` object is a `LinkSide`:
 
@@ -257,7 +306,8 @@ Each `sides.A` / `sides.Z` object is a `LinkSide`:
 | `portLabel?`         | string                   | Interface/port text near this endpoint; absent means none.                                                                           |
 | `portLabelOffset?`   | number                   | Signed percentage of link length added to port-label placement: positive toward the midpoint, negative toward the node; default `0`. |
 | `portLabelDistance?` | number                   | Signed pixels perpendicular to the line, in the label's natural direction; positive moves away, negative closer/across; default `0`. |
-| `directionLabel?`    | string                   | Tooltip wording for this direction, such as `To WAN`; empty/unset uses generic Inbound/Outbound text.                                |
+| `directionLabel?`    | string                   | Tooltip wording for this direction, such as `To WAN`; empty/unset names the side's end node, such as `at CORE-A`.                    |
+| `secondaryQuery?`    | string                   | Series display name of a second reading shown after the first on this side's label (`-23.1 dBm, 4.20 Gb/s`). Text only; absent or empty means one reading. |
 
 Query bindings use the display names shown by the editor, not Prometheus
 expressions or Grafana query ref IDs. `$var` and `${var}` substitutions apply to
@@ -265,6 +315,28 @@ supported text/query/link fields. Keep the dashboard's query definitions in
 `targets`; the map only stores the selected bindings. A VIA chain derives its
 end-to-end values from its endpoint segments; its connection segments are not
 independent circuits.
+
+### Zone objects: `zones[]`
+
+Zones draw under the links and nodes, in list order: a later zone draws on top
+of an earlier one, so a building can sit inside a campus. A map without
+`zones` has none, and needs no migration.
+
+| Field              | Type     | Meaning / default                                                                                                                                                                                              |
+| ------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`               | string   | Unique zone ID; generated UUID for a new zone. Entries without a string `id` are ignored.                                                                                                                       |
+| `label`            | string   | Text inside the chosen corner; `$var` substitutions apply.                                                                                                                                                     |
+| `nodes?`           | string[] | Node IDs. A non-empty list makes a **fit** zone: the box around those nodes' drawn boxes plus `padding`, which follows them when they move. Unknown IDs and VIA points are ignored; with none left, the zone isn't drawn. |
+| `area?`            | object   | `x`, `y`, `width`, `height` (finite numbers, size above 0) in map coordinates. Used only when `nodes` is absent or empty: a **fixed** zone. Without a usable area such a zone isn't drawn.                     |
+| `padding?`         | number   | Space between a fit zone's nodes and its outline, default `24`. On the label's side it is at least the label's line (30 px with the default sizes), so the label never covers a node.                          |
+| `style?`           | object   | `line?` (`dashed` default, `dotted`, `solid`), `color?` (outline and label; default a grey that contrasts with `settings.panel.backgroundColor`), `fill?` (default none) and `labelPosition?` (`top-left` default, `top-right`, `bottom-left`, `bottom-right`). |
+| `showStatus?`      | boolean  | Status roll-up for fit zones, default off. On: the outline takes `statusDownColor` and a ✕ shows by the label when a member node is down, or a link with both ends among the members is down (a VIA chain counts by its real ends). |
+| `statusDownColor?` | string   | Default `#d32f2f`, the same as a link's.                                                                                                                                                                       |
+| `dashboardLink?`   | string   | Opened by a click on the zone's label, or Enter on the zone from the keyboard; validated and interpolated like a node's link.                                                                                                |
+| `openInSameTab?`   | boolean  | `true` opens the link in the current tab; default `false`.                                                                                                                                                      |
+
+The label is drawn at `max(12, settings.fontSizing.node + 2)` px, medium weight, over the links on a chip of the map's background color. A label that would meet an earlier zone's label, a node, a value label or a legend drawn over the map moves to the zone's next free corner, or is stacked a line further out (further in on a fixed area, as far as the area has room); a label wider than its zone is cut short with an ellipsis. A label never covers an earlier zone's label: on a fixed area with no clear spot left, it goes in the widest free gap on its line, cut short, or is not drawn when the gap can't hold two letters and the ellipsis.
+`settings.layers.zones = false` hides every zone without removing it.
 
 ### Global settings: `settings`
 
@@ -277,15 +349,16 @@ independent circuits.
 | `tooltip`         | TooltipOptions       | Tooltip text/background and graph settings below.                                                                                                                                                                                                                     |
 | `scale`           | TrafficPanelSettings | Color legend placement and formatting below; distinct from the top-level `scale` color-stop array.                                                                                                                                                                    |
 | `animation?`      | object               | Traffic-particle defaults and pause/legend policy below; absent means disabled unless a link explicitly enables it.                                                                                                                                                   |
-| `layers?`         | LayerVisibility      | Optional `nodeLabels`, `valueLabels`, `portLabels` booleans. Each defaults to visible; hiding a layer does not remove its data or query bindings.                                                                                                                     |
-| `statusLegend?`   | object               | Optional status-color legend: `enabled` (boolean), `position` (Position in panel percent) and `items` (array). Each item has `color` and `label` strings and optional string `id`. Absent/disabled hides it. The editor starts one at `{x:1,y:1}` with up/down items. |
+| `layers?`         | LayerVisibility      | Optional `nodeLabels`, `valueLabels`, `portLabels`, `zones` booleans. Each defaults to visible; hiding a layer does not remove its data or query bindings.                                                                                                                     |
+| `statusLegend?`   | object               | Optional status-color legend: `enabled` (boolean), `position` (Position in panel percent) and `items` (array). Each item has `color` and `label` strings and optional string `id`. Absent/disabled hides it. The editor starts one at `{x:1,y:1}` with up/down items. An enabled legend adds an Unknown row while something on the map is unknown. |
+| `missingData?`    | string               | How a reading that isn't there is drawn: `unknown` (grey, `4 4` dash, "no data", `?` on nodes), `down` (a missing status is down, a missing value takes the color of 0) or `lowestThreshold` (the lowest threshold's color in the link's color scale, status up). Absent means `down`, so maps saved before 1.8.0 render unchanged; the new-map editor saves `unknown`. Links and nodes can override it. |
 
 #### Global link settings: `settings.link`
 
 | Field                   | Type             | Meaning / default                                                                                                                                                                                                                                               |
 | ----------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `spacing`               | object           | Numeric `horizontal` (`10`) and `vertical` (`5`) spacing between link slots.                                                                                                                                                                                    |
-| `stroke`                | object           | `color` (CSS color string), the plain link color; starts from the secondary theme color.                                                                                                                                                                        |
+| `stroke`                | object           | `color` (CSS color string), the plain link color, drawn where no threshold applies: a side with no bandwidth in Percentage mode, a value below the lowest threshold, or, with Signed Values, a side with no reading. A new map starts with Grafana's disabled-text grey, which keeps 3:1 contrast against the map background in both themes; the migration default is the secondary theme color. |
 | `label`                 | object           | CSS `background`, `border`, `font` strings for value pills, initially secondary theme colors.                                                                                                                                                                   |
 | `showAllWithPercentage` | boolean          | Global percentage-value-label switch; default `false`.                                                                                                                                                                                                          |
 | `signedValues?`         | boolean          | Default `false` keeps throughput behavior, clamping negative values to zero. `true` preserves signed readings in live/timeline modes; missing data is `n/a` with the plain link color, distinct from a genuine zero.                                            |
@@ -311,15 +384,57 @@ at or below the reading; signed maps sort a copy before lookup. Do not rename
 `percent` to `value` in JSON. For example, an absolute stop is
 `{ "percent": -28, "color": "#ff9830" }`.
 
+#### Scale profiles: `scaleProfiles[]`
+
+The default scale is not stored in this list: it is the top-level `scale`,
+`settings.colorScaleMode`, `settings.scale.scaleUnit` and
+`settings.link.signedValues` above. `scaleProfiles` holds only the extra
+scales, and a link uses one by setting `scaleProfile` to its `id`.
+
+| Field            | Type        | Meaning / default                                                                                                      |
+| ---------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `id`             | string      | Unique, non-empty profile ID; the editor generates a UUID. Links refer to it. On duplicate ids the first entry wins.   |
+| `name`           | string      | Shown in the editor and the link's Color Scale select.                                                                 |
+| `mode?`          | string      | `percent` (default) or `value`, as `settings.colorScaleMode`.                                                          |
+| `thresholds`     | Threshold[] | Color stops, same shape as top-level `scale`. Always applied low to high, whatever order they are saved in.            |
+| `unit?`          | string      | Grafana unit ID for the profile's legend labels in `value` mode, as `settings.scale.scaleUnit`, and for the value labels of its links that have no `units` of their own. |
+| `signedValues?`  | boolean     | As `settings.link.signedValues`, for the links on this profile; default `false`.                                       |
+| `legend?`        | object      | `title?` (string; absent or blank uses `name`) and `show?` (boolean; `false` hides the profile's legend block).        |
+
+An optical receive-power profile:
+
+```json
+{
+  "id": "6f1c2b9e-0d4a-4c1e-9b7a-2f3d5e8a1c40",
+  "name": "Optical Rx",
+  "mode": "value",
+  "unit": "dBm",
+  "signedValues": true,
+  "thresholds": [
+    { "percent": -100, "color": "#F2495C" },
+    { "percent": -41, "color": "#FF9830" },
+    { "percent": -36, "color": "#73BF69" },
+    { "percent": 0, "color": "#B877D9" }
+  ],
+  "legend": { "title": "Rx power" }
+}
+```
+
+Entries that are not objects or have no string `id` are ignored, and a link
+whose `scaleProfile` names no profile uses the default scale. Adding profiles
+doesn't change the schema `version`. The editor saves only the profiles it can
+use, so the first change in **Scale Profiles** drops ignored entries (including
+later entries with a duplicate `id`) from the saved list.
+
 #### Traffic animation: `settings.animation`
 
 | Field                   | Type    | Meaning / default                                                                     |
 | ----------------------- | ------- | ------------------------------------------------------------------------------------- |
 | `enabled`               | boolean | Panel's default traffic-particle switch, `false`; per-link `animation` overrides it.  |
-| `respectReducedMotion?` | boolean | Respect the OS reduced-motion preference for traffic animation; default `true`.       |
+| `respectReducedMotion?` | boolean | No longer read: the viewer's OS reduced-motion setting always applies. Kept on maps saved with it. |
 | `maxAnimatedLinks?`     | number  | Cap concurrently animated links, default `100`; `0` allows none.                      |
 | `pauseInEditMode?`      | boolean | Pause traffic animation while editing; default `true`.                                |
-| `showLegend?`           | boolean | Show the built-in animation legend while traffic animation is active; default `true`. |
+| `showLegend?`           | boolean | Show the built-in animation legend on a panel with traffic animation on; while animation is paused it keeps only the ✕ row; default `true`. |
 
 Timeline scrubbing pauses traffic particles. These settings do not save live
 particle positions, the current OS preference or timeline selection. See
@@ -334,7 +449,7 @@ particle positions, the current OS preference or timeline selection. See
 | `panelSize`        | AreaSize       | Map viewbox `width` and `height`, default `600` each; independent of Grafana's grid dimensions.                                                                                                                                                                      |
 | `zoomScale`        | number         | Saved wheel-zoom step, default `0`; positive zooms out, negative zooms in.                                                                                                                                                                                           |
 | `offset`           | Position       | Saved map offset, default `{x:0,y:0}`.                                                                                                                                                                                                                               |
-| `viewZoomPan?`     | boolean        | Opt into ordinary wheel zoom/drag pan in view mode; default `false`. This is the interaction option, not a place to store a transient drag.                                                                                                                          |
+| `viewZoomPan?`     | boolean        | Opt into ordinary wheel zoom/drag pan in view mode, and touch pan, pinch zoom and double-tap reset; default `false`. This is the interaction option, not a place to store a transient drag.                                                                          |
 | `showTimestamp`    | boolean        | Show the corner timestamp in the dashboard time zone; default `true`.                                                                                                                                                                                                |
 | `grid`             | object         | `enabled` (boolean, `false`), `size` (number, `10`) and `guidesEnabled` (boolean, `false`), for editing snap/guides.                                                                                                                                                 |
 
@@ -350,21 +465,26 @@ JSON retains configured URLs; it does not fetch and embed all remote resources.
 | `fontSize`         | number  | Pixels, default `9`.                                                                                                                                               |
 | `textColor`        | string  | CSS text/graph-axis color. New maps choose contrast text against the tooltip background; saved explicit colors are retained. Legacy migration defaults can differ. |
 | `backgroundColor`  | string  | Tooltip CSS background; defaults to Grafana's canvas background when created/migrated.                                                                             |
-| `inboundColor`     | string  | Inbound graph series color, default `#00cf00`.                                                                                                                     |
-| `outboundColor`    | string  | Outbound graph series color, default `#fade2a`.                                                                                                                    |
+| `inboundColor`     | string  | Z side graph line and legend color (**Z Side Graph Color**), default `#00cf00`.                                                                                                                     |
+| `outboundColor`    | string  | A side graph line and legend color (**A Side Graph Color**), default `#fade2a`.                                                                                                                    |
 | `scaleToBandwidth` | boolean | Include capacity when scaling the tooltip graph; default `false`.                                                                                                  |
 
 #### Color legend: `settings.scale`
 
 | Field              | Type     | Meaning / default                                                                                          |
 | ------------------ | -------- | ---------------------------------------------------------------------------------------------------------- |
-| `position`         | Position | Panel-percent `x` and `y`, both default `0`.                                                               |
+| `position`         | Position | Panel-percent `x` and `y`, both default `0`. On a narrow panel the compact legend docks nearest here.     |
 | `size`             | AreaSize | Color-box `width` (`50`) and `height` (`200`) in pixels.                                                   |
 | `title`            | string   | Legend title, default `Traffic Load`.                                                                      |
 | `fontSizing`       | object   | Numeric `title` (`16`) and `threshold` (`12`) text sizes in pixels.                                        |
 | `fontColor?`       | string   | Explicit CSS legend text color; absent uses automatic contrast against the panel background.               |
 | `backgroundColor?` | string   | Optional CSS color for a box behind the legend; absent is transparent.                                     |
 | `scaleUnit?`       | string   | Grafana unit ID for absolute-value threshold labels; absent shows raw numbers, ignored in percentage mode. |
+
+A new map starts with a smaller legend, `size` `30` × `120` and `fontSizing` `14`
+and `12`, and with five color stops in the top-level `scale`, the ones the demo
+dashboards use: `0` `#73BF69`, `40` `#FADE2A`, `60` `#FF9830`, `80` `#F2495C` and
+`95` `#C4162A`. A saved or migrated map without stops keeps none.
 
 ### A complete empty map in a panel fragment
 
@@ -391,6 +511,7 @@ Add device and link objects from an export to populate the empty map.
           "showAllWithPercentage": false,
           "valueMappingMode": "last"
         },
+        "missingData": "unknown",
         "fontSizing": { "node": 10, "link": 7 },
         "panel": {
           "backgroundColor": "#181b1f",
@@ -425,7 +546,26 @@ Add device and link objects from an export to populate the empty map.
 Older maps are normalized/migrated by the plugin. Legacy `scale` objects mapping
 numeric strings to colors become the `Threshold[]` array. Missing required settings
 may be supplied from migration defaults; this does not mean every optional feature
-is added to the file. A numeric schema version newer than the schema this plugin understands is
+is added to the file. A saved `null` counts as missing (Grafana 11 hands `null`
+properties to the panel; Grafana 12 drops them). A required setting of the wrong
+type gets its default, except a number saved as a string, such as `"12"`, which
+becomes that number. A map saved before schema 7 of the original plugin set one
+link width (`settings.link.stroke.width`) and one arrow size (`settings.linkArrow`)
+for the whole map; each link that doesn't set its own `stroke` or `arrows` gets them.
+
+The panel draws a migrated map straight away, on the dashboard too, but writes it
+back into the dashboard only while the panel editor is open, and only once. Viewing
+a dashboard never changes it; save the dashboard from the editor to keep the
+migrated form.
+
+A map at the current version is drawn and edited even when it has a `null` entry
+in `nodes` or `links`, no `nodes`, `links` or `scale` array, a `scale` still in the
+legacy object form, or a node with `nodeIcon` missing or `null`. The panel and the
+editor read it as if those were repaired, and write nothing: the map keeps its saved
+form until the first edit in the editor saves it in the current form. A node with no
+icon keeps none until one of its icon fields is changed.
+
+A numeric schema version newer than the schema this plugin understands is
 kept rather than lowered, and automatic migration is not written back for that
 newer map. Use a compatible plugin to edit it. Do not change the marker to force
 an older plugin to treat an unfamiliar format as current.
@@ -433,8 +573,8 @@ an older plugin to treat an unfamiliar format as current.
 Drawn geometry and readings are runtime state, not provisioning fields:
 `DrawnNode`'s `index`, `x`, `y`, `width`, `height`, `labelWidth`, `filledLinks`;
 `DrawnLink`'s `source`, `target`, `lineStartA/Z`, `lineEndA/Z`, `arrowCenterA/Z`,
-`arrowPolygonA/Z`, `isDown`, `pathPoints`, `pathPointsA/Z`, `pathOffset`; and
-`DrawnLinkSide`'s `currentValue`, `hasValue`, `currentText`, `currentBandwidthText`,
-`currentValueText`, `currentPercentageText`. Hover coordinates, frame IDs, tooltip
+`arrowPolygonA/Z`, `isDown`, `statusUnknown`, `pathPoints`, `pathPointsA/Z`,
+`pathOffset`; and `DrawnLinkSide`'s `currentValue`, `hasValue`, `missingAs`,
+`currentText`, `currentBandwidthText`, `currentValueText`, `currentPercentageText`, `scale`, `secondaryValue`, `secondaryText`. Hover coordinates, frame IDs, tooltip
 visibility and timeline scrub position are also not part of the saved model.
 Do not copy them into the map or use them to bind a query.

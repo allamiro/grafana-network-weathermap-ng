@@ -1,6 +1,14 @@
-import { FieldType, getValueFormat, toDataFrame } from '@grafana/data';
+import {
+  colorManipulator,
+  DataFrame,
+  dateTime,
+  FieldType,
+  formattedValueToString,
+  getValueFormat,
+  toDataFrame,
+} from '@grafana/data';
 import { defaultNodes, getData, legacyWeathermap, theme } from 'testData';
-import { DrawnNode, Threshold, Weathermap } from 'types';
+import { DrawnNode, Link, Threshold, Weathermap } from 'types';
 import {
   Box,
   clearOfBoxes,
@@ -13,11 +21,13 @@ import {
   formatValueText,
   getDataFrameName,
   getValueField,
+  hasValueField,
   clampUtilization,
   utilizationToSpeed,
   utilizationToDotCount,
   getValueSeries,
   resolveLinkChain,
+  chainEndLinks,
   spreadLabels,
   aggregateFieldValues,
   calculateRectangleAutoHeight,
@@ -26,16 +36,24 @@ import {
   finiteOrFallback,
   finitePosition,
   getSolidFromAlphaColor,
+  secondReadingOpacity,
+  secondReadingUnits,
+  resolveScales,
   handleVersionedStateUpdates,
   isNewerSchema,
   isSafeUrl,
   measureText,
   nearestMultiple,
   needsMigration,
+  nodeStatus,
+  numericTimeColumn,
   parseOptionalFiniteNumber,
   getTimeField,
   removeVia,
   sampleAtTime,
+  seriesTimes,
+  timeAxisMemo,
+  timeRangeEndsNow,
   sanitizeUrl,
   sanitizeImageSource,
   safeCssColor,
@@ -61,6 +79,7 @@ import {
   translatePoint,
   translatePath,
   pathGradientStops,
+  toReading,
 } from 'utils';
 
 test('getSolidFromAlphaColor', () => {
@@ -417,11 +436,26 @@ describe('safeCssNumber: saved sizes and positions before they reach a css rule'
     expect(safeCssNumber(value, 99)).toBe(99);
   });
 
+  // A pattern whose parts can match the same digits backtracks: on n digits
+  // followed by a non-digit it takes about n * n / 2 steps. Two such
+  // regressions, overlapping digit runs (\d*\.?\d*) and a pattern without its
+  // ^ anchor, take 4.9 s and 6.8 s on this run (measured on a fast laptop),
+  // where the linear pattern takes 0.2 ms. The 1 s limit sits far from both,
+  // and the fastest of three tries counts, so one pause of a loaded machine
+  // can't fail the test (#628), as it could with one try against 100 ms.
   test('rejects a very long digit run quickly (no regex backtracking)', () => {
     const value = '1'.repeat(50_000) + 'x';
-    const start = performance.now();
-    expect(safeCssNumber(value, 99)).toBe(99);
-    expect(performance.now() - start).toBeLessThan(100);
+    const LIMIT_MS = 1000;
+    const timed = () => {
+      const start = performance.now();
+      expect(safeCssNumber(value, 99)).toBe(99);
+      return performance.now() - start;
+    };
+    let fastest = timed();
+    for (let tries = 1; tries < 3 && fastest >= LIMIT_MS; tries++) {
+      fastest = Math.min(fastest, timed());
+    }
+    expect(fastest).toBeLessThan(LIMIT_MS);
   });
 });
 
@@ -508,6 +542,86 @@ describe('VIA helpers (addViaToLink / removeVia)', () => {
     expect(second.nodes[1].id).toBe(endNode.id);
   });
 
+  // A node position that can't be read is kept as saved (#339, #589) and the
+  // panel draws the node at its finite copy (finitePosition). The VIA read
+  // position[0] of it and threw, so double-clicking the link added nothing.
+  test.each([
+    ['a null position on the node and its link copy', null],
+    ['no position on the node and its link copy', undefined],
+  ])('a link whose end has %s gets its VIA midway between the ends as drawn', (_, position) => {
+    const wm = handleVersionedStateUpdates(getData(theme), theme); // Node A (200, 300) - Node B (400, 300)
+    for (const node of [wm.nodes[0], wm.links[0].nodes[0]]) {
+      (node as unknown as { position: unknown }).position = position;
+    }
+    addViaToLink(wm, wm.links[0].id, theme);
+
+    const conn = wm.nodes.find((n) => n.isConnection)!;
+    // Node A is drawn at (0, 0).
+    expect(conn.position).toEqual([200, 150]);
+    expect(wm.links).toHaveLength(2);
+    expect(wm.nodes[0].position).toBe(position);
+  });
+
+  test('the saved-null map from Grafana 11 and 12 gets its VIA (the migration keeps the null)', () => {
+    const saved = getData(theme);
+    (saved.nodes[0] as unknown as { position: unknown }).position = null;
+    const wm = handleVersionedStateUpdates(saved, theme);
+    addViaToLink(wm, wm.links[0].id, theme);
+    expect(wm.nodes.find((n) => n.isConnection)!.position).toEqual([200, 150]);
+    expect(wm.nodes[0].position).toBeNull();
+  });
+
+  // The panel draws a link to its end nodes found by id. The copies a link
+  // keeps of them are separate objects once a map is loaded from saved JSON,
+  // and a drag saves only the node, so a copy can be stale, null or missing.
+  // The VIA goes midway between the ends as drawn, as Add Waypoint does.
+  describe('a VIA goes midway between the ends as drawn, not as the link’s copies have them', () => {
+    const loaded = () => handleVersionedStateUpdates(JSON.parse(JSON.stringify(getData(theme))), theme); // A (200, 300), B (400, 300)
+    const viaAfter = (wm: Weathermap) => {
+      addViaToLink(wm, wm.links[0].id, theme);
+      return wm.nodes.find((n) => n.isConnection)!.position;
+    };
+
+    test('the link keeps its own copies of its nodes after a load (control)', () => {
+      const wm = loaded();
+      expect(wm.links[0].nodes[0]).not.toBe(wm.nodes[0]);
+      expect(viaAfter(wm)).toEqual([300, 300]);
+    });
+
+    test('Node A dragged to (200, 500): its copy still says (200, 300)', () => {
+      const wm = loaded();
+      wm.nodes[0] = { ...wm.nodes[0], position: [200, 500] }; // what a drag saves
+      expect(viaAfter(wm)).toEqual([300, 400]);
+    });
+
+    test('Node B dragged to (400, 100): its copy still says (400, 300)', () => {
+      const wm = loaded();
+      wm.nodes[1] = { ...wm.nodes[1], position: [400, 100] };
+      expect(viaAfter(wm)).toEqual([300, 200]);
+    });
+
+    test('Node A saved null, its copy readable: Node A is drawn at (0, 0)', () => {
+      const wm = loaded();
+      (wm.nodes[0] as unknown as { position: unknown }).position = null;
+      expect(viaAfter(wm)).toEqual([200, 150]);
+      expect(wm.nodes[0].position).toBeNull();
+    });
+
+    test('Node A readable, its copy without a position', () => {
+      const wm = loaded();
+      (wm.links[0].nodes[0] as unknown as { position: unknown }).position = undefined;
+      expect(viaAfter(wm)).toEqual([300, 300]);
+    });
+
+    test('the new segment still ends on the link’s own copy of Node B', () => {
+      const wm = loaded();
+      const endCopy = wm.links[0].nodes[1];
+      addViaToLink(wm, wm.links[0].id, theme);
+      const conn = wm.nodes.find((n) => n.isConnection)!;
+      expect(wm.links.find((l) => l.nodes[0].id === conn.id)!.nodes[1]).toBe(endCopy);
+    });
+  });
+
   test('removeVia merges the two segments back and preserves data', () => {
     const wm: Weathermap = getData(theme);
     const linkId = wm.links[0].id;
@@ -527,6 +641,46 @@ describe('VIA helpers (addViaToLink / removeVia)', () => {
     expect(wm.links[0].nodes[1].id).toBe(bId);
     expect(wm.links[0].sides.A.query).toBe('A-query');
     expect(wm.links[0].sides.Z.query).toBe('Z-query');
+  });
+
+  // #470: the second reading's unit and name are link-level, so removing a
+  // VIA must not drop the ones only the outgoing segment set, or the Z side's
+  // second reading changes unit (bps read as dBm) and loses its name. The
+  // link-setting carry-over (#636) brings them; these pin it for them.
+  describe('removeVia keeps the second reading of the side it moves (#470)', () => {
+    const split = () => {
+      const wm: Weathermap = getData(theme);
+      wm.links[0].units = 'dBm';
+      addViaToLink(wm, wm.links[0].id, theme);
+      const conn = wm.nodes.find((n) => n.isConnection)!;
+      const inLink = wm.links.find((l) => l.nodes[1].id === conn.id)!;
+      const outLink = wm.links.find((l) => l.nodes[0].id === conn.id)!;
+      return { wm, conn, inLink, outLink };
+    };
+
+    test("the outgoing segment's unit and name come along with its second reading", () => {
+      const { wm, conn, outLink } = split();
+      outLink.sides.Z.secondaryQuery = 'traffic';
+      outLink.secondaryUnits = 'bps';
+      outLink.secondaryLabel = 'Traffic';
+      removeVia(wm, conn.id);
+      expect(wm.links).toHaveLength(1);
+      expect(wm.links[0].sides.Z.secondaryQuery).toBe('traffic');
+      expect(wm.links[0].secondaryUnits).toBe('bps');
+      expect(wm.links[0].secondaryLabel).toBe('Traffic');
+    });
+
+    test("the incoming link's own unit and name win", () => {
+      const { wm, conn, inLink, outLink } = split();
+      inLink.sides.A.secondaryQuery = 'rx-z';
+      inLink.secondaryUnits = 'dBm';
+      outLink.sides.Z.secondaryQuery = 'traffic';
+      outLink.secondaryUnits = 'bps';
+      outLink.secondaryLabel = 'Traffic';
+      removeVia(wm, conn.id);
+      expect(wm.links[0].secondaryUnits).toBe('dBm');
+      expect(wm.links[0].secondaryLabel).toBe('Traffic');
+    });
   });
 
   test('removeVia is a no-op for a non-connection node', () => {
@@ -580,8 +734,8 @@ describe('sampleAtTime and valueAtTime read numeric strings and booleans (#564)'
 
   test('blank and non-numeric strings are skipped backwards, like null', () => {
     expect(sampleAtTime(times, legacy(['4', '', 'n/a']), 3500)).toBe(4);
-    expect(sampleAtTime(times, legacy(['', ' ', 'down']), 3500)).toBeUndefined();
-    expect(valueAtTime(times, legacy(['', ' ', 'down']), 3500)).toBe(0);
+    expect(sampleAtTime(times, legacy(['', ' ', 'degraded']), 3500)).toBeUndefined();
+    expect(valueAtTime(times, legacy(['', ' ', 'degraded']), 3500)).toBe(0);
   });
 });
 
@@ -614,6 +768,136 @@ describe('sampleAtTime (raw step-hold, no clamping)', () => {
     expect(sampleAtTime(times, [-38, -23, -20], 900, { strict: true })).toBeUndefined();
     expect(sampleAtTime(times, [-38, -23, -20], 1000, { strict: true })).toBe(-38);
     expect(sampleAtTime(times, [-38, null, -20], 2500, { strict: true })).toBe(-38);
+  });
+});
+
+// #707: the work behind a time axis is kept for one data snapshot, the
+// panel's PanelData object. A refresh, or a streaming source, may send a new
+// snapshot that reuses the series list with its arrays changed in place. The
+// memo was keyed by the series list, so node status read the previous
+// snapshot's arrays in time order.
+describe('the time-axis memo belongs to one data snapshot (#707)', () => {
+  const T = 1_784_835_810_000;
+  const node = { statusQuery: 'up', colors: getData(theme).nodes[0].colors };
+  // A newest-first epoch-ms table, so its arrays are put in time order.
+  const snapshot = () => ({
+    series: [
+      toDataFrame({
+        refId: 'A',
+        fields: [
+          { name: 'Time', type: FieldType.number, values: [T + 3000, T + 2000, T + 1000] },
+          { name: 'up', type: FieldType.number, values: [3, 2, 1] },
+        ],
+      }),
+    ],
+  });
+  const scrubbed = (data: ReturnType<typeof snapshot>) =>
+    nodeStatus(node, data.series, T + 2500, { memo: timeAxisMemo(data) }).value;
+
+  test('a new snapshot that reuses the series list is read as it is now', () => {
+    const data = snapshot();
+    expect(scrubbed(data)).toBe(2);
+    (data.series[0].fields[1].values as number[])[1] = 99;
+    expect(scrubbed({ ...data })).toBe(99);
+  });
+
+  test('re-renders of one snapshot share its memo', () => {
+    const data = snapshot();
+    expect(timeAxisMemo(data)).toBe(timeAxisMemo(data));
+    expect(timeAxisMemo({ ...data })).not.toBe(timeAxisMemo(data));
+    expect(timeAxisMemo({ series: data.series })).not.toBe(timeAxisMemo(data));
+  });
+});
+
+// #707: getTimeField keeps a time column sorted newest first (ORDER BY time
+// DESC, or an API that lists its latest sample first) as the time axis. The
+// step-hold walk read times oldest first and stopped at the first later one,
+// so a newest-first column read its newest sample at almost every scrubbed
+// time, and strict readers (signed link values) read nothing at all. It reads
+// such a column in time order.
+describe('sampleAtTime on a time column sorted newest first (#707)', () => {
+  const T = 1_784_835_810_000;
+  const times = [T, T + 1000, T + 2000, T + 3000];
+  const values = [4, null, -7, 9];
+  const newestFirst = <V>(a: V[]) => [...a].reverse();
+  const AT = [T - 500, T, T + 500, T + 1000, T + 1500, T + 2000, T + 2999, T + 3000, T + 9999];
+
+  test.each(AT)('at %p it reads what the same column oldest first reads', (at) => {
+    const [t, v] = [newestFirst(times), newestFirst(values)];
+    expect(sampleAtTime(t, v, at)).toBe(sampleAtTime(times, values, at));
+    expect(sampleAtTime(t, v, at, { strict: true })).toBe(sampleAtTime(times, values, at, { strict: true }));
+    expect(valueAtTime(t, v, at)).toBe(valueAtTime(times, values, at));
+  });
+
+  test('the samples it reads', () => {
+    const [t, v] = [newestFirst(times), newestFirst(values)];
+    expect(sampleAtTime(t, v, T + 2500)).toBe(-7);
+    // The empty T + 1000 sample is skipped back to T's.
+    expect(sampleAtTime(t, v, T + 1500)).toBe(4);
+    expect(sampleAtTime(t, v, T + 9999)).toBe(9);
+    // Before the first sample: the first one, or nothing for strict readers.
+    expect(sampleAtTime(t, v, T - 500)).toBe(4);
+    expect(sampleAtTime(t, v, T - 500, { strict: true })).toBeUndefined();
+    expect(sampleAtTime(t, v, T + 2500, { strict: true })).toBe(-7);
+  });
+
+  test('empty times at either end do not hide the order', () => {
+    const t = [null, T + 3000, T + 2000, T + 1000, T, null];
+    const v = [1, 9, -7, null, 4, 2];
+    expect(sampleAtTime(t, v, T + 2500)).toBe(-7);
+    expect(sampleAtTime(t, v, T - 500, { strict: true })).toBeUndefined();
+  });
+
+  test("the frame's own arrays are left as they are", () => {
+    const [t, v] = [newestFirst(times), newestFirst(values)];
+    sampleAtTime(t, v, T + 1500);
+    expect(t).toEqual(newestFirst(times));
+    expect(v).toEqual(newestFirst(values));
+  });
+
+  // Without a memo for the data update, each read works a column out as it is
+  // now (#707), however it was changed in place.
+  test('a column changed in place is read as it is now', () => {
+    const [t, v] = [newestFirst(times), newestFirst(values)];
+    expect(sampleAtTime(t, v, T + 9999)).toBe(9);
+    // A newer sample added at the front.
+    t.unshift(T + 4000);
+    v.unshift(11);
+    expect(sampleAtTime(t, v, T + 9999)).toBe(11);
+    // The newest sample replaced, the length unchanged.
+    v[0] = 12;
+    expect(sampleAtTime(t, v, T + 9999)).toBe(12);
+  });
+
+  test('a middle value changed in place is read as it is now', () => {
+    const t = [T + 3000, T + 2000, T + 1000, T];
+    const v = [4, 5, 6, 7];
+    expect(sampleAtTime(t, v, T + 2500)).toBe(5);
+    v[1] = 50;
+    expect(sampleAtTime(t, v, T + 2500)).toBe(50);
+  });
+
+  test('a middle time changed in place is read as it is now', () => {
+    const t = [T + 3000, T + 2000, T + 1000, T];
+    const v = [4, 5, 6, 7];
+    expect(sampleAtTime(t, v, T + 2500)).toBe(5);
+    t[1] = T + 2600;
+    expect(sampleAtTime(t, v, T + 2500)).toBe(6);
+  });
+
+  test('a stream that adds a newer row at the front and drops the oldest is read as it is now', () => {
+    // The status values repeat at both ends, so the ends of the series alone
+    // do not show that it moved.
+    const t = [T + 4000, T + 3000, T + 2000, T + 1000, T];
+    const v = [1, 1, 0, 1, 1];
+    expect(sampleAtTime(t, v, T + 2500)).toBe(0);
+    t.unshift(T + 5000);
+    t.pop();
+    v.unshift(1);
+    v.pop();
+    // [T + 5000 .. T + 1000] and [1, 1, 1, 0, 1]: T + 2500 holds the T + 2000 row.
+    expect(sampleAtTime(t, v, T + 2500)).toBe(0);
+    expect(sampleAtTime(t, v, T + 3500)).toBe(1);
   });
 });
 
@@ -728,6 +1012,299 @@ describe('datasource frame shapes resolve (#253)', () => {
     expect(getValueField(frame).name).toBe('value');
     expect(getDataFrameName(frame, [frame])).toBe('core-a<->core-b/1 tx');
     expect(aggregateFieldValues(getValueField(frame).values, undefined)).toBe(42);
+  });
+});
+
+// #556: the frames the data sources added to the demo stack return, captured
+// from the live stack (testing/, "extra" profile) for the optical levels demo's
+// queries: the field names, types, labels and display-name config as Grafana
+// sent them, trimmed to two series and three rows. The values are the live
+// ones. Each test resolves the names the way the panel does (getValueSeries per
+// frame, every frame in context) and reads the last value the way a link does.
+describe('frame shapes of the #556 data sources resolve', () => {
+  const names = (frames: DataFrame[]) => frames.flatMap((f) => getValueSeries(f, frames).map((s) => s.name));
+  const lastSigned = (frames: DataFrame[], name: string) => {
+    for (const f of frames) {
+      const hit = getValueSeries(f, frames).find((s) => s.name === name);
+      if (hit) {
+        return aggregateFieldValues(hit.field.values, 'last', { preserveNegative: true });
+      }
+    }
+    return undefined;
+  };
+
+  // Infinity, JSON or CSV, backend parser, Time series format, with typed
+  // columns: entry_time (epoch-ms number in the API's JSON, text in its CSV) as
+  // timestamp_epoch, series as string, value as number named "Value". Both
+  // parsers returned this same frame: one wide frame named after the refId,
+  // with one Value field per series, labelled with it.
+  const infinityFrame = () =>
+    toDataFrame({
+      refId: 'A',
+      name: 'A',
+      meta: { type: 'timeseries-wide' },
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1797000380000, 1797000395000, 1797000410000] },
+        {
+          name: 'Value',
+          type: FieldType.number,
+          values: [-21.319948896138293, -21.335074860783273, -21.312994919950928],
+          labels: { series: 'RX CBU' },
+        },
+        {
+          name: 'Value',
+          type: FieldType.number,
+          values: [-11.323630827685989, -11.31426793362296, -11.282905163539594],
+          labels: { series: 'RX CURB' },
+        },
+      ],
+    });
+
+  test('Infinity JSON/CSV time series: each Value field binds by its series label alone', () => {
+    const frame = infinityFrame();
+    // A field named "Value" shows as its label value only, so the copied
+    // Prometheus bindings ("RX CBU") match with no transformation.
+    expect(names([frame])).toEqual(['RX CBU', 'RX CURB']);
+    expect(getTimeField(frame)?.name).toBe('time');
+    // Signed optical readings stay signed (#461).
+    expect(lastSigned([frame], 'RX CBU')).toBeCloseTo(-21.313, 3);
+  });
+
+  test('Infinity with two queries: each frame is named after its query, and every series gets the prefix', () => {
+    // A second Infinity query (refId B) in the same panel: the frame names
+    // differ, so Grafana prefixes every series with its frame name and the
+    // first query's bindings ("RX CBU") stop matching. The guide says so.
+    const second = infinityFrame();
+    second.refId = 'B';
+    second.name = 'B';
+    expect(names([infinityFrame(), second])).toEqual(['A RX CBU', 'A RX CURB', 'B RX CBU', 'B RX CURB']);
+  });
+
+  test('Infinity without column types: the epoch-ms number is the time axis (#364)', () => {
+    // The same JSON API in Table format with no columns: Infinity keeps the
+    // long rows and types entry_time as a plain number. The panel still finds
+    // it as the time axis (first numeric field), as for #364's table frame.
+    const frame = toDataFrame({
+      refId: 'A',
+      name: 'A',
+      meta: { type: 'numeric-long' },
+      fields: [
+        { name: 'entry_time', type: FieldType.number, values: [1797000410000, 1797000410000, 1797000410000] },
+        {
+          name: 'series',
+          type: FieldType.string,
+          values: ['splitter<->sbu tx', 'vip-ont<->vip rx', 'vip-ont<->vip tx'],
+        },
+        { name: 'value', type: FieldType.number, values: [134628591.91831306, 44159000.61480799, 148911992.76023632] },
+      ],
+    });
+    expect(getTimeField(frame)?.name).toBe('entry_time');
+  });
+
+  // Loki, a metric query with a legend: one frame per series, unnamed, with
+  // Time and Value fields; the legend lands in displayNameFromDS.
+  const lokiFrame = (labels: Record<string, string>, values: number[], displayNameFromDS: string) =>
+    toDataFrame({
+      refId: 'A',
+      meta: { type: 'timeseries-multi' },
+      fields: [
+        {
+          name: 'Time',
+          type: FieldType.time,
+          values: [1797000390000, 1797000405000, 1797000420000],
+          config: { interval: 15000 },
+        },
+        {
+          name: 'Value',
+          type: FieldType.number,
+          values,
+          labels,
+          config: { displayNameFromDS },
+        },
+      ],
+    });
+
+  test('Loki metric query: one frame per series, named by the legend', () => {
+    // avg_over_time({job="wm-bridge", scenario="pon"} | logfmt | unwrap value
+    //   | __error__="" [$__auto]) by (series), legend {{series}}
+    const frames = [
+      lokiFrame({ series: 'RX CBU' }, [-21.319948896138293, -21.335074860783273, -21.312994919950928], 'RX CBU'),
+      lokiFrame({ series: 'RX CURB' }, [-11.323630827685989, -11.31426793362296, -11.282905163539594], 'RX CURB'),
+    ];
+    expect(names(frames)).toEqual(['RX CBU', 'RX CURB']);
+    // Unwrapped values arrive as numbers, not the strings of Loki's JSON.
+    expect(frames[0].fields[1].type).toBe(FieldType.number);
+    expect(lastSigned(frames, 'RX CURB')).toBeCloseTo(-11.283, 3);
+  });
+
+  test('Loki without a legend: the display name is the label set', () => {
+    // The same query with the legend left empty: Grafana names each series
+    // {series="RX CBU"}, so bindings made for the legend's names miss.
+    const frames = [
+      lokiFrame(
+        { series: 'RX CBU' },
+        [-21.192721820665074, -21.24980686657167, -21.248659338616857],
+        '{series="RX CBU"}'
+      ),
+    ];
+    expect(names(frames)).toEqual(['{series="RX CBU"}']);
+  });
+
+  test('Loki count_over_time: the same shape, integer counts', () => {
+    // sum by (scenario) (count_over_time({job="wm-bridge"} [$__auto])), legend
+    // "LINES {{scenario}}": two bridge cycles fell into the first window.
+    const frames = [lokiFrame({ scenario: 'dwdm' }, [234, 117, 117], 'LINES dwdm')];
+    expect(names(frames)).toEqual(['LINES dwdm']);
+    expect(aggregateFieldValues(frames[0].fields[1].values, 'last')).toBe(117);
+  });
+
+  // VictoriaMetrics and Mimir through Grafana's Prometheus data source: the
+  // Prometheus shape, the value field named after the metric, the labels on
+  // it, and the legend in displayNameFromDS.
+  const promFrame = (onu: string, values: number[]) =>
+    toDataFrame({
+      refId: 'A',
+      meta: { type: 'timeseries-multi' },
+      fields: [
+        {
+          name: 'Time',
+          type: FieldType.time,
+          values: [1797000390000, 1797000405000, 1797000420000],
+          config: { interval: 15000 },
+        },
+        {
+          name: 'wm_pon_rx_dbm',
+          type: FieldType.number,
+          values,
+          labels: { __name__: 'wm_pon_rx_dbm', instance: 'exporter:8080', job: 'exporter', onu },
+          config: { displayNameFromDS: `RX ${onu}` },
+        },
+      ],
+    });
+
+  test('VictoriaMetrics: the Prometheus shape, values kept to 12 significant digits', () => {
+    // VictoriaMetrics repeats its last scrape at each 15 s step and stores
+    // values to 12 significant digits (Prometheus returned -21.3193855371xxxx).
+    const frames = [
+      promFrame('CBU', [-21.3193855371, -21.3193855371, -21.3193855371]),
+      promFrame('CURB', [-11.324619317486, -11.324619317486, -11.324619317486]),
+    ];
+    expect(names(frames)).toEqual(['RX CBU', 'RX CURB']);
+    expect(lastSigned(frames, 'RX CBU')).toBe(-21.3193855371);
+  });
+
+  test('Mimir: the Prometheus shape, full precision', () => {
+    const frames = [
+      promFrame('CBU', [-21.327496788941115, -21.336457291111326, -21.307181135656208]),
+      promFrame('CURB', [-11.327418697273544, -11.31792332626866, -11.276494127341653]),
+    ];
+    expect(names(frames)).toEqual(['RX CBU', 'RX CURB']);
+    expect(lastSigned(frames, 'RX CURB')).toBe(-11.276494127341653);
+  });
+
+  // InfluxDB 3 SQL in Time series format: Grafana pivots the long rows into
+  // one wide frame, unnamed, with a field per series labelled with it.
+  const influx3Frame = (valueName: string) =>
+    toDataFrame({
+      refId: 'A',
+      meta: { type: 'timeseries-wide' },
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1797000375000, 1797000390000, 1797000405000] },
+        {
+          name: valueName,
+          type: FieldType.number,
+          values: [-21.319948896138293, -21.335074860783273, -21.312994919950928],
+          labels: { series: 'RX CBU' },
+        },
+        {
+          name: valueName,
+          type: FieldType.number,
+          values: [-11.323630827685989, -11.31426793362296, -11.282905163539594],
+          labels: { series: 'RX CURB' },
+        },
+      ],
+    });
+
+  test('InfluxDB 3 SQL: avg(value) AS "Value" binds by the series label alone', () => {
+    // SELECT $__dateBin(time) AS time, series, avg(value) AS "Value" ...
+    //   GROUP BY 1, series ORDER BY 1
+    const frame = influx3Frame('Value');
+    expect(names([frame])).toEqual(['RX CBU', 'RX CURB']);
+    expect(lastSigned([frame], 'RX CBU')).toBeCloseTo(-21.313, 3);
+  });
+
+  test('InfluxDB 3 SQL during the DWDM fiber cut: a reading that stops ends in nulls in the wide frame', () => {
+    // Captured at the start of the cut (minute 20): the exporter stops
+    // publishing span loss while loss of signal (0) carries on. The shared time
+    // axis gives the stopped series trailing nulls, where Prometheus, Loki,
+    // VictoriaMetrics and Mimir end its frame instead. Infinity's wide frame
+    // looked the same. The link value reads the last loss before the cut.
+    const frame = toDataFrame({
+      refId: 'A',
+      meta: { type: 'timeseries-wide' },
+      fields: [
+        {
+          name: 'time',
+          type: FieldType.time,
+          values: [1797002355000, 1797002385000, 1797002400000, 1797002415000, 1797002430000],
+        },
+        { name: 'Value', type: FieldType.number, values: [1, 1, 0, 0, 0], labels: { series: 'LOS roadm-6<->roadm-1' } },
+        {
+          name: 'Value',
+          type: FieldType.number,
+          values: [15.475891012876472, 15.499519591001675, null, null, null],
+          labels: { series: 'LOSS roadm-6<->roadm-1 a-z' },
+        },
+      ],
+    });
+    expect(names([frame])).toEqual(['LOS roadm-6<->roadm-1', 'LOSS roadm-6<->roadm-1 a-z']);
+    expect(lastSigned([frame], 'LOSS roadm-6<->roadm-1 a-z')).toBe(15.499519591001675);
+    expect(lastSigned([frame], 'LOS roadm-6<->roadm-1')).toBe(0);
+  });
+
+  test('InfluxDB 3 SQL: any other value column name prefixes every series', () => {
+    // ... avg(value) AS value: the display names become "value RX CBU", like
+    // single-label Flux frames on InfluxDB 2.
+    expect(names([influx3Frame('value')])).toEqual(['value RX CBU', 'value RX CURB']);
+  });
+});
+
+// #622: callers skip frames hasValueField rejects instead of logging the error
+// getValueField throws for them, so the two must agree on every shape.
+describe('hasValueField agrees with getValueField', () => {
+  const shapes: Array<[string, Parameters<typeof toDataFrame>[0]]> = [
+    ['no fields (a Prometheus query that matched nothing)', { fields: [] }],
+    ['a time column alone', { fields: [{ name: 'Time', type: FieldType.time, values: [1] }] }],
+    ['a string column alone', { fields: [{ name: 'host', type: FieldType.string, values: ['a'] }] }],
+    ['one value field and no time column', { fields: [{ name: 'up', type: FieldType.number, values: [1] }] }],
+    [
+      'time and value',
+      {
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1] },
+          { name: 'Value', type: FieldType.number, values: [1] },
+        ],
+      },
+    ],
+    [
+      'two untyped fields',
+      {
+        fields: [
+          { name: 'Time', values: [1] },
+          { name: 'Value', values: ['1'] },
+        ],
+      },
+    ],
+  ];
+  test.each(shapes)('%s', (_, shape) => {
+    const frame = toDataFrame(shape);
+    let readable = true;
+    try {
+      getValueField(frame);
+    } catch {
+      readable = false;
+    }
+    expect(hasValueField(frame)).toBe(readable);
   });
 });
 
@@ -851,6 +1428,99 @@ describe('timeline helpers (valueAtTime / getTimeField)', () => {
     expect(getTimeField(frame)?.name).toBe('Time');
   });
 
+  // #707: getTimeField's number fallback is for #364's epoch-ms time columns
+  // typed as plain numbers (Infinity, JSONata). A number first column counts
+  // only when its values read as timestamps: two or more, every one an
+  // integer number of epoch ms (2001 to 2286), oldest first or newest first.
+  // An ID column first, such as ifIndex, does not. The query pickers leave
+  // out the same column (numericTimeColumn, #670), so the two agree.
+  describe('getTimeField on a number first column (#707)', () => {
+    const T = 1_784_835_810_000;
+    const first = (values: Array<number | null>) =>
+      toDataFrame({
+        fields: [
+          { name: 'first', type: FieldType.number, values },
+          { name: 'up', type: FieldType.number, values: values.map(() => 1) },
+        ],
+      });
+    const AXES: Array<[string, Array<number | null>]> = [
+      ['epoch ms oldest first', [T, T + 1000, T + 2000]],
+      ['epoch ms newest first (ORDER BY time DESC)', [T + 2000, T + 1000, T]],
+      ['epoch ms with repeats (long rows sharing a time)', [T, T, T + 1000, T + 1000]],
+      ['epoch ms with an empty bucket', [T, null, T + 2000]],
+    ];
+    const NOT_AXES: Array<[string, Array<number | null>]> = [
+      ['an ifIndex column', [1, 2, 3]],
+      ['a 32-bit ifIndex', [1, 1_000_001, 2_147_483_647]],
+      ['epoch seconds', [T / 1000, T / 1000 + 1, T / 1000 + 2]],
+      ['epoch ms out of order', [T + 2000, T, T + 1000]],
+      ['one value outside the epoch-ms range', [T, 42, T + 2000]],
+      ['fractions in the epoch-ms range', [T + 0.5, T + 1000.5]],
+      // One value cannot tell a timestamp from a counter (#670), and has no
+      // history to step through or graph.
+      ['a single epoch-ms value', [T]],
+      ['no values at all', [null, null]],
+    ];
+
+    test.each(AXES)('%s is the time axis (#364)', (_, values) => {
+      expect(getTimeField(first(values))?.name).toBe('first');
+    });
+
+    test.each(NOT_AXES)('%s is not', (_, values) => {
+      expect(getTimeField(first(values))).toBeUndefined();
+    });
+
+    test.each([...AXES, ...NOT_AXES])('the query pickers leave out the same column: %s', (_, values) => {
+      const frame = first(values);
+      expect(numericTimeColumn(frame)).toBe(getTimeField(frame));
+    });
+
+    // Without a memo for the data update, each call checks a column as it is
+    // now (#707), however it was changed in place.
+    test.each<[string, Array<number | null>, (values: Array<number | null>) => void, boolean]>([
+      ['a value added at the end', [T, T + 1000], (v) => v.push(42), false],
+      ['the last value replaced', [T, T + 1000, T + 2000], (v) => (v[2] = 42), false],
+      ['a middle value replaced', [T, T + 1000, T + 2000], (v) => (v[1] = 42), false],
+      ['a second timestamp added in the middle', [T, null], (v) => v.splice(1, 0, T + 1000), true],
+    ])('a column changed in place is checked again: %s', (_, values, change, axis) => {
+      const frame = first(values);
+      expect(getTimeField(frame)?.name).toBe(axis ? undefined : 'first');
+      change(frame.fields[0].values as Array<number | null>);
+      expect(getTimeField(frame)?.name).toBe(axis ? 'first' : undefined);
+    });
+
+    test('a time-typed field is the time axis whatever its values', () => {
+      const frame = toDataFrame({
+        fields: [
+          { name: 'ifIndex', type: FieldType.number, values: [1, 2] },
+          { name: 'Time', type: FieldType.time, values: [1000, 2000] },
+          { name: 'up', type: FieldType.number, values: [1, 1] },
+        ],
+      });
+      expect(getTimeField(frame)?.name).toBe('Time');
+      expect(numericTimeColumn(frame)).toBeUndefined();
+    });
+
+    test('node status reads an ifIndex table scrubbed as it reads it live', () => {
+      // The repro: Min of 5, 0, 7 is 0 (down). Read against ifIndex 1, 2, 3
+      // as epoch ms, every scrubbed time took the last row, 7 (up).
+      const frame = toDataFrame({
+        refId: 'B',
+        fields: [
+          { name: 'ifIndex', type: FieldType.number, values: [1, 2, 3] },
+          { name: 'up', type: FieldType.number, values: [5, 0, 7] },
+        ],
+      });
+      const node = {
+        statusQuery: 'up',
+        statusValueMappingMode: 'min' as const,
+        colors: getData(theme).nodes[0].colors,
+      };
+      expect(nodeStatus(node, [frame])).toMatchObject({ state: 'down', value: 0 });
+      expect(nodeStatus(node, [frame], T)).toMatchObject({ state: 'down', value: 0 });
+    });
+  });
+
   test('getTimeField does not fall back to a non-numeric first field', () => {
     const frame: any = {
       fields: [
@@ -859,6 +1529,113 @@ describe('timeline helpers (valueAtTime / getTimeField)', () => {
       ],
     };
     expect(getTimeField(frame)).toBeUndefined();
+  });
+});
+
+describe('timeRangeEndsNow: is the timeline live? (#619)', () => {
+  // A fixed "now", so the cases don't depend on when the suite runs.
+  const NOW = Date.UTC(2026, 5, 15, 12, 0, 0);
+  const HOUR = 3_600_000;
+  // The resolved end of a "now" range is when the query ran: already a
+  // little in the past by the time the panel draws.
+  const queried = NOW - 5_000;
+
+  test.each([
+    ['now', true, queried],
+    [' now ', true, queried],
+    ['now/d', true, Date.UTC(2026, 5, 15, 23, 59, 59)],
+    ['now+1h', true, NOW + HOUR],
+    ['now-1h', false, NOW - HOUR],
+    ['now-1d/d', false, NOW - 24 * HOUR],
+    ['now-', false, NOW],
+  ])('a relative end of %j is live: %s', (to, live, toMs) => {
+    expect(timeRangeEndsNow({ to: dateTime(toMs), raw: { to } }, NOW)).toBe(live);
+  });
+
+  test('an absolute end decides by its time', () => {
+    const range = (toMs: number) => ({ to: dateTime(toMs), raw: { to: dateTime(toMs) } });
+    expect(timeRangeEndsNow(range(NOW - HOUR), NOW)).toBe(false);
+    expect(timeRangeEndsNow(range(NOW + HOUR), NOW)).toBe(true);
+    expect(timeRangeEndsNow(range(NOW), NOW)).toBe(true);
+  });
+
+  test('an absolute end written as text decides by its time too', () => {
+    expect(timeRangeEndsNow({ to: dateTime(NOW - HOUR), raw: { to: '2026-06-15 11:00:00' } }, NOW)).toBe(false);
+  });
+
+  test('without a raw end, the end time decides', () => {
+    expect(timeRangeEndsNow({ to: { valueOf: () => 2_000_000 } }, NOW)).toBe(false);
+    expect(timeRangeEndsNow({ to: { valueOf: () => NOW + 1 } }, NOW)).toBe(true);
+  });
+});
+
+// #676: while scrubbed, a series is read against its frame's time axis. A table
+// with no time column has none, so it reads as it does live at every moment,
+// where node status read it as no data (DOWN).
+describe('a series with no time axis while scrubbed (#676)', () => {
+  const node = { statusQuery: 'up', colors: getData(theme).nodes[0].colors };
+  // Any moment inside a dashboard's time range, in ms.
+  const SCRUB = 1_797_000_000_000;
+  const hostUp = toDataFrame({
+    refId: 'B',
+    fields: [
+      { name: 'host', type: FieldType.string, values: ['core-1'] },
+      { name: 'up', type: FieldType.number, values: [1] },
+    ],
+  });
+
+  test('a [string, number] table reads 1 scrubbed, as it does live', () => {
+    expect(nodeStatus(node, [hostUp])).toMatchObject({ state: 'up', value: 1 });
+    expect(nodeStatus(node, [hostUp], SCRUB)).toMatchObject({ state: 'up', value: 1 });
+  });
+
+  // An epoch-ms number column, oldest first or newest first (#707), reads the
+  // sample at the scrubbed time.
+  test.each([
+    ['oldest first', [0, 1000, 2000], [3, 9, 4]],
+    ['newest first', [2000, 1000, 0], [4, 9, 3]],
+  ])('the #364 epoch-ms table still reads by time, %s (control)', (_, offsets, up) => {
+    const T = 1_784_835_810_000;
+    const epoch = toDataFrame({
+      refId: 'A',
+      fields: [
+        { name: 'Time', type: FieldType.number, values: offsets.map((o) => T + o) },
+        { name: 'up', type: FieldType.number, values: up },
+      ],
+    });
+    expect(nodeStatus(node, [epoch], T + 1500)).toMatchObject({ state: 'up', value: 9 });
+    expect(nodeStatus(node, [epoch], T + 2500)).toMatchObject({ state: 'up', value: 4 });
+  });
+
+  test('the #364 epoch-ms table reads its last row live (control)', () => {
+    const T = 1_784_835_810_000;
+    const epoch = toDataFrame({
+      refId: 'A',
+      fields: [
+        { name: 'Time', type: FieldType.number, values: [T, T + 1000, T + 2000] },
+        { name: 'up', type: FieldType.number, values: [3, 9, 4] },
+      ],
+    });
+    expect(nodeStatus(node, [epoch])).toMatchObject({ state: 'up', value: 4 });
+  });
+
+  test('seriesTimes is the time axis, never the series itself', () => {
+    const [, up] = hostUp.fields;
+    expect(seriesTimes(hostUp, up)).toBeUndefined();
+    const timed = toDataFrame({
+      fields: [
+        { name: 'host', type: FieldType.string, values: ['a', 'b'] },
+        { name: 'Time', type: FieldType.time, values: [1000, 2000] },
+        { name: 'up', type: FieldType.number, values: [1, 0] },
+      ],
+    });
+    expect(seriesTimes(timed, timed.fields[2])).toEqual([1000, 2000]);
+    // getTimeField falls back to a first number field of epoch ms (#364): in
+    // a frame of one such number that is the series itself, which is not its
+    // own time axis.
+    const single = toDataFrame({ fields: [{ name: 'up', type: FieldType.number, values: [1e12, 3e12] }] });
+    expect(getTimeField(single)).toBe(single.fields[0]);
+    expect(seriesTimes(single, single.fields[0])).toBeUndefined();
   });
 });
 
@@ -914,6 +1691,60 @@ describe('resolveLinkChain (#179)', () => {
     const links = [link('solo', node('a'), node('z'))];
     expect([...resolveLinkChain(links as never, 'solo')]).toEqual(['solo']);
     expect([...resolveLinkChain(links as never, 'missing')]).toEqual(['missing']);
+  });
+});
+
+describe('chainEndLinks: the segments a link tooltip reads its sides from (#627, #697)', () => {
+  type N = { id: string; isConnection: boolean };
+  type L = { id: string; ends: [N | undefined, N | undefined] };
+  const node = (id: string, isConnection = false): N => ({ id, isConnection });
+  const link = (id: string, a?: N, z?: N): L => ({ id, ends: [a, z] });
+  const ends = (links: L[], l: L) => {
+    const chain = chainEndLinks(
+      links,
+      l,
+      (x) => x.ends,
+      (n) => n.isConnection
+    );
+    return { A: chain.A?.id ?? null, Z: chain.Z?.id ?? null };
+  };
+  const a = node('a');
+  const c1 = node('c1', true);
+  const c2 = node('c2', true);
+  const z = node('z');
+
+  it('reads both sides of a link with no VIA from the link itself', () => {
+    const solo = link('solo', a, z);
+    expect(ends([solo], solo)).toEqual({ A: 'solo', Z: 'solo' });
+  });
+
+  it('reads A from the first segment and Z from the last, from any segment', () => {
+    const links = [link('l1', a, c1), link('l2', c1, c2), link('l3', c2, z), link('other', node('x'), node('y'))];
+    for (const l of links.slice(0, 3)) {
+      expect(ends(links, l)).toEqual({ A: 'l1', Z: 'l3' });
+    }
+  });
+
+  // The tooltip then keeps the hovered segment's own data for that side and
+  // warns that the chain is broken.
+  it('is null for a side whose VIA leads to no segment, or to more than one', () => {
+    const into = link('into', a, c1);
+    expect(ends([into], into)).toEqual({ A: 'into', Z: null });
+    const branch = [into, link('out1', c1, z), link('out2', c1, node('y'))];
+    expect(ends(branch, into)).toEqual({ A: 'into', Z: null });
+    const merge = [link('in1', a, c1), link('in2', node('y'), c1), link('out', c1, z)];
+    expect(ends(merge, merge[2])).toEqual({ A: null, Z: 'out' });
+  });
+
+  it('stops on a loop of VIAs', () => {
+    const loop = [link('l1', c1, c2), link('l2', c2, c1)];
+    expect(ends(loop, loop[0])).toEqual({ A: null, Z: null });
+  });
+
+  it('tolerates a partial link with an end missing (#392)', () => {
+    const links = [link('partial', a), link('l2', c1, z), link('l1', a, c1)];
+    expect(ends(links, links[0])).toEqual({ A: 'partial', Z: 'partial' });
+    expect(ends(links, links[1])).toEqual({ A: 'l1', Z: 'l2' });
   });
 });
 
@@ -984,14 +1815,23 @@ describe('buildQueryOptions (#49, #191)', () => {
       ],
     });
 
-  // #42/#46: the panel skips frames with fewer than two fields when it builds
-  // its value map, so offering one in the dropdown would save a binding that
-  // never resolves. A one-field frame still has a numeric field and a name,
-  // which is why only the length guard keeps it out (a zero-field frame is
-  // dropped by the value-field lookup anyway).
+  // #42/#46: the link pickers leave out frames with fewer than two fields. A
+  // one-field frame still has a numeric field and a name, which is why only
+  // the length guard keeps it out (a zero-field frame is dropped by the
+  // value-field lookup anyway). The panel's value map reads a single value
+  // field since #626, so a binding made by hand still resolves.
   test('single-field frames are not offered (#42, #46)', () => {
     const solo = toDataFrame({ refId: 'S', fields: [{ name: 'Solo', type: FieldType.number, values: [1] }] });
     expect(buildQueryOptions([solo, frame('A', 'ok-series')]).map((o) => o.value)).toEqual(['ok-series']);
+  });
+
+  // Node status reads every frame (nodeStatus), so the node editor's pickers
+  // ask for them and keep offering a one-field frame (#614).
+  test('single-field frames are offered when asked for', () => {
+    const solo = toDataFrame({ refId: 'S', fields: [{ name: 'Solo', type: FieldType.number, values: [1] }] });
+    expect(buildQueryOptions([solo, frame('A', 'ok-series')], { singleFieldFrames: true }).map((o) => o.value)).toEqual(
+      ['Solo', 'ok-series']
+    );
   });
 
   test('one query returning many series keeps every label distinguishable (#191)', () => {
@@ -1169,6 +2009,17 @@ describe('legacy knightss27 query-name rebind (#331)', () => {
     expect(wm.links[0].sides.A.query).toBe('Interface A');
   });
 
+  test('rebind rewrites a second reading query too, and adds no key to sides without one (#470)', () => {
+    const frames = [tableFrame('A', 'Interface A', 'Throughput A'), tableFrame('B', 'Interface B', 'Throughput B')];
+    const wm = wmWithQueries({ aQuery: 'Throughput A' });
+    wm.links[0].sides.A.secondaryQuery = 'Interface B';
+    const rebound = rebindLegacyQueryNames(wm, frames);
+    expect(rebound).not.toBeNull();
+    expect(rebound!.links[0].sides.A.secondaryQuery).toBe('Throughput B');
+    expect('secondaryQuery' in rebound!.links[0].sides.Z).toBe(false);
+    expect(wm.links[0].sides.A.secondaryQuery).toBe('Interface B');
+  });
+
   test('a map whose names already resolve returns null (steady state)', () => {
     const frames = [tableFrame('A', 'Interface A', 'Throughput A')];
     const wm = wmWithQueries({ aQuery: 'Throughput A' });
@@ -1232,6 +2083,31 @@ describe('legacy rebind alias target guards (#331 review)', () => {
     expect(aliases.get('Interface C')).toBe('Throughput C');
   });
 
+  // #626: the value map reads a frame whose one field is a number, first match
+  // first. If such a frame comes before a table whose current name it shares,
+  // the table's legacy name must not be redirected onto that name: the rebound
+  // link would read the one-field frame instead of the table.
+  test('a single-field frame that shares a target name makes the target ambiguous', () => {
+    const reduced = toDataFrame({
+      refId: 'R',
+      fields: [{ name: 'Throughput A', type: FieldType.number, values: [5] }],
+    });
+    const frames = [reduced, tableFrame('A', 'Interface A', 'Throughput A')];
+    expect(buildLegacyNameAliases(frames).size).toBe(0);
+    const wm = JSON.parse(JSON.stringify(getData(theme)));
+    wm.links[0].sides.A.query = 'Interface A';
+    expect(rebindLegacyQueryNames(wm, frames)).toBeNull();
+  });
+
+  test('a single-field frame supplies no legacy alias of its own', () => {
+    const reduced = toDataFrame({
+      refId: 'R',
+      fields: [{ name: 'Solo', type: FieldType.number, values: [5], config: { displayNameFromDS: 'Solo live' } }],
+    });
+    const aliases = buildLegacyNameAliases([reduced, tableFrame('A', 'Interface A', 'Throughput A')]);
+    expect([...aliases.entries()]).toEqual([['Interface A', 'Throughput A']]);
+  });
+
   test('steady state returns null even when aliases exist (no clone path)', () => {
     // The datasource's legacy/current names permanently differ, so the alias
     // map is non-empty on every refresh — but nothing stored matches, so the
@@ -1247,6 +2123,114 @@ describe('legacy rebind alias target guards (#331 review)', () => {
 // Node positions are hostile input (#339): saved options are hand-editable and
 // can arrive truncated. Reading position[0] directly threw on a missing value
 // and seeded NaN through every derived coordinate.
+// How far a label's second reading is dimmed (#470): 0.7 of the label's
+// font color, or less dimmed, as far as it takes to keep 4.5:1 (WCAG AA)
+// against the pill.
+// The second reading's unit (#470): its own, else the link's own unit
+// through the same chain as the link's values (linkUnits, #469).
+describe('secondReadingUnits (#470)', () => {
+  const scales = () => {
+    const wm = handleVersionedStateUpdates(getData(theme), theme);
+    wm.scaleProfiles = [{ id: 'rx', name: 'Rx', mode: 'value', unit: 'dBm', thresholds: [] }];
+    return resolveScales(wm);
+  };
+
+  test('its own unit first, then the link chain', () => {
+    const s = scales();
+    expect(secondReadingUnits({ units: 'dBm', secondaryUnits: 'bps' }, s, 'Bps')).toBe('bps');
+    expect(secondReadingUnits({ units: 'celsius' }, s, 'Bps')).toBe('celsius');
+    // No unit of its own on a value-mode profile link: the profile's unit.
+    expect(secondReadingUnits({ units: undefined, scaleProfile: 'rx' }, s, 'Bps')).toBe('dBm');
+    expect(secondReadingUnits({ units: undefined }, s, 'Bps')).toBe('Bps');
+    expect(secondReadingUnits({ units: undefined }, s, undefined)).toBe('bps');
+  });
+
+  test('a malformed saved unit is no unit of its own', () => {
+    for (const bad of ['', 42, null, {}]) {
+      expect(secondReadingUnits({ units: 'celsius', secondaryUnits: bad as unknown as string }, scales(), 'Bps')).toBe(
+        'celsius'
+      );
+    }
+  });
+});
+
+describe('secondReadingOpacity (#470)', () => {
+  // The contrast of `font` dimmed to `opacity` over `pill` (opaque hex
+  // colors), worked out here independently of the helper.
+  const ratio = (font: string, pill: string, opacity: number) => {
+    const [f, p] = [font, pill].map((c) => colorManipulator.decomposeColor(c).values);
+    const dimmed = [0, 1, 2].map((i) => p[i] + (f[i] - p[i]) * opacity);
+    return colorManipulator.getContrastRatio(`rgb(${dimmed.join(',')})`, pill);
+  };
+
+  test('a high-contrast label keeps 0.7', () => {
+    expect(secondReadingOpacity('#FFFFFF', '#000000')).toBe(0.7);
+    expect(secondReadingOpacity('rgb(204, 204, 220)', '#181b1f')).toBe(0.7);
+    expect(ratio('#ccccdc', '#181b1f', 0.7)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('a mid-grey font is dimmed only as far as 4.5:1 allows', () => {
+    const o = secondReadingOpacity('#888888', '#181b1f');
+    expect(ratio('#888888', '#181b1f', 0.7)).toBeLessThan(4.5);
+    expect(o).toBeGreaterThan(0.7);
+    expect(ratio('#888888', '#181b1f', o)).toBeGreaterThanOrEqual(4.5);
+    // The least it can be: one step lower falls below 4.5.
+    expect(ratio('#888888', '#181b1f', o - 0.05)).toBeLessThan(4.5);
+  });
+
+  test('on a light pill too, and a font below 4.5:1 is not dimmed at all', () => {
+    const o = secondReadingOpacity('#555555', '#f4f5f5');
+    expect(ratio('#555555', '#f4f5f5', o)).toBeGreaterThanOrEqual(4.5);
+    expect(secondReadingOpacity('#444444', '#181b1f')).toBe(1);
+  });
+
+  test('a translucent pill is judged as drawn over the panel background', () => {
+    // #00000080 over a white panel is drawn mid-grey (#808080). White text
+    // there is already 3.95:1, below 4.5:1, so the second reading isn't
+    // dimmed at all. Read as opaque black it would have been 0.7.
+    expect(secondReadingOpacity('#ffffff', '#00000080', '#ffffff')).toBe(1);
+    expect(secondReadingOpacity('#ffffff', 'rgba(0, 0, 0, 0.5)', '#ffffff')).toBe(1);
+    // The same pill over a black panel is black: plenty of room to dim.
+    expect(secondReadingOpacity('#ffffff', '#00000080', '#000000')).toBe(0.7);
+    // A fully transparent pill is the panel background itself, also behind
+    // an image.
+    expect(secondReadingOpacity('#888888', '#00000000', '#181b1f')).toBe(secondReadingOpacity('#888888', '#181b1f'));
+    expect(secondReadingOpacity('#888888', '#00000000', 'image|#181b1f|bg.png')).toBe(
+      secondReadingOpacity('#888888', '#181b1f')
+    );
+  });
+
+  test('a translucent panel background is read over the color under the map, not over black', () => {
+    // A 20% white pill on a transparent panel, over the light theme's panel
+    // color (white, what Grafana's contrast helper reads it over), is white:
+    // black text has plenty of room to dim. Read over black, the pill would
+    // be dark grey and the text not dimmed at all.
+    for (const panel of ['transparent', '#00000000', 'rgba(0, 0, 0, 0)']) {
+      expect(secondReadingOpacity('#000000', 'rgba(255, 255, 255, 0.2)', panel, '#ffffff')).toBe(0.7);
+    }
+    // Opaque panels hide what is under them: the same results as without it.
+    expect(secondReadingOpacity('#ffffff', '#00000080', '#ffffff', '#181b1f')).toBe(1);
+    expect(secondReadingOpacity('#ffffff', '#00000080', '#000000', '#ffffff')).toBe(0.7);
+  });
+
+  test('named colors and transparent are read as colors, not given up on', () => {
+    expect(secondReadingOpacity('white', 'black')).toBe(0.7);
+    expect(secondReadingOpacity('white', 'transparent', 'white')).toBe(1);
+    expect(secondReadingOpacity('gray', '#181b1f')).toBe(secondReadingOpacity('#808080', '#181b1f'));
+    expect(secondReadingOpacity('hsl(0, 0%, 50%)', '#181b1f')).toBe(secondReadingOpacity('#808080', '#181b1f'));
+  });
+
+  test('a translucent font is judged as drawn, and an unreadable color gets 0.8', () => {
+    expect(secondReadingOpacity('rgba(255, 255, 255, 0.5)', '#000000')).toBeGreaterThanOrEqual(0.7);
+    expect(secondReadingOpacity('not-a-color', '#000000')).toBe(0.8);
+    expect(secondReadingOpacity('', '', '')).toBe(0.8);
+    // A translucent pill over the panel background, as the map draws it.
+    expect(secondReadingOpacity('#888888', 'rgba(24, 27, 31, 0.5)', '#181b1f')).toBe(
+      secondReadingOpacity('#888888', '#181b1f')
+    );
+  });
+});
+
 describe('finitePosition (#339)', () => {
   test('passes through a well-formed position', () => {
     expect(finitePosition([200, 300])).toEqual([200, 300]);
@@ -1371,13 +2355,23 @@ describe('background image size limits (#344)', () => {
     expect(BG_IMAGE_MAX_BYTES).toBe(4 * 1024 * 1024);
   });
 
-  test('formatBytes reads the way an editor message should', () => {
+  // The upload limits are powers of 1024, so editor messages state them in
+  // Grafana's bytes(IEC) unit, KiB and MiB, as a Grafana panel would; the old
+  // hand-built "KB" and "MB" meant 1024-based sizes under 1000-based names.
+  test('formatBytes reads the way an editor message should, in KiB and MiB', () => {
     expect(formatBytes(0)).toBe('0 B');
     expect(formatBytes(512)).toBe('512 B');
-    expect(formatBytes(5 * 1024)).toBe('5.0 KB');
-    expect(formatBytes(53 * 1024)).toBe('53 KB');
-    expect(formatBytes(1024 * 1024)).toBe('1.0 MB');
-    expect(formatBytes(4 * 1024 * 1024)).toBe('4.0 MB');
+    expect(formatBytes(5 * 1024)).toBe('5 KiB');
+    expect(formatBytes(53 * 1024)).toBe('53 KiB');
+    expect(formatBytes(BG_IMAGE_WARN_BYTES)).toBe('1 MiB');
+    expect(formatBytes(BG_IMAGE_MAX_BYTES)).toBe('4 MiB');
+    expect(formatBytes(1.4 * 1024 * 1024)).toBe('1.40 MiB');
+  });
+
+  test("formatBytes is Grafana's bytes(IEC) unit, whatever the size", () => {
+    [0, 1, 1023, 1024, 1536, 10 * 1024, 999 * 1024, 5 * 1024 * 1024 + 1, 3 * 1024 ** 3].forEach((n) =>
+      expect(formatBytes(n)).toBe(formattedValueToString(getValueFormat('bytes')(n)))
+    );
   });
 
   test('formatBytes never emits NaN for junk input', () => {
@@ -1535,6 +2529,280 @@ describe('waypoint sanitization and VIA interop (#332 review hardening)', () => 
     const conn = split.nodes.find((n) => n.isConnection)!;
     const merged = removeVia(split, conn.id);
     expect(merged.links[0].waypoints).toBeUndefined();
+  });
+});
+
+// #636: removing a VIA kept the incoming segment and moved only the outgoing
+// segment's Z side onto it, so every link-level setting of the outgoing
+// segment was dropped: B's reading lost the Link Units it was formatted in.
+// A link holds one value per setting, so the incoming segment's own value is
+// kept; where it has none, the outgoing segment's is carried over.
+describe('removing a VIA keeps the outgoing segment’s link settings (#636)', () => {
+  // A -> C -> B from the test map's link, with `prepare` run on the two
+  // segments; returns the merged link.
+  const mergeAfter = (prepare: (incoming: Link, outgoing: Link) => void): Link => {
+    const wm: Weathermap = JSON.parse(JSON.stringify(getData(theme)));
+    const split = addViaToLink(wm, wm.links[0].id, theme);
+    const conn = split.nodes.find((n) => n.isConnection)!;
+    const incoming = split.links.find((l) => l.nodes[1].id === conn.id)!;
+    const outgoing = split.links.find((l) => l.nodes[0].id === conn.id)!;
+    prepare(incoming, outgoing);
+    const merged = removeVia(split, conn.id);
+    expect(merged.links).toHaveLength(1);
+    return merged.links[0];
+  };
+  const set = (l: Link, key: string, value: unknown) => ((l as unknown as Record<string, unknown>)[key] = value);
+  const get = (l: Link, key: string) => (l as unknown as Record<string, unknown>)[key];
+
+  // Every optional link-level setting, with a value for each segment.
+  // scaleProfile (#528) is not on Link yet: it stands for any setting added
+  // later, which needs no change to removeVia.
+  const fields: Array<{ key: string; outgoing: unknown; incoming: unknown }> = [
+    { key: 'units', outgoing: 'dBm', incoming: 'bps' },
+    { key: 'scaleProfile', outgoing: 'optical', incoming: 'traffic' },
+    { key: 'linkOffset', outgoing: 12, incoming: -6 },
+    { key: 'arrowMeetPercent', outgoing: 70, incoming: 30 },
+    { key: 'tooltipMetrics', outgoing: [{ label: 'Rx', queryZ: 'rx-b' }], incoming: [{ label: 'Tx', queryA: 'tx-a' }] },
+    { key: 'statusQuery', outgoing: 'b-status', incoming: 'a-status' },
+    { key: 'statusValueMappingMode', outgoing: 'max', incoming: 'min' },
+    { key: 'statusDownColor', outgoing: '#ff0000', incoming: '#00ff00' },
+    { key: 'statusBlink', outgoing: true, incoming: false },
+    { key: 'singleDirection', outgoing: true, incoming: false },
+    { key: 'animation', outgoing: 'enabled', incoming: 'disabled' },
+    { key: 'cornerRadius', outgoing: 20, incoming: 5 },
+  ];
+
+  test.each(fields)('$key: the outgoing segment’s value is kept when the incoming has none', (f) => {
+    const merged = mergeAfter((incoming, outgoing) => {
+      delete (incoming as unknown as Record<string, unknown>)[f.key];
+      set(outgoing, f.key, f.outgoing);
+    });
+    expect(get(merged, f.key)).toEqual(f.outgoing);
+  });
+
+  // Single Direction and Arrow Meeting Point are drawn only by a chain's last
+  // segment, so the merged link takes that segment's value even when the
+  // incoming one has its own (#679, tested there).
+  const incomingWins = fields.filter((f) => !['singleDirection', 'arrowMeetPercent'].includes(f.key));
+
+  test.each(incomingWins)('$key: the incoming segment’s own value wins when both have one', (f) => {
+    const merged = mergeAfter((incoming, outgoing) => {
+      set(incoming, f.key, f.incoming);
+      set(outgoing, f.key, f.outgoing);
+    });
+    expect(get(merged, f.key)).toEqual(f.incoming);
+  });
+
+  test.each(incomingWins)('$key: the incoming segment’s value stays when the outgoing has none', (f) => {
+    const merged = mergeAfter((incoming, outgoing) => {
+      set(incoming, f.key, f.incoming);
+      delete (outgoing as unknown as Record<string, unknown>)[f.key];
+    });
+    expect(get(merged, f.key)).toEqual(f.incoming);
+  });
+
+  // "None" as saved maps hold it: Grafana 11 keeps null, a cleared text field
+  // can save an empty string, and a list with its last entry removed is empty.
+  test.each([
+    { key: 'units', none: null, as: 'null', outgoing: 'dBm' },
+    { key: 'units', none: '', as: 'an empty string', outgoing: 'dBm' },
+    { key: 'statusQuery', none: null, as: 'null', outgoing: 'b-status' },
+    { key: 'tooltipMetrics', none: [], as: 'an empty list', outgoing: [{ label: 'Rx', queryZ: 'rx-b' }] },
+    { key: 'tooltipMetrics', none: null, as: 'null', outgoing: [{ label: 'Rx', queryZ: 'rx-b' }] },
+  ])('$key: $as on the incoming segment counts as none', ({ key, none, outgoing }) => {
+    const merged = mergeAfter((incoming, out) => {
+      set(incoming, key, none);
+      set(out, key, outgoing);
+    });
+    expect(get(merged, key)).toEqual(outgoing);
+  });
+
+  // The outgoing segment having none is not a value: the incoming's stays as
+  // it was, even when it is also none.
+  test.each([
+    { key: 'units', incoming: undefined, outgoing: '', as: 'an empty string does not replace unset' },
+    { key: 'units', incoming: null, outgoing: undefined, as: 'unset does not replace null' },
+    { key: 'tooltipMetrics', incoming: undefined, outgoing: [], as: 'an empty list does not replace unset' },
+  ])('$key: $as', ({ key, incoming, outgoing }) => {
+    const merged = mergeAfter((inc, out) => {
+      set(inc, key, incoming);
+      set(out, key, outgoing);
+    });
+    expect(get(merged, key)).toBe(incoming);
+  });
+
+  // Controls: settings every link has always have a value on the incoming
+  // segment, which keeps it, as before. The link keeps the incoming segment's
+  // id, A side and nodes; the Z side is the outgoing segment's.
+  test('settings every link has, the id and the sides are kept as before', () => {
+    let ids: string[] = [];
+    let zSide: unknown;
+    const merged = mergeAfter((incoming, outgoing) => {
+      ids = [incoming.id, outgoing.id];
+      incoming.stroke = 4;
+      outgoing.stroke = 12;
+      incoming.arrows = { width: 6, height: 8, offset: 1 };
+      outgoing.arrows = { width: 10, height: 12, offset: 3 };
+      incoming.showThroughputPercentage = false;
+      outgoing.showThroughputPercentage = true;
+      outgoing.sides.Z.query = 'b-query';
+      zSide = outgoing.sides.Z;
+    });
+    expect(merged.id).toBe(ids[0]);
+    expect(merged.stroke).toBe(4);
+    // Except the arrows: the last segment draws them (#679).
+    expect(merged.arrows).toEqual({ width: 10, height: 12, offset: 3 });
+    expect(merged.showThroughputPercentage).toBe(false);
+    expect(merged.sides.Z).toBe(zSide);
+    expect(merged.sides.Z.query).toBe('b-query');
+    expect(merged.nodes.map((n) => n.label)).toEqual(['Node A', 'Node B']);
+  });
+
+  // Waypoints are joined in path order (#332), not carried over: bends only
+  // on the outgoing segment appear once.
+  test('bends only on the outgoing segment are kept once', () => {
+    const merged = mergeAfter((incoming, outgoing) => {
+      delete incoming.waypoints;
+      outgoing.waypoints = [{ x: 390, y: 250 }];
+    });
+    expect(merged.waypoints).toEqual([{ x: 390, y: 250 }]);
+  });
+});
+
+// #679: addViaToLink built the new segment with a shallow `{...link}`, so both
+// segments held one `arrows` object and one `tooltipMetrics` list. The editor
+// copies the map with structuredClone before each edit, which keeps that
+// sharing, so editing one segment's metric or arrow also edited the other's.
+describe('a VIA gives each segment its own link settings (#679)', () => {
+  const metricMap = (): Weathermap => {
+    const wm = getData(theme);
+    wm.links[0].tooltipMetrics = [{ label: 'Rx', queryA: 'rx-a', queryZ: 'rx-z', units: 'dBm' }];
+    return wm;
+  };
+  // As the panel does it (#238): split a clone of the map.
+  const split = (wm: Weathermap = metricMap()) => addViaToLink(structuredClone(wm), wm.links[0].id, theme);
+
+  // Each edit is made the way LinkForm makes it: structuredClone(value), then
+  // a change to one segment. [field, edit, read]
+  const edits: Array<[string, (l: Link) => void, (l: Link) => unknown]> = [
+    ['Metric 1 Label', (l) => void (l.tooltipMetrics![0].label = 'Span loss'), (l) => l.tooltipMetrics![0].label],
+    [
+      'Metric 1 Inbound Query',
+      (l) => void (l.tooltipMetrics![0].queryA = 'loss-a'),
+      (l) => l.tooltipMetrics![0].queryA,
+    ],
+    [
+      'Metric 1 Outbound Query',
+      (l) => void (l.tooltipMetrics![0].queryZ = 'loss-z'),
+      (l) => l.tooltipMetrics![0].queryZ,
+    ],
+    ['Metric 1 Units', (l) => void (l.tooltipMetrics![0].units = 'dB'), (l) => l.tooltipMetrics![0].units],
+    [
+      'Metric 1 Value Display Mode',
+      (l) => void (l.tooltipMetrics![0].valueMappingMode = 'max'),
+      (l) => l.tooltipMetrics![0].valueMappingMode,
+    ],
+    ['Remove Metric 1', (l) => void l.tooltipMetrics!.splice(0, 1), (l) => l.tooltipMetrics!.length],
+    [
+      'Add Metric',
+      (l) => void l.tooltipMetrics!.push({ label: '', queryA: undefined, queryZ: undefined }),
+      (l) => l.tooltipMetrics!.length,
+    ],
+    ['Arrow Width', (l) => void (l.arrows.width = 20), (l) => l.arrows.width],
+    ['Arrow Height', (l) => void (l.arrows.height = 20), (l) => l.arrows.height],
+    ['Arrow Offset', (l) => void (l.arrows.offset = 9), (l) => l.arrows.offset],
+  ];
+
+  test.each(edits)('%s on one segment leaves the other segment alone', (_field, edit, read) => {
+    for (const [edited, other] of [
+      [1, 0],
+      [0, 1],
+    ]) {
+      const wm = structuredClone(split());
+      const before = read(wm.links[other]);
+      edit(wm.links[edited]);
+      expect(read(wm.links[other])).toEqual(before);
+      expect(read(wm.links[edited])).not.toEqual(before);
+    }
+  });
+
+  test('no nested link setting is shared, including ones added later', () => {
+    const wm = metricMap();
+    // A future object-valued setting is covered too, not just today's two.
+    (wm.links[0] as unknown as Record<string, unknown>).futureSetting = { level: 1, tags: ['x'] };
+    const [first, second] = split(wm).links as unknown as Array<Record<string, unknown>>;
+    const nested = Object.keys(second).filter(
+      (k) => !['nodes', 'sides'].includes(k) && typeof second[k] === 'object' && second[k] !== null
+    );
+    expect(nested.sort()).toEqual(['arrows', 'futureSetting', 'tooltipMetrics']);
+    for (const key of nested) {
+      expect(second[key]).not.toBe(first[key]);
+    }
+    expect((second.tooltipMetrics as unknown[])[0]).not.toBe((first.tooltipMetrics as unknown[])[0]);
+  });
+
+  test('control: the new segment still starts with the same link settings', () => {
+    const wm = metricMap();
+    Object.assign(wm.links[0], { units: 'bps', stroke: 4, statusQuery: 'up', linkOffset: 6, animation: 'enabled' });
+    const [first, second] = split(wm).links;
+    const settings = ({ id, nodes, sides, waypoints, ...rest }: Link) => rest;
+    expect(settings(second)).toEqual(settings(first));
+    expect(second.tooltipMetrics).toEqual([{ label: 'Rx', queryA: 'rx-a', queryZ: 'rx-z', units: 'dBm' }]);
+    expect(second.arrows).toEqual({ width: 8, height: 10, offset: 2 });
+  });
+
+  // The arrow controls are shown only for the chain's last segment, which is
+  // also the one that draws the arrows. Removing the VIA keeps those arrows.
+  test.each([
+    ['right after the VIA was added', (wm: Weathermap) => structuredClone(wm)],
+    ['after the dashboard was saved and reloaded', (wm: Weathermap) => JSON.parse(JSON.stringify(wm)) as Weathermap],
+  ])('removing the VIA keeps the arrows set on the last segment, %s', (_when, reload) => {
+    const wm = reload(split());
+    // As the Arrow Width, Height and Offset sliders do it: in place.
+    Object.assign(wm.links[1].arrows, { width: 20, height: 14, offset: 5 });
+    const conn = wm.nodes.find((n) => n.isConnection)!;
+    const merged = removeVia(structuredClone(wm), conn.id);
+    expect(merged.links).toHaveLength(1);
+    expect(merged.links[0].arrows).toEqual({ width: 20, height: 14, offset: 5 });
+  });
+
+  // Single Direction and Arrow Meeting Point show on every segment, but only
+  // the last segment draws them. [setting, saved value, last segment's value]
+  test.each([
+    ['singleDirection', false, true],
+    ['singleDirection', undefined, true],
+    ['singleDirection', true, false],
+    ['singleDirection', true, undefined],
+    ['arrowMeetPercent', 50, 30],
+    ['arrowMeetPercent', undefined, 80],
+    ['arrowMeetPercent', 70, undefined],
+  ])("removing the VIA keeps the last segment's %s: saved %p, set to %p on the last segment", (key, saved, last) => {
+    const wm = metricMap();
+    const set = (l: Link, v: unknown) => {
+      const r = l as unknown as Record<string, unknown>;
+      if (v === undefined) {
+        delete r[key];
+      } else {
+        r[key] = v;
+      }
+    };
+    set(wm.links[0], saved);
+    const split = JSON.parse(JSON.stringify(addViaToLink(structuredClone(wm), wm.links[0].id, theme))) as Weathermap;
+    set(split.links[1], last);
+    const conn = split.nodes.find((n) => n.isConnection)!;
+    const merged = removeVia(split, conn.id).links[0] as unknown as Record<string, unknown>;
+    if (last === undefined) {
+      expect(merged).not.toHaveProperty(key);
+    } else {
+      expect(merged[key]).toBe(last);
+    }
+  });
+
+  test('control: a last segment with no arrows (hand-edited JSON) leaves the merged link its own', () => {
+    const wm = split();
+    delete (wm.links[1] as Partial<Link>).arrows;
+    const conn = wm.nodes.find((n) => n.isConnection)!;
+    expect(removeVia(wm, conn.id).links[0].arrows).toEqual({ width: 8, height: 10, offset: 2 });
   });
 });
 
@@ -2041,7 +3309,7 @@ describe('aggregateFieldValues reads numeric strings and booleans (#554)', () =>
     test('empty, blank and non-numeric strings are not readings', () => {
       const mixed = ['3', '', ' ', 'n/a', '1', null, 'NaN', '2', 'Infinity'] as unknown as number[];
       expect(aggregateFieldValues(mixed, mode)).toBe(numeric);
-      const none = ['', 'down', ' '] as unknown as number[];
+      const none = ['', 'degraded', ' '] as unknown as number[];
       expect(aggregateFieldValues(none, mode, { preserveNegative: true })).toBeUndefined();
       expect(aggregateFieldValues(none, mode)).toBe(0);
     });
@@ -2304,5 +3572,187 @@ describe('nodeDrawnBoxes', () => {
 
   test('a VIA connection point covers nothing', () => {
     expect(nodeDrawnBoxes(drawn({ nodeIcon: icon, isConnection: true }), getData(theme))).toEqual([]);
+  });
+});
+
+// #665: while the timeline is scrubbed, node status read a frame with a single
+// field through getTimeField, which hands back that field itself (#364), so the
+// values were read as their own timestamps: [1e12, 3e12] showed 1e12 and
+// [3e12] counted as before its first sample. Such a frame has no time axis and
+// reads as it does live, at every moment.
+describe('nodeStatus while scrubbed, on a single-field frame (#665)', () => {
+  const node = { statusQuery: 'up', colors: getData(theme).nodes[0].colors };
+  const single = (values: number[]) => [
+    toDataFrame({ refId: 'B', fields: [{ name: 'up', type: FieldType.number, values }] }),
+  ];
+  // Any moment inside a dashboard's time range, in ms.
+  const SCRUB = 1_700_000_000_000;
+
+  test.each([
+    [[7], 7],
+    [[3e12], 3e12],
+    [[1e12, 3e12], 3e12],
+    [[3e12, 5], 5],
+    [[5, 3e12], 3e12],
+  ])('%p reads %p, as it does live', (values, expected) => {
+    expect(nodeStatus(node, single(values), SCRUB)).toMatchObject({ state: 'up', value: expected });
+    expect(nodeStatus(node, single(values))).toMatchObject({ state: 'up', value: expected });
+  });
+
+  test('a series with a time axis still reads the sample at the scrubbed time (control)', () => {
+    const frames = [
+      toDataFrame({
+        refId: 'A',
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1000, 2000, 3000] },
+          { name: 'up', type: FieldType.number, values: [3, 9, 4] },
+        ],
+      }),
+    ];
+    expect(nodeStatus(node, frames, 2500)).toMatchObject({ state: 'up', value: 9 });
+  });
+});
+
+// #669: status words are readings wherever samples are read (toReading): live
+// link values and status, Value Display Modes, the timeline, and node status.
+// SQL VARCHAR columns, InfluxDB string fields, Infinity untyped columns, Zabbix
+// Text and Elasticsearch keywords report status as text.
+describe('status words read as 1 and 0 (#669)', () => {
+  const UP = ['up', 'ok', 'online', 'true', 'yes'];
+  const DOWN = ['down', 'offline', 'false', 'no', 'fail', 'failed', 'failure', 'error', 'critical'];
+  // As listed, upper case, title case, and padded as a fixed-width column or
+  // a line of output might be.
+  const variants = (w: string) => [
+    w,
+    w.toUpperCase(),
+    w[0].toUpperCase() + w.slice(1),
+    ` ${w}\t`,
+    `\n${w.toUpperCase()}  `,
+  ];
+
+  test.each(UP)('"%s" reads 1, in any case and padding', (word) => {
+    for (const v of variants(word)) {
+      expect(toReading(v)).toBe(1);
+    }
+  });
+
+  test.each(DOWN)('"%s" reads 0, in any case and padding', (word) => {
+    for (const v of variants(word)) {
+      expect(toReading(v)).toBe(0);
+    }
+  });
+
+  // Only whole words: text that contains one, or is close to one, is still no
+  // reading, as all text was before.
+  test.each([
+    'degraded',
+    'n/a',
+    'unknown',
+    'upstream',
+    'down!',
+    'not ok',
+    'okay',
+    'u p',
+    'yes please',
+    'errors',
+    'NaN',
+    'Infinity',
+    '-Infinity',
+    ' ',
+    '',
+  ])('other text "%s" is still no reading', (text) => {
+    expect(toReading(text)).toBeUndefined();
+  });
+
+  test('numbers, numeric strings and booleans read as before (control)', () => {
+    expect(toReading(0)).toBe(0);
+    expect(toReading(-3.5)).toBe(-3.5);
+    expect(toReading(NaN)).toBeUndefined();
+    expect(toReading(Infinity)).toBeUndefined();
+    expect(toReading('0')).toBe(0);
+    expect(toReading(' 1 ')).toBe(1);
+    expect(toReading('1e3')).toBe(1000);
+    expect(toReading(true)).toBe(1);
+    expect(toReading(false)).toBe(0);
+    expect(toReading(null)).toBeUndefined();
+    expect(toReading(undefined)).toBeUndefined();
+    expect(toReading({})).toBeUndefined();
+  });
+
+  test('every Value Display Mode and the timeline read them', () => {
+    const words = ['up', 'DOWN', ' ok ', 'degraded'] as unknown as number[];
+    expect(aggregateFieldValues(words, 'last', { preserveNegative: true })).toBe(1);
+    expect(aggregateFieldValues(words, 'min', { preserveNegative: true })).toBe(0);
+    expect(aggregateFieldValues(words, 'max', { preserveNegative: true })).toBe(1);
+    expect(aggregateFieldValues(words, 'avg', { preserveNegative: true })).toBeCloseTo(2 / 3);
+    expect(aggregateFieldValues(words, 'last')).toBe(1);
+    const times = [1000, 2000, 3000, 4000];
+    expect(sampleAtTime(times, words, 2500)).toBe(0);
+    expect(sampleAtTime(times, words, 4500)).toBe(1);
+    expect(sampleAtTime(times, words, 500, { strict: true })).toBeUndefined();
+    expect(valueAtTime(times, words, 1500)).toBe(1);
+  });
+
+  describe('nodeStatus', () => {
+    const node = (extra: Partial<DrawnNode> = {}) =>
+      ({ statusQuery: 'status', colors: { statusDown: '#ff0000' }, ...extra }) as unknown as DrawnNode;
+    const times = (n: number) => Array.from({ length: n }, (_, i) => 1000 * (i + 1));
+    const frame = (values: unknown[]) =>
+      toDataFrame({
+        fields: [
+          { name: 'Time', type: FieldType.time, values: times(values.length) },
+          { name: 'status', type: FieldType.string, values },
+        ],
+      });
+    const mappings = [
+      { value: 0, color: '#ff0000' },
+      { value: 1, color: '#00ff00' },
+    ];
+
+    // [samples, state read live, scrubbed to the last sample and with a Last
+    // override]. On main the live read compared the text with 1 as it was
+    // (always up), and the scrubbed and overridden reads had no reading
+    // (always down).
+    test.each([
+      [['down'], 'down'],
+      [['up'], 'up'],
+      [['1', 'Critical'], 'down'],
+      [['0', ' OK '], 'up'],
+      [['FAILED', null], 'down'],
+      [['offline', ''], 'down'],
+      [['false', 'yes'], 'up'],
+    ] as Array<[unknown[], 'up' | 'down']>)('%j reads %s, live, scrubbed and overridden', (values, state) => {
+      const series = [frame(values)];
+      expect(nodeStatus(node(), series).state).toBe(state);
+      expect(nodeStatus(node(), series, 1000 * values.length).state).toBe(state);
+      expect(nodeStatus(node({ statusValueMappingMode: 'last' }), series).state).toBe(state);
+      expect(nodeStatus(node(), series).value).toBe(state === 'up' ? 1 : 0);
+    });
+
+    test("with mappings, a word takes its number's mapping", () => {
+      expect(nodeStatus(node({ statusValueMappings: mappings }), [frame(['down'])])).toEqual({
+        state: 'mapped',
+        value: 0,
+        color: '#ff0000',
+      });
+      expect(nodeStatus(node({ statusValueMappings: mappings }), [frame(['Online'])])).toEqual({
+        state: 'mapped',
+        value: 1,
+        color: '#00ff00',
+      });
+    });
+
+    // Control: other text reads exactly as on main.
+    test('other text reads as before: live up, mapped to nothing, no reading scrubbed or overridden', () => {
+      const series = [frame(['degraded'])];
+      expect(nodeStatus(node(), series)).toEqual({ state: 'up', value: 'degraded', color: null });
+      expect(nodeStatus(node({ statusValueMappings: mappings }), series)).toEqual({
+        state: 'mapped',
+        value: 'degraded',
+        color: null,
+      });
+      expect(nodeStatus(node(), series, 1000).state).toBe('down');
+      expect(nodeStatus(node({ statusValueMappingMode: 'last' }), series).state).toBe('down');
+    });
   });
 });

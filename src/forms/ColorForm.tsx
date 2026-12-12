@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { css } from '@emotion/css';
-import { Button, Input, ColorPicker, Icon, useStyles2, RadioButtonGroup, UnitPicker } from '@grafana/ui';
+import { useStyles2, RadioButtonGroup } from '@grafana/ui';
+import { NamedUnitPicker } from './NamedUnitPicker';
 import { GrafanaTheme2, SelectableValue, StandardEditorProps } from '@grafana/data';
-import { finiteOrFallback } from 'utils';
 import { Weathermap } from 'types';
+import { ThresholdListEditor } from './ThresholdListEditor';
 
 interface Settings {
   placeholder: string;
@@ -15,59 +16,6 @@ export const ColorForm = (props: Props) => {
   const styles = useStyles2(getStyles);
 
   const { value, onChange } = props;
-
-  const handleNumberChange = (e: any, currentIndex: number) => {
-    // Immutable update (#225); blank input reports NaN — keep the previous
-    // threshold instead of saving it (#200).
-    const scale = value.scale.map((t, ti) =>
-      ti === currentIndex
-        ? { ...t, percent: finiteOrFallback(e.currentTarget.valueAsNumber, t.percent) }
-        : t
-    );
-    scale.sort((a, b) => a.percent - b.percent);
-    onChange({ ...value, scale });
-    setEditedPercents(scale);
-  };
-
-  const handleColorChange = (color: any, index: number) => {
-    let weathermap: Weathermap = structuredClone(value);
-    weathermap.scale[index].color = color;
-    onChange(weathermap);
-    setEditedPercents(weathermap.scale);
-  };
-
-  const addNewValue = () => {
-    let weathermap: Weathermap = structuredClone(value);
-    if (value.scale.length === 0) {
-      weathermap.scale.push({
-        percent: 0,
-        color: '#ffffff',
-      });
-    } else {
-      weathermap.scale.push({
-        percent: weathermap.scale[weathermap.scale.length - 1].percent + 10,
-        color: '#ffffff',
-      });
-    }
-    onChange(weathermap);
-    setEditedPercents(weathermap.scale);
-  };
-
-  const clearValues = () => {
-    let weathermap: Weathermap = structuredClone(value);
-    weathermap.scale = [];
-    onChange(weathermap);
-    setEditedPercents(weathermap.scale);
-  };
-
-  const handleDeletePercent = (currentIndex: number) => {
-    let weathermap: Weathermap = structuredClone(value);
-    weathermap.scale.splice(currentIndex, 1);
-    onChange(weathermap);
-    setEditedPercents(weathermap.scale);
-  };
-
-  const [editedPercents, setEditedPercents] = useState(value.scale);
 
   const scaleModeOptions: Array<SelectableValue<'percent' | 'value'>> = [
     { label: 'Percentage', value: 'percent' },
@@ -90,8 +38,6 @@ export const ColorForm = (props: Props) => {
       settings: { ...value.settings, scale: { ...value.settings.scale, scaleUnit: unit } },
     });
   };
-
-  const thresholdLabel = currentMode === 'value' ? 'Value' : '%';
 
   return (
     <React.Fragment>
@@ -122,102 +68,24 @@ export const ColorForm = (props: Props) => {
       {currentMode === 'value' && (
         <div className={styles.modeRow}>
           <span className={styles.modeLabel}>Scale Unit</span>
-          <UnitPicker value={value.settings.scale.scaleUnit} onChange={handleScaleUnitChange} />
+          <NamedUnitPicker label="Scale Unit" value={value.settings.scale.scaleUnit} onChange={handleScaleUnitChange} />
         </div>
       )}
-      {editedPercents.map((threshold, i) => (
-        <Input
-          // Explicit id: without one, Grafana 13's options-pane Field context
-          // assigns every bare control the options-item id, producing
-          // duplicate form field ids (#167).
-          id={`nwm-scale-threshold-${i}`}
-          className={styles.item}
-          type="number"
-          step="0.0001"
-          key={i}
-          onChange={(e) => {
-            // Clone the edited entry: editedPercents shares object references
-            // with value.scale, so an in-place write here would push NaN (from
-            // a blanked input) straight into the saved options and corrupt the
-            // "previous value" fallback used on blur (#200). NaN in the local
-            // copy is fine — it just renders the field empty while typing.
-            const raw = e.currentTarget.valueAsNumber;
-            setEditedPercents((prev) => prev.map((t, ti) => (ti === i ? { ...t, percent: raw } : t)));
-          }}
-          // A blanked field stores NaN in the draft; render it as '' so React
-          // does not warn about NaN value attributes (#226).
-          value={Number.isFinite(editedPercents[i].percent) ? editedPercents[i].percent : ''}
-          aria-label={`Weathermap Threshold ${threshold.percent}`}
-          onBlur={(e) => handleNumberChange(e, i)}
-          prefix={
-            <div className={styles.inputPrefix}>
-              <div className={styles.colorPicker}>
-                <ColorPicker color={threshold.color} onChange={(color) => handleColorChange(color, i)} />
-              </div>
-            </div>
-          }
-          suffix={
-            <>
-              <span className={styles.unitSuffix}>{thresholdLabel}</span>
-              <Icon className={styles.trashIcon} name="trash-alt" onClick={() => handleDeletePercent(i)} />
-            </>
-          }
-        />
-      ))}
-
-      <Button variant="secondary" icon="plus" size="md" onClick={addNewValue} className={styles.addNew}>
-        Add Scale Value
-      </Button>
-      <Button variant="secondary" icon="trash-alt" size="md" onClick={clearValues} className={styles.clearAll}>
-        Clear All
-      </Button>
+      {/* The default scale's thresholds, shared with scale profiles (#469).
+          Immutable update (#225): a new options object with a new scale. */}
+      <ThresholdListEditor
+        thresholds={value.scale}
+        mode={currentMode}
+        idPrefix="nwm-scale-threshold"
+        ariaLabel={(threshold) => `Weathermap Threshold ${threshold.percent}`}
+        onChange={(scale) => onChange({ ...value, scale })}
+      />
     </React.Fragment>
   );
 };
 
 const getStyles = (theme: GrafanaTheme2) => {
   return {
-    nodeLabel: css`
-      margin: 0px 0px;
-    `,
-    addNew: css`
-      width: calc(50% - 10px);
-      justify-content: center;
-      margin: 10px 0px;
-      margin-right: 5px;
-    `,
-    clearAll: css`
-      width: calc(50% - 10px);
-      justify-content: center;
-      margin: 10px 0px;
-      margin-left: 5px;
-    `,
-    nodeSelect: css`
-      margin: 5px 0px;
-    `,
-    inputPrefix: css`
-      display: flex;
-      align-items: center;
-    `,
-    colorPicker: css`
-      padding: 0 ${theme.spacing(1)};
-      &:last-child button {
-        border: 1px solid ${theme.colors.border.medium} !important;
-      }
-    `,
-    trashIcon: css`
-      color: ${theme.colors.text.secondary};
-      cursor: pointer;
-      &:hover {
-        color: ${theme.colors.text.primary};
-      }
-    `,
-    item: css`
-      margin-bottom: ${theme.spacing(1)};
-      &:last-child {
-        margin-bottom: 0;
-      }
-    `,
     modeRow: css`
       display: flex;
       align-items: center;
@@ -228,11 +96,6 @@ const getStyles = (theme: GrafanaTheme2) => {
       font-size: ${theme.typography.bodySmall.fontSize};
       color: ${theme.colors.text.secondary};
       white-space: nowrap;
-    `,
-    unitSuffix: css`
-      font-size: ${theme.typography.bodySmall.fontSize};
-      color: ${theme.colors.text.secondary};
-      padding: 0 ${theme.spacing(0.5)};
     `,
   };
 };

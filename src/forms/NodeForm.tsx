@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { css } from '@emotion/css';
 import {
   Button,
@@ -13,11 +13,11 @@ import {
   InlineLabel,
   ColorPicker,
   useTheme2,
-  UnitPicker,
 } from '@grafana/ui';
 import { SelectableValue, StandardEditorProps } from '@grafana/data';
 import { v4 as uuidv4 } from 'uuid';
-import { Anchor, Weathermap, Node, NodeStatusValueMapping, NodeTooltipMetric } from 'types';
+import { lastPlacedNode, newNodePosition, nextNodeLabel } from './newItemDefaults';
+import { Anchor, Icon, Weathermap, Node, NodeStatusValueMapping, NodeTooltipMetric } from 'types';
 import {
   CiscoIcons,
   NetworkingIcons,
@@ -34,19 +34,64 @@ import {
   OpticalIcons,
 } from './iconOptions';
 import { EditorSlider } from './EditorSlider';
-import { finiteOrFallback, getDataFrameName, sanitizeUrl } from 'utils';
+import { NamedUnitPicker } from './NamedUnitPicker';
+import {
+  buildQueryOptions,
+  collectQueryBindings,
+  finiteOrFallback,
+  finitePosition,
+  sanitizeUrl,
+  withLiveLinkEnds,
+} from 'utils';
 import { isValueMappingMode, VALUE_DISPLAY_MODES, valueDisplayModeLabel } from '../valueDisplayModes';
+import { ConfirmDeleteButton, countOf } from './ConfirmDeleteButton';
+import {
+  isMissingDataMode,
+  MISSING_DATA_PANEL_DEFAULT,
+  missingDataOverrideOptions,
+  panelMissingData,
+} from '../missingData';
+
+// "No icon", as a new node or a cleared icon saves it. A node saved without
+// one (`nodeIcon` null or missing, in hand-written or generated maps; Grafana
+// 12 drops a saved null when it loads the dashboard) shows these values in the
+// icon fields, and an icon field the user changes starts from them, so the
+// node keeps no `nodeIcon` until then.
+const noIcon = (): Icon => ({
+  src: '',
+  name: '',
+  size: {
+    width: 0,
+    height: 0,
+  },
+  padding: {
+    vertical: 0,
+    horizontal: 0,
+  },
+  drawInside: false,
+});
 
 interface Settings {
   placeholder: string;
 }
 
-interface Props extends StandardEditorProps<Weathermap, Settings> {}
+interface Props extends StandardEditorProps<Weathermap, Settings> {
+  /** Told which node is selected, so Add Link can start from it. */
+  onSelectNode?: (nodeId: string | undefined) => void;
+}
 
-export const NodeForm = ({ value, onChange, context }: Props) => {
+export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props) => {
+  // Every node edit also refreshes the copies of the nodes that links keep
+  // (link.nodes), so a renamed node's links carry its new label into the
+  // saved map.
+  const onChange = (wm: Weathermap) => save(withLiveLinkEnds(wm));
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   const [lockAspectRatio, setLockAspectRatio] = useState(false);
+  // Where focus goes after a delete in this section.
+  const addNodeButton = useRef<HTMLButtonElement>(null);
+  // The node Add Node last made, and the node it was placed from.
+  const lastAdded = useRef<{ id: string; fromId?: string } | null>(null);
   const valueDisplayModeOptions = (nodeStatus = false) => [
     {
       label: `Panel default (${valueDisplayModeLabel(nodeStatus ? 'last' : value.settings.link.valueMappingMode)})`,
@@ -58,11 +103,16 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
   const handleChange = (e: React.FormEvent<HTMLInputElement>, i: number) => {
     // Immutable update (#225): clone the touched node so onChange delivers a
     // new reference instead of mutating props.value in place.
-    const node = { ...value.nodes[i], position: [...value.nodes[i].position] as [number, number] };
-    if (e.currentTarget.name === 'X') {
-      node.position[0] = finiteOrFallback(e.currentTarget.valueAsNumber, node.position[0]);
-    } else if (e.currentTarget.name === 'Y') {
-      node.position[1] = finiteOrFallback(e.currentTarget.valueAsNumber, node.position[1]);
+    const node = { ...value.nodes[i] };
+    if (e.currentTarget.name === 'X' || e.currentTarget.name === 'Y') {
+      // A saved position that can't be read (null, missing) is kept as saved
+      // (#339, #589) and drawn at its finite copy, which the X and Y fields
+      // show. Setting one of them writes that copy with the new value; any
+      // other edit leaves the saved position alone.
+      const position = finitePosition(node.position);
+      const axis = e.currentTarget.name === 'X' ? 0 : 1;
+      position[axis] = finiteOrFallback(e.currentTarget.valueAsNumber, position[axis]);
+      node.position = position;
     } else if (e.currentTarget.name === 'label') {
       node.label = e.currentTarget.value;
     } else if (e.currentTarget.name === 'zIndex') {
@@ -121,7 +171,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
   const applyNodeColorToAll = () => {
     onChange({
       ...value,
-      nodes: value.nodes.map((n) => ({ ...n, colors: { ...currentNode.colors } })),
+      nodes: value.nodes.map((n) => ({ ...n, colors: { ...currentNode!.colors } })),
     });
   };
 
@@ -129,27 +179,17 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
     let weathermap: Weathermap = structuredClone(value);
 
     if (icon === undefined) {
-      weathermap.nodes[i].nodeIcon = {
-        src: '',
-        name: '',
-        size: {
-          width: 0,
-          height: 0,
-        },
-        padding: {
-          vertical: 0,
-          horizontal: 0,
-        },
-        drawInside: false,
-      };
+      weathermap.nodes[i].nodeIcon = noIcon();
     } else {
-      weathermap.nodes[i].nodeIcon!.src =
+      const nodeIcon = weathermap.nodes[i].nodeIcon ?? noIcon();
+      nodeIcon.src =
         icon === 'custom_icon' ? '' : 'public/plugins/tamirsuliman-weathermap-panel/icons/' + icon + '.svg';
-      weathermap.nodes[i].nodeIcon!.name = icon;
+      nodeIcon.name = icon;
 
-      if (weathermap.nodes[i].nodeIcon!.size.width === 0) {
-        weathermap.nodes[i].nodeIcon!.size = { width: 40, height: 40 };
+      if (nodeIcon.size.width === 0) {
+        nodeIcon.size = { width: 40, height: 40 };
       }
+      weathermap.nodes[i].nodeIcon = nodeIcon;
     }
 
     onChange(weathermap);
@@ -157,7 +197,8 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
 
   const handleIconSizeChange = (amt: number, i: number, type: 'width' | 'height') => {
     let weathermap: Weathermap = structuredClone(value);
-    const icon = weathermap.nodes[i].nodeIcon!;
+    const icon = weathermap.nodes[i].nodeIcon ?? noIcon();
+    weathermap.nodes[i].nodeIcon = icon;
     amt = finiteOrFallback(amt, type === 'width' ? icon.size.width : icon.size.height);
     if (lockAspectRatio && icon.size.width > 0 && icon.size.height > 0) {
       const ratio = icon.size.width / icon.size.height;
@@ -176,25 +217,33 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
 
   const handleIconPaddingChange = (amt: number, i: number, type: 'vertical' | 'horizontal') => {
     let weathermap: Weathermap = structuredClone(value);
-    weathermap.nodes[i].nodeIcon!.padding[type] = amt;
+    const icon = weathermap.nodes[i].nodeIcon ?? noIcon();
+    icon.padding[type] = amt;
+    weathermap.nodes[i].nodeIcon = icon;
     onChange(weathermap);
   };
 
   const handleIconDrawChange = (checked: boolean, i: number) => {
     let weathermap: Weathermap = structuredClone(value);
-    weathermap.nodes[i].nodeIcon!.drawInside = checked;
+    const icon = weathermap.nodes[i].nodeIcon ?? noIcon();
+    icon.drawInside = checked;
+    weathermap.nodes[i].nodeIcon = icon;
     onChange(weathermap);
   };
 
   const addNewNode = () => {
     let weathermap: Weathermap = structuredClone(value);
+    // "Node 3", placed next to the selected (else the last) node instead of on
+    // top of whatever sits in the middle of the view.
+    // Clicking Add Node again while the node just added is still selected
+    // fans the next one out round the same node, instead of chaining.
+    const fromId =
+      lastAdded.current && lastAdded.current.id === currentNode?.id ? lastAdded.current.fromId : currentNode?.id;
+    const from = weathermap.nodes.find((n) => n.id === fromId) ?? lastPlacedNode(weathermap.nodes);
     const node: Node = {
       id: uuidv4(),
-      position: [
-        -weathermap.settings.panel.offset.x + weathermap.settings.panel.panelSize.width / 2,
-        -weathermap.settings.panel.offset.y + weathermap.settings.panel.panelSize.height / 2,
-      ],
-      label: 'Test Label',
+      position: newNodePosition(weathermap.nodes, from, weathermap.settings.panel),
+      label: nextNodeLabel(weathermap.nodes),
       anchors: {
         0: { numLinks: 0, numFilledLinks: 0 },
         1: { numLinks: 0, numFilledLinks: 0 },
@@ -219,33 +268,24 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
               border: theme.colors.secondary.border,
               statusDown: '#ff0000',
             },
-      nodeIcon: {
-        src: '',
-        name: '',
-        size: {
-          width: 0,
-          height: 0,
-        },
-        padding: {
-          vertical: 0,
-          horizontal: 0,
-        },
-        drawInside: false,
-      },
+      nodeIcon: noIcon(),
       isConnection: false,
     };
     weathermap.nodes.push(node);
     onChange(weathermap);
     setCurrentNode(node);
+    lastAdded.current = { id: node.id, fromId: from?.id };
   };
 
   const duplicateNode = (i: number) => {
     let weathermap: Weathermap = structuredClone(value);
     const source = weathermap.nodes[i];
+    // Beside where the source is drawn, even if its saved position can't be read.
+    const [x, y] = finitePosition(source.position);
     const copy: Node = {
       ...JSON.parse(JSON.stringify(source)),
       id: uuidv4(),
-      position: [source.position[0] + 20, source.position[1] + 20] as [number, number],
+      position: [x + 20, y + 20] as [number, number],
       anchors: {
         0: { numLinks: 0, numFilledLinks: 0 },
         1: { numLinks: 0, numFilledLinks: 0 },
@@ -289,6 +329,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
     });
     weathermap.nodes.splice(i, 1);
     onChange(weathermap);
+    setCurrentNode(null);
   };
 
   const clearNodes = () => {
@@ -296,9 +337,16 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
     weathermap.nodes = [];
     weathermap.links = [];
     onChange(weathermap);
+    setCurrentNode(null);
   };
 
-  const [currentNode, setCurrentNode] = useState('null' as unknown as Node);
+  const [currentNode, setCurrentNode] = useState<Node | null>(null);
+  // The picker shows the selected node only while it still exists, so a
+  // node deleted anywhere (Clear All, Delete Node) never lingers in it.
+  const selectedNode = value.nodes.find((n) => n.id === currentNode?.id) ?? null;
+  // The links that go with a node when it is removed.
+  const linksOf = (node: Node) =>
+    value.links.filter((l) => l.nodes?.[0]?.id === node.id || l.nodes?.[1]?.id === node.id).length;
 
   const ciscoIconsFormatted = CiscoIcons.map((t) => {
     return { label: t, value: 'cisco/' + t };
@@ -340,13 +388,17 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
     return { label: t, value: 'optical/' + t };
   });
 
-  let dataWithIds: string[] = [];
-  context.data.forEach((d, i) => {
-    try {
-      dataWithIds.push(getDataFrameName(d, context.data));
-    } catch (e) {
-      console.warn('Network Weathermap: Error while attempting to access query data.', e);
-    }
+  React.useEffect(() => {
+    onSelectNode?.(currentNode?.id);
+  }, [currentNode, onSelectNode]);
+
+  // One option per series, as the link pickers have: a wide frame carries a
+  // bindable series in each value field (#260, #614). Node status also reads a
+  // frame with a single field, so those stay offered. A number-typed time
+  // column is left out (#670), unless the map is bound to it.
+  const dataWithIds = buildQueryOptions(context.data, {
+    singleFieldFrames: true,
+    bound: collectQueryBindings(value),
   });
 
   return (
@@ -367,8 +419,9 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
         inputId="nwm-node-picker"
         onChange={(v) => {
           setCurrentNode(v as unknown as Node);
+          lastAdded.current = null;
         }}
-        value={currentNode}
+        value={selectedNode}
         options={value.nodes as unknown as Array<SelectableValue<Node>>}
         getOptionLabel={(node) => node.label}
         getOptionValue={(node) => node.id}
@@ -379,12 +432,13 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
 
       {value.nodes.map((node, i) => {
         if (currentNode && node.id === currentNode.id) {
+          const nodeIcon = node.nodeIcon ?? noIcon();
           return (
             <React.Fragment key={node.id}>
               <InlineFieldRow className={styles.inlineRow}>
                 <InlineField grow label={'X'}>
                   <Input
-                    value={node.position[0]}
+                    value={finitePosition(node.position)[0]}
                     onChange={(e) => handleChange(e, i)}
                     placeholder={'Position X'}
                     type={'number'}
@@ -394,7 +448,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                 </InlineField>
                 <InlineField grow label={'Y'}>
                   <Input
-                    value={node.position[1]}
+                    value={finitePosition(node.position)[1]}
                     onChange={(e) => handleChange(e, i)}
                     placeholder={'Position Y'}
                     type={'number'}
@@ -402,7 +456,13 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                     name={'Y'}
                   />
                 </InlineField>
-                <InlineField grow label={'Z-Index'} tooltip={'Paint order — higher values sit on top of lower ones. Leave blank for the default (creation) order.'}>
+                <InlineField
+                  grow
+                  label={'Z-Index'}
+                  tooltip={
+                    'Paint order — higher values sit on top of lower ones. Leave blank for the default (creation) order.'
+                  }
+                >
                   <Input
                     value={node.zIndex ?? ''}
                     onChange={(e) => handleChange(e, i)}
@@ -522,7 +582,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </InlineField>
                   <InlineField grow label={'Width'}>
                     <Input
-                      value={node.nodeIcon!.size.width}
+                      value={nodeIcon.size.width}
                       onChange={(e) => handleIconSizeChange(e.currentTarget.valueAsNumber, i, 'width')}
                       placeholder={'Width'}
                       type={'number'}
@@ -533,7 +593,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </InlineField>
                   <InlineField grow label={'Height'}>
                     <Input
-                      value={node.nodeIcon!.size.height}
+                      value={nodeIcon.size.height}
                       onChange={(e) => handleIconSizeChange(e.currentTarget.valueAsNumber, i, 'height')}
                       placeholder={'Height'}
                       type={'number'}
@@ -544,25 +604,27 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </InlineField>
                   <InlineField grow label={'Padding Horizontal'}>
                     <EditorSlider
+                      ariaLabelForHandle={'Icon Padding Horizontal'}
                       min={0}
                       max={40}
-                      value={node.nodeIcon!.padding.horizontal}
+                      value={nodeIcon.padding.horizontal}
                       step={1}
                       onChange={(num) => handleIconPaddingChange(num, i, 'horizontal')}
                     />
                   </InlineField>
                   <InlineField grow label={'Padding Vertical'}>
                     <EditorSlider
+                      ariaLabelForHandle={'Icon Padding Vertical'}
                       min={0}
                       max={40}
-                      value={node.nodeIcon!.padding.vertical}
+                      value={nodeIcon.padding.vertical}
                       step={1}
                       onChange={(num) => handleIconPaddingChange(num, i, 'vertical')}
                     />
                   </InlineField>
                   <InlineField grow label={'Draw Inside'}>
                     <InlineSwitch
-                      value={node.nodeIcon!.drawInside}
+                      value={nodeIcon.drawInside}
                       onChange={(e) => handleIconDrawChange(e.currentTarget.checked, i)}
                     />
                   </InlineField>
@@ -583,6 +645,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   <InlineFieldRow className={styles.inlineRow}>
                     <InlineField grow label={'Horizontal'}>
                       <EditorSlider
+                        ariaLabelForHandle={'Node Padding Horizontal'}
                         min={0}
                         // Larger nodes (#279): the old 50 cap also snapped
                         // back typed values; saved maps render any padding.
@@ -594,6 +657,7 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                     </InlineField>
                     <InlineField grow label={'Vertical'}>
                       <EditorSlider
+                        ariaLabelForHandle={'Node Padding Vertical'}
                         min={0}
                         max={200}
                         value={node.padding.vertical}
@@ -612,10 +676,8 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                         onChange={(v) => {
                           handleStatusQueryChange(v ? v.value : undefined, i);
                         }}
-                        value={dataWithIds.filter((p, i) => p === node.statusQuery)[0]}
-                        options={dataWithIds.map((d) => {
-                          return { value: d, label: d };
-                        })}
+                        value={dataWithIds.find((p) => p.value === node.statusQuery) ?? null}
+                        options={dataWithIds}
                         placeholder={`Select query`}
                         isClearable
                       ></Select>
@@ -644,6 +706,27 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                       menuShouldPortal
                     />
                   </InlineField>
+                  <InlineField
+                    grow
+                    label="Missing Data Shows As"
+                    tooltip="How this node shows a status with no reading. Panel default follows Panel Options → Missing Data Shows As."
+                  >
+                    <Select
+                      aria-label="Node Missing Data Shows As"
+                      options={missingDataOverrideOptions(panelMissingData(value.settings.missingData))}
+                      value={isMissingDataMode(node.missingData) ? node.missingData : MISSING_DATA_PANEL_DEFAULT}
+                      onChange={(v) => {
+                        const weathermap = structuredClone(value);
+                        if (isMissingDataMode(v?.value)) {
+                          weathermap.nodes[i].missingData = v.value;
+                        } else {
+                          delete weathermap.nodes[i].missingData;
+                        }
+                        onChange(weathermap);
+                      }}
+                      menuShouldPortal
+                    />
+                  </InlineField>
                   <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
                     StatusDown Color:
                     <ColorPicker
@@ -662,11 +745,13 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                       // input ids on every render, breaking label/input pairing
                       // and duplicating ids across groups (#162).
                       id={`nwm-status-color-target-${node.id}`}
-                      options={[
-                        { label: 'Border', value: 'border' },
-                        { label: 'Background', value: 'background' },
-                        { label: 'Both', value: 'both' },
-                      ] as Array<{ label: string; value: 'border' | 'background' | 'both' }>}
+                      options={
+                        [
+                          { label: 'Border', value: 'border' },
+                          { label: 'Background', value: 'background' },
+                          { label: 'Both', value: 'both' },
+                        ] as Array<{ label: string; value: 'border' | 'background' | 'both' }>
+                      }
                       value={node.nodeStatusColorTarget ?? 'border'}
                       onChange={(v) => {
                         // Clone instead of mutating props.value so the editor
@@ -680,7 +765,8 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </div>
                   <p style={{ margin: '8px 0 4px', fontSize: '12px', fontWeight: 600 }}>Threshold Mappings</p>
                   <p style={{ margin: '0 0 6px', fontSize: '11px', opacity: 0.7 }}>
-                    When metric value ≥ threshold, apply that color. The highest matching threshold wins. Overrides the default &lt;1 = down rule.
+                    When metric value ≥ threshold, apply that color. The highest matching threshold wins. Overrides the
+                    default &lt;1 = down rule.
                   </p>
                   {(node.statusValueMappings || []).map((mapping, mi) => (
                     <InlineFieldRow key={mi} className={styles.inlineRow}>
@@ -770,8 +856,8 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                             weathermap.nodes[i].tooltipMetrics![mi].query = v ? v.value : undefined;
                             onChange(weathermap);
                           }}
-                          value={dataWithIds.find((p) => p === metric.query) ?? null}
-                          options={dataWithIds.map((d) => ({ value: d, label: d }))}
+                          value={dataWithIds.find((p) => p.value === metric.query) ?? null}
+                          options={dataWithIds}
                           placeholder={'Select query'}
                           isClearable
                           menuShouldPortal
@@ -797,7 +883,8 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                         />
                       </InlineField>
                       <InlineField grow label={`Metric ${mi + 1} Units`} style={{ width: '100%' }}>
-                        <UnitPicker
+                        <NamedUnitPicker
+                          label={`Metric ${mi + 1} Units`}
                           onChange={(val) => {
                             let weathermap: Weathermap = structuredClone(value);
                             weathermap.nodes[i].tooltipMetrics![mi].units = val;
@@ -906,38 +993,64 @@ export const NodeForm = ({ value, onChange, context }: Props) => {
                   </Button>
                 </ControlledCollapse>
               </InlineFieldRow>
-              <InlineFieldRow className={styles.inlineRow} style={{ flexDirection: 'row', gap: '8px' }}>
-                <Button
-                  variant="secondary"
-                  icon="copy"
-                  size="md"
-                  onClick={() => duplicateNode(i)}
-                  style={{ justifyContent: 'center', flex: 1 }}
-                >
+              {/* Delete is small and outlined, at the far end from Duplicate and
+                  spaced away from Add Node below, and it asks first. */}
+              <div className={styles.nodeActions}>
+                <Button variant="secondary" icon="copy" size="sm" onClick={() => duplicateNode(i)}>
                   Duplicate
                 </Button>
-                <Button
-                  variant="destructive"
+                <ConfirmDeleteButton
+                  fill="outline"
                   icon="trash-alt"
-                  size="md"
-                  onClick={() => removeNode(i)}
-                  style={{ justifyContent: 'center', flex: 1 }}
+                  size="sm"
+                  title="Delete node"
+                  body={
+                    linksOf(node) > 0
+                      ? `Delete ${node.label || 'this node'} and its ${countOf(linksOf(node), 'link')}?`
+                      : `Delete ${node.label || 'this node'}?`
+                  }
+                  onConfirm={() => removeNode(i)}
+                  focusAfterDelete={addNodeButton}
                 >
-                  Remove Node
-                </Button>
-              </InlineFieldRow>
+                  Delete Node
+                </ConfirmDeleteButton>
+              </div>
             </React.Fragment>
           );
         }
         return;
       })}
 
-      <Button variant="secondary" icon="plus" size="md" onClick={addNewNode} className={styles.addNew}>
+      <Button
+        ref={addNodeButton}
+        variant="secondary"
+        icon="plus"
+        size="md"
+        onClick={addNewNode}
+        className={styles.addNew}
+      >
         Add Node
       </Button>
-      <Button variant="secondary" icon="trash-alt" size="md" onClick={clearNodes} className={styles.clearAll}>
-        Clear All
-      </Button>
+      {/* Away from Add, and it asks first: it takes every link with it. */}
+      <div className={styles.clearAllRow}>
+        <ConfirmDeleteButton
+          fill="outline"
+          icon="trash-alt"
+          size="sm"
+          disabled={value.nodes.length === 0 && value.links.length === 0}
+          title="Clear all nodes"
+          body={
+            value.links.length > 0
+              ? `Clear ${countOf(value.nodes.length, 'node')} and ${countOf(value.links.length, 'link')}?`
+              : `Clear ${countOf(value.nodes.length, 'node')}?`
+          }
+          confirmText="Clear all"
+          onConfirm={clearNodes}
+          focusAfterDelete={addNodeButton}
+        >
+          Clear All
+        </ConfirmDeleteButton>
+      </div>
     </React.Fragment>
   );
 };
@@ -948,16 +1061,20 @@ const getStyles = () => {
       margin: 0px 0px;
     `,
     addNew: css`
-      width: calc(50% - 10px);
+      width: 100%;
       justify-content: center;
-      margin: 10px 0px;
-      margin-right: 5px;
+      margin: 10px 0px 0px;
     `,
-    clearAll: css`
-      width: calc(50% - 10px);
-      justify-content: center;
-      margin: 10px 0px;
-      margin-left: 5px;
+    nodeActions: css`
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 8px 0px 24px;
+    `,
+    clearAllRow: css`
+      display: flex;
+      justify-content: flex-end;
+      margin: 8px 0px 10px;
     `,
     nodeSelect: css`
       margin: 5px 0px;

@@ -1,8 +1,9 @@
 name: E2E
 
 # Playwright end-to-end tests against a real Grafana (the declared minimum and
-# latest). Runs weekly (catches new Grafana releases), on demand (Actions tab ->
-# E2E -> Run workflow), and on PRs that can change what the browser sees.
+# latest) in Chromium, Firefox and WebKit. Runs weekly (catches new Grafana
+# releases), on demand (Actions tab -> E2E -> Run workflow), and on PRs that
+# can change what the browser sees.
 # Locally: `npm run build`, `docker compose up -d` in testing/ (Grafana on
 # :3101, anonymous admin), then `npm run e2e:local`.
 on:
@@ -59,15 +60,21 @@ jobs:
           # Anything that changes the built plugin, not just the E2E suite (#227):
           # source, build config, dependencies (lockfile, patches/, vendor/),
           # the suite itself and this workflow. --no-renames: a file moved out
-          # of src/ lists its old path too.
-          if git -c core.quotePath=false diff --no-renames --name-only "$BASE...$HEAD" | grep -qE '^(src/|\.config/|package\.json$|package-lock\.json$|patches/|vendor/|tsconfig\.json$|tests/|playwright\.config\.ts$|\.github/workflows/e2e\.yml$)'; then
+          # of src/ lists its old path too. The list is read from a variable,
+          # not a pipe: under pipefail, grep -q exiting at its first match
+          # can fail git diff with SIGPIPE and skip the suite (SC2337).
+          changed=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE...$HEAD")
+          if grep -qE '^(src/|\.config/|package\.json$|package-lock\.json$|patches/|vendor/|tsconfig\.json$|tests/|playwright\.config\.ts$|\.github/workflows/e2e\.yml$)' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # One job per Grafana version and browser engine (#558): Chromium, Firefox
+  # (Gecko) and WebKit (Safari's engine) each run the whole suite in parallel,
+  # so the wall time stays that of one browser's run.
   e2e:
-    name: E2E (Grafana ${{ matrix.grafana-version }})
+    name: E2E (Grafana ${{ matrix.grafana-version }}, ${{ matrix.browser }})
     needs: changes
     if: needs.changes.outputs.run == 'true'
     # Pinned: ubuntu-latest moved to Ubuntu 26.04 (from 2026-10-19), where
@@ -79,6 +86,7 @@ jobs:
       fail-fast: false
       matrix:
         grafana-version: ['11.0.0', 'latest']
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v7
 
@@ -93,8 +101,18 @@ jobs:
       - name: Build plugin
         run: npm run build
 
+      # The auth setup runs in Chromium for every browser, so the Firefox and
+      # WebKit jobs install Chromium's headless shell next to their own browser.
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          if [ "$BROWSER" = chromium ]; then
+            npx playwright install --with-deps chromium
+          else
+            npx playwright install --with-deps --only-shell chromium
+            npx playwright install --with-deps "$BROWSER"
+          fi
 
       - name: Start Grafana with the built plugin
         run: |
@@ -104,7 +122,7 @@ jobs:
             -e GF_AUTH_ANONYMOUS_ENABLED=true \
             -e GF_AUTH_ANONYMOUS_ORG_ROLE=Admin \
             grafana/grafana:${{ matrix.grafana-version }}
-          for i in $(seq 1 45); do
+          for _ in $(seq 1 45); do
             curl -fs http://localhost:3000/api/health > /dev/null && exit 0
             sleep 2
           done
@@ -117,13 +135,14 @@ jobs:
           # The workflow starts its own throwaway Grafana on :3000; the config
           # defaults to the local testing/ stack on :3101.
           GRAFANA_URL: http://localhost:3000
-        run: npm run e2e
+          BROWSER: ${{ matrix.browser }}
+        run: npm run e2e -- --project="$BROWSER"
 
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-grafana-${{ matrix.grafana-version }}
+          name: playwright-report-grafana-${{ matrix.grafana-version }}-${{ matrix.browser }}
           path: playwright-report/
           retention-days: 14
 
@@ -131,9 +150,10 @@ jobs:
         if: always()
         run: docker rm -f grafana
 
-  # One stable check for the ruleset: passes when the suite passed or wasn't
-  # needed, fails when it failed or was cancelled. A skipped matrix job never
-  # reports its expanded names, so those can't be required directly.
+  # One stable check for the ruleset: passes when the suite passed in every
+  # browser on every Grafana version, or wasn't needed; fails when any job
+  # failed or was cancelled. A skipped matrix job never reports its expanded
+  # names, so those can't be required directly.
   result:
     name: E2E result
     needs: [changes, e2e]

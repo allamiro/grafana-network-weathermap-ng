@@ -1,6 +1,9 @@
 import { FullConfig, request } from '@playwright/test';
 import slidersDashboard from './fixtures/sliders-dashboard.json';
 import tooltipDashboard from './fixtures/tooltip-dashboard.json';
+import tooltipLongLabelDashboard from './fixtures/tooltip-long-label-dashboard';
+import tooltipWidthDashboard from './fixtures/tooltip-width-dashboard';
+import touchDashboard from './fixtures/touch-dashboard.json';
 
 // Fixtures that several tests share, provisioned once per run before any
 // worker starts (#551). Posting them from each test's beforeEach raced between
@@ -17,7 +20,13 @@ export const TESTDATA_DATASOURCE = {
   uid: 'wm-e2e-testdata',
 };
 
-const DASHBOARDS = [tooltipDashboard, slidersDashboard];
+const DASHBOARDS = [
+  tooltipDashboard,
+  tooltipWidthDashboard,
+  tooltipLongLabelDashboard,
+  slidersDashboard,
+  touchDashboard,
+];
 
 export default async function globalSetup(config: FullConfig) {
   const baseURL = config.projects.find((p) => p.use.baseURL)?.use.baseURL;

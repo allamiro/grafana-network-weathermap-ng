@@ -4,3 +4,5 @@ coverage
 dist
 node_modules
 website
+# Saved maps from past releases, stored as compact JSON (#559)
+src/test/upgrade-corpus/maps

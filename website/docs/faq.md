@@ -18,11 +18,16 @@ New to the plugin? See the **[Tutorial → Getting Started](guide/getting-starte
 - **Q: My links show `n/a` even though the query is returning data.**
     - Weathermap matches a series by its **display name**. Make sure the name in the dropdown exactly matches what Grafana shows. With Prometheus wildcard queries returning multiple series, each series gets a unique label-qualified name (e.g. `value {instance="host1"}`). Re-open the link editor and re-select the query from the dropdown.
 
+- **Q: The map says *No data returned by the panel’s queries.* or *Data returned, but none for this map’s series.***
+    - The panel shows one of these when none of the series the map is bound to (link sides and their second readings, bandwidth and status, tooltip metrics, node status) has a reading in the time range. A map with one empty query and others that work doesn't get it.
+    - *No data returned by the panel’s queries.*: no query returned a reading. Check that the queries run in the query editor, that the data source is up, and that the dashboard time range covers data. Prometheus answers a query that matches nothing with an empty result, which counts as no data.
+    - *Data returned, but none for this map’s series.*: the queries work, but the map's bindings name series they don't return, for example after a metric or label was renamed. Re-select them in the link and node editors, as in the question above.
+
 - **Q: How should I pick the A-side and Z-side queries for a link?**
     - **A side = outbound (A→Z)**, **Z side = inbound (Z→A)**. For a link between two devices, use the A device's *bits sent* for the A side, and either the Z device's *bits sent* or the A device's *bits received* for the Z side (both represent Z→A). See [Links](guide/links.md).
 
 - **Q: The link tooltip shows the same value for the A and Z side.**
-    - That usually means both sides point at the same series/direction. Give each side the correct directional counter (see above), and optionally set per-side **[Direction Labels](guide/links.md#direction-labels-inbound-outbound)** so the tooltip clearly names each direction.
+    - That usually means both sides point at the same series/direction. Give each side the correct directional counter (see above), and optionally set per-side **[Direction Labels](guide/links.md#direction-labels)** so the tooltip clearly names each direction.
 
 - **Q: I can't select one of my queries, even though it's in the dropdown.**
     - Queries with identical display names are deduplicated. If two queries share the same field name and label set, only one entry appears — give them distinct names.
@@ -42,7 +47,7 @@ New to the plugin? See the **[Tutorial → Getting Started](guide/getting-starte
     - Yes — **Panel Options → Value Display Mode**: choose **Last, Average, Min, Max, or 95th Percentile** across the selected time range. See [Panel Options](guide/panel-options.md#value-display-mode).
 
 - **Q: Can I replay how the network looked in the past?**
-    - Enable **Panel Options → Timeline Slider**, then drag the scrubber at the bottom of the panel to move through the time range. Link values update to that moment; press **Live** to return. See [Timeline Slider](guide/panel-options.md#timeline-slider).
+    - Enable **Panel Options → Timeline Slider**, then drag the scrubber at the bottom of the panel to move through the time range. Link values, node status and tooltip metrics update to that moment; press **Live** to return (for a time range that ended in the past, the button reads **Latest**). See [Timeline Slider](guide/panel-options.md#timeline-slider).
 
 - **Q: How do I draw a link with bends (polyline) instead of a straight line?**
     - Add **waypoints** in the link's editor (Link Options → **Waypoints (Polyline)**): the link bends through each X/Y point as one logical polyline — arrows, labels, and traffic animation follow the path. See [Links → Waypoints](guide/links.md#waypoints-polyline-links).
@@ -78,7 +83,7 @@ New to the plugin? See the **[Tutorial → Getting Started](guide/getting-starte
     - Set the node's **Dashboard Link** (and optionally **Open Link in Same Tab**). URLs are validated and opened with `noopener,noreferrer`.
 
 - **Q: Can I use dashboard/template variables?**
-    - Yes — `$var` / `${var}` are resolved at draw time in labels, queries, status queries, dashboard links, and bandwidth queries. Build one reusable, multi-site panel.
+    - Yes — `$var` / `${var}` are resolved at draw time in node labels, queries, status queries, dashboard links, bandwidth queries, port labels, direction labels, link units, tooltip metrics (label, query and units), the legend title and status legend labels. The map redraws when you change a variable. Build one reusable, multi-site panel.
 
 - **Q: My thresholds go above 100% (oversubscribed links). Is that supported?**
     - Yes — color-scale thresholds above 100% are supported and the legend scales accordingly.
@@ -97,7 +102,7 @@ New to the plugin? See the **[Tutorial → Getting Started](guide/getting-starte
 ## Appearance
 
 - **Q: Can I upload an image as a background or node icon?**
-    - Yes. Host the image at any publicly accessible URL and paste it into the background image or icon URL field.
+    - A background, yes: **Upload Image** (Panel Options → Background) embeds the image in the dashboard, so there is nothing to host and it travels with exports. You can also link it by URL. See [Linked vs embedded](guide/panel-options.md#linked-vs-embedded-background-images). A node icon can't be uploaded: host it at a URL your viewers' browsers can reach, pick **Custom Icon** and paste the URL into **Custom Icon Source**.
 
 - **Q: Are the URLs I paste safe?**
     - User-provided URLs (dashboard links, icon URLs, background images) are sanitized — only relative Grafana paths and `http`/`https` are allowed; `javascript:`, `data:`, `file:`, and similar schemes are rejected.
@@ -115,7 +120,18 @@ New to the plugin? See the **[Tutorial → Getting Started](guide/getting-starte
 
 - **Q: I exported my config from the original `knightss27-weathermap-panel`. Will it import here?**
     - Yes — the JSON config format is backward-compatible. Use **Export / Import** in the panel editor, or change the panel's `"type"` to `tamirsuliman-weathermap-panel` in the dashboard JSON before importing. Don't switch plugins through the panel-type picker in the UI — Grafana resets the panel options on a UI type switch and the whole map is lost.
-    - Link query bindings (A/Z side and bandwidth queries, link and node status queries, and tooltip metrics) are stored by their query display name, which this plugin computes slightly differently than the original in some setups (multiple queries returning a same-named column, table-style results). Since v1.6.7 unambiguous old-style names are re-bound automatically as soon as the panel receives data; if a binding stays empty after import (it can be ambiguous — e.g. two queries whose results are indistinguishable by name), re-select it once in the link editor and re-save. Full walkthrough: [migration guide](guide/migrating.md).
+    - Link query bindings (A/Z side and bandwidth queries, link and node status queries, and tooltip metrics) are stored by their query display name, which this plugin computes slightly differently than the original in some setups (multiple queries returning a same-named column, table-style results). Since v1.6.7 unambiguous old-style names are re-bound automatically as soon as the panel receives data. The map draws with them straight away; they're saved into the dashboard when you open the panel editor and save it. If a binding stays empty after import (it can be ambiguous — e.g. two queries whose results are indistinguishable by name), re-select it once in the link editor and re-save. Full walkthrough: [migration guide](guide/migrating.md).
+
+- **Q: Shared as a public dashboard ("Share externally"), my map shows no data.**
+    - A public dashboard runs the panel's queries on the Grafana server, from the saved dashboard JSON, and the server can't look a data source up by its name. A panel saved with `"datasource": "Prometheus"` shows a query error or no data there: every link reads `n/a` and every node is DOWN (or, on a map that shows missing data as Unknown, the links are grey and read **no data**, and the nodes get a **?** badge and read "unknown"), though the same map works on the normal dashboard page.
+    - Reference the data source by uid instead. In **Dashboard settings > JSON Model**, replace the name with `{"type": "prometheus", "uid": "<uid>"}` on the panel and on any query that names a data source, then save. The uid is the last part of the data source's address under **Connections > Data sources**.
+    - Queries that use template variables get no data on a public dashboard either: Grafana doesn't support variables there.
+
+- **Q: The panel says *No map yet. Edit the panel to add nodes and links.***
+    - The panel has no map saved, which happens to a panel added through the API or by provisioning without one. If you can edit the dashboard, click **Edit panel** under the message: the editor opens with a starter map. Viewers see the message only.
+
+- **Q: Grafana asks me to save changes to a dashboard I only looked at.**
+    - Fixed in v1.8.0. The panel converts a map saved by an older version to the current format, and on Grafana 11.0 its write-back counted as an edit on every visit. It still draws the converted map, but now writes it into the dashboard only from the panel editor, so viewing changes nothing. To store the converted form, open the panel editor once and save the dashboard. See [Compatibility](reference.md#compatibility-and-fields-that-are-not-saved).
 
 ---
 

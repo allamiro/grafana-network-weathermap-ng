@@ -86,7 +86,7 @@ const metricLine = () => {
 const readings = () => {
   const line = metricLine();
   const num = (re: RegExp) => parseFloat(line.match(re)?.[1] ?? 'NaN');
-  return { inbound: num(/Inbound: (-?[\d.]+)/), outbound: num(/Outbound: (-?[\d.]+)/) };
+  return { inbound: num(/at Node A: (-?[\d.]+)/), outbound: num(/at Node B: (-?[\d.]+)/) };
 };
 
 const isDown = () =>
@@ -272,8 +272,8 @@ describe('node Value Display Mode overrides', () => {
 });
 
 test.each([
-  ['avg', 'Span loss - Inbound: 21.17, Outbound: -3.17'],
-  ['p95', 'Span loss - Inbound: 24.25, Outbound: -1.50'],
+  ['avg', 'Span loss - at Node A: 21.17, at Node B: -3.17'],
+  ['p95', 'Span loss - at Node A: 24.25, at Node B: -1.50'],
 ] as const)('link metric %s keeps exact formatted values', (valueMappingMode, expected) => {
   const wm = mapWith('min', { valueMappingMode });
   wm.settings.link.linkDecimals = 2;

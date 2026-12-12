@@ -4,6 +4,9 @@
 // The map <svg> is a named group. Each node and each link gets a focus target
 // in a layer drawn after everything else (MapA11yLayer), so Tab reaches the
 // nodes in saved order and then the links, without reordering what is painted.
+// Zones (#530) come first: each is named in MapZonesA11y, drawn just before
+// that layer, and the ones with a dashboard link are Tab stops ahead of the
+// nodes.
 import { NodeStatus } from './utils';
 
 // The map as a whole: "Network map: 6 nodes, 7 links".
@@ -15,11 +18,14 @@ const clean = (text: string | undefined): string => (text ?? '').replace(/\s+/g,
 // A node: its label plus its status when it has a status query, e.g.
 // "SITE-DFW, down". A mapped status has no word of its own (the mapping is
 // only a color), so it reads as the value the mapping was matched against.
+// A status with no reading, shown as Unknown (#568), reads "unknown".
 export const nodeName = (label: string | undefined, status: NodeStatus): string => {
   const name = clean(label) || 'Unlabelled node';
   switch (status.state) {
     case 'down':
       return `${name}, down`;
+    case 'unknown':
+      return `${name}, unknown`;
     case 'up':
       return `${name}, up`;
     case 'mapped':
@@ -32,7 +38,9 @@ export const nodeName = (label: string | undefined, status: NodeStatus): string 
 // A link: "A to Z", then each direction's value as its label shows it, and
 // DOWN when its status query reports down, e.g.
 // "CORE-A to EDGE-1, 1.2 Gb/s; EDGE-1 to CORE-A, 300 Mb/s". A value label that
-// already reads DOWN is not repeated.
+// already reads DOWN is not repeated. A status with no reading, shown as
+// Unknown (#568), reads "status unknown"; a value with none reads "no data",
+// as its label does.
 export const linkName = (opts: {
   from: string | undefined;
   to: string | undefined;
@@ -40,14 +48,28 @@ export const linkName = (opts: {
   zText: string | undefined;
   twoWay: boolean;
   down: boolean;
+  // Each direction's second reading (#470), when it shows one: its text
+  // ("4.20 Gb/s") and what it is called ("Traffic"), apart from the first
+  // reading in aText/zText.
+  aSecondText?: string;
+  zSecondText?: string;
+  aSecondLabel?: string;
+  zSecondLabel?: string;
+  unknown?: boolean;
 }): string => {
   const from = clean(opts.from) || 'A';
   const to = clean(opts.to) || 'Z';
-  const a = clean(opts.aText);
-  const z = clean(opts.zText);
+  // The second reading is said after the first with its name: its own
+  // ("-23 dBm, Traffic 4 Gb/s"), or "second reading", as the tooltip says.
+  const reading = (text: string | undefined, secondText: string | undefined, label: string | undefined) =>
+    secondText === undefined ? clean(text) : `${clean(text)}, ${clean(label) || 'second reading'} ${clean(secondText)}`;
+  const a = reading(opts.aText, opts.aSecondText, opts.aSecondLabel);
+  const z = reading(opts.zText, opts.zSecondText, opts.zSecondLabel);
   let name = `${from} to ${to}`;
   if (opts.down) {
     name += ', DOWN';
+  } else if (opts.unknown) {
+    name += ', status unknown';
   }
   if (a && a !== 'DOWN') {
     name += `, ${a}`;

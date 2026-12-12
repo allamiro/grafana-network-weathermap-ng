@@ -38,9 +38,12 @@ const controlledWarnings = (spy: jest.SpyInstance) =>
   spy.mock.calls.map((args) => String(args[0])).filter((message) => /controlled/.test(message));
 
 describe('node text inputs bound to optional fields (#586)', () => {
+  // The spy only watches: every call still reaches the console guard
+  // (jest-console-guard.js), so an act() warning or any other error here
+  // fails the test instead of being swallowed.
   let errorSpy: jest.SpyInstance;
   beforeEach(() => {
-    errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    errorSpy = jest.spyOn(console, 'error');
   });
   afterEach(() => {
     errorSpy.mockRestore();

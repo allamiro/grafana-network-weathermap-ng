@@ -3,8 +3,9 @@ import { css } from '@emotion/css';
 import { DataFrame, GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 import { DrawnLink, DrawnNode, Position, Weathermap } from '../types';
-import { nodeDrawnBoxes, nodeStatus } from '../utils';
+import { nodeDrawnBoxes, nodeStatus, splitSecondReading, TimeAxisMemo } from '../utils';
 import { A11Y_ONLY, linkName, nodeName } from '../a11y';
+import { StatusOptions } from '../missingData';
 
 // Keyboard and screen-reader access to the map in view mode.
 //
@@ -41,7 +42,11 @@ interface Props {
   links: DrawnLink[];
   wm: Weathermap;
   series: DataFrame[];
+  // The time-axis memo of the data snapshot `series` comes from (#707).
+  timeAxis?: TimeAxisMemo;
   scrubTimeMs: number | null;
+  // The panel's Missing data shows as and its failed queries (#568).
+  statusOptions?: StatusOptions;
   // The target whose tooltip is open ("node:<id>" or "link:<id>") and the
   // tooltip's element id, so the open tooltip describes its target.
   describedKey: string | null;
@@ -98,7 +103,9 @@ const MapA11yLayerInner = ({
   links,
   wm,
   series,
+  timeAxis,
   scrubTimeMs,
+  statusOptions,
   describedKey,
   describedById,
   handlers,
@@ -125,13 +132,13 @@ const MapA11yLayerInner = ({
           {
             key: `node:${node.id}`,
             node,
-            name: nodeName(node.label, nodeStatus(node, series, scrubTimeMs)),
+            name: nodeName(node.label, nodeStatus(node, series, scrubTimeMs, { ...statusOptions, memo: timeAxis })),
             isLink: Boolean(node.dashboardLink),
             box: { x: x1, y: y1, width: x2 - x1, height: y2 - y1 },
           },
         ];
       }),
-    [nodes, wm, series, scrubTimeMs]
+    [nodes, wm, series, timeAxis, scrubTimeMs, statusOptions]
   );
 
   const linkTargets = useMemo(
@@ -143,6 +150,8 @@ const MapA11yLayerInner = ({
         const chain = linkChainFrom(link, links, nodes);
         const end = chain[chain.length - 1];
         const endsAtNode = !nodes[end.target.index]?.isConnection;
+        const aReading = splitSecondReading(link.sides.A);
+        const zReading = splitSecondReading(end.sides.Z);
         return [
           {
             key: `link:${link.id}`,
@@ -150,10 +159,15 @@ const MapA11yLayerInner = ({
             name: linkName({
               from: link.source.label,
               to: end.target.label,
-              aText: link.sides.A.currentText,
-              zText: end.sides.Z.currentText,
+              aText: aReading.first,
+              zText: zReading.first,
               twoWay: endsAtNode && !end.singleDirection,
               down: chain.some((l) => l.isDown),
+              aSecondText: aReading.second,
+              zSecondText: zReading.second,
+              aSecondLabel: link.sides.A.secondaryName,
+              zSecondLabel: end.sides.Z.secondaryName,
+              unknown: chain.some((l) => l.statusUnknown),
             }),
             isLink: link.sides.A.dashboardLink.length > 0 || end.sides.Z.dashboardLink.length > 0,
             points: toPoints(chain.flatMap((l) => l.pathPoints ?? [l.lineStartA, l.lineStartZ])),

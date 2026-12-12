@@ -36,7 +36,7 @@ Animation is **data-source-agnostic** — it reads whatever numeric series alrea
 Two rules that trip people up:
 
 - **Value and bandwidth must share a unit.** Utilization is a plain `value ÷ bandwidth` — no unit conversion. So a bits/sec value needs a bits/sec bandwidth; a packets/sec value needs a packets/sec capacity. If your query already returns a **utilization percentage** (e.g. `50`), set the side **Bandwidth # to `100`** so `50 ÷ 100 = 0.5`. Mixing units (a `50` percent value against a `10000000000` bit bandwidth) yields ≈0 and no dots.
-- **The status series must be `1` = up / `0` = down** (the plugin treats `0` or absent as down and *any* non-zero as up). Enum metrics are **not** 1/0 — normalize them (see the SNMP note below the table).
+- **The status series must be `1` = up / `0` = down** (the plugin treats a value below `1` as down and `1` or more as up; the text [status words](links.md#link-status-up-down) `up` and `down` work too). No value at all follows [Missing Data Shows As](panel-options.md#missing-data-shows-as): down on maps saved before 1.8.0, a grey **unknown** link with no dots on new maps, and up with **Lowest threshold**. Enum metrics are **not** 1/0 — normalize them (see the SNMP note below the table).
 
 | Data source | Traffic value (per side) | Status series → normalized to 1/0 |
 |---|---|---|
@@ -67,10 +67,12 @@ Open **Panel options → Animation**:
 | Option | Default | What it does |
 |---|---|---|
 | **Enable Traffic Animation** | Off | Master switch. Off = nothing animates. |
-| **Respect Reduced Motion** | On | AND-gated with the viewer's OS *prefers-reduced-motion*. When the OS asks for reduced motion, dots don't move. |
 | **Pause In Edit Mode** | On | Stops animation while you're editing the panel, so it doesn't distract while you place nodes. |
-| **Show Animation Legend** | On | Shows the built-in legend (moving dot = live traffic, ✕ = down). Rendered only while animation is active. |
+| **Show Animation Legend** | On | Shows the built-in legend (moving dot = live traffic, ✕ = down) on a panel with animation on. While animation is paused for reduced motion or the timeline, it shows only the ✕ row. |
 | **Max Animated Links** | 100 | Hard cap on how many links animate at once, protecting large maps. |
+
+!!! note "Reduced motion always wins"
+    Viewers whose system asks for reduced motion (*prefers-reduced-motion*) see no movement. Earlier versions had a **Respect Reduced Motion** switch that could turn this off for a map. The switch is gone, and a map saved with it off keeps the setting but no longer moves for those viewers. Nothing changes for anyone else.
 
 ### 2. (Optional) override per link
 
@@ -127,17 +129,17 @@ By default each dot inherits the link's **threshold color** for its current util
 
 ### Down links
 
-Give a link a [**Status Query**](links.md#link-status-up-down). When it resolves *down* (value `0` or absent):
+Give a link a [**Status Query**](links.md#link-status-up-down). When it resolves *down* (a value below `1`, or no value on a map that shows [missing data](panel-options.md#missing-data-shows-as) as Down):
 
 - traffic cannot flow, so the dots are replaced by **three static ✕ badges** along the link (neutral disc + down-colored ring + contrast glyph — deliberately distinct from the red end of the utilization ramp),
 - both side labels read **DOWN** instead of a stale throughput number (the hover tooltip still shows the real series and its history so you can see the moment of collapse).
 
 !!! note "The down state doesn't need animation"
-    The dashed line, the ✕ badges and the DOWN labels are static, so a link with a Status Query shows them whether animation is on or off. Animation only adds the moving dots on links that are up. The ✕ badges are left out in edit mode, and, on a link with animation on, while animation is paused (reduced motion, timeline scrubbing); DOWN still shows.
+    The dashed line, the ✕ badges and the DOWN labels are static, so a link with a Status Query shows them whether animation is on or off. Animation only adds the moving dots on links that are up. Pausing animation (reduced motion, timeline scrubbing, or a link over **Max Animated Links**) stops only the dots: the ✕ badges stay, static. They are left out only in edit mode, where DOWN still shows; **Export SVG** still includes them.
 
 ### Legend
 
-While animation is active, a small built-in legend explains the glyphs. It renders **only** when animation is on for the panel (or a link overrides to *Enabled*), never on a non-animated map, and it can be hidden with **Show Animation Legend**.
+A small built-in legend explains the glyphs. It renders **only** when animation is on for the panel (or a link overrides to *Enabled*), never on a non-animated map, and it can be hidden with **Show Animation Legend**. Its moving-dots row shows only while dots move: when animation is paused for reduced motion or the timeline, the legend keeps just the ✕ row, since the ✕ badges are still drawn. In edit mode it shows only while animation runs there.
 
 ---
 
@@ -154,7 +156,7 @@ When the [Timeline Slider](panel-options.md#timeline-slider) is scrubbed into th
 
 Animation is built to stay out of the way:
 
-- **Reduced motion** — honored by default (AND-gated with the OS preference); no flashing, no high-frequency blinking.
+- **Reduced motion** — always honored: when the viewer's system asks for reduced motion, no dots move and no link blinks or flows, whatever the map was saved with. No flashing, no high-frequency blinking.
 - **Fully optional** — off by default, disablable globally and per link, paused in edit mode.
 - **No React re-renders** — dots are native SVG `<animateMotion>` elements. The browser's compositor animates them; the panel does **not** re-render per frame and uses no `requestAnimationFrame`.
 - **Bounded** — the **Max Animated Links** cap limits how many links animate at once.

@@ -1,0 +1,616 @@
+import { RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { WeathermapSettings } from 'types';
+import { safeCssNumber } from 'utils';
+
+// The legends a user places (#620): the color scale and the status legend.
+// Each is placed at a saved position, a percentage of the panel, at its own
+// pixel size, so on a smaller panel one could run off the edge, over the
+// timeline bar, or over the other legend. Each is kept where it was put if it
+// fits there. If it doesn't, it moves the least distance that puts it inside
+// the panel and above the timeline bar, and the status legend then moves
+// clear of the color scale.
+//
+// No legend covers the corner timestamp either (#711), the animation legend
+// included: one over its text moves the least distance clear of it. The
+// timestamp sits in the panel's bottom-right corner, or just above the
+// timeline bar, so a legend saved near that corner, or moved into it to fit
+// the panel, or the animation legend on a narrow panel, could cover it.
+//
+// The animation legend keeps off the other overlays too (#544): a color scale
+// or status legend placed low on the left, the stack of scale profile blocks,
+// or the query error notice. Over one of them it moves the least distance
+// clear of all of them, or, with no room for that, clear of the timestamp
+// (never onto the notice).
+// The timestamp itself moves only as a last resort: when a legend that had
+// no room to move off it still covers its text, or the notice does, it moves
+// the least distance clear of all of them, if there is room.
+//
+// A moved legend is given a pixel left/top in place of its percentage, so it
+// is laid out where it shows: anything that measures where the legends are
+// laid out sees where they are. A legend that fits gets no style at all, so
+// it renders exactly as before. The animation legend and the timestamp are
+// moved by a translate instead: CSS pins them to the panel's bottom corners.
+//
+// The stack of scale profile blocks (#469) fits itself into the panel and
+// ends above the animation legend when it is under it; the other legends
+// keep clear of where the stack ends up. So the two depend on each other, and
+// the stack is fitted here, while the legends are placed: from where the
+// animation legend sits before it is moved, then again from where it was
+// placed, until it stays put. Fitted and placed in separate passes after each
+// render, each reading where the other last put things, they could chase
+// each other without end: the animation legend moved up off the stack, the
+// stack moved up off it, the animation legend dropped back, and so on.
+//
+// Everything is worked out in the panel's CSS pixels, the pixels a left, top
+// or translate is given in. The boxes the browser reports are on screen, and
+// under a scaled ancestor (a transform: scale(), or zoom) a CSS pixel isn't a
+// screen pixel: each box is divided by the panel's own scale on screen.
+
+/** A box in the panel's CSS pixels, measured from its top-left corner. */
+export type Box = { left: number; top: number; width: number; height: number };
+type Size = { width: number; height: number };
+/** Where a moved legend goes, in the panel's CSS pixels: only the sides that moved. */
+export type Spot = { left?: number; top?: number };
+/** How far the animation legend or the timestamp is moved from where its CSS puts it. */
+export type Shift = { x: number; y: number };
+/** The CSS transform that applies a shift. */
+export const shiftTransform = (shift: Shift) => `translate(${shift.x}px, ${shift.y}px)`;
+export type LegendSpots = {
+  colorScale?: Spot;
+  statusLegend?: Spot;
+  animationLegend?: Shift;
+  timestamp?: Shift;
+  /**
+   * While the compact legend shows (#545), the overlays it docks among,
+   * where they are before anything is moved: see overlaysAround.
+   */
+  compactAround?: CompactAround;
+};
+
+/**
+ * The overlays the compact legend docks among (#545), where nothing has
+ * moved them: the status legend at its saved spot, the animation legend and
+ * the timestamp's text where their CSS puts them, and the notice where it
+ * is centered. With the room and gap they are placed in.
+ */
+export type CompactAround = {
+  room: Size;
+  gap: number;
+  legends: { statusLegend?: Box; animationLegend?: Box; timestamp?: Box; notice?: Box };
+};
+
+// A legend within half a pixel of an edge fits.
+const SLACK = 0.5;
+
+const overlaps = (a: Box, b: Box) =>
+  a.left < b.left + b.width - SLACK &&
+  b.left < a.left + a.width - SLACK &&
+  a.top < b.top + b.height - SLACK &&
+  b.top < a.top + a.height - SLACK;
+
+const inside = (box: Box, room: Size) =>
+  box.left >= -SLACK &&
+  box.top >= -SLACK &&
+  box.left + box.width <= room.width + SLACK &&
+  box.top + box.height <= room.height + SLACK;
+
+// Moved the least distance that puts it inside the room. A box bigger than
+// the room keeps its top-left corner in it.
+const clampInto = (box: Box, room: Size): Box =>
+  inside(box, room)
+    ? box
+    : {
+        ...box,
+        left: Math.max(0, Math.min(box.left, room.width - box.width)),
+        top: Math.max(0, Math.min(box.top, room.height - box.height)),
+      };
+
+// The spot nearest `box` that is inside the room and clear of every one of
+// `others`: moved beside one, above or below one, by `gap`, or both. `box`
+// itself if it is clear already; undefined if no such spot exists.
+const clearOfAll = (box: Box, others: Box[], room: Size, gap: number): Box | undefined => {
+  const clear = (spot: Box) => others.every((other) => !overlaps(spot, other));
+  if (clear(box)) {
+    return box;
+  }
+  const lefts = [box.left, ...others.flatMap((o) => [o.left + o.width + gap, o.left - box.width - gap])];
+  const tops = [box.top, ...others.flatMap((o) => [o.top + o.height + gap, o.top - box.height - gap])];
+  let best: Box | undefined;
+  let bestDistance = Infinity;
+  lefts.forEach((left) =>
+    tops.forEach((top) => {
+      const spot = { ...box, left, top };
+      const distance = Math.abs(left - box.left) + Math.abs(top - box.top);
+      if (distance < bestDistance && inside(spot, room) && clear(spot)) {
+        best = spot;
+        bestDistance = distance;
+      }
+    })
+  );
+  return best;
+};
+
+// The same, clear of one other box; `box` itself if no such spot exists.
+const clearOf = (box: Box, other: Box, room: Size, gap: number): Box => clearOfAll(box, [other], room, gap) ?? box;
+
+// The sides of `placed` that differ from `saved`, or undefined if neither does.
+const moved = (saved: Box, placed: Box): Spot | undefined => {
+  const spot: Spot = {};
+  if (Math.abs(placed.left - saved.left) > SLACK) {
+    spot.left = placed.left;
+  }
+  if (Math.abs(placed.top - saved.top) > SLACK) {
+    spot.top = placed.top;
+  }
+  return spot.left === undefined && spot.top === undefined ? undefined : spot;
+};
+
+/**
+ * Where the legends go. `room` is the panel above the timeline bar (the whole
+ * panel without it); each legend is its box at its saved position, the
+ * animation legend's where its CSS puts it, and `timestamp` is the box of the
+ * corner timestamp's text, if it shows, where its CSS puts it; `notice` is
+ * the query error or no data notice, if it shows. The color scale is placed
+ * first and keeps clear of the timestamp; the status legend then keeps clear
+ * of both, or of the color scale alone if there is no room for both. The
+ * animation legend moves only if it covers the timestamp or another overlay,
+ * clear of all of them if there is room, else clear of the timestamp (and
+ * the notice), else not at all. Last,
+ * the timestamp moves only if something still covers its text, clear of all
+ * of them if there is room (#544).
+ * `scaleStack` is the stack of color scale blocks drawn while scale profiles
+ * are in use (#469), where it is laid out: it keeps itself inside the panel
+ * and clear of the timestamp and isn't moved here, but the other legends keep
+ * clear of it as they do of the color scale.
+ */
+export const placeLegends = (
+  room: Size,
+  legends: { colorScale?: Box; statusLegend?: Box; animationLegend?: Box; timestamp?: Box; notice?: Box },
+  gap: number,
+  scaleStack?: Box
+): LegendSpots => {
+  const spots: LegendSpots = {};
+  const { timestamp } = legends;
+  const clearOfTimestamp = (box: Box) => (timestamp ? clearOf(box, timestamp, room, gap) : box);
+  const colorScale = legends.colorScale ? clearOfTimestamp(clampInto(legends.colorScale, room)) : scaleStack;
+  if (legends.colorScale && colorScale) {
+    spots.colorScale = moved(legends.colorScale, colorScale);
+  }
+  let statusLegend: Box | undefined;
+  if (legends.statusLegend) {
+    statusLegend = clampInto(legends.statusLegend, room);
+    if (colorScale && timestamp) {
+      statusLegend =
+        clearOfAll(statusLegend, [colorScale, timestamp], room, gap) ?? clearOf(statusLegend, colorScale, room, gap);
+    } else if (colorScale) {
+      statusLegend = clearOf(statusLegend, colorScale, room, gap);
+    } else {
+      statusLegend = clearOfTimestamp(statusLegend);
+    }
+    spots.statusLegend = moved(legends.statusLegend, statusLegend);
+  }
+  const shiftOf = (from: Box, to: Box): Shift | undefined =>
+    moved(from, to) ? { x: to.left - from.left, y: to.top - from.top } : undefined;
+  const { animationLegend, notice } = legends;
+  let animationPlaced = animationLegend;
+  if (animationLegend) {
+    const others = [timestamp, colorScale, statusLegend, notice].filter((box): box is Box => box !== undefined);
+    if (others.some((other) => overlaps(animationLegend, other))) {
+      // With no room clear of all of them, clear of the timestamp alone, but
+      // never onto the notice.
+      const mustClear = [timestamp, notice].filter((box): box is Box => box !== undefined);
+      animationPlaced =
+        clearOfAll(animationLegend, others, room, gap) ??
+        clearOfAll(animationLegend, mustClear, room, gap) ??
+        animationLegend;
+      spots.animationLegend = shiftOf(animationLegend, animationPlaced);
+    }
+  }
+  if (timestamp) {
+    const others = [colorScale, statusLegend, animationPlaced, notice].filter((box): box is Box => box !== undefined);
+    if (others.some((other) => overlaps(timestamp, other))) {
+      const placed = clearOfAll(timestamp, others, room, gap);
+      spots.timestamp = placed && shiftOf(timestamp, placed);
+    }
+  }
+  return spots;
+};
+
+const shiftedBy = (home: Box | undefined, shift: Shift | undefined) =>
+  home && shift ? { ...home, left: home.left + shift.x, top: home.top + shift.y } : home;
+
+const overlapArea = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left)) *
+  Math.max(0, Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top));
+
+/**
+ * Where the other overlays end up with the compact legend at `legend`
+ * (#545), as placeLegends puts them round it in the render after it docks:
+ * the status legend, the animation legend and the timestamp's text, and the
+ * notice. And `clash`, how much of them then lies over each other, in
+ * square pixels: an animation legend with no room clear of everything goes
+ * off the timestamp, onto whatever else is there. And `homes`, where they
+ * were before anything moved them. With no `legend`, where they go with
+ * none in the way: what the legend's spots are measured against for the
+ * nodes they push the others onto.
+ *
+ * The legend docks by this, so it docks where it leaves the others room,
+ * and is never under where the animation legend goes. All of it is worked
+ * out from where the overlays were before anything moved them, so where the
+ * legend docks never depends on where they went: the two never chase each
+ * other.
+ */
+export const overlaysAround = (
+  { room, gap, legends }: CompactAround,
+  legend?: Box
+): { boxes: Box[]; clash: number; homes: Box[] } => {
+  const spots = placeLegends(room, legends, gap, legend);
+  const { statusLegend, animationLegend, timestamp, notice } = legends;
+  const shows = (box: Box | undefined): box is Box => box !== undefined && box.width > 0 && box.height > 0;
+  const boxes = [
+    statusLegend && { ...statusLegend, ...spots.statusLegend },
+    shiftedBy(animationLegend, spots.animationLegend),
+    shiftedBy(timestamp, spots.timestamp),
+    notice,
+  ].filter(shows);
+  const clash = boxes.reduce((sum, a, i) => boxes.slice(i + 1).reduce((s2, b) => s2 + overlapArea(a, b), sum), 0);
+  return { boxes, clash, homes: [statusLegend, animationLegend, timestamp, notice].filter(shows) };
+};
+
+// How many screen pixels a CSS pixel of the panel takes, across and down:
+// the size of its box on screen over its layout size. 1 when the two match
+// within the rounding of the layout size, which is in whole pixels, or when
+// either is missing (no layout yet).
+type Scale = { x: number; y: number };
+const ratio = (onScreen: number, laidOut: number) => {
+  const r = onScreen / laidOut;
+  return Number.isFinite(r) && r > 0 && Math.abs(onScreen - laidOut) > 1 ? r : 1;
+};
+const scaleOf = (panelEl: HTMLElement, panelBox: DOMRect): Scale => ({
+  x: ratio(panelBox.width, panelEl.offsetWidth),
+  y: ratio(panelBox.height, panelEl.offsetHeight),
+});
+/** The panel's scale on screen: screen pixels per CSS pixel, across and down. */
+export const screenScaleOf = (panelEl: HTMLElement): Scale => scaleOf(panelEl, panelEl.getBoundingClientRect());
+
+// A box on screen in panel CSS pixels, from the panel's top-left corner.
+const inPanel = (box: DOMRect, panelBox: DOMRect, scale: Scale): Box => ({
+  left: (box.left - panelBox.left) / scale.x,
+  top: (box.top - panelBox.top) / scale.y,
+  width: box.width / scale.x,
+  height: box.height / scale.y,
+});
+
+// Sizes are read from the boxes the browser lays out, which keep their
+// fractions of a pixel, not from offsetWidth and the like, which round them:
+// a legend moved to an edge by rounded sizes could still cross it by a pixel.
+const sizeOf = (el: Element, scale: Scale): Size => {
+  const { width, height } = el.getBoundingClientRect();
+  return { width: width / scale.x, height: height / scale.y };
+};
+
+// The animation legend's box where its CSS puts it: read with the shift last
+// applied to it taken off for a moment, then put back, before the browser
+// paints. Not worked out by taking the shift off the box it moved to: under a
+// scaled ancestor (transform: scale(), zoom) a translate of N px doesn't move
+// it N px, so that never settles (#711).
+const homeBoxOf = (el: HTMLElement): DOMRect => {
+  const shift = el.style.transform;
+  if (!shift) {
+    return el.getBoundingClientRect();
+  }
+  el.style.transform = '';
+  const box = el.getBoundingClientRect();
+  el.style.transform = shift;
+  return box;
+};
+
+// The notice where its class centers it: read with the inline style that
+// moves it beside the color scale's title (#668) taken off for a moment, then
+// put back exactly as it was, before the browser paints.
+const NOTICE_PLACED = ['left', 'right', 'transform', 'maxWidth', 'overflowWrap'] as const;
+const noticeHomeOf = (el: HTMLElement): DOMRect => {
+  if (NOTICE_PLACED.every((name) => !el.style[name])) {
+    return el.getBoundingClientRect();
+  }
+  const style = el.getAttribute('style');
+  NOTICE_PLACED.forEach((name) => (el.style[name] = ''));
+  const box = el.getBoundingClientRect();
+  if (style === null) {
+    el.removeAttribute('style');
+  } else {
+    el.setAttribute('style', style);
+  }
+  return box;
+};
+
+// The status legend is absolutely positioned with no width of its own, so
+// near the panel's right edge the browser narrows it to the room left there
+// and wraps its rows. Its own size is what it takes with the whole panel
+// width: measured with its left side at 0 for a moment, then put back, all
+// before the browser paints. Only done when it reaches the right edge, the
+// one place it can have been narrowed.
+const ownSize = (el: HTMLElement, laidOutLeft: number, panelWidth: number, scale: Scale): Size => {
+  const laidOut = sizeOf(el, scale);
+  if (laidOutLeft + laidOut.width < panelWidth - SLACK) {
+    return laidOut;
+  }
+  // Put back exactly as it was: a legend that fits has no style attribute.
+  const hadStyle = el.hasAttribute('style');
+  const left = el.style.left;
+  el.style.left = '0px';
+  const size = sizeOf(el, scale);
+  el.style.left = left;
+  if (!hadStyle) {
+    el.removeAttribute('style');
+  }
+  return size;
+};
+
+// The box of the corner timestamp's text, in panel pixels: its laid-out box
+// less its padding, which is only space around the text. None when it shows
+// no text: turned off, the timestamp leaves only its padding.
+const textBoxOf = (el: HTMLElement, panelBox: DOMRect, scale: Scale): Box | undefined => {
+  const laidOut = inPanel(homeBoxOf(el), panelBox, scale);
+  const style = getComputedStyle(el);
+  const px = (value: string) => parseFloat(value) || 0;
+  const box = {
+    left: laidOut.left + px(style.paddingLeft),
+    top: laidOut.top + px(style.paddingTop),
+    width: laidOut.width - px(style.paddingLeft) - px(style.paddingRight),
+    height: laidOut.height - px(style.paddingTop) - px(style.paddingBottom),
+  };
+  return box.width > 0 && box.height > 0 ? box : undefined;
+};
+
+/**
+ * Fits the stack of scale profile blocks into the panel (fitLegendStack),
+ * given where the animation legend and the corner timestamp show, in the
+ * panel's CSS pixels: none for one that isn't there.
+ */
+export type FitStack = (animationLegend: Box | undefined, timestamp: Box | undefined) => void;
+
+// At most this many times the stack is fitted and the legends placed in one
+// measurement. Most layouts settle in one or two.
+const MAX_PASSES = 6;
+
+/**
+ * Measures the legends and works out where they go. A legend's saved
+ * position is a percentage of the panel, from the panel's top-left corner:
+ * the status legend is absolutely positioned in the panel, and the color
+ * scale is relatively positioned from the panel's first line, where it is the
+ * first child that takes space. The animation legend and the timestamp are
+ * where their CSS puts them, read with their shifts taken off. `applied` is
+ * where they were last put; `timestampEl` is the corner timestamp, wherever
+ * it is drawn. Boxes are read on screen and worked in the panel's CSS
+ * pixels, as the spots are applied.
+ *
+ * With scale profiles in use, `fitStack` fits their stack: first with the
+ * animation legend and the timestamp where their CSS puts them, then where
+ * they were placed, until they are placed where they were the pass before.
+ * Nothing that is read here depends on where the last measurement put things
+ * (bar the status legend's width, #620), so every render works out the same
+ * spots. If the passes never settle, the spots are those of the pass that
+ * moved the stack least: each pass's legends keep clear of the stack as that
+ * pass fitted it.
+ *
+ * While the compact legend shows (`compact`, #545), it docks itself: the
+ * other legends keep clear of where it is, as of the stack, and it is given
+ * the overlays it docks among (compactAround), measured where nothing placed
+ * here has moved them, so where it docks never depends on where they go.
+ */
+export const measureLegends = (
+  panelEl: HTMLElement,
+  settings: WeathermapSettings,
+  applied: LegendSpots,
+  gap: number,
+  timestampEl?: HTMLElement | null,
+  fitStack?: FitStack,
+  compact = false
+): LegendSpots => {
+  const panelBox = panelEl.getBoundingClientRect();
+  if (!panelBox.width || !panelBox.height) {
+    return {};
+  }
+  const scale = scaleOf(panelEl, panelBox);
+  const panel = { width: panelBox.width / scale.x, height: panelBox.height / scale.y };
+  const bar = panelEl.querySelector(':scope > [data-testid="weathermap-timeline"]');
+  const room = {
+    width: panel.width,
+    height: bar ? Math.min(panel.height, inPanel(bar.getBoundingClientRect(), panelBox, scale).top) : panel.height,
+  };
+  const savedAt = (x: number, y: number) => ({ left: (x / 100) * panel.width, top: (y / 100) * panel.height });
+
+  const legends: { colorScale?: Box; statusLegend?: Box; animationLegend?: Box; timestamp?: Box; notice?: Box } = {};
+  const colorScaleEl = panelEl.querySelector(':scope > [data-testid="color-scale"]');
+  if (colorScaleEl instanceof HTMLElement && settings.scale?.position && !compact) {
+    const at = savedAt(safeCssNumber(settings.scale.position.x, 0), safeCssNumber(settings.scale.position.y, 0));
+    // Its width is its content's, wherever it is placed.
+    legends.colorScale = { ...at, ...sizeOf(colorScaleEl, scale) };
+  }
+  const statusEl = panelEl.querySelector(':scope > [data-testid="status-legend"]');
+  // Scale profiles in use (#469): the blocks are in a stack that fits itself
+  // into the panel. The other legends keep clear of where it is laid out.
+  // The compact legend (#545), one block or a stack of them, docks itself:
+  // with no fitStack, it is kept clear of where it is, as a stack is.
+  const stackEl = compact
+    ? (panelEl.querySelector(':scope > [data-testid="color-scale-stack"]') ?? colorScaleEl)
+    : panelEl.querySelector(':scope > [data-testid="color-scale-stack"]');
+  const stack = stackEl instanceof HTMLElement && fitStack ? stackEl : undefined;
+  // Where the stack is scrolled to. Each pass reads its box after fitting
+  // it, so the browser lays it out at that pass's size, and one that let it
+  // be taller scrolls it back as far as it could scroll then: it is scrolled
+  // back to here once the passes are done.
+  const stackScroll = stack?.scrollTop ?? 0;
+  if (statusEl instanceof HTMLElement && settings.statusLegend?.position) {
+    const at = savedAt(
+      safeCssNumber(settings.statusLegend.position.x, 1),
+      safeCssNumber(settings.statusLegend.position.y, 1)
+    );
+    legends.statusLegend = {
+      ...at,
+      ...ownSize(statusEl, applied.statusLegend?.left ?? at.left, panel.width, scale),
+    };
+  }
+  legends.timestamp = timestampEl ? textBoxOf(timestampEl, panelBox, scale) : undefined;
+  const shows = (box?: Box) => box !== undefined && box.width > 0 && box.height > 0;
+  const animationEl = panelEl.querySelector(':scope > [data-testid="animation-legend"]');
+  // The query error or no data notice, where it shows (it centers itself
+  // with a translate, and keeps clear of the color scale's title, #668).
+  // Only the two overlays placed here keep off it, so it is read only when
+  // one of them is there.
+  const noticeEl = panelEl.querySelector(':scope > [data-testid="weathermap-data-notice"]');
+  if (noticeEl && (shows(legends.timestamp) || animationEl instanceof HTMLElement)) {
+    const notice = inPanel(noticeEl.getBoundingClientRect(), panelBox, scale);
+    legends.notice = shows(notice) ? notice : undefined;
+  }
+  // The animation legend where its CSS puts it: moved off any other overlay
+  // it covers (#711, #544), and kept clear of by the stack. Read only when
+  // there is one: with nothing to cover it stays where it is, unread.
+  const covers =
+    stackEl instanceof HTMLElement ||
+    [legends.timestamp, legends.colorScale, legends.statusLegend, legends.notice].some(shows);
+  if (animationEl instanceof HTMLElement && covers) {
+    legends.animationLegend = inPanel(homeBoxOf(animationEl), panelBox, scale);
+  }
+  // The timestamp's whole box where its CSS puts it: the stack ends above it.
+  const timestampHome = stack && timestampEl ? inPanel(homeBoxOf(timestampEl), panelBox, scale) : undefined;
+  // What the compact legend docks among, where nothing placed here moved
+  // it: the notice where it is centered, before it moves beside the
+  // legend's title (#668).
+  let compactAround: CompactAround | undefined;
+  if (compact) {
+    const notice = noticeEl instanceof HTMLElement ? inPanel(noticeHomeOf(noticeEl), panelBox, scale) : undefined;
+    const { statusLegend, animationLegend, timestamp } = legends;
+    compactAround = {
+      room,
+      gap,
+      legends: { statusLegend, animationLegend, timestamp, notice: shows(notice) ? notice : undefined },
+    };
+  }
+
+  // One pass: the stack fitted with the animation legend and the timestamp
+  // shifted as `shifts` says, then the legends placed around the stack where
+  // that put it.
+  type Shifts = Pick<LegendSpots, 'animationLegend' | 'timestamp'>;
+  const placeWith = (shifts: Shifts) => {
+    let scaleStack: Box | undefined;
+    if (stack) {
+      fitStack?.(
+        shiftedBy(legends.animationLegend, shifts.animationLegend),
+        shiftedBy(timestampHome, shifts.timestamp)
+      );
+      scaleStack = inPanel(stack.getBoundingClientRect(), panelBox, scale);
+    } else if (stackEl instanceof HTMLElement) {
+      scaleStack = inPanel(stackEl.getBoundingClientRect(), panelBox, scale);
+    }
+    return { shifts, scaleStack, spots: placeLegends(room, legends, gap, scaleStack) };
+  };
+  const settled = ({ shifts, spots }: ReturnType<typeof placeWith>) =>
+    sameShift(spots.animationLegend, shifts.animationLegend) && sameShift(spots.timestamp, shifts.timestamp);
+  let pass = placeWith({});
+  const passes = [pass];
+  while (stack && !settled(pass) && passes.length < MAX_PASSES) {
+    pass = placeWith({ animationLegend: pass.spots.animationLegend, timestamp: pass.spots.timestamp });
+    passes.push(pass);
+  }
+  if (stack && !settled(pass)) {
+    // The stack moves only up, off what is under it: the pass that left it
+    // lowest moved it least. Fitted again as that pass fitted it.
+    const least = passes.reduce((a, b) => ((b.scaleStack?.top ?? 0) > (a.scaleStack?.top ?? 0) + SLACK ? b : a));
+    if (least !== pass) {
+      pass = placeWith(least.shifts);
+    }
+  }
+  if (stack && stack.scrollTop !== stackScroll) {
+    stack.scrollTop = stackScroll;
+  }
+  return compactAround ? { ...pass.spots, compactAround } : pass.spots;
+};
+
+// Spots and shifts within half a pixel of each other are the same: a box
+// laid out at fractions of a pixel can read a little differently from one
+// render to the next (under a scaled ancestor, a hair either side of a
+// 1/64 px step), and the panel mustn't render again for that.
+const near = (a?: number, b?: number) => (a === undefined || b === undefined ? a === b : Math.abs(a - b) <= SLACK);
+const sameSpot = (a?: Spot, b?: Spot) => near(a?.left, b?.left) && near(a?.top, b?.top);
+const sameShift = (a?: Shift, b?: Shift) =>
+  a === undefined || b === undefined ? a === b : near(a.x, b.x) && near(a.y, b.y);
+const sameBoxes = (a?: Box[], b?: Box[]) =>
+  a === undefined || b === undefined
+    ? a === b
+    : a.length === b.length &&
+      a.every(
+        (box, i) =>
+          near(box.left, b[i].left) &&
+          near(box.top, b[i].top) &&
+          near(box.width, b[i].width) &&
+          near(box.height, b[i].height)
+      );
+const sameAround = (a?: CompactAround, b?: CompactAround) =>
+  a === undefined || b === undefined
+    ? a === b
+    : a.gap === b.gap &&
+      near(a.room.width, b.room.width) &&
+      near(a.room.height, b.room.height) &&
+      (['statusLegend', 'animationLegend', 'timestamp', 'notice'] as const).every((key) =>
+        sameBoxes(
+          [a.legends[key]].filter((box): box is Box => box !== undefined),
+          [b.legends[key]].filter((box): box is Box => box !== undefined)
+        )
+      );
+
+// A safety net: at most this many renders in a row set new spots. Past it
+// the spots are held until the next turn of the event loop, so a layout that
+// still doesn't settle can't render the panel without end.
+const MAX_RENDERS_SETTING = 10;
+
+/**
+ * Where the legends go, measured after every render, before paint. State is
+ * set only when a spot changes, so a panel whose legends fit never renders
+ * again for this, and one with a moved legend renders once more. With scale
+ * profiles in use, `fitStack` fits their stack as the legends are placed.
+ * While the compact legend shows (`compact`, #545), the spots carry what it
+ * docks clear of.
+ */
+export const useLegendSpots = (
+  panelRef: RefObject<HTMLElement | null>,
+  settings: WeathermapSettings | undefined,
+  gap: number,
+  timestampRef?: RefObject<HTMLElement | null>,
+  fitStack?: FitStack,
+  compact = false
+): LegendSpots => {
+  const [spots, setSpots] = useState<LegendSpots>({});
+  const renders = useRef(0);
+  // Measures after every render: the legends' sizes depend on their content,
+  // fonts and the theme, not only on props. eslint-disable: no dependency list
+  // on purpose, state is set only when a spot changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const panelEl = panelRef.current;
+    const next =
+      panelEl && settings
+        ? measureLegends(panelEl, settings, spots, gap, timestampRef?.current, fitStack, compact)
+        : {};
+    if (
+      sameSpot(spots.colorScale, next.colorScale) &&
+      sameSpot(spots.statusLegend, next.statusLegend) &&
+      sameShift(spots.animationLegend, next.animationLegend) &&
+      sameShift(spots.timestamp, next.timestamp) &&
+      sameAround(spots.compactAround, next.compactAround)
+    ) {
+      renders.current = 0;
+      return;
+    }
+    if (renders.current >= MAX_RENDERS_SETTING) {
+      return;
+    }
+    renders.current++;
+    if (renders.current === MAX_RENDERS_SETTING) {
+      setTimeout(() => (renders.current = 0));
+    }
+    setSpots(next);
+  });
+  return spots;
+};

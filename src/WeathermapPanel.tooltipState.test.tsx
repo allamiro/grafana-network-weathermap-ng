@@ -237,13 +237,15 @@ describe('hovering never writes into data.series', () => {
       inbound: 'value router-a: 10104',
     },
     {
-      // #364: the tooltip retypes a number time column on its own copy.
+      // #364: the tooltip retypes a number time column on its own copy. The
+      // times are real epoch ms: a number column counts as time only then
+      // (#707).
       shape: 'epoch-ms time column typed as a plain number',
       series: () => [
         toDataFrame({
           name: 'Traffic',
           fields: [
-            { name: 'Time', type: FieldType.number, values: [1000, 2000] },
+            { name: 'Time', type: FieldType.number, values: [1784835810000, 1784835820000] },
             { name: 'in', type: FieldType.number, values: [5, 5] },
             { name: 'out', type: FieldType.number, values: [0, 1] },
           ],

@@ -4,7 +4,13 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { locationService } from '@grafana/runtime';
 import { WeathermapPanel } from 'WeathermapPanel';
 import { Anchor, Link, Node, SimpleOptions, Weathermap } from 'types';
-import { generateBasicLink, generateBasicNode, handleVersionedStateUpdates, measureText } from 'utils';
+import {
+  generateBasicLink,
+  generateBasicNode,
+  handleVersionedStateUpdates,
+  measureText,
+  pointAtPathPercent,
+} from 'utils';
 import { getData, theme } from 'testData';
 
 // #476: a link's labels must never be drawn inside its own node's box (the
@@ -376,6 +382,121 @@ describe('link labels stay clear of their own node (#476)', () => {
   });
 });
 
+// #618: a polyline link (waypoints, #332) placed its port labels without the
+// #476 check, so a label on a link leaving its node upwards, through the
+// node's icon, was drawn under it. Found on the IX demo's interconnects from
+// NW-BR1, which climb to a bend above the exchange fabric. A label is moved
+// along its own straight piece of the path, as a straight link's is along
+// the link, and never round a bend.
+describe('port labels on a polyline stay clear of their own node (#618)', () => {
+  const shapes: Array<{
+    name: string;
+    positions: Record<string, [number, number]>;
+    link: [string, string];
+    waypoints: Array<{ x: number; y: number }>;
+  }> = [
+    {
+      name: 'A side leaves upwards',
+      positions: { LOW: [300, 300], FAR: [650, 60] },
+      link: ['LOW', 'FAR'],
+      waypoints: [{ x: 360, y: 60 }],
+    },
+    // The same path drawn from the far node: the Z label is measured on the
+    // reversed path, and its text is turned to stay upright.
+    {
+      name: 'Z side leaves upwards',
+      positions: { FAR: [650, 60], LOW: [300, 300] },
+      link: ['FAR', 'LOW'],
+      waypoints: [{ x: 360, y: 60 }],
+    },
+    // Straight up: the text runs along the icon's whole height.
+    {
+      name: 'straight up to the bend',
+      positions: { LOW: [300, 300], FAR: [600, 60] },
+      link: ['LOW', 'FAR'],
+      waypoints: [{ x: 300, y: 60 }],
+    },
+    // Two bends: the label's segment is the first one.
+    {
+      name: 'up, across and down',
+      positions: { LOW: [300, 300], FAR: [600, 300] },
+      link: ['LOW', 'FAR'],
+      waypoints: [
+        { x: 320, y: 120 },
+        { x: 580, y: 120 },
+      ],
+    },
+  ];
+
+  test.each(shapes)('$name: the port labels are not drawn inside their node', ({ positions, link, waypoints }) => {
+    const [a, z] = link;
+    const wm = buildMap(positions, [link]);
+    wm.links[0].waypoints = waypoints;
+    const fs = wm.settings.fontSizing.link;
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    expect(nodeBoxes(a).filter((b) => textHitsBox(portLabelCorners(`${a}>${z}`, fs), b))).toEqual([]);
+    expect(nodeBoxes(z).filter((b) => textHitsBox(portLabelCorners(`${z}<${a}`, fs), b))).toEqual([]);
+  });
+
+  // The IX demo's two parallel interconnects (#557), set apart with Link
+  // Offset, the second label moved to the outer side of its line with a
+  // negative Port Label Distance: neither label is hidden by NW-BR1, and they
+  // don't land on each other.
+  test('parallel interconnects leaving upwards, as on the IX demo', () => {
+    const wm = buildMap({ BR1: [130, 450], PEER: [750, 250] }, [
+      ['BR1', 'PEER'],
+      ['BR1', 'PEER'],
+    ]);
+    const fs = wm.settings.fontSizing.link;
+    const names = ['PNI-1', 'PNI-2'];
+    wm.links.forEach((l, k) => {
+      l.waypoints = [
+        { x: 190, y: 222 },
+        { x: 660, y: 222 },
+      ];
+      l.linkOffset = k === 0 ? -13 : 13;
+      l.sides.A.portLabel = names[k];
+      delete l.sides.Z.portLabel;
+    });
+    wm.links[1].sides.A.portLabelDistance = -22;
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    const corners = names.map((n) => portLabelCorners(n, fs));
+    corners.forEach((c) => expect(nodeBoxes('BR1').filter((b) => textHitsBox(c, b))).toEqual([]));
+    expect(quadsOverlap(corners[0], corners[1])).toBe(false);
+  });
+
+  // Control: port labels already clear of their node keep exactly the spot
+  // they had before: 30 px along the first and the last segment.
+  test('port labels already clear of their node do not move', () => {
+    const wm = buildMap({ L: [100, 300], R: [500, 450] }, [['L', 'R', Anchor.Right, Anchor.Left]]);
+    wm.links[0].waypoints = [
+      { x: 300, y: 300 },
+      { x: 300, y: 450 },
+    ];
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    const [lx] = translate(screen.getByText('L', { selector: 'text' }).closest('g'));
+    const [rx] = translate(screen.getByText('R', { selector: 'text' }).closest('g'));
+    const halfL = (nodeBoxes('L')[0].x2 - nodeBoxes('L')[0].x1) / 2;
+    const halfR = (nodeBoxes('R')[0].x2 - nodeBoxes('R')[0].x1) / 2;
+    const stroke = wm.links[0].stroke;
+    expect(translate(screen.getByText('L>R').closest('g'))).toEqual([lx + halfL - stroke / 2 + 30, 300]);
+    expect(translate(screen.getByText('R<L').closest('g'))).toEqual([rx - halfR + stroke / 2 - 30, 450]);
+  });
+
+  // A label is only checked on its own straight piece of the path. Here the
+  // bend is 30 px above LOW's centre, inside its icon, and the label could
+  // only clear the icon past it, somewhere it was never checked: it stays
+  // where it was, at the bend and turned along the first piece, as a straight
+  // link's label with no room does.
+  test('a port label is not moved round a bend to clear its node', () => {
+    const wm = buildMap({ LOW: [300, 300], FAR: [600, 270] }, [['LOW', 'FAR']]);
+    wm.links[0].waypoints = [{ x: 300, y: 270 }];
+    delete wm.links[0].sides.Z.portLabel;
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    expect(screen.getByText('LOW>FAR').closest('g')!.getAttribute('transform')).toBe('translate(300,270) rotate(-90)');
+  });
+});
+
 // Opt-in label collision avoidance (#179) spaces value labels apart along
 // their links. It must measure each label from its own node, as it is drawn,
 // and keep it clear of that node: moving a label off its node afterwards
@@ -439,6 +560,193 @@ describe('label collision avoidance keeps labels apart and off their node (#179,
     wm.settings.link.labelCollision = true;
     render(<WeathermapPanel {...panelProps(wm)} />);
     valueLabelsClear(wm, links);
+  });
+});
+
+// #625: a value label on a link with waypoints (#332) was placed without the
+// #476 check, so near its node it could be drawn under the node's icon. It
+// now moves along the drawn path, round a bend if it has to, only as far as
+// it takes to clear its node, and never past the middle of the path, as on a
+// straight link. With Label Collision on, the solver starts from that spot
+// and never puts the label back over its node.
+describe('value labels on a polyline stay clear of their own node (#625)', () => {
+  const iconOf = (label: string) => nodeBoxes(label).find((b) => b.x2 - b.x1 === 36 && b.y2 - b.y1 === 36)!;
+  // A value label's pill: its text plus 0.75 em each side, 2 em tall.
+  const halfWidth = (text: string, fs: number) => (measureText(text, fs).width + fs * 1.5) / 2;
+  const bent = (
+    positions: Record<string, [number, number]>,
+    link: [string, string],
+    waypoints: Array<{ x: number; y: number }>,
+    extra: Partial<Link> = {}
+  ) => {
+    const wm = buildMap(positions, [link]);
+    Object.assign(wm.links[0], { waypoints }, extra);
+    return wm;
+  };
+  // The value label next to LOW: the A label when the link starts there,
+  // otherwise the Z label.
+  const lowLabel = (link: [string, string]) => (link[0] === 'LOW' ? 0 : 1);
+
+  // The issue's repro: from LOW's centre the path climbs 70 px, through
+  // LOW's icon, then turns right to FAR. Drawn both ways, so the A label and
+  // the Z label (measured on the reversed path) each have to clear it.
+  const climb = { LOW: [300, 300], FAR: [380, 230] } as Record<string, [number, number]>;
+  test.each([
+    { side: 'A', link: ['LOW', 'FAR'], labelCollision: false },
+    { side: 'A', link: ['LOW', 'FAR'], labelCollision: true },
+    { side: 'Z', link: ['FAR', 'LOW'], labelCollision: false },
+    { side: 'Z', link: ['FAR', 'LOW'], labelCollision: true },
+  ] as Array<{ side: string; link: [string, string]; labelCollision: boolean }>)(
+    '$side label, Label Collision $labelCollision: the label clears the icon, moved only that far',
+    ({ link, labelCollision }) => {
+      const wm = bent(climb, link, [{ x: 300, y: 230 }]);
+      wm.settings.link.labelCollision = labelCollision;
+      const fs = wm.settings.fontSizing.link;
+      render(<WeathermapPanel {...panelProps(wm)} />);
+      const i = lowLabel(link);
+      expect(nodeBoxes('LOW').filter((b) => overlaps(valueLabelBoxes()[i], b))).toEqual([]);
+      // Still on the first piece of the path, its pill 2 px above the icon.
+      const [x, y] = translate(screen.getAllByTestId('link-value-label')[i]);
+      expect(x).toBe(300);
+      expect(y).toBeCloseTo(iconOf('LOW').y1 - fs - 2, 9);
+    }
+  );
+
+  // The bend is 38 px above LOW's centre, still inside its icon, and the
+  // label's spot (27.5 % of 138 px) just before it: the label clears the
+  // icon only past the bend, along the second piece.
+  test('a label clears its node round a bend', () => {
+    const wm = bent({ LOW: [300, 300], FAR: [400, 262] }, ['LOW', 'FAR'], [{ x: 300, y: 262 }]);
+    const fs = wm.settings.fontSizing.link;
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    expect(nodeBoxes('LOW').filter((b) => overlaps(valueLabelBoxes()[0], b))).toEqual([]);
+    const label = screen.getAllByTestId('link-value-label')[0];
+    const [x, y] = translate(label);
+    expect(y).toBeCloseTo(262, 9);
+    expect(x).toBeCloseTo(iconOf('LOW').x2 + halfWidth(label.textContent!, fs) + 2, 9);
+  });
+
+  // Rounded corners (#336) turn the bend into many short pieces: the label
+  // goes on round them until it is clear, and stays on the drawn line.
+  test('a label clears its node on a rounded bend', () => {
+    const wm = bent(climb, ['LOW', 'FAR'], [{ x: 300, y: 230 }], { cornerRadius: 30 });
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    expect(nodeBoxes('LOW').filter((b) => overlaps(valueLabelBoxes()[0], b))).toEqual([]);
+    const [x, y] = translate(screen.getAllByTestId('link-value-label')[0]);
+    const line = screen.getAllByTestId('link')[0].querySelector('polyline')!;
+    const pts = line
+      .getAttribute('points')!
+      .trim()
+      .split(/\s+/)
+      .map((p) => p.split(',').map(Number));
+    const onLine = pts.slice(1).some(([x2, y2], k) => {
+      const [x1, y1] = pts[k];
+      const cross = (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1);
+      const within = (x - x1) * (x - x2) <= 1e-9 && (y - y1) * (y - y2) <= 1e-9;
+      return within && Math.abs(cross) < 1e-6 * Math.hypot(x2 - x1, y2 - y1);
+    });
+    expect([x, y, onLine]).toEqual([x, y, true]);
+    // Past the straight piece: the arc starts 30 px before the bend.
+    expect(y).toBeLessThan(260);
+  });
+
+  // As on a straight link, a label never passes the middle of the path: with
+  // FAR this close it stays at the middle, on LOW's icon, rather than run
+  // into FAR's half of the link.
+  test('a label with no room before the middle stops at the middle', () => {
+    const wm = bent({ LOW: [300, 300], FAR: [330, 262] }, ['LOW', 'FAR'], [{ x: 300, y: 262 }]);
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    const [x, y] = translate(screen.getAllByTestId('link-value-label')[0]);
+    // 38 px up and 30 px across: the middle is 34 px up.
+    expect(x).toBe(300);
+    expect(y).toBeCloseTo(266, 9);
+  });
+
+  // A waypoint on the line makes the link a polyline without changing where
+  // it is drawn, so every value label must be drawn where the straight link
+  // draws it: the #476 shapes, and labels the collision solver spaces apart.
+  const withMidpoints = (wm: Weathermap) => {
+    for (const l of wm.links) {
+      const [a, z] = l.nodes.map((n) => wm.nodes.find((m) => m.id === n.id)!.position);
+      l.waypoints = [{ x: (a[0] + z[0]) / 2 + 0.25 * (z[0] - a[0]), y: (a[1] + z[1]) / 2 + 0.25 * (z[1] - a[1]) }];
+    }
+    return wm;
+  };
+  const drawnSpots = () => screen.getAllByTestId('link-value-label').map((g) => translate(g));
+  const wide = 'W'.repeat(100);
+  test.each([
+    ...shapes.map((s) => ({ ...s, labelCollision: false })),
+    {
+      name: 'three coincident links leaving a wide node',
+      positions: { [wide]: [200, 300], R: [400, 300] } as Record<string, [number, number]>,
+      links: Array.from({ length: 3 }, (): [string, string] => [wide, 'R']),
+      labelCollision: true,
+    },
+    {
+      name: 'ten coincident links leaving a wide node',
+      positions: { [wide]: [200, 300], R: [400, 300] } as Record<string, [number, number]>,
+      links: Array.from({ length: 10 }, (): [string, string] => [wide, 'R']),
+      labelCollision: true,
+    },
+    // The same drawn the other way: the Z labels are the ones by the node.
+    {
+      name: 'three coincident links into a wide node',
+      positions: { R: [400, 300], [wide]: [200, 300] } as Record<string, [number, number]>,
+      links: Array.from({ length: 3 }, (): [string, string] => ['R', wide]),
+      labelCollision: true,
+    },
+    {
+      name: 'ten coincident links into a wide node',
+      positions: { R: [400, 300], [wide]: [200, 300] } as Record<string, [number, number]>,
+      links: Array.from({ length: 10 }, (): [string, string] => ['R', wide]),
+      labelCollision: true,
+    },
+  ])('$name: a waypoint on the line leaves every value label where it was', ({ positions, links, labelCollision }) => {
+    const straight = buildMap(positions, links);
+    straight.settings.link.labelCollision = labelCollision;
+    const { unmount } = render(<WeathermapPanel {...panelProps(straight)} />);
+    const want = drawnSpots();
+    unmount();
+    const polyline = withMidpoints(buildMap(positions, links));
+    polyline.settings.link.labelCollision = labelCollision;
+    render(<WeathermapPanel {...panelProps(polyline)} />);
+    const got = drawnSpots();
+    expect(got).toHaveLength(want.length);
+    got.forEach(([x, y], k) => {
+      expect([k, x]).toEqual([k, expect.closeTo(want[k][0], 6)]);
+      expect([k, y]).toEqual([k, expect.closeTo(want[k][1], 6)]);
+    });
+  });
+
+  // Control: a label already clear of its node is drawn exactly where it was,
+  // at its percent of the path: 27.5 % from each end.
+  test('labels already clear of their node do not move', () => {
+    const wm = bent(
+      { L: [100, 300], R: [500, 450] },
+      ['L', 'R'],
+      [
+        { x: 300, y: 300 },
+        { x: 300, y: 450 },
+      ]
+    );
+    wm.links[0].sides.A.anchor = Anchor.Right;
+    wm.links[0].sides.Z.anchor = Anchor.Left;
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    const [lx] = translate(screen.getByText('L', { selector: 'text' }).closest('g'));
+    const [rx] = translate(screen.getByText('R', { selector: 'text' }).closest('g'));
+    const halfL = (nodeBoxes('L')[0].x2 - nodeBoxes('L')[0].x1) / 2;
+    const halfR = (nodeBoxes('R')[0].x2 - nodeBoxes('R')[0].x1) / 2;
+    const stroke = wm.links[0].stroke;
+    const path = [
+      { x: lx + halfL - stroke / 2, y: 300 },
+      { x: 300, y: 300 },
+      { x: 300, y: 450 },
+      { x: rx - halfR + stroke / 2, y: 450 },
+    ];
+    const [a, z] = screen.getAllByTestId('link-value-label');
+    const at = (p: { x: number; y: number }) => `translate(${p.x},${p.y})`;
+    expect(a.getAttribute('transform')).toBe(at(pointAtPathPercent(path, 0.275)));
+    expect(z.getAttribute('transform')).toBe(at(pointAtPathPercent(path, 1 - 0.275)));
   });
 });
 

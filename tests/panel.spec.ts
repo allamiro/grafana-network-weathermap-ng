@@ -1,9 +1,10 @@
-import { test, expect } from '@grafana/plugin-e2e';
+import { test, expect } from './support';
 import { Page } from '@playwright/test';
 
 // Baseline E2E for the core panel interactions (#38). A fresh panel
-// initializes with two nodes (Node A, Node B) joined by one link; nodes added
-// through the editor are labeled 'Test Label'.
+// initializes with two nodes (Node A, Node B) joined by one link and a
+// five-step color scale; nodes added through the editor are named 'Node 3',
+// 'Node 4', …
 
 // No datasource needed: the baseline tests only exercise the editor and the
 // rendered map, and a fresh panel initializes its own default weathermap.
@@ -11,10 +12,7 @@ import { Page } from '@playwright/test';
 // "Change visualization" button (which plugin-e2e's selector map misses),
 // while newer versions match plugin-e2e's own setVisualization flow. Try the
 // button briefly, then fall back to the library.
-const setupPanel = async (
-  panelEditPage: { setVisualization: (n: string) => Promise<void> },
-  page: Page
-) => {
+const setupPanel = async (panelEditPage: { setVisualization: (n: string) => Promise<void> }, page: Page) => {
   // Pre-check which picker UI is present instead of catching: a failure
   // inside either path must surface, not silently fall through.
   const changeViz = page.getByRole('button', { name: /Change visualization/i });
@@ -45,8 +43,8 @@ test.describe('Network Weathermap Panel', () => {
 
     await page.getByRole('button', { name: 'Add Node' }).click();
 
-    // The new node appears on the map with the default label.
-    await expect(panelEditPage.panel.locator.getByText('Test Label')).toBeVisible();
+    // The new node appears on the map with the next default name.
+    await expect(panelEditPage.panel.locator.getByText('Node 3')).toBeVisible();
   });
 
   test('can add a link between two nodes', async ({ panelEditPage, page }) => {
@@ -54,15 +52,20 @@ test.describe('Network Weathermap Panel', () => {
     // The default map already renders one link between Node A and Node B.
     await expect(panelEditPage.panel.locator.getByTestId('link')).toHaveCount(1);
 
-    // Add Link creates a self-link on Node A and opens its editor; a
-    // self-link is not drawn, so rewire its Z side to Node B.
+    // With no node selected, Add Link joins the last node to the next one
+    // (Node B to Node A, wrapping round) and opens the new link's editor.
     await page.getByRole('button', { name: 'Add Link' }).click();
-    const zSide = page.locator('#nwm-link-side-Z');
-    await zSide.fill('Node B');
-    await zSide.press('Enter');
+    await expect(page.getByText('Node B <> Node A')).toBeVisible();
 
-    // The second A->B link is now drawn on the map.
+    // The second link between the two nodes is drawn on the map.
     await expect(panelEditPage.panel.locator.getByTestId('link')).toHaveCount(2);
+
+    // Rewiring a side through the editor still works: point the new link's
+    // A side at Node A, which makes a self-link, and self-links are not drawn.
+    const aSide = page.locator('#nwm-link-side-A');
+    await aSide.fill('Node A');
+    await aSide.press('Enter');
+    await expect(panelEditPage.panel.locator.getByTestId('link')).toHaveCount(1);
   });
 
   test('traffic animation is off by default and can be enabled (#273)', async ({ panelEditPage, page }) => {
@@ -116,16 +119,22 @@ test.describe('Network Weathermap Panel', () => {
   test('color scale updates when a threshold is changed', async ({ panelEditPage, page }) => {
     await setupPanel(panelEditPage, page);
 
-    // Add a threshold (defaults to 0%) — the in-panel legend shows it.
-    await page.getByRole('button', { name: 'Add Scale Value' }).click();
-    await expect(panelEditPage.panel.locator.getByText('0%', { exact: false })).toBeVisible();
+    // A new map starts with the five-step scale; the in-panel legend shows
+    // its first band. In an editor preview narrower than the map's 600 px
+    // (Grafana 13 at this viewport) the legend is the compact bar (#545),
+    // which writes each band's range as screen-reader text, so look inside
+    // the legend rather than for one matching element.
+    const legend = panelEditPage.panel.locator.getByTestId('color-scale');
+    await expect(legend).toBeVisible();
+    await expect(legend).toContainText('0% - 40%');
 
-    // Change the threshold; the legend follows on commit (blur). Locate by
-    // the stable element id — the aria-label embeds the current percent and
-    // changes while typing.
-    const threshold = page.locator('#nwm-scale-threshold-0');
+    // Change the second threshold (40%); the legend follows on commit
+    // (blur). Locate by the stable element id — the aria-label embeds the
+    // current percent and changes while typing.
+    const threshold = page.locator('#nwm-scale-threshold-1');
     await threshold.fill('42');
     await threshold.blur();
-    await expect(panelEditPage.panel.locator.getByText('42%', { exact: false })).toBeVisible();
+    await expect(legend).toContainText('0% - 42%');
+    await expect(legend).not.toContainText('0% - 40%');
   });
 });

@@ -26,157 +26,531 @@
       "id": 1,
       "options": {
         "weathermap": {
+          "version": 14,
           "id": "sample",
-          "version": 2,
           "nodes": [
             {
               "id": "node-router-a",
-              "label": "Router A",
               "position": [200, 200],
-              "isConnection": false,
+              "label": "Router A",
+              "anchors": {
+                "0": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                }
+              },
               "useConstantSpacing": false,
               "compactVerticalLinks": false,
-              "padding": { "horizontal": 15, "vertical": 10, "label": 5 },
+              "padding": {
+                "vertical": 10,
+                "horizontal": 15
+              },
               "colors": {
                 "font": "#000000",
                 "background": "#FFFFFF",
-                "border": "#000000"
+                "border": "#000000",
+                "statusDown": "#ff0000"
               },
               "nodeIcon": {
                 "src": "",
-                "size": { "width": 40, "height": 40 },
+                "name": "",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
                 "drawInside": false
-              }
+              },
+              "isConnection": false
             },
             {
               "id": "node-router-b",
-              "label": "Router B",
               "position": [600, 200],
-              "isConnection": false,
+              "label": "Router B",
+              "anchors": {
+                "0": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
               "useConstantSpacing": false,
               "compactVerticalLinks": false,
-              "padding": { "horizontal": 15, "vertical": 10, "label": 5 },
+              "padding": {
+                "vertical": 10,
+                "horizontal": 15
+              },
               "colors": {
                 "font": "#000000",
                 "background": "#FFFFFF",
-                "border": "#000000"
+                "border": "#000000",
+                "statusDown": "#ff0000"
               },
               "nodeIcon": {
                 "src": "",
-                "size": { "width": 40, "height": 40 },
+                "name": "",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
                 "drawInside": false
-              }
+              },
+              "isConnection": false
             },
             {
               "id": "node-switch-c",
-              "label": "Switch C",
               "position": [400, 400],
-              "isConnection": false,
+              "label": "Switch C",
+              "anchors": {
+                "0": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 1,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
               "useConstantSpacing": false,
               "compactVerticalLinks": false,
-              "padding": { "horizontal": 15, "vertical": 10, "label": 5 },
+              "padding": {
+                "vertical": 10,
+                "horizontal": 15
+              },
               "colors": {
                 "font": "#000000",
                 "background": "#FFFFFF",
-                "border": "#000000"
+                "border": "#000000",
+                "statusDown": "#ff0000"
               },
               "nodeIcon": {
                 "src": "",
-                "size": { "width": 40, "height": 40 },
+                "name": "",
+                "size": {
+                  "width": 40,
+                  "height": 40
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
                 "drawInside": false
-              }
+              },
+              "isConnection": false
             }
           ],
           "links": [
             {
               "id": "link-a-b",
               "nodes": [
-                { "id": "node-router-a" },
-                { "id": "node-router-b" }
+                {
+                  "id": "node-router-a",
+                  "position": [200, 200],
+                  "label": "Router A",
+                  "anchors": {
+                    "0": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 10,
+                    "horizontal": 15
+                  },
+                  "colors": {
+                    "font": "#000000",
+                    "background": "#FFFFFF",
+                    "border": "#000000",
+                    "statusDown": "#ff0000"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-router-b",
+                  "position": [600, 200],
+                  "label": "Router B",
+                  "anchors": {
+                    "0": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 10,
+                    "horizontal": 15
+                  },
+                  "colors": {
+                    "font": "#000000",
+                    "background": "#FFFFFF",
+                    "border": "#000000",
+                    "statusDown": "#ff0000"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
               ],
               "sides": {
                 "A": {
                   "bandwidth": 1000000000,
                   "query": "A-series",
                   "labelOffset": 55,
-                  "anchor": "Right",
+                  "anchor": 4,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 1000000000,
                   "query": "A-series",
                   "labelOffset": 55,
-                  "anchor": "Left",
+                  "anchor": 3,
                   "dashboardLink": ""
                 }
               },
-              "stroke": 5
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false
             },
             {
               "id": "link-a-c",
               "nodes": [
-                { "id": "node-router-a" },
-                { "id": "node-switch-c" }
+                {
+                  "id": "node-router-a",
+                  "position": [200, 200],
+                  "label": "Router A",
+                  "anchors": {
+                    "0": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 10,
+                    "horizontal": 15
+                  },
+                  "colors": {
+                    "font": "#000000",
+                    "background": "#FFFFFF",
+                    "border": "#000000",
+                    "statusDown": "#ff0000"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                },
+                {
+                  "id": "node-switch-c",
+                  "position": [400, 400],
+                  "label": "Switch C",
+                  "anchors": {
+                    "0": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 10,
+                    "horizontal": 15
+                  },
+                  "colors": {
+                    "font": "#000000",
+                    "background": "#FFFFFF",
+                    "border": "#000000",
+                    "statusDown": "#ff0000"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 40,
+                      "height": 40
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false
+                }
               ],
               "sides": {
                 "A": {
                   "bandwidth": 100000000,
                   "query": "A-series",
                   "labelOffset": 55,
-                  "anchor": "Bottom",
+                  "anchor": 2,
                   "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 100000000,
                   "query": "A-series",
                   "labelOffset": 55,
-                  "anchor": "Top",
+                  "anchor": 1,
                   "dashboardLink": ""
                 }
               },
-              "stroke": 5
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 5,
+              "showThroughputPercentage": false
             }
           ],
           "scale": [
-            { "percent": 0, "color": "#5794F2" },
-            { "percent": 10, "color": "#73BF69" },
-            { "percent": 20, "color": "#FADE2A" },
-            { "percent": 30, "color": "#FF9830" },
-            { "percent": 50, "color": "#FA6400" },
-            { "percent": 70, "color": "#E02F44" },
-            { "percent": 90, "color": "#C4162A" }
+            {
+              "percent": 0,
+              "color": "#5794F2"
+            },
+            {
+              "percent": 10,
+              "color": "#73BF69"
+            },
+            {
+              "percent": 20,
+              "color": "#FADE2A"
+            },
+            {
+              "percent": 30,
+              "color": "#FF9830"
+            },
+            {
+              "percent": 50,
+              "color": "#FA6400"
+            },
+            {
+              "percent": 70,
+              "color": "#E02F44"
+            },
+            {
+              "percent": 90,
+              "color": "#C4162A"
+            }
           ],
           "settings": {
-            "panel": {
-              "backgroundColor": "#212124",
-              "panelSize": { "width": 800, "height": 600 },
-              "zoomScale": 0,
-              "offset": { "x": 0, "y": 0 },
-              "showTimestamp": true,
-              "showLegend": true
-            },
             "link": {
-              "spacing": { "horizontal": 10, "vertical": 5 },
-              "stroke": 5,
-              "defaultUnits": "bps",
+              "spacing": {
+                "horizontal": 10,
+                "vertical": 5
+              },
+              "stroke": {
+                "color": "#888888"
+              },
               "label": {
                 "background": "#FFFFFF",
                 "border": "#000000",
                 "font": "#000000"
+              },
+              "showAllWithPercentage": false,
+              "valueMappingMode": "last"
+            },
+            "fontSizing": {
+              "node": 10,
+              "link": 7
+            },
+            "panel": {
+              "backgroundColor": "#212124",
+              "showTimestamp": true,
+              "panelSize": {
+                "width": 800,
+                "height": 600
+              },
+              "zoomScale": 0,
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "grid": {
+                "enabled": false,
+                "size": 10,
+                "guidesEnabled": false
               }
             },
             "tooltip": {
               "fontSize": 10,
-              "textColor": "#CCCCDC",
               "backgroundColor": "#1A1B1F",
-              "scaleToBandwidth": false
+              "inboundColor": "#00cf00",
+              "outboundColor": "#fade2a",
+              "scaleToBandwidth": false,
+              "textColor": "#CCCCDC"
             },
             "scale": {
-              "position": { "x": 0, "y": 0 },
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "size": {
+                "width": 50,
+                "height": 200
+              },
               "title": "Utilization",
-              "fontSize": 10
-            },
-            "fontSizing": "fixed"
+              "fontSizing": {
+                "title": 16,
+                "threshold": 12
+              }
+            }
           }
         }
       },

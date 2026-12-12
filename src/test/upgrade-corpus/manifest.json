@@ -1,0 +1,1465 @@
+[
+  {
+    "id": "absolute-scale-bps",
+    "file": "maps/absolute-scale-bps.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "all-layers-hidden",
+    "file": "maps/all-layers-hidden.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "all-options-non-default",
+    "file": "maps/all-options-non-default.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Panel, link, node, tooltip, legend, layers, animation, timeline, status legend all changed from the defaults."
+  },
+  {
+    "id": "background-embedded",
+    "file": "maps/background-embedded.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "background-linked",
+    "file": "maps/background-linked.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "background-unsafe",
+    "file": "maps/background-unsafe.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "A javascript: URL must not be rendered; the legacy \"image|color|url\" background color must keep working."
+  },
+  {
+    "id": "duplicate-labels-queries",
+    "file": "maps/duplicate-labels-queries.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "empty-map",
+    "file": "maps/empty-map.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 0,
+    "links": 0,
+    "notes": "Complete settings, no nodes or links."
+  },
+  {
+    "id": "empty-panel-size",
+    "file": "maps/empty-panel-size.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "future-v15-complete",
+    "file": "maps/future-v15-complete.json",
+    "category": "edge",
+    "schemaVersion": 15,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Unknown version with unknown fields: must render as saved and never be written back or downgraded."
+  },
+  {
+    "id": "future-v99-partial",
+    "file": "maps/future-v99-partial.json",
+    "category": "edge",
+    "schemaVersion": 99,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Newer schema that also lacks blocks this release needs."
+  },
+  {
+    "id": "hostile-strings",
+    "file": "maps/hostile-strings.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "huge-generated-400x600",
+    "file": "maps/huge-generated-400x600.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "generated at test time",
+    "origin": {
+      "kind": "generated"
+    },
+    "nodes": 0,
+    "links": 0,
+    "notes": "Expanded by the harness: 400 nodes on a grid, 600 links with data."
+  },
+  {
+    "id": "issue-364",
+    "file": "maps/issue-364.json",
+    "category": "user",
+    "schemaVersion": 14,
+    "savedBy": "plugin 1.6.12 on Grafana 13.1.4 (dashboard v2 schema)",
+    "origin": {
+      "kind": "issue-attachment",
+      "issue": 364,
+      "where": "$.spec.elements.panel-26.spec.vizConfig.spec"
+    },
+    "nodes": 5,
+    "links": 8,
+    "notes": "Dashboard v2 (Grafana 13.1.4, plugin 1.6.12, Infinity data source) attached to closed issue #364"
+  },
+  {
+    "id": "issue-375",
+    "file": "maps/issue-375.json",
+    "category": "user",
+    "schemaVersion": 14,
+    "savedBy": "plugin 1.6.x (Export JSON)",
+    "origin": {
+      "kind": "issue-attachment",
+      "issue": 375,
+      "where": "$"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Export JSON from the panel editor attached to closed issue #375"
+  },
+  {
+    "id": "link-missing-side",
+    "file": "maps/link-missing-side.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "link-to-deleted-node",
+    "file": "maps/link-to-deleted-node.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 3,
+    "notes": "Link references a node id missing from wm.nodes."
+  },
+  {
+    "id": "malformed-positions",
+    "file": "maps/malformed-positions.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "String coordinates, an empty array and null."
+  },
+  {
+    "id": "missing-font-sizing",
+    "file": "maps/missing-font-sizing.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "missing-grid",
+    "file": "maps/missing-grid.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "missing-link-label",
+    "file": "maps/missing-link-label.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "missing-nodes-links",
+    "file": "maps/missing-nodes-links.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 0,
+    "links": 0
+  },
+  {
+    "id": "missing-panel",
+    "file": "maps/missing-panel.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "missing-scale-array",
+    "file": "maps/missing-scale-array.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "missing-scale-settings",
+    "file": "maps/missing-scale-settings.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "missing-settings",
+    "file": "maps/missing-settings.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "No settings block at all."
+  },
+  {
+    "id": "missing-tooltip",
+    "file": "maps/missing-tooltip.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "no-weathermap",
+    "file": "maps/no-weathermap.json",
+    "category": "edge",
+    "schemaVersion": null,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 0,
+    "links": 0,
+    "notes": "options: {} - a weathermap panel added but never edited."
+  },
+  {
+    "id": "node-icon-null",
+    "file": "maps/node-icon-null.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "The type allows null for \"no icon\"; Grafana drops the null on load, so the editor sees no nodeIcon at all."
+  },
+  {
+    "id": "null-link",
+    "file": "maps/null-link.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 3
+  },
+  {
+    "id": "null-settings-leaves",
+    "file": "maps/null-settings-leaves.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "JSON null where numbers/strings are expected."
+  },
+  {
+    "id": "partial-link-no-nodes",
+    "file": "maps/partial-link-no-nodes.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 3
+  },
+  {
+    "id": "partial-link-one-node",
+    "file": "maps/partial-link-one-node.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 3,
+    "notes": "A saved link whose nodes array has only node A."
+  },
+  {
+    "id": "scale-decimal-named-colors",
+    "file": "maps/scale-decimal-named-colors.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Decimal percentages (upstream #6) and non-hex colors."
+  },
+  {
+    "id": "scale-empty",
+    "file": "maps/scale-empty.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "No thresholds at all."
+  },
+  {
+    "id": "scale-object-on-v14",
+    "file": "maps/scale-object-on-v14.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Hand-edited/provisioned v14 map that still has scale as {percent: color}."
+  },
+  {
+    "id": "scale-string-percents",
+    "file": "maps/scale-string-percents.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Upstream handleVersionedStateUpdates migrated the object scale with Object.keys, saving percent as a STRING (\"30\"). Any upstream map migrated from v<4 and saved again has these."
+  },
+  {
+    "id": "scale-unsorted-duplicates",
+    "file": "maps/scale-unsorted-duplicates.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Thresholds out of order with two stops at 30%."
+  },
+  {
+    "id": "schema-v00-unversioned",
+    "file": "maps/schema-v00-unversioned.json",
+    "category": "edge",
+    "schemaVersion": null,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Pre-cdc8957 upstream map: no version, scale as an object, no tooltip/scale settings, settings.linkArrow and settings.link.stroke.width."
+  },
+  {
+    "id": "schema-v01",
+    "file": "maps/schema-v01.json",
+    "category": "edge",
+    "schemaVersion": 1,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"74005ed link side dashboardLink\". Undone step for v2."
+  },
+  {
+    "id": "schema-v02",
+    "file": "maps/schema-v02.json",
+    "category": "edge",
+    "schemaVersion": 2,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"a5e2440 settings.tooltip\". Undone step for v3."
+  },
+  {
+    "id": "schema-v03",
+    "file": "maps/schema-v03.json",
+    "category": "edge",
+    "schemaVersion": 3,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"0ce987c scale becomes a Threshold[] array (was an object of percent -> color)\". Undone step for v4."
+  },
+  {
+    "id": "schema-v04",
+    "file": "maps/schema-v04.json",
+    "category": "edge",
+    "schemaVersion": 4,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"6b636b2 settings.scale (legend position/size/title)\". Undone step for v5."
+  },
+  {
+    "id": "schema-v05",
+    "file": "maps/schema-v05.json",
+    "category": "edge",
+    "schemaVersion": 5,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"aa7986a node colors.statusDown and statusQuery\". Undone step for v6."
+  },
+  {
+    "id": "schema-v06",
+    "file": "maps/schema-v06.json",
+    "category": "edge",
+    "schemaVersion": 6,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"0563f96 link.arrows/link.stroke replace settings.linkArrow and settings.link.stroke.width\". Undone step for v7."
+  },
+  {
+    "id": "schema-v07",
+    "file": "maps/schema-v07.json",
+    "category": "edge",
+    "schemaVersion": 7,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"6ada467 settings.panel.showTimestamp\". Undone step for v8."
+  },
+  {
+    "id": "schema-v08",
+    "file": "maps/schema-v08.json",
+    "category": "edge",
+    "schemaVersion": 8,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"7a2acf7 settings.link.defaultUnits\". Undone step for v9."
+  },
+  {
+    "id": "schema-v09",
+    "file": "maps/schema-v09.json",
+    "category": "edge",
+    "schemaVersion": 9,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"5a9f51f node dashboardLink\". Undone step for v10."
+  },
+  {
+    "id": "schema-v10",
+    "file": "maps/schema-v10.json",
+    "category": "edge",
+    "schemaVersion": 10,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"297b980 tooltip throughputColor/bandwidthColor added\". Undone step for v11."
+  },
+  {
+    "id": "schema-v11",
+    "file": "maps/schema-v11.json",
+    "category": "edge",
+    "schemaVersion": 11,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"92cd6b2 tooltip inbound/outbound colors renamed from throughput/bandwidth\". Undone step for v12."
+  },
+  {
+    "id": "schema-v12",
+    "file": "maps/schema-v12.json",
+    "category": "edge",
+    "schemaVersion": 12,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"979868b tooltip graph scaling: settings.tooltip.scaleToBandwidth\". Undone step for v13."
+  },
+  {
+    "id": "schema-v13",
+    "file": "maps/schema-v13.json",
+    "category": "edge",
+    "schemaVersion": 13,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Shape saved by upstream before \"b00ad48 background images: settings.panel.backgroundImage\". Undone step for v14."
+  },
+  {
+    "id": "schema-v14-upstream",
+    "file": "maps/schema-v14-upstream.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Upstream knightss27 0.4.x save: tooltip textColor white/black, background image URL, no fork-only settings."
+  },
+  {
+    "id": "signed-dbm",
+    "file": "maps/signed-dbm.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "signedValues + colorScaleMode value + negative thresholds (#461)."
+  },
+  {
+    "id": "string-numbers",
+    "file": "maps/string-numbers.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Numbers as strings, as some provisioning templates write them."
+  },
+  {
+    "id": "templated-queries",
+    "file": "maps/templated-queries.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "Queries are bound by display name after interpolation; the harness interpolates $host/${site}/[[host]]."
+  },
+  {
+    "id": "units-unusual",
+    "file": "maps/units-unusual.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 28,
+    "links": 14,
+    "notes": "One link per unit id, including empty, custom suffix and an unknown unit."
+  },
+  {
+    "id": "upstream-branch-2021-11-21-all_dashboards",
+    "file": "maps/upstream-branch-2021-11-21-all_dashboards.json",
+    "category": "upstream",
+    "schemaVersion": null,
+    "savedBy": "knightss27-weathermap-panel history",
+    "origin": {
+      "kind": "branch-history",
+      "repo": "knightss27/grafana-network-weathermap",
+      "firstTag": null,
+      "lastTag": null,
+      "tagCount": 0,
+      "paths": ["testing/grafana/dashboards/all_dashboards.json"],
+      "where": "$.panels[0]",
+      "commits": ["0cf4d50885 2021-11-21"]
+    },
+    "nodes": 2,
+    "links": 1
+  },
+  {
+    "id": "upstream-v0.0.4-all_dashboards",
+    "file": "maps/upstream-v0.0.4-all_dashboards.json",
+    "category": "upstream",
+    "schemaVersion": null,
+    "savedBy": "knightss27-weathermap-panel v0.0.4",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "knightss27/grafana-network-weathermap",
+      "firstTag": "v0.0.4",
+      "lastTag": "v0.0.4",
+      "tagCount": 1,
+      "paths": ["testing/grafana/dashboards/all_dashboards.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 2,
+    "links": 1
+  },
+  {
+    "id": "upstream-v0.0.5-all_dashboards",
+    "file": "maps/upstream-v0.0.5-all_dashboards.json",
+    "category": "upstream",
+    "schemaVersion": null,
+    "savedBy": "knightss27-weathermap-panel v0.0.5",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "knightss27/grafana-network-weathermap",
+      "firstTag": "v0.0.5",
+      "lastTag": "v0.0.7",
+      "tagCount": 3,
+      "paths": ["testing/grafana/dashboards/all_dashboards.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 2,
+    "links": 1
+  },
+  {
+    "id": "upstream-v0.0.8-all_dashboards",
+    "file": "maps/upstream-v0.0.8-all_dashboards.json",
+    "category": "upstream",
+    "schemaVersion": null,
+    "savedBy": "knightss27-weathermap-panel v0.0.8",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "knightss27/grafana-network-weathermap",
+      "firstTag": "v0.0.8",
+      "lastTag": "v0.1.0",
+      "tagCount": 3,
+      "paths": ["testing/grafana/dashboards/all_dashboards.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 2,
+    "links": 1
+  },
+  {
+    "id": "v1.0.0-all_dashboards",
+    "file": "maps/v1.0.0-all_dashboards.json",
+    "category": "release",
+    "schemaVersion": null,
+    "savedBy": "demo/fixture shipped in v1.0.0..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.0.0",
+      "lastTag": "v1.7.2",
+      "tagCount": 66,
+      "paths": ["testing/grafana/dashboards/all_dashboards.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 2,
+    "links": 1,
+    "duplicates": [
+      {
+        "id": "upstream-v0.2.0-all_dashboards",
+        "kind": "release-tag",
+        "repo": "knightss27/grafana-network-weathermap",
+        "firstTag": "v0.2.0",
+        "lastTag": "v0.4.3",
+        "tagCount": 20,
+        "paths": ["testing/grafana/dashboards/all_dashboards.json"],
+        "where": "$.panels[0]"
+      }
+    ]
+  },
+  {
+    "id": "v1.0.0-sample-weathermap",
+    "file": "maps/v1.0.0-sample-weathermap.json",
+    "category": "release",
+    "schemaVersion": 2,
+    "savedBy": "demo/fixture shipped in v1.0.0..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.0.0",
+      "lastTag": "v1.7.2",
+      "tagCount": 66,
+      "paths": ["provisioning/dashboards/sample-weathermap.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "v1.5.11-capacity-planning",
+    "file": "maps/v1.5.11-capacity-planning.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.5.11..v1.6.29",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.5.11",
+      "lastTag": "v1.6.29",
+      "tagCount": 35,
+      "paths": ["testing/grafana/dashboards/wm-capacity-planning.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 9,
+    "links": 9
+  },
+  {
+    "id": "v1.5.11-device-health",
+    "file": "maps/v1.5.11-device-health.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.5.11..v1.6.29",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.5.11",
+      "lastTag": "v1.6.29",
+      "tagCount": 35,
+      "paths": ["testing/grafana/dashboards/wm-device-health.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 9,
+    "links": 9
+  },
+  {
+    "id": "v1.5.11-floorplan",
+    "file": "maps/v1.5.11-floorplan.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.5.11..v1.5.11",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.5.11",
+      "lastTag": "v1.5.11",
+      "tagCount": 1,
+      "paths": ["testing/grafana/dashboards/wm-floorplan.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 5,
+    "links": 4
+  },
+  {
+    "id": "v1.5.11-global-backbone",
+    "file": "maps/v1.5.11-global-backbone.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.5.11..v1.5.11",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.5.11",
+      "lastTag": "v1.5.11",
+      "tagCount": 1,
+      "paths": ["testing/grafana/dashboards/wm-global-backbone.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 4,
+    "links": 5
+  },
+  {
+    "id": "v1.5.11-incident-replay",
+    "file": "maps/v1.5.11-incident-replay.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.5.11..v1.6.29",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.5.11",
+      "lastTag": "v1.6.29",
+      "tagCount": 35,
+      "paths": ["testing/grafana/dashboards/wm-incident-replay.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 9,
+    "links": 9
+  },
+  {
+    "id": "v1.5.11-multihop",
+    "file": "maps/v1.5.11-multihop.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.5.11..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.5.11",
+      "lastTag": "v1.7.2",
+      "tagCount": 39,
+      "paths": ["testing/grafana/dashboards/wm-multihop.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 5,
+    "links": 4
+  },
+  {
+    "id": "v1.5.11-parallel-lag",
+    "file": "maps/v1.5.11-parallel-lag.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.5.11..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.5.11",
+      "lastTag": "v1.7.2",
+      "tagCount": 39,
+      "paths": ["testing/grafana/dashboards/wm-parallel-lag.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 2,
+    "links": 3
+  },
+  {
+    "id": "v1.5.11-rack-ports",
+    "file": "maps/v1.5.11-rack-ports.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.5.11..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.5.11",
+      "lastTag": "v1.7.2",
+      "tagCount": 39,
+      "paths": ["testing/grafana/dashboards/wm-rack-ports.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 26,
+    "links": 0
+  },
+  {
+    "id": "v1.5.11-wan-utilization",
+    "file": "maps/v1.5.11-wan-utilization.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.5.11..v1.6.29",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.5.11",
+      "lastTag": "v1.6.29",
+      "tagCount": 35,
+      "paths": [
+        "testing/grafana/dashboards/wm-wan-utilization.json",
+        "testing/grafana/dashboards/wm-wan-elastic.json",
+        "testing/grafana/dashboards/wm-wan-influx.json",
+        "testing/grafana/dashboards/wm-wan-zabbix.json",
+        "testing/grafana/dashboards/wm-wan-mysql.json",
+        "testing/grafana/dashboards/wm-wan-postgres.json",
+        "testing/grafana/dashboards/wm-wan-graphite.json"
+      ],
+      "where": "$.panels[0]"
+    },
+    "nodes": 9,
+    "links": 9
+  },
+  {
+    "id": "v1.5.12-rack-cabling",
+    "file": "maps/v1.5.12-rack-cabling.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.5.12..v1.6.30",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.5.12",
+      "lastTag": "v1.6.30",
+      "tagCount": 35,
+      "paths": ["testing/grafana/dashboards/wm-rack-cabling.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 69,
+    "links": 27
+  },
+  {
+    "id": "v1.5.12-rack-interactive",
+    "file": "maps/v1.5.12-rack-interactive.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.5.12..v1.6.30",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.5.12",
+      "lastTag": "v1.6.30",
+      "tagCount": 35,
+      "paths": ["testing/grafana/dashboards/wm-rack-interactive.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 69,
+    "links": 27
+  },
+  {
+    "id": "v1.6.0-animated-traffic",
+    "file": "maps/v1.6.0-animated-traffic.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.6.0..v1.6.29",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.6.0",
+      "lastTag": "v1.6.29",
+      "tagCount": 30,
+      "paths": ["testing/grafana/dashboards/wm-animated-traffic.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 9,
+    "links": 9
+  },
+  {
+    "id": "v1.6.0-bgp-neighbor-map.example",
+    "file": "maps/v1.6.0-bgp-neighbor-map.example.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.6.0..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.6.0",
+      "lastTag": "v1.7.2",
+      "tagCount": 34,
+      "paths": ["tools/bgp/bgp-neighbor-map.example.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 9,
+    "links": 10
+  },
+  {
+    "id": "v1.6.0-bgp-neighbors",
+    "file": "maps/v1.6.0-bgp-neighbors.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.6.0..v1.6.30",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.6.0",
+      "lastTag": "v1.6.30",
+      "tagCount": 31,
+      "paths": ["testing/grafana/dashboards/wm-bgp-neighbors.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 9,
+    "links": 10
+  },
+  {
+    "id": "v1.6.21-tooltip-dashboard",
+    "file": "maps/v1.6.21-tooltip-dashboard.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.6.21..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.6.21",
+      "lastTag": "v1.7.2",
+      "tagCount": 13,
+      "paths": ["tests/fixtures/tooltip-dashboard.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 2,
+    "links": 1
+  },
+  {
+    "id": "v1.6.30-fttx-pon",
+    "file": "maps/v1.6.30-fttx-pon.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.6.30..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.6.30",
+      "lastTag": "v1.7.2",
+      "tagCount": 4,
+      "paths": ["testing/grafana/dashboards/wm-fttx-pon.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 26,
+    "links": 25
+  },
+  {
+    "id": "v1.6.30-wan-elastic",
+    "file": "maps/v1.6.30-wan-elastic.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.6.30..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.6.30",
+      "lastTag": "v1.7.2",
+      "tagCount": 4,
+      "paths": [
+        "testing/grafana/dashboards/wm-wan-elastic.json",
+        "testing/grafana/dashboards/wm-wan-graphite.json",
+        "testing/grafana/dashboards/wm-wan-influx.json",
+        "testing/grafana/dashboards/wm-wan-mysql.json",
+        "testing/grafana/dashboards/wm-wan-postgres.json",
+        "testing/grafana/dashboards/wm-wan-utilization.json",
+        "testing/grafana/dashboards/wm-wan-zabbix.json"
+      ],
+      "where": "$.panels[0]"
+    },
+    "nodes": 9,
+    "links": 9
+  },
+  {
+    "id": "v1.6.4-port-label-offset",
+    "file": "maps/v1.6.4-port-label-offset.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.6.4..v1.6.29",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.6.4",
+      "lastTag": "v1.6.29",
+      "tagCount": 26,
+      "paths": ["testing/grafana/dashboards/wm-port-label-offset.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 9,
+    "links": 9
+  },
+  {
+    "id": "v1.6.8-drag-arrange",
+    "file": "maps/v1.6.8-drag-arrange.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.6.8..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.6.8",
+      "lastTag": "v1.7.2",
+      "tagCount": 26,
+      "paths": ["testing/grafana/dashboards/wm-drag-arrange.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 9,
+    "links": 9
+  },
+  {
+    "id": "v1.6.9-polyline-links",
+    "file": "maps/v1.6.9-polyline-links.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.6.9..v1.6.29",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.6.9",
+      "lastTag": "v1.6.29",
+      "tagCount": 21,
+      "paths": ["testing/grafana/dashboards/wm-polyline-links.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 8,
+    "links": 8
+  },
+  {
+    "id": "v1.6.9-polyline-offset",
+    "file": "maps/v1.6.9-polyline-offset.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.6.9..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.6.9",
+      "lastTag": "v1.7.2",
+      "tagCount": 25,
+      "paths": ["testing/grafana/dashboards/wm-polyline-offset.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 3,
+    "links": 3
+  },
+  {
+    "id": "v1.7.0-bgp-neighbors",
+    "file": "maps/v1.7.0-bgp-neighbors.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.7.0..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.7.0",
+      "lastTag": "v1.7.2",
+      "tagCount": 3,
+      "paths": ["testing/grafana/dashboards/wm-bgp-neighbors.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 9,
+    "links": 10
+  },
+  {
+    "id": "v1.7.0-global-backbone",
+    "file": "maps/v1.7.0-global-backbone.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.7.0..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.7.0",
+      "lastTag": "v1.7.2",
+      "tagCount": 3,
+      "paths": ["testing/grafana/dashboards/wm-global-backbone.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 4,
+    "links": 4
+  },
+  {
+    "id": "v1.7.0-layer-visibility",
+    "file": "maps/v1.7.0-layer-visibility.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.7.0..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.7.0",
+      "lastTag": "v1.7.2",
+      "tagCount": 3,
+      "paths": ["testing/grafana/dashboards/wm-layer-visibility.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 70,
+    "links": 17
+  },
+  {
+    "id": "v1.7.0-optical-levels",
+    "file": "maps/v1.7.0-optical-levels.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.7.0..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.7.0",
+      "lastTag": "v1.7.2",
+      "tagCount": 3,
+      "paths": ["testing/grafana/dashboards/wm-optical-levels.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 8,
+    "links": 6
+  },
+  {
+    "id": "v1.7.0-rack-cabling",
+    "file": "maps/v1.7.0-rack-cabling.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.7.0..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.7.0",
+      "lastTag": "v1.7.2",
+      "tagCount": 3,
+      "paths": ["testing/grafana/dashboards/wm-rack-cabling.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 70,
+    "links": 17
+  },
+  {
+    "id": "v1.7.0-rack-interactive",
+    "file": "maps/v1.7.0-rack-interactive.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.7.0..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.7.0",
+      "lastTag": "v1.7.2",
+      "tagCount": 3,
+      "paths": ["testing/grafana/dashboards/wm-rack-interactive.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 70,
+    "links": 17
+  },
+  {
+    "id": "v1.7.1-dwdm-ring",
+    "file": "maps/v1.7.1-dwdm-ring.json",
+    "category": "release",
+    "schemaVersion": 14,
+    "savedBy": "demo/fixture shipped in v1.7.1..v1.7.2",
+    "origin": {
+      "kind": "release-tag",
+      "repo": "allamiro/grafana-network-weathermap-ng",
+      "firstTag": "v1.7.1",
+      "lastTag": "v1.7.2",
+      "tagCount": 2,
+      "paths": ["testing/grafana/dashboards/wm-dwdm-ring.json"],
+      "where": "$.panels[0]"
+    },
+    "nodes": 9,
+    "links": 9
+  },
+  {
+    "id": "version-fractional",
+    "file": "maps/version-fractional.json",
+    "category": "edge",
+    "schemaVersion": 14.5,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2
+  },
+  {
+    "id": "version-string",
+    "file": "maps/version-string.json",
+    "category": "edge",
+    "schemaVersion": "14",
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "A string version, as some templating tools write it."
+  },
+  {
+    "id": "via-chains",
+    "file": "maps/via-chains.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "build-corpus.js"
+    },
+    "nodes": 5,
+    "links": 4,
+    "notes": "Two chains: A -> via -> B, the first and second halves bound on the first segment only."
+  }
+]

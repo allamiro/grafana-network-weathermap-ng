@@ -15,12 +15,16 @@ a wider, shallower canvas with the endpoints moved apart, abbreviated port
 labels, value labels pushed onto the straight middle run, and the dashboard's
 own uid/title/description.
 
-Run from testing/:  python3 scripts/generate-polyline-offset-demo.py
+Run from anywhere, for example the repo root:  python3 testing/scripts/generate-polyline-offset-demo.py
 """
 import copy
 import json
+import os
 
-base = json.load(open("grafana/dashboards/wm-parallel-lag.json"))
+# The dashboards directory, wherever the script is run from.
+DASH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "grafana", "dashboards")
+
+base = json.load(open(os.path.join(DASH, "wm-parallel-lag.json")))
 d = copy.deepcopy(base)
 d["uid"] = "wm-polyline-offset"
 d["title"] = "WAN Demo — Polyline Links + Link Offset"
@@ -99,6 +103,6 @@ wm["settings"]["link"]["flowAnimation"] = {"enabled": True, "speed": 2}
 offsets = sorted(l.get("linkOffset", 0) for l in wm["links"])
 assert offsets == [-14, 0, 14], f"unexpected LAG offsets: {offsets}"
 
-out = "grafana/dashboards/wm-polyline-offset.json"
+out = os.path.join(DASH, "wm-polyline-offset.json")
 json.dump(d, open(out, "w"), indent=2)
-print(f"wrote {out} ({len(wm['links'])} bent LAG members, offsets {offsets})")
+print(f"wrote {os.path.basename(out)} ({len(wm['links'])} bent LAG members, offsets {offsets})")

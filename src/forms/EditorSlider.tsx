@@ -5,6 +5,13 @@ import { Slider, useStyles2 } from '@grafana/ui';
 
 type SliderProps = React.ComponentProps<typeof Slider>;
 
+/**
+ * The handle's accessible name is required: without one, Grafana 12.4 names
+ * every handle "Use arrow keys to change the value" and older versions leave
+ * it unnamed, so a screen reader cannot tell one slider from the next.
+ */
+type EditorSliderProps = SliderProps & { ariaLabelForHandle: string };
+
 const fractionDigits = (n: number) => {
   const s = String(n);
   const dot = s.indexOf('.');
@@ -40,7 +47,7 @@ export const sliderValueChars = ({
  * when the row is narrow, but never below the width of its longest value,
  * and grows for a value too long for 60 px.
  */
-export const EditorSlider = (props: SliderProps) => {
+export const EditorSlider = (props: EditorSliderProps) => {
   const styles = useStyles2(getStyles, sliderValueChars(props));
   return (
     <div className={styles.slider}>

@@ -26,6 +26,7 @@
   "panels": [
     {
       "datasource": {
+        "type": "elasticsearch",
         "uid": "elastic-wm"
       },
       "gridPos": {
@@ -43,6 +44,7 @@
           "query": "*",
           "timeField": "@timestamp",
           "datasource": {
+            "type": "elasticsearch",
             "uid": "elastic-wm"
           },
           "metrics": [

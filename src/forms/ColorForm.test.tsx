@@ -1,27 +1,12 @@
 import React, { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StandardEditorProps } from '@grafana/data';
 import { ColorForm } from './ColorForm';
 import { Weathermap } from 'types';
 import { getData, theme } from '../testData';
 import { deepFreeze } from '../test/deepFreeze';
 import { richMap, sweepEditor } from '../test/editorSweep';
-
-// The shared react-inlinesvg mock (.config/jest/mocks) drops every prop but
-// src, so the threshold trash <Icon onClick> cannot be clicked in jsdom. Keep
-// the handler and mark the icon, so the sweep below drives it like a button.
-jest.mock('react-inlinesvg', () => {
-  const { createElement } = jest.requireActual('react');
-  return {
-    __esModule: true,
-    default: ({ src, onClick }: { src: string; onClick?: () => void }) =>
-      createElement('svg', {
-        'data-testid': src.replace(/(.+)\/(.+)\.svg$/, '$2'),
-        'data-clickable': onClick ? 'true' : undefined,
-        onClick,
-      }),
-  };
-});
+import { cancelDelete, confirmDelete } from '../test/confirmDelete';
 
 // Stateful harness: the editor only re-renders when onChange delivers a new
 // options object, which is exactly the behavior under test (#162).
@@ -144,22 +129,28 @@ test('threshold commit delivers new object references (#225)', () => {
 // #226: a blanked threshold draft must render as an empty field, not a NaN
 // value attribute (React logs "Received NaN for the value attribute").
 test('clearing a threshold renders an empty field without React NaN warnings (#226)', () => {
-  const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
   const initial = getData(theme);
   initial.scale = [{ percent: 10, color: '#111111' }];
-  render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
+  // Restored in finally: a failed step must not leave the spy in place for
+  // the rest of the file (jest-console-guard.js).
+  const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  let nanWarnings: unknown[][];
+  try {
+    render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
 
-  const threshold = screen.getByLabelText('Weathermap Threshold 10') as HTMLInputElement;
-  fireEvent.change(threshold, { target: { value: '' } });
+    const threshold = screen.getByLabelText('Weathermap Threshold 10') as HTMLInputElement;
+    fireEvent.change(threshold, { target: { value: '' } });
 
-  expect(threshold.value).toBe('');
-  // The rendered attribute is the reliable check. jsdom sanitizes the value
-  // property of a number input to '' either way, and React logs the NaN
-  // warning only once per process: after the #200 test above blanks a
-  // threshold, this test saw no warning even with the bug back.
-  expect(threshold.getAttribute('value')).toBe('');
-  const nanWarnings = errorSpy.mock.calls.filter((c) => String(c[0]).includes('Received NaN'));
-  errorSpy.mockRestore();
+    expect(threshold.value).toBe('');
+    // The rendered attribute is the reliable check. jsdom sanitizes the value
+    // property of a number input to '' either way, and React logs the NaN
+    // warning only once per process: after the #200 test above blanks a
+    // threshold, this test saw no warning even with the bug back.
+    expect(threshold.getAttribute('value')).toBe('');
+    nanWarnings = errorSpy.mock.calls.filter((c) => String(c[0]).includes('Received NaN'));
+  } finally {
+    errorSpy.mockRestore();
+  }
   expect(nanWarnings).toEqual([]);
 });
 
@@ -178,6 +169,99 @@ test('threshold color change delivers a new weathermap (#233)', async () => {
   expect(spy).toHaveBeenCalledTimes(1);
   expect(spy.mock.calls[0][0]).not.toBe(initial);
   expect(spy.mock.calls[0][0].scale[0].color).toBe('#F2495C');
+});
+
+// UX review: Clear All deleted the whole color scale on one click. It now
+// asks first, with the count, and Cancel deletes nothing.
+describe('Clear All scale values asks first', () => {
+  test('it names how many scale values go, and Cancel keeps them', async () => {
+    const initial = getData(theme);
+    initial.scale = [
+      { percent: 0, color: '#73BF69' },
+      { percent: 50, color: '#FADE2A' },
+      { percent: 80, color: '#F2495C' },
+    ];
+    const spy = jest.fn();
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Clear color scale')).toBeInTheDocument();
+    expect(within(dialog).getByText('Clear 3 scale values?')).toBeInTheDocument();
+    cancelDelete();
+    expect(spy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    await confirmDelete();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0].scale).toEqual([]);
+  });
+
+  test('after the delete, focus moves to Add Scale Value', async () => {
+    const initial = getData(theme);
+    initial.scale = [{ percent: 0, color: '#73BF69' }];
+    render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    await confirmDelete();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Add Scale Value/ })).toHaveFocus());
+  });
+
+  test('it has nothing to delete on an empty scale', () => {
+    const initial = getData(theme);
+    initial.scale = [];
+    render(<Harness initial={initial} onChangeSpy={jest.fn()} />);
+    expect(screen.getByRole('button', { name: /Clear All/ })).toBeDisabled();
+  });
+});
+
+// Deleting a scale value was a bare 16 px <Icon onClick>: no role, no name,
+// and Tab never reached it. Each is now a button named after the value it
+// deletes.
+describe('the scale value delete buttons', () => {
+  const threeValues = () => {
+    const wm = getData(theme);
+    wm.scale = [
+      { percent: 0, color: '#73BF69' },
+      { percent: 50, color: '#C4162A' },
+      { percent: 80, color: '#F2495C' },
+    ];
+    return wm;
+  };
+  const deleteButtons = () =>
+    screen.getAllByRole('button', { name: /^Delete scale value/ }).map((b) => b.getAttribute('aria-label'));
+
+  test('each scale value has a button named after it, which deletes that value', () => {
+    const spy = jest.fn();
+    render(<Harness initial={threeValues()} onChangeSpy={spy} />);
+    expect(deleteButtons()).toEqual(['Delete scale value 0%', 'Delete scale value 50%', 'Delete scale value 80%']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete scale value 50%' }));
+    expect(spy.mock.calls[0][0].scale.map((t: { percent: number }) => t.percent)).toEqual([0, 80]);
+    expect(deleteButtons()).toEqual(['Delete scale value 0%', 'Delete scale value 80%']);
+  });
+
+  test('they are real buttons, so Tab reaches them and Enter or Space presses them', () => {
+    render(<Harness initial={threeValues()} onChangeSpy={jest.fn()} />);
+    const button = screen.getByRole('button', { name: 'Delete scale value 80%' });
+    expect(button.tagName).toBe('BUTTON');
+    expect(button).toHaveAttribute('type', 'button');
+    expect(button).not.toBeDisabled();
+    button.focus();
+    expect(button).toHaveFocus();
+  });
+
+  test('absolute value mode names the value without a percent sign', () => {
+    const wm = threeValues();
+    wm.settings.colorScaleMode = 'value';
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} />);
+    expect(deleteButtons()).toEqual(['Delete scale value 0', 'Delete scale value 50', 'Delete scale value 80']);
+  });
+
+  test('a blanked value still has a named button', () => {
+    render(<Harness initial={threeValues()} onChangeSpy={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText('Weathermap Threshold 50'), { target: { value: '' } });
+    expect(deleteButtons()).toEqual(['Delete scale value 0%', 'Delete scale value', 'Delete scale value 80%']);
+  });
 });
 
 // Every control in the form, driven once against a deep-frozen value: none may
@@ -211,4 +295,14 @@ describe('every ColorForm control delivers new state without mutating props.valu
     expect(silent).toEqual([]);
     expect(changed).toHaveLength(10);
   }, 30000);
+});
+
+// Grafana's UnitPicker gives its input no id or name up to 12.x, so a label
+// beside it doesn't name it and screen readers read its placeholder, "Choose".
+test('the Scale Unit picker is named by its label, not by its placeholder', () => {
+  const wm = getData(theme);
+  wm.settings.colorScaleMode = 'value';
+  render(<Harness initial={wm} onChangeSpy={jest.fn()} />);
+  expect(screen.getByRole('textbox', { name: 'Scale Unit' })).toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Choose' })).toBeNull();
 });

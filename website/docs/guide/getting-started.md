@@ -18,7 +18,7 @@ This guide walks you from an empty dashboard to a live weathermap showing traffi
 !!! note ""
     An **Unsigned** badge only appears on local development builds — the plugin installed from the Grafana catalog is signed.
 
-You now have a weathermap canvas with a small starter map (two example nodes, `Node A` and `Node B`, already connected by a link) and, on the right, the panel options under **Network Weathermap NG**.
+You now have a weathermap canvas with a small starter map (two example nodes, `Node A` and `Node B`, already connected by a link, and a five-step color scale) and, on the right, the panel options under **Network Weathermap NG**.
 
 ![New weathermap panel with the starter map and options pane](../img/getting-started/02-empty-canvas.png)
 
@@ -50,7 +50,7 @@ Here query **A** is the outbound series with legend `SW-CORE to BKB-CARPINA`, an
 ## 3. Add your devices (nodes)
 
 1. In the panel options, open the **Nodes** section.
-2. Click **Add Node** (or pick one of the starter nodes from the dropdown). The node's form opens.
+2. Click **Add Node** (or pick one of the starter nodes from the dropdown). The node's form opens. A new node is named `Node 3`, `Node 4`, … and placed next to the node selected in the dropdown, clear of the others.
 3. Set its **Label** (e.g. `SW-CORE`) and, if you like, exact **X**/**Y** coordinates.
 4. Or simply drag the node on the canvas to position it. (Hold nothing — just click-drag in edit mode.)
 5. Repeat for a second device (e.g. `BKB-CARPINA`).
@@ -65,7 +65,7 @@ See [Nodes (Devices)](nodes.md) for icons, status coloring, and per-node tooltip
 
 ## 4. Connect them with a link
 
-1. Open the **Links** section and click **Add Link** (or select the starter link from the dropdown).
+1. Open the **Links** section and click **Add Link** (or select the starter link from the dropdown). A new link starts at the node selected under **Nodes** (else the last node) and goes to the nearest node it isn't linked to yet.
 2. Set **A Side** to your first node and **Z Side** to the second.
 3. Under **A Side Options**, set **A Side Query** to your *outbound* series and, optionally, **A Bandwidth #** (or **A Bandwidth Query**) to the link capacity so utilization can be shown as a percentage.
 4. Under **Z Side Options**, set **Z Side Query** to your *inbound* series and its bandwidth.
@@ -79,7 +79,7 @@ The link now colors itself according to utilization, arrows show direction, and 
 ## 5. Set the color scale
 
 1. Open the **Color Scale** section (panel options).
-2. Add thresholds mapping a **percentage** (or absolute value) to a color — for example `0% → green`, `50% → yellow`, `80% → orange`, `95% → red`.
+2. A new map already has five thresholds, the ones the demo dashboards use: `0% → green`, `40% → yellow`, `60% → orange`, `80% → red`, `95% → dark red`. Change a threshold's percentage (or absolute value) or its color, or click **Add Scale Value** for another one.
 
 ![Color scale thresholds in the panel options](../img/getting-started/07-color-scale.png)
 

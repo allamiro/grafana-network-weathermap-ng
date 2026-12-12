@@ -267,3 +267,47 @@ describe('dBm legend bounds are never SI-scaled (#466)', () => {
   });
 });
 
+// The color scale is a label laid over the map: a node or link under it is
+// hovered and clicked as anywhere else on the map. It took the pointer, even
+// through its transparent background, so the map under it could not be
+// hovered (#710), as the corner timestamp could not before #657.
+describe('the color scale never takes the pointer (#710)', () => {
+  const thresholds = [
+    { color: '#73BF69', percent: 0 },
+    { color: '#FF9830', percent: 50 },
+    { color: '#C4162A', percent: 90 },
+  ];
+  // The box, and everything in it: pointer-events is inherited, so a child
+  // that sets its own value takes the pointer back.
+  const expectPointerPassesThrough = () => {
+    const scale = screen.getByTestId('color-scale');
+    expect(getComputedStyle(scale).pointerEvents).toBe('none');
+    const inside = Array.from(scale.querySelectorAll('*'));
+    // Guard against passing vacuously: the title and every band are there.
+    expect(inside.length).toBeGreaterThan(thresholds.length);
+    inside.forEach((el) => expect(getComputedStyle(el).pointerEvents).toMatch(/^(none|)$/));
+  };
+
+  test('with its default transparent background', () => {
+    render(<ColorScale thresholds={thresholds} settings={structuredClone(getData(theme).settings)} />);
+    expectPointerPassesThrough();
+  });
+
+  test('with a background box', () => {
+    const settings = structuredClone(getData(theme).settings);
+    settings.scale.backgroundColor = 'rgb(24, 27, 31)';
+    render(<ColorScale thresholds={thresholds} settings={settings} />);
+    expectPointerPassesThrough();
+  });
+
+  test('moved to fit the panel (#620)', () => {
+    render(
+      <ColorScale
+        thresholds={thresholds}
+        settings={structuredClone(getData(theme).settings)}
+        spot={{ left: 40, top: 20 }}
+      />
+    );
+    expectPointerPassesThrough();
+  });
+});

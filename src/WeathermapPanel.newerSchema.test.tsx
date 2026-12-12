@@ -72,7 +72,9 @@ class MouseMoveEvent extends MouseEvent {
 const mapSvg = (container: HTMLElement) => container.querySelector('svg[id^="nw-"]')!;
 
 describe('panel', () => {
+  // In the panel editor, the only place a migrated map is written (#575).
   test('a complete newer map renders as saved and is never written back', () => {
+    enterEditMode();
     const { container, onOptionsChange } = renderPanel(newerMap());
 
     expect(container.querySelector('svg[id^="nw-"]')).toBeInTheDocument();
@@ -112,6 +114,7 @@ describe('panel', () => {
   });
 
   test('a newer map missing settings still renders, repaired locally, and is not written back', () => {
+    enterEditMode();
     const wm = newerMap();
     delete (wm.settings as unknown as Record<string, unknown>).tooltip;
     const { container, onOptionsChange } = renderPanel(wm);
@@ -121,6 +124,7 @@ describe('panel', () => {
   });
 
   test('a version that is not a finite number (1e999) still migrates, as before', () => {
+    enterEditMode();
     const wm = JSON.parse(JSON.stringify(newerMap()).replace(`"version":${NEWER}`, '"version":1e999'));
     expect(wm.version).toBe(Infinity);
     const { onOptionsChange } = renderPanel(wm);
@@ -130,6 +134,7 @@ describe('panel', () => {
   });
 
   test('a legacy query name in a newer map is not rebound and saved (#331)', () => {
+    enterEditMode();
     const wm = newerMap();
     wm.links[0].sides.A.query = 'Interface A';
     const frame = toDataFrame({
@@ -146,6 +151,7 @@ describe('panel', () => {
   });
 
   test('a current map gets no notice and an older map still migrates up', () => {
+    enterEditMode();
     const current = renderPanel(handleVersionedStateUpdates(getData(theme), theme));
     expect(notice()).not.toBeInTheDocument();
     expect(current.onOptionsChange).not.toHaveBeenCalled();

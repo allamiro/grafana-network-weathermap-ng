@@ -111,6 +111,11 @@ jobs:
           # same-repo PRs; the report is still in the job log either way.
           comment-pr: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'yes' || 'no' }}
           fail-if-incompatible: 'no'
+          # The newest real 13.x, pinned (#686). npm's `latest` tag of
+          # @grafana/ui is 100.0.0, whose new package layout levitate reads
+          # only some of the time: some runs reported every @grafana/ui import
+          # as removed. Bump this when a newer 13.x (or 14.x) ships.
+          targets: '@grafana/data@13.4.0,@grafana/ui@13.4.0,@grafana/runtime@13.4.0'
 
   # Job 2: BLOCKING — matrix check against each supported Grafana SDK version
   # (11.0.0, 12.0.0, 13.1.0 — the plugin's grafanaDependency is >=11.0.0, so
@@ -120,8 +125,9 @@ jobs:
   #      what catches an API used by the plugin that is missing or has a
   #      different signature in that version (skipLibCheck is already on via
   #      @grafana/tsconfig, so only our code is checked, not Grafana's .d.ts);
-  #   2. runs levitate, which compares the overlaid version's exported API
-  #      with the latest npm release.
+  #   2. runs levitate against that same version (#686), never npm's
+  #      `latest`, which for @grafana/ui is 100.0.0 and was read
+  #      unreliably. The newest 13.x is compared in job 1.
   # Either step exiting non-zero fails the leg and gates the PR.
   compatibility-matrix:
     name: Grafana ${{ matrix.grafana-version }} API check
@@ -189,4 +195,4 @@ jobs:
         run: |
           npx --yes @grafana/levitate@latest is-compatible \
             --path src/module.ts \
-            --target @grafana/data,@grafana/ui,@grafana/runtime
+            --target @grafana/data@${{ matrix.grafana-version }},@grafana/ui@${{ matrix.grafana-version }},@grafana/runtime@${{ matrix.grafana-version }}

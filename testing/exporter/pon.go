@@ -204,8 +204,10 @@ func simulatePON(p *perlin.Perlin, step int, now time.Time) {
 	setPon("psn<->plmn-2", dataUp*0.08, dataDown*0.08, 1e9, 1e9, true)
 }
 
-// servePON returns the map background for the PON demo: dashed boxes that
-// group each access scenario, as in the reference diagram.
+// servePON returns the PON demo's access-scenario boxes as a background
+// picture: dashed boxes that group each scenario, as in the reference
+// diagram. The demo now draws them as zones (#530); this stays as the worked
+// example of the picture approach (Move With Map on a background SVG).
 func servePON(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/svg+xml")
 	w.Header().Set("Cache-Control", "max-age=3600")

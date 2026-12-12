@@ -280,6 +280,42 @@ describe('waypoint drag handles and rounded corners (#336)', () => {
     expect(onOptionsChange.mock.calls[2][0].weathermap.links[0].waypoints).toBeUndefined();
   });
 
+  // A screen reader user hears what a control is before using it. "Button" promises
+  // that Enter or Space does something, and here neither does: the handle moves
+  // with the arrow keys and Delete removes it. So it is announced as a
+  // "waypoint handle" whose name says how to use it.
+  test('a handle is announced as a waypoint handle, not a button, with its keys in its name', () => {
+    enterEditMode();
+    const { container, getAllByRole, queryAllByRole } = renderPanel((wm) => {
+      wm.links[0].waypoints = [
+        { x: 260, y: 200 },
+        { x: 340, y: 220 },
+      ];
+    });
+    expect(queryAllByRole('button', { name: /^Waypoint/ })).toHaveLength(0);
+    const handles = getAllByRole('group', { name: /^Waypoint \d of link .+\. Arrow keys move, Delete removes\.$/ });
+    expect(handles).toHaveLength(2);
+    expect(handles).toEqual(Array.from(container.querySelectorAll('[data-testid="waypoint-handle"]')));
+    handles.forEach((h) => {
+      expect(h.getAttribute('aria-roledescription')).toBe('waypoint handle');
+      expect(h.getAttribute('tabindex')).toBe('0');
+    });
+    expect(handles[1].getAttribute('aria-label')).toMatch(/^Waypoint 2 of link /);
+  });
+
+  test('Enter and Space on a handle change nothing; the arrow keys still move it', () => {
+    enterEditMode();
+    const { container, onOptionsChange } = renderPanel((wm) => {
+      wm.links[0].waypoints = [{ x: 260, y: 200 }];
+    });
+    const handle = container.querySelector('[data-testid="waypoint-handle"]')!;
+    fireEvent.keyDown(handle, { key: 'Enter' });
+    fireEvent.keyDown(handle, { key: ' ' });
+    expect(onOptionsChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(handle, { key: 'ArrowDown' });
+    expect(onOptionsChange.mock.calls[0][0].weathermap.links[0].waypoints[0]).toEqual({ x: 260, y: 201 });
+  });
+
   test('right-clicking a link in edit mode inserts a waypoint (VIA double-click untouched)', () => {
     enterEditMode();
     const { container, onOptionsChange } = renderPanel();
@@ -330,6 +366,120 @@ describe('waypoint drag handles and rounded corners (#336)', () => {
     expect(allPoints).not.toContain('260,200'); // vertex replaced by curve points
     expect(Math.max(...halves.map(pointCount))).toBeGreaterThan(4); // dense flattening
     expect(allPoints).not.toMatch(/NaN/);
+  });
+});
+
+// Right-click puts the new waypoint under the pointer (#719), wherever the
+// map is panned or zoomed to and however the panel is scaled on screen. The
+// panel is 600 × 400 CSS px and shows a 600 × 600 map, fitted by its height:
+// 2/3 px per map unit, 100 px free on each side; or a 900 × 300 one, fitted
+// by its width: 2/3 px per unit, 100 px free above and below. Laid out here
+// as a browser
+// would: the svg's box on screen, and its screen CTM, as Chromium gives it
+// (the viewBox fitted, without the shift of the group the map is drawn in)
+// or as Firefox gives it under an ancestor's CSS zoom (without the zoom).
+describe('right-click puts the new waypoint under the pointer (#719)', () => {
+  type View = {
+    zoomScale?: number;
+    offset?: { x: number; y: number };
+    // Screen px per CSS px, across and down: transform: scale() or zoom.
+    k?: { x: number; y: number };
+    firefoxZoom?: boolean;
+    // The map's size, in map units: 600 × 600 unless given.
+    map?: { width: number; height: number };
+  };
+  const BOX = { left: 40, top: 30 };
+  // On the link from Node A (200, 300) to Node B (400, 300), away from its
+  // midpoint (where a click falls back to without a layout).
+  const AT = { x: 340, y: 304 };
+  const restore: Array<() => void> = [];
+  afterEach(() => restore.splice(0).forEach((f) => f()));
+
+  const layOut = (view: View) => {
+    const k = view.k ?? { x: 1, y: 1 };
+    const zoom = Math.pow(1.2, view.zoomScale ?? 0);
+    const offset = view.offset ?? { x: 0, y: 0 };
+    const { width: mw, height: mh } = view.map ?? { width: 600, height: 600 };
+    const fit = Math.min(600 / (mw * zoom), 400 / (mh * zoom));
+    const margin = { x: (600 - mw * zoom * fit) / 2, y: (400 - mh * zoom * fit) / 2 };
+    const shift = { x: (mw * zoom - mw) / 2 + offset.x, y: (mh * zoom - mh) / 2 + offset.y };
+    const rect = jest.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: SVGElement
+    ) {
+      const svg = this.tagName === 'svg' && this.id.startsWith('nw-');
+      const [w, h] = svg ? [600 * k.x, 400 * k.y] : [0, 0];
+      const [left, top] = svg ? [BOX.left, BOX.top] : [0, 0];
+      return { x: left, y: top, left, top, width: w, height: h, right: left + w, bottom: top + h } as DOMRect;
+    });
+    restore.push(() => rect.mockRestore());
+    // The svg root's screen CTM, as the browser gives it.
+    const ctm = {
+      a: view.firefoxZoom ? fit : fit * k.x,
+      d: view.firefoxZoom ? fit : fit * k.y,
+      e: BOX.left + margin.x * k.x,
+      f: BOX.top + margin.y * k.y,
+    };
+    const matrix = (a: number, d: number, e: number, f: number) => ({
+      a,
+      b: 0,
+      c: 0,
+      d,
+      e,
+      f,
+      inverse: () => matrix(1 / a, 1 / d, -e / a, -f / d),
+    });
+    const point = () => ({
+      x: 0,
+      y: 0,
+      matrixTransform(m: { a: number; d: number; e: number; f: number }) {
+        return { x: m.a * this.x + m.e, y: m.d * this.y + m.f };
+      },
+    });
+    Object.defineProperty(SVGElement.prototype, 'getScreenCTM', {
+      configurable: true,
+      value: () => matrix(ctm.a, ctm.d, ctm.e, ctm.f),
+    });
+    Object.defineProperty(SVGElement.prototype, 'createSVGPoint', { configurable: true, value: point });
+    restore.push(() => {
+      delete (SVGElement.prototype as unknown as { getScreenCTM?: unknown }).getScreenCTM;
+      delete (SVGElement.prototype as unknown as { createSVGPoint?: unknown }).createSVGPoint;
+    });
+    // Where map point p is on screen.
+    return (p: { x: number; y: number }) => ({
+      clientX: BOX.left + k.x * (margin.x + (p.x + shift.x) * fit),
+      clientY: BOX.top + k.y * (margin.y + (p.y + shift.y) * fit),
+    });
+  };
+
+  test.each<[string, View]>([
+    ['as saved', {}],
+    ['panned', { offset: { x: 60, y: -40 } }],
+    ['zoomed in', { zoomScale: 2 }],
+    ['zoomed out and panned', { zoomScale: -1, offset: { x: -30, y: 20 } }],
+    ['under transform: scale(0.8)', { k: { x: 0.8, y: 0.8 } }],
+    ['scaled 0.8 across, 1 down', { k: { x: 0.8, y: 1 } }],
+    [
+      'zoomed and panned, scaled 0.5 across, 0.8 down',
+      { zoomScale: 1, offset: { x: 25, y: 15 }, k: { x: 0.5, y: 0.8 } },
+    ],
+    ['in Firefox, under an ancestor zoom: 1.1', { k: { x: 1.1, y: 1.1 }, firefoxZoom: true }],
+    [
+      'in Firefox, under zoom: 1.1, zoomed and panned',
+      { zoomScale: 1, offset: { x: 25, y: 15 }, k: { x: 1.1, y: 1.1 }, firefoxZoom: true },
+    ],
+    ['a wide map', { map: { width: 900, height: 300 } }],
+    ['a wide map, zoomed and panned', { map: { width: 900, height: 300 }, zoomScale: 1, offset: { x: -40, y: 10 } }],
+  ])('%s', (_label, view) => {
+    enterEditMode();
+    const { container, onOptionsChange } = renderPanel((wm) => {
+      wm.settings.panel.zoomScale = view.zoomScale ?? 0;
+      wm.settings.panel.offset = view.offset ?? { x: 0, y: 0 };
+      wm.settings.panel.panelSize = view.map ?? { width: 600, height: 600 };
+    });
+    const screenAt = layOut(view);
+    fireEvent.contextMenu(container.querySelector('g[data-testid="link"]')!, screenAt(AT));
+    expect(onOptionsChange).toHaveBeenCalledTimes(1);
+    expect(onOptionsChange.mock.calls[0][0].weathermap.links[0].waypoints).toEqual([AT]);
   });
 });
 

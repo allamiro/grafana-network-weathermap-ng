@@ -10,12 +10,16 @@ and see it commit.
 The grid and its guides are ON so snapping is visible while dragging, which is
 otherwise an invisible feature.
 
-Run from testing/:  python3 scripts/generate-drag-demo.py
+Run from anywhere, for example the repo root:  python3 testing/scripts/generate-drag-demo.py
 """
 import copy
 import json
+import os
 
-base = json.load(open("grafana/dashboards/wm-wan-utilization.json"))
+# The dashboards directory, wherever the script is run from.
+DASH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "grafana", "dashboards")
+
+base = json.load(open(os.path.join(DASH, "wm-wan-utilization.json")))
 d = copy.deepcopy(base)
 d["uid"] = "wm-drag-arrange"
 d["title"] = "WAN Demo — Drag & Arrange (editing playground)"
@@ -70,6 +74,6 @@ for link in wm["links"]:
 
 assert moved == len(CRAMPED), f"only moved {moved} of {len(CRAMPED)} nodes"
 
-out = "grafana/dashboards/wm-drag-arrange.json"
+out = os.path.join(DASH, "wm-drag-arrange.json")
 json.dump(d, open(out, "w"), indent=2)
-print(f"wrote {out} ({moved} nodes parked badly, grid + guides on)")
+print(f"wrote {os.path.basename(out)} ({moved} nodes parked badly, grid + guides on)")

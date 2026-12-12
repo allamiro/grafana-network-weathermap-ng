@@ -29,7 +29,10 @@
   "version": 1,
   "panels": [
     {
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 26,
         "w": 24,
@@ -810,7 +813,7 @@
               "id": "node-building",
               "position": [
                 500,
-                770
+                755
               ],
               "label": "Building",
               "showLabel": true,
@@ -4945,7 +4948,7 @@
                   "id": "node-building",
                   "position": [
                     500,
-                    770
+                    755
                   ],
                   "label": "Building",
                   "showLabel": true,
@@ -5577,11 +5580,6 @@
                 "enabled": false,
                 "size": 10,
                 "guidesEnabled": false
-              },
-              "backgroundImage": {
-                "url": "http://localhost:8080/pon.svg",
-                "fit": "contain",
-                "attachToCanvas": true
               }
             },
             "tooltip": {
@@ -5613,7 +5611,70 @@
               "maxAnimatedLinks": 100,
               "pauseInEditMode": true
             }
-          }
+          },
+          "zones": [
+            {
+              "id": "zone-ftto",
+              "label": "FTTO",
+              "nodes": [
+                "node-router",
+                "node-pbx",
+                "node-switch",
+                "node-sbu"
+              ],
+              "padding": 28,
+              "showStatus": true,
+              "statusDownColor": "#F2495C"
+            },
+            {
+              "id": "zone-bsa",
+              "label": "Base station access",
+              "nodes": [
+                "node-bts",
+                "node-nodeb",
+                "node-cbu"
+              ],
+              "padding": 24,
+              "showStatus": true,
+              "statusDownColor": "#F2495C"
+            },
+            {
+              "id": "zone-ftth",
+              "label": "FTTH",
+              "nodes": [
+                "node-pc",
+                "node-phone",
+                "node-ont",
+                "node-stb"
+              ],
+              "padding": 20,
+              "showStatus": true,
+              "statusDownColor": "#F2495C"
+            },
+            {
+              "id": "zone-fttb",
+              "label": "FTTB",
+              "nodes": [
+                "node-mxu",
+                "node-building"
+              ],
+              "padding": 34,
+              "showStatus": true,
+              "statusDownColor": "#F2495C"
+            },
+            {
+              "id": "zone-fttc",
+              "label": "FTTC",
+              "nodes": [
+                "node-curb",
+                "node-home-1",
+                "node-home-2"
+              ],
+              "padding": 30,
+              "showStatus": true,
+              "statusDownColor": "#F2495C"
+            }
+          ]
         }
       }
     }

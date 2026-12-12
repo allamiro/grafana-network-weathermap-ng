@@ -130,6 +130,15 @@ describe('keyboard and screen-reader access to the map (view mode)', () => {
       .forEach((el) => expect(Number(el.getAttribute('tabindex'))).toBeLessThan(1));
   });
 
+  test('the Timeline Slider handle is named Timeline', () => {
+    const wm = a11yMap();
+    wm.settings.link.timeline = { enabled: true };
+    render(<WeathermapPanel {...panelProps(wm)} />);
+    // Without a name, Grafana 12.4 reads it as "Use arrow keys to change the
+    // value" and older versions give it none.
+    expect(screen.getByRole('slider', { name: 'Timeline' })).toHaveAttribute('aria-valuenow');
+  });
+
   test('names: a node is its label plus its status; a link is A to Z, both values, and DOWN', () => {
     render(<WeathermapPanel {...panelProps()} />);
     // Status only where a status query is set.

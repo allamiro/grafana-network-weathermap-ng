@@ -26,7 +26,10 @@ Panel-level options apply to the whole weathermap. Open the panel options sideba
 
 ### Zones: dashed boxes that group nodes
 
-The dashed boxes in the [FTTx demo](use-cases.md#15-fttx-access-network-pon) that group each access scenario (FTTO, FTTH, FTTB…) aren't a separate map object. They're an SVG **background image** drawn in the map's own coordinates, with **Move With Map** on, so they pan and zoom with the nodes. You can draw zones the same way for sites, buildings, VLANs, racks or customers.
+!!! tip "The panel now draws zones itself"
+    To group nodes, use [Zones](zones.md). A zone knows its nodes, so it moves with them, can turn red when something in it is down, and can open a dashboard. No SVG is needed. The picture method below is still useful for decoration with no nodes behind it: a campus outline, a floor's walls, a cable route.
+
+A background picture can also draw boxes. Before zones, the [FTTx demo](use-cases.md#15-fttx-access-network-pon) grouped its access scenarios (FTTO, FTTH, FTTB…) this way: an SVG **background image** drawn in the map's own coordinates, with **Move With Map** on, so the boxes pan and zoom with the nodes.
 
 1. **Note the map's size.** In **Panel Options**, read **Viewbox Width (px)** and **Viewbox Height (px)**, for example `1250` × `870`. These are the map's coordinates: every node's position is measured in them.
 2. **Find the nodes each zone should hold.** In the node editor, each node's **X** and **Y** are its centre in those coordinates. A zone around a group of nodes runs from the smallest X and Y minus a margin to the largest X and Y plus a margin. Leave room for the icon and label: about 40–60 px left and right, 40 px above and 50 px below.
@@ -58,7 +61,7 @@ Keep in mind:
 
 * **Moving nodes doesn't move the zones.** After you rearrange nodes, update the boxes in the SVG.
 * **Viewbox changes:** if you change **Viewbox Width/Height**, change the SVG's `viewBox` to match.
-* **Worked example:** the FTTx demo's zones are the `servePON` SVG in `testing/exporter/pon.go`.
+* **Worked example:** the FTTx demo's original boxes, the `servePON` SVG in `testing/exporter/pon.go`. The exporter still serves it as `/pon.svg`; the demo itself now draws [zones](zones.md).
 
 ### Linked vs embedded background images
 
@@ -82,14 +85,14 @@ An embedded image is stored as text inside the dashboard, which Grafana keeps in
 
 | Size of the original file | What happens |
 |---|---|
-| Up to **1 MB** | Embedded silently — the normal case |
-| **1 MB – 4 MB** | Embedded, with a warning suggesting SVG or a linked URL |
-| Over **4 MB** | **Refused.** Link it by URL instead, or convert it to SVG |
+| Up to **1 MiB** | Embedded silently — the normal case |
+| **1 MiB – 4 MiB** | Embedded, with a warning suggesting SVG or a linked URL |
+| Over **4 MiB** | **Refused.** Link it by URL instead, or convert it to SVG |
 
-Base64 encoding adds about 33%, so a 1 MB file becomes roughly 1.33 MB of dashboard JSON.
+Base64 encoding adds about 33%, so a 1 MiB file becomes roughly 1.33 MiB of dashboard JSON.
 
 !!! tip "Prefer SVG"
-    Vector art is dramatically smaller for exactly the kind of image this panel wants. The rack elevation used in the demo dashboards is a detailed multi-device drawing and it embeds in **53 KB** — a screenshot of the same rack would cost megabytes and look worse when zoomed. If your source is a photo or screenshot, consider linking it rather than embedding.
+    Vector art is dramatically smaller for exactly the kind of image this panel wants. The rack elevation used in the demo dashboards is a detailed multi-device drawing and it embeds in **53 KiB** — a screenshot of the same rack would cost megabytes and look worse when zoomed. If your source is a photo or screenshot, consider linking it rather than embedding.
 
 Whichever you choose, if the image can't be loaded the panel tells you: while **editing**, a broken or rejected background shows a notice naming the problem, rather than silently drawing your nodes on an empty canvas. The notice is edit-mode only, so a dashboard on a wall display is never interrupted by it.
 
@@ -123,8 +126,9 @@ A dense map carries more text than any one question needs. A rack rear-elevation
 | **Show Node Labels** | The name drawn on/under every node. |
 | **Show Value Labels** | The throughput value on every link. |
 | **Show Port Labels** | The per-side interface names alongside every link. |
+| **Show Zones** | The boxes drawn around groups of nodes, and their labels. See [Zones](zones.md). |
 
-All three are **on by default**, and a map saved before this option existed keeps every label — absent means visible.
+All four are **on by default**, and a map saved before this option existed keeps every label — absent means visible.
 
 ### What it looks like
 
@@ -209,20 +213,47 @@ Node and link tooltip extra metrics, and a link's Status Query, can each overrid
 
 ---
 
+## Missing data shows as
+
+A reading is **missing** when the query behind it failed, when it returned no series for the binding, or when the bound series has no real sample in the time range (all `null`). **Panel Options → Link Options → Missing Data Shows As** picks how the map draws it. It sits with the link options, but it governs node status too:
+
+| Choice | A missing link value | A missing status (link or node) |
+|---|---|---|
+| **Unknown** (new maps) | Grey, short-dashed line with a **no data** label | **Unknown**: links grey and short-dashed; nodes get a grey dashed outline and a **?** badge |
+| **Down** (maps saved before 1.8.0) | The color scale's color for `0`, with **n/a** (`0` for an all-null series) | **DOWN**: red dashed line and ✕ badges; the node's Status Down color and ✕ badge |
+| **Lowest threshold** | The lowest threshold's color in the link's color scale (its [scale profile](#scale-profiles-mixed-traffic-and-optical-maps), if it has one), with **n/a** | **Up**: no status color |
+
+Unknown never relies on color alone. Next to DOWN it has a shorter dash (`4 4` against `8 4`), a **?** badge instead of ✕ on nodes, no ✕ badges on links, and **no data** instead of **DOWN** on the labels. Unknown links don't blink or animate. Screen readers hear "Edge, unknown" for a node and "Core to Edge, status unknown, no data" for a link. The grey is the theme's disabled text color, adjusted where needed so the line keeps at least 3:1 contrast against the map's background.
+
+- **Status beats missing data.** A status query that reports down is DOWN in every choice. A link whose status is unknown but whose traffic query works keeps its values, drawn grey and dashed.
+- **Tooltips.** Hovering an unknown link or node shows a row for each reading that is unknown, named after it: **Status: No data since 14:32** for a node's or link's status, or **at Edge: No data since 14:32** for a link side (its direction label, when it has one). The time is that of the binding's last real sample; the row says **No data in the selected range** when there is none. If the data source goes down while the dashboard is open, the time is the last sample the panel received. A status series that came back with text that is no [status word](links.md#link-status-up-down) says what it holds instead, such as **Status: unrecognized value "degraded"**. A node tooltip appears for an unknown node even without tooltip metrics.
+- **Status legend.** With **Show Status Legend** on, the legend gains an **Unknown** row while something on the map is unknown, and only then.
+- **A series that stops reporting** part-way through the range is not missing: the map shows its last real sample, as it always has, and so does the timeline after the series' last sample. Telling a stopped series from a slow one needs the query interval, which some data sources don't report.
+- **Before a series starts.** With the [timeline](#timeline-slider) scrubbed to a time before a series' first sample, **Unknown** has no reading there: the node, the link's status or the link side is unknown, and the tooltip says **No data before 14:16**, when the series starts. **Down** and **Lowest threshold** show the series' first sample there, as maps did before 1.8.0.
+- **A second reading from a failed query** (see [Second reading](links.md#second-reading-two-values-per-side)) reads **n/a**, except under **Down**.
+- **Down keeps the old behaviour exactly,** including reading the frames a failed query still returned. Use it where a series vanishing *is* the outage, as with Prometheus exporters that stop reporting when the device dies.
+- **Overrides.** A link (in **Link Status**) and a node (in **Status**) can each set their own **Missing Data Shows As**. **Panel default** follows this option.
+
+Saved maps don't change: a map saved before the option has no `missingData` key, which reads as **Down**, and nothing writes the key until someone picks a choice. The editor shows those maps a **Use Unknown** button under the option. New maps save `"missingData": "unknown"`.
+
+---
+
 ## Timeline Slider
 
-Enable **Timeline Slider** to add a scrubber at the bottom of the panel. Drag it to move through the selected time range and see **link values as they were at that moment** — the map's link values update retroactively.
+Enable **Timeline Slider** to add a scrubber at the bottom of the panel. Drag it to move through the selected time range and see **the map as it was at that moment**: link values, node status and tooltip metrics.
 
 - A **timestamp label** shows the selected time.
 - The **Live** button returns to the latest/aggregate value.
+- When the time range ended in the past (an absolute range, or one like `now-2h` to `now-1h`), nothing on the map is live: at rest the label reads **Latest in range**, and the button is called **Latest**.
+- A table with no time column, such as a Table-format SQL query or an Infinity table, has no history: it shows the same value at every moment as it does at rest.
+- A first column of whole numbers counts as a time column only when it holds two or more epoch-millisecond timestamps in order, oldest or newest first (as Infinity can return them). An ID column first, such as `ifIndex` in an SNMP table, is not one, so that table also shows its value at rest.
 - Off by default; enabling it changes nothing until you scrub.
 
 Perfect for **incident retrospectives** (replay an outage), **trend analysis**, and comparing **peak vs. baseline** periods.
 
-!!! note "Scope"
-    The slider currently scrubs **link values**. Node status coloring follows the latest value.
+With [Signed Values](#signed-values-optical-levels-dbm) on, scrubbed link values keep their sign, and a time with no sample yet shows **n/a** (not `0`). On a map that shows [missing data as Unknown](#missing-data-shows-as), a time before a series' first sample is no reading for every link and node: it shows as unknown, with **No data before** the first sample in the tooltip.
 
-With [Signed Values](#signed-values-optical-levels-dbm) on, scrubbed link values keep their sign, and a time with no sample yet shows **n/a** (not `0`).
+The map is drawn in the space above the bar, so the bar never covers the nodes and links at the bottom of the map. Without the slider, the map fills the whole panel.
 
 ---
 
@@ -233,12 +264,11 @@ The **Animation** section turns on metric-driven **moving dots** along links, sh
 | Option | Default | What it does |
 |---|---|---|
 | **Enable Traffic Animation** | Off | Master switch for all link animation. |
-| **Respect Reduced Motion** | On | AND-gated with the viewer's OS *prefers-reduced-motion* preference. |
 | **Pause In Edit Mode** | On | Freezes animation while editing the panel. |
-| **Show Animation Legend** | On | Built-in legend; only shown while animation is active. |
+| **Show Animation Legend** | On | Built-in legend, on a panel with animation on. While animation is paused for reduced motion or the timeline, it shows only the ✕ row. |
 | **Max Animated Links** | 100 | Hard cap on simultaneously animated links (large-map safety). |
 
-Individual links can also opt in or out via the link editor. See the full guide — data sources, PromQL, speed/density mapping, down-link behavior — in [Traffic Animation](animation.md).
+Viewers whose system asks for reduced motion see no movement, whatever these options say. Individual links can also opt in or out via the link editor. See the full guide — data sources, PromQL, speed/density mapping, down-link behavior — in [Traffic Animation](animation.md).
 
 ---
 
@@ -273,6 +303,8 @@ It applies to every value display mode (Last, Average, Min, Max, 95th Percentile
 
 Bandwidth and link status queries are unaffected. Existing maps don't have the option, so they render exactly as before. See the [optical level map recipe](use-cases.md#14-optical-level-maps-dbm).
 
+This switch applies to links on the default Color Scale. To mix signed optical links into a traffic map, leave it off and put the optical links on a [scale profile](#scale-profiles-mixed-traffic-and-optical-maps) with its own Signed Values switch.
+
 ---
 
 ## Coloring behavior
@@ -288,12 +320,54 @@ Bandwidth and link status queries are unaffected. Existing maps don't have the o
 
 ## Color scale / thresholds
 
-Define the **Color Scale** — a list of `threshold → color` stops. Depending on **Color Scale Mode**, thresholds are matched against utilization **percent** or the raw **value**. The legend at the bottom of the panel reflects these bands. Thresholds above 100% are supported for oversubscribed links.
+Define the **Color Scale** — a list of `threshold → color` stops. Depending on **Color Scale Mode**, thresholds are matched against utilization **percent** or the raw **value**. The legend reflects these bands; it sits at the top left unless you move it with **Scale Position X/Y** (**Scale Options**). Where it doesn't fit, on a smaller panel for example, it is drawn the least distance away that keeps it inside the panel and above the timeline bar; the saved position doesn't change. Thresholds above 100% are supported for oversubscribed links.
+
+A new map starts with the five thresholds the demo dashboards use (`0` green, `40` yellow, `60` orange, `80` red, `95` dark red) in a smaller legend, 30 × 120 px. Maps saved before keep their own scale. **Clear All** in the **Color Scale** section asks before it removes every threshold. With **Scale Font Color** on *Auto*, the legend text takes a color that reads on the panel background, and the swatch shows that color; pick one to override it, and **Reset to Auto** to go back.
 
 Each threshold colors values **at or above** it, up to the next one; a value below the lowest threshold keeps the plain link color. Thresholds can be negative in Absolute Value mode, which is how optical maps work: `-100 → red`, `-41 → orange`, `-36 → green`, `0 → purple`. With [Signed Values](#signed-values-optical-levels-dbm) on, the legend lists the bands low to high and reads `-41 dBm to -36 dBm`, with the top band as `≥ 0 dBm`.
+
+### The legend on narrow panels
+
+The legend keeps a fixed size while the map shrinks to fit its panel. On a narrow panel, it would cover much of the map. When the panel is **narrower than 700 px** and **narrower than the map's Viewbox Width**, the legend turns compact:
+
+- Each legend block is one horizontal bar of its bands. Under the bar, each band's start value marks where it begins, and in percentage mode `100%` marks the end. A unit every value shares is written once, on the last label (`-100  -41  -36  0 dBm`). A label that would run into another is left out. A screen reader reads each band's full range, as the full legend writes it. A mouse pointer resting on a band shows it too. On a touch screen, widen the panel or open it with **View** to see the full legend with every range.
+- The legend sits at the corner or edge of the panel nearest its **Scale Position** where it covers no node. It doesn't push another overlay onto a node either, when it can. It stays above the timeline bar, and keeps clear of the animation legend, the status legend and the timestamp when it can. On a map drawn with empty space above and below it, it goes there rather than over the map.
+- The legend has the panel's background color behind it, so its labels read over links and icons. A **Scale Background** color, where set, is used instead.
+- [Scale profile](#scale-profiles-mixed-traffic-and-optical-maps) blocks stack below the default block, in the same place. A stack that would cover the animation legend, the status legend or the timestamp ends above it instead, when its first block fits there. A stack too tall for its room scrolls with the mouse wheel or by touch. Once **Tab** has moved to it, the arrow or Page keys scroll it too.
+
+The size, font and position settings apply to the full legend. A wide panel, and a map shown at (or wider than) its Viewbox Width, keeps the legend exactly as set. Edit mode follows the same rule, so a narrow edit preview shows the compact legend; widen the preview to see the full one.
+
+---
+
+## Scale profiles (mixed traffic and optical maps)
+
+The Color Scale, Color Scale Mode, Scale Unit and Signed Values above apply to the whole panel. A **scale profile** is an extra, named color scale that individual links can use instead, so one map can show:
+
+- traffic links colored by utilization **and** optical links colored by receive power in dBm;
+- optics with different budgets side by side, each with its own thresholds: LR and ZR, or PON class B+ and C+.
+
+Each profile has its own **Scale Mode** (Percentage or Absolute Value), **Scale Unit**, **Signed Values** switch and thresholds, plus a **Legend Title** (its name if blank) and a **Show in Legend** switch.
+
+**Set one up:**
+
+1. Under **Scale Profiles** (below Color Scale), click **Add Scale Profile**, or **Duplicate Default** to start from the panel scale. Open the profile and give it a name such as `Optical Rx`.
+2. For receive power: **Scale Mode** = Absolute Value, **Scale Unit** = `dBm`, **Signed Values** on, and thresholds such as `-100` red, `-41` orange, `-36` green, `0` purple. A profile always applies its thresholds low to high.
+3. In **Links**, pick an optical link and set **Link Options → Color Scale** to the profile. Set its **Link Units** to `dBm` too. The select appears once the map has a profile.
+
+A link on a profile takes its side colors, its label sign and its no-data handling (`n/a` in the plain link color on a signed profile) from the profile. Its bandwidth, its status (**DOWN**), the number and speed of its animation dots, and the dynamic stroke work as before; the dots take the profile's colors. On a profile in Absolute Value mode, a link shows its value even with **Toggle all as Percentage** on, since a percentage of an optical level means nothing; the link editor greys out its **Show Throughput as Percentage** switch. A signed profile's link shows no Bandwidth or Throughput rows in its tooltip, like a link on a signed panel.
+
+**Legend:** the legend shows the scales the links use. The default block stays where it is while at least one link uses the default scale; when every link is on a profile, it is left out, since its colors would match no link. Each profile that at least one link uses gets its own block below it, in one column, with the same width, fonts and colors, its own title and its own unit. Profile blocks are compact: every band is one label high. While profiles are in use, the column has a backing in the panel background color, so links under it don't cross its text. A profile no link uses, or with **Show in Legend** off, adds no block. The column stays inside the panel and above the timeline bar and the animation legend: when it doesn't fit below the legend position, it scrolls, with a thin scrollbar, and its top or bottom edge fades while blocks are hidden past it. A column that scrolls can be reached with **Tab** and scrolled with the arrow or Page keys. If the legend is placed so close to the bottom or right edge that not even one block fits, the column moves up or left until the first block does. A long profile title is cut with an ellipsis; hover over it to read it in full. The legend is an overlay outside the map's SVG, so **Export SVG** doesn't include it (for the default block either).
+
+**Units:** a link on a profile in Absolute Value mode that has no **Link Units** of its own reads in the profile's **Scale Unit**, then the panel's Default Link Units: its value labels, its tooltip rows (including extra metrics without units of their own) and the tooltip graph. So an optical link on a `dBm` profile reads `-26.4 dBm` without setting its units; the link editor says so under **Link Units** (*From profile (dBm)*).
+
+**Deleting a profile** that links use asks first in a dialog (*Delete "Optical Rx"? 4 links go back to the Default scale.*), then puts those links back on the default scale. Each segment of a VIA chain has its own Color Scale setting, so set a profile on every segment. A link whose profile is missing, for example after editing the JSON by hand, also uses the default scale, and its Color Scale select reads **Missing profile**.
+
+**Not per profile:** **Value Display Mode** (Last, Min, …) still applies to every link on the panel.
+
+Maps without profiles are unchanged: every link uses the default scale, which is the Color Scale, Color Scale Mode, Scale Unit and Signed Values above. Nothing is migrated or rewritten.
 
 ---
 
 ## Tooltip settings
 
-Customize the hover tooltip: **font size**, **text/background colors**, **inbound/outbound line colors**, and whether the mini graph scales to bandwidth.
+Customize the hover tooltip: **font size**, **text/background colors**, **A and Z side line colors**, and whether the mini graph scales to bandwidth.

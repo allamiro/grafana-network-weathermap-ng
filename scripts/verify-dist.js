@@ -4,8 +4,8 @@
  *
  * Catches "the build config drifted" regressions before they reach a signed
  * release: version mismatches between package.json and the built plugin.json,
- * icon sets missing from dist (webpack copy config), and required metadata
- * files not making it into the archive.
+ * icon sets missing from dist (webpack copy config), required metadata
+ * files not making it into the archive, and test files making it in.
  */
 const fs = require('fs');
 const path = require('path');
@@ -52,7 +52,13 @@ try {
 // 3. Every icon set in src/icons must reach dist/icons with exactly the same
 // files — filename comparison, not just counts, so a swapped or missing icon
 // is caught too (guards the webpack CopyPlugin config).
-const svgsIn = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.svg')).sort() : []);
+const svgsIn = (dir) =>
+  fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith('.svg'))
+        .sort()
+    : [];
 const srcIcons = path.join(ROOT, 'src', 'icons');
 const distIcons = path.join(DIST, 'icons');
 check(fs.existsSync(distIcons), 'dist/icons is missing entirely');
@@ -71,6 +77,30 @@ if (fs.existsSync(srcIcons) && fs.existsSync(distIcons)) {
     );
   }
 }
+
+// 4. Nothing from the tests ships. The webpack copy globs take every json,
+// svg, png and html file under src/, so a fixture in a test folder (the
+// upgrade corpus of saved maps, #559) or a test file would land in the plugin
+// archive (#675). The same rule as NOT_TESTS in the webpack config: test/,
+// tests/, __tests__/ and __mocks__/ folders, *.test.*, *.spec.* and *.jest.*
+// files.
+const filesIn = (dir, rel = '') =>
+  fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir, { withFileTypes: true })
+        .flatMap((e) => (e.isDirectory() ? filesIn(path.join(dir, e.name), `${rel}${e.name}/`) : [`${rel}${e.name}`]))
+    : [];
+const TEST_FOLDERS = new Set(['test', 'tests', '__tests__', '__mocks__']);
+const testFiles = filesIn(DIST).filter(
+  (f) => f.split('/').some((seg) => TEST_FOLDERS.has(seg)) || /\.(test|spec|jest)\./.test(path.basename(f))
+);
+check(
+  testFiles.length === 0,
+  `${testFiles.length} test file(s) packaged: ${testFiles
+    .slice(0, 5)
+    .map((f) => `dist/${f}`)
+    .join(', ')}${testFiles.length > 5 ? ', …' : ''}`
+);
 
 if (failures.length > 0) {
   console.error('dist verification FAILED:');

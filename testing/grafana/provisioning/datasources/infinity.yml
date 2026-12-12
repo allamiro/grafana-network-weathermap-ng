@@ -1,0 +1,12 @@
+# Infinity (#556): reads the bridge's JSON/CSV API, which serves the same
+# samples as every other demo backend (testing/bridge/bridge.py).
+apiVersion: 1
+datasources:
+  - name: Infinity
+    uid: infinity-wm
+    type: yesoreyeram-infinity-datasource
+    access: proxy
+    jsonData:
+      # Only the bridge: queries to any other host are refused.
+      allowedHosts:
+        - http://bridge:8090

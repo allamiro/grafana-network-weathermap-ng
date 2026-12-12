@@ -1,0 +1,2560 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`panels the compact legend does not apply to render exactly as before (#545) a narrow panel at the designed size 1`] = `
+<div
+  css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 600px;"
+>
+  <div
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
+    data-testid="color-scale"
+  >
+    <div
+      css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #000000;"
+    >
+      Traffic Load
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #73BF69; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        0% - 25%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FADE2A; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        25% - 50%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FF9830; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        50% - 75%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #F2495C; height: 29.7029702970297px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        75% - 90%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #C4162A; height: 21.782178217821784px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        90% - 100%
+      </span>
+    </div>
+  </div>
+  <svg
+    font-family="sans-serif"
+    height="600"
+    id="nw-testing"
+    shape-rendering="crispEdges"
+    style="position: absolute; top: 0px; left: 0px; background-image: none; background-position: center; background-repeat: no-repeat; background-color: rgb(255, 255, 255);"
+    text-rendering="geometricPrecision"
+    viewBox="0 0 600 600"
+    width="600"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+  >
+    <defs />
+    <g
+      overflow="visible"
+      transform="translate(0, 0)"
+    />
+    <g
+      transform="translate(0, 0)"
+    >
+      <g>
+        <g
+          class="line"
+          data-testid="link"
+          height="0"
+          opacity="1"
+          stroke-opacity="1"
+          width="200"
+        >
+          <polyline
+            fill="none"
+            points="209,300 288,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="298 300 288 304 288 296"
+            style="cursor: pointer;"
+          />
+          <polyline
+            fill="none"
+            points="391,300 312,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="302 300 312 296 312 304"
+            style="cursor: pointer;"
+          />
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(200, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node A
+          </text>
+        </g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(400, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node B
+          </text>
+        </g>
+      </g>
+      <g />
+    </g>
+  </svg>
+  <div
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+  >
+    1970-01-01 00:00:02
+  </div>
+</div>
+`;
+
+exports[`panels the compact legend does not apply to render exactly as before (#545) a narrow panel at the designed width, shorter than designed 1`] = `
+<div
+  css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
+>
+  <div
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
+    data-testid="color-scale"
+  >
+    <div
+      css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #000000;"
+    >
+      Traffic Load
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #73BF69; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        0% - 25%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FADE2A; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        25% - 50%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FF9830; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        50% - 75%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #F2495C; height: 29.7029702970297px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        75% - 90%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #C4162A; height: 21.782178217821784px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        90% - 100%
+      </span>
+    </div>
+  </div>
+  <svg
+    font-family="sans-serif"
+    height="400"
+    id="nw-testing"
+    shape-rendering="crispEdges"
+    style="position: absolute; top: 0px; left: 0px; background-image: none; background-position: center; background-repeat: no-repeat; background-color: rgb(255, 255, 255);"
+    text-rendering="geometricPrecision"
+    viewBox="0 0 600 600"
+    width="600"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+  >
+    <defs />
+    <g
+      overflow="visible"
+      transform="translate(0, 0)"
+    />
+    <g
+      transform="translate(0, 0)"
+    >
+      <g>
+        <g
+          class="line"
+          data-testid="link"
+          height="0"
+          opacity="1"
+          stroke-opacity="1"
+          width="200"
+        >
+          <polyline
+            fill="none"
+            points="209,300 288,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="298 300 288 304 288 296"
+            style="cursor: pointer;"
+          />
+          <polyline
+            fill="none"
+            points="391,300 312,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="302 300 312 296 312 304"
+            style="cursor: pointer;"
+          />
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(200, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node A
+          </text>
+        </g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(400, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node B
+          </text>
+        </g>
+      </g>
+      <g />
+    </g>
+  </svg>
+  <div
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+  >
+    1970-01-01 00:00:02
+  </div>
+</div>
+`;
+
+exports[`panels the compact legend does not apply to render exactly as before (#545) a narrow panel wider than the map was designed 1`] = `
+<div
+  css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 560px; height: 400px;"
+>
+  <div
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
+    data-testid="color-scale"
+  >
+    <div
+      css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #000000;"
+    >
+      Traffic Load
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #73BF69; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        0% - 25%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FADE2A; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        25% - 50%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FF9830; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        50% - 75%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #F2495C; height: 29.7029702970297px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        75% - 90%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #C4162A; height: 21.782178217821784px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        90% - 100%
+      </span>
+    </div>
+  </div>
+  <svg
+    font-family="sans-serif"
+    height="400"
+    id="nw-testing"
+    shape-rendering="crispEdges"
+    style="position: absolute; top: 0px; left: 0px; background-image: none; background-position: center; background-repeat: no-repeat; background-color: rgb(255, 255, 255);"
+    text-rendering="geometricPrecision"
+    viewBox="0 0 500 500"
+    width="560"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+  >
+    <defs />
+    <g
+      overflow="visible"
+      transform="translate(0, 0)"
+    />
+    <g
+      transform="translate(0, 0)"
+    >
+      <g>
+        <g
+          class="line"
+          data-testid="link"
+          height="0"
+          opacity="1"
+          stroke-opacity="1"
+          width="200"
+        >
+          <polyline
+            fill="none"
+            points="209,300 288,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="298 300 288 304 288 296"
+            style="cursor: pointer;"
+          />
+          <polyline
+            fill="none"
+            points="391,300 312,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="302 300 312 296 312 304"
+            style="cursor: pointer;"
+          />
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(200, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node A
+          </text>
+        </g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(400, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node B
+          </text>
+        </g>
+      </g>
+      <g />
+    </g>
+  </svg>
+  <div
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+  >
+    1970-01-01 00:00:02
+  </div>
+</div>
+`;
+
+exports[`panels the compact legend does not apply to render exactly as before (#545) a wide panel shrinking the map keeps the full legend 1`] = `
+<div
+  css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 1200px; height: 700px;"
+>
+  <div
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
+    data-testid="color-scale"
+  >
+    <div
+      css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #000000;"
+    >
+      Traffic Load
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #73BF69; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        0% - 25%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FADE2A; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        25% - 50%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FF9830; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        50% - 75%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #F2495C; height: 29.7029702970297px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        75% - 90%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #C4162A; height: 21.782178217821784px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        90% - 100%
+      </span>
+    </div>
+  </div>
+  <svg
+    font-family="sans-serif"
+    height="700"
+    id="nw-testing"
+    shape-rendering="crispEdges"
+    style="position: absolute; top: 0px; left: 0px; background-image: none; background-position: center; background-repeat: no-repeat; background-color: rgb(255, 255, 255);"
+    text-rendering="geometricPrecision"
+    viewBox="0 0 1250 870"
+    width="1200"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+  >
+    <defs />
+    <g
+      overflow="visible"
+      transform="translate(0, 0)"
+    />
+    <g
+      transform="translate(0, 0)"
+    >
+      <g>
+        <g
+          class="line"
+          data-testid="link"
+          height="0"
+          opacity="1"
+          stroke-opacity="1"
+          width="200"
+        >
+          <polyline
+            fill="none"
+            points="209,300 288,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="298 300 288 304 288 296"
+            style="cursor: pointer;"
+          />
+          <polyline
+            fill="none"
+            points="391,300 312,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="302 300 312 296 312 304"
+            style="cursor: pointer;"
+          />
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(200, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node A
+          </text>
+        </g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(400, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node B
+          </text>
+        </g>
+      </g>
+      <g />
+    </g>
+  </svg>
+  <div
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+  >
+    1970-01-01 00:00:02
+  </div>
+</div>
+`;
+
+exports[`panels the compact legend does not apply to render exactly as before (#545) edit mode, a wide preview shrinking the map 1`] = `
+<div
+  css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 900px; height: 600px;"
+>
+  <div
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
+    data-testid="color-scale"
+  >
+    <div
+      css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #000000;"
+    >
+      Traffic Load
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #73BF69; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        0% - 25%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FADE2A; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        25% - 50%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FF9830; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        50% - 75%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #F2495C; height: 29.7029702970297px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        75% - 90%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #C4162A; height: 21.782178217821784px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        90% - 100%
+      </span>
+    </div>
+  </div>
+  <svg
+    font-family="sans-serif"
+    height="600"
+    id="nw-testing_"
+    shape-rendering="crispEdges"
+    style="position: absolute; top: 0px; left: 0px; background-image: none; background-position: center; background-repeat: no-repeat; background-color: rgb(255, 255, 255);"
+    text-rendering="geometricPrecision"
+    viewBox="0 0 1250 870"
+    width="900"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+  >
+    <defs />
+    <g
+      overflow="visible"
+      transform="translate(0, 0)"
+    />
+    <g
+      transform="translate(0, 0)"
+    >
+      <g>
+        <g
+          class="line"
+          data-testid="link"
+          height="0"
+          opacity="1"
+          stroke-opacity="1"
+          style="cursor: copy;"
+          width="200"
+        >
+          <polyline
+            fill="none"
+            points="209,300 288,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="298 300 288 304 288 296"
+            style="cursor: pointer;"
+          />
+          <polyline
+            fill="none"
+            points="391,300 312,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="302 300 312 296 312 304"
+            style="cursor: pointer;"
+          />
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          transform="translate(259.05,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          transform="translate(340.95,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          cursor="move"
+          display="inline"
+          transform="translate(200, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node A
+          </text>
+        </g>
+        <g
+          cursor="move"
+          display="inline"
+          transform="translate(400, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node B
+          </text>
+        </g>
+      </g>
+      <g />
+    </g>
+  </svg>
+  <div
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+  >
+    1970-01-01 00:00:02
+  </div>
+</div>
+`;
+
+exports[`panels the compact legend does not apply to render exactly as before (#545) exactly 700 px wide, map shrunk: still the full legend 1`] = `
+<div
+  css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 700px; height: 480px;"
+>
+  <div
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
+    data-testid="color-scale"
+  >
+    <div
+      css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #000000;"
+    >
+      Traffic Load
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #73BF69; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        0% - 25%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FADE2A; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        25% - 50%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FF9830; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        50% - 75%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #F2495C; height: 29.7029702970297px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        75% - 90%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #C4162A; height: 21.782178217821784px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        90% - 100%
+      </span>
+    </div>
+  </div>
+  <svg
+    font-family="sans-serif"
+    height="480"
+    id="nw-testing"
+    shape-rendering="crispEdges"
+    style="position: absolute; top: 0px; left: 0px; background-image: none; background-position: center; background-repeat: no-repeat; background-color: rgb(255, 255, 255);"
+    text-rendering="geometricPrecision"
+    viewBox="0 0 1250 870"
+    width="700"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+  >
+    <defs />
+    <g
+      overflow="visible"
+      transform="translate(0, 0)"
+    />
+    <g
+      transform="translate(0, 0)"
+    >
+      <g>
+        <g
+          class="line"
+          data-testid="link"
+          height="0"
+          opacity="1"
+          stroke-opacity="1"
+          width="200"
+        >
+          <polyline
+            fill="none"
+            points="209,300 288,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="298 300 288 304 288 296"
+            style="cursor: pointer;"
+          />
+          <polyline
+            fill="none"
+            points="391,300 312,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="302 300 312 296 312 304"
+            style="cursor: pointer;"
+          />
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(200, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node A
+          </text>
+        </g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(400, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node B
+          </text>
+        </g>
+      </g>
+      <g />
+    </g>
+  </svg>
+  <div
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+  >
+    1970-01-01 00:00:02
+  </div>
+</div>
+`;
+
+exports[`panels the compact legend does not apply to render exactly as before (#545) scale profiles, at the designed width 1`] = `
+<div
+  css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
+>
+  <div
+    aria-label="Color scale legend"
+    css="background: #FFFFFF; border-radius: 2px; scrollbar-width: thin; scrollbar-color: rgba(204, 204, 220, 0.30) transparent; --nwm-legend-fade-top: 0px; --nwm-legend-fade-bottom: 0px; position: relative; top: 0%; left: 0%; max-height: calc(100% - 8px); max-width: calc(100% - 8px); overflow: auto; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: fit-content; &::-webkit-scrollbar { width: 6px; } &::-webkit-scrollbar-thumb { background: rgba(204, 204, 220, 0.30); border-radius: 2px; } &[data-more-above='true'] { --nwm-legend-fade-top: 24px; } &[data-more-below='true'] { --nwm-legend-fade-bottom: 24px; } &[data-more-above='true'],&[data-more-below='true'] { mask-image: linear-gradient(
+                  to bottom,
+                  transparent 0,
+                  black var(--nwm-legend-fade-top),
+                  black calc(100% - var(--nwm-legend-fade-bottom)),
+                  transparent 100%
+                ); } &:focus-visible { mask-image: none; outline: 2px dotted transparent; outline-offset: 2px; box-shadow: 0 0 0 2px #111217,0 0 0 4px #3d71d9; }"
+    data-testid="color-scale-stack"
+    role="group"
+  >
+    <div
+      css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0; left: 0; flex-shrink: 0;"
+      data-testid="color-scale"
+    >
+      <div
+        css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #000000; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+        title="Optical Rx"
+      >
+        Optical Rx
+      </div>
+      <div
+        css="display: flex; align-items: center;"
+        data-testid="scale-item"
+      >
+        <span
+          css="margin-right: 5px; background: #ff0000; height: 16px; width: 50px;"
+        />
+        <span
+          css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+        >
+          -100 dBm to -41 dBm
+        </span>
+      </div>
+      <div
+        css="display: flex; align-items: center;"
+        data-testid="scale-item"
+      >
+        <span
+          css="margin-right: 5px; background: #ff9900; height: 16px; width: 50px;"
+        />
+        <span
+          css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+        >
+          -41 dBm to -36 dBm
+        </span>
+      </div>
+      <div
+        css="display: flex; align-items: center;"
+        data-testid="scale-item"
+      >
+        <span
+          css="margin-right: 5px; background: #00ff00; height: 16px; width: 50px;"
+        />
+        <span
+          css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+        >
+          -36 dBm to 0 dBm
+        </span>
+      </div>
+      <div
+        css="display: flex; align-items: center;"
+        data-testid="scale-item"
+      >
+        <span
+          css="margin-right: 5px; background: #9900ff; height: 16px; width: 50px;"
+        />
+        <span
+          css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+        >
+          ≥ 0 dBm
+        </span>
+      </div>
+    </div>
+    <div
+      css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0; left: 0; flex-shrink: 0;"
+      data-testid="color-scale"
+    >
+      <div
+        css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #000000; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+        title="PON B+"
+      >
+        PON B+
+      </div>
+      <div
+        css="display: flex; align-items: center;"
+        data-testid="scale-item"
+      >
+        <span
+          css="margin-right: 5px; background: #ff0000; height: 16px; width: 50px;"
+        />
+        <span
+          css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+        >
+          -100 dBm to -41 dBm
+        </span>
+      </div>
+      <div
+        css="display: flex; align-items: center;"
+        data-testid="scale-item"
+      >
+        <span
+          css="margin-right: 5px; background: #ff9900; height: 16px; width: 50px;"
+        />
+        <span
+          css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+        >
+          -41 dBm to -36 dBm
+        </span>
+      </div>
+      <div
+        css="display: flex; align-items: center;"
+        data-testid="scale-item"
+      >
+        <span
+          css="margin-right: 5px; background: #00ff00; height: 16px; width: 50px;"
+        />
+        <span
+          css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+        >
+          -36 dBm to 0 dBm
+        </span>
+      </div>
+      <div
+        css="display: flex; align-items: center;"
+        data-testid="scale-item"
+      >
+        <span
+          css="margin-right: 5px; background: #9900ff; height: 16px; width: 50px;"
+        />
+        <span
+          css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+        >
+          ≥ 0 dBm
+        </span>
+      </div>
+    </div>
+  </div>
+  <svg
+    font-family="sans-serif"
+    height="400"
+    id="nw-testing"
+    shape-rendering="crispEdges"
+    style="position: absolute; top: 0px; left: 0px; background-image: none; background-position: center; background-repeat: no-repeat; background-color: rgb(255, 255, 255);"
+    text-rendering="geometricPrecision"
+    viewBox="0 0 600 600"
+    width="600"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+  >
+    <defs />
+    <g
+      overflow="visible"
+      transform="translate(0, 0)"
+    />
+    <g
+      transform="translate(0, 0)"
+    >
+      <g>
+        <g
+          class="line"
+          data-testid="link"
+          height="0"
+          opacity="1"
+          stroke-opacity="1"
+          width="200"
+        >
+          <polyline
+            fill="none"
+            points="209,293.5 288,293.5"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="298 293.5 288 297.5 288 289.5"
+            style="cursor: pointer;"
+          />
+          <polyline
+            fill="none"
+            points="391,293.5 312,293.5"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="302 293.5 312 289.5 312 297.5"
+            style="cursor: pointer;"
+          />
+        </g>
+        <g
+          class="line"
+          data-testid="link"
+          height="0"
+          opacity="1"
+          stroke-opacity="1"
+          width="200"
+        >
+          <polyline
+            fill="none"
+            points="209,306.5 288,306.5"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+          />
+          <polygon
+            fill="#000000"
+            points="298 306.5 288 310.5 288 302.5"
+          />
+          <polyline
+            fill="none"
+            points="391,306.5 312,306.5"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+          />
+          <polygon
+            fill="#000000"
+            points="302 306.5 312 302.5 312 310.5"
+          />
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,293.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          transform="translate(259.05,306.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,293.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          transform="translate(340.95,306.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(200, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="37"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-18.5"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node A
+          </text>
+        </g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(400, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="37"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-18.5"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node B
+          </text>
+        </g>
+      </g>
+      <g />
+    </g>
+  </svg>
+  <div
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+  >
+    1970-01-01 00:00:02
+  </div>
+</div>
+`;
+
+exports[`panels the compact legend does not apply to render exactly as before (#545) the legend placed bottom-right with animation on, on a wide panel 1`] = `
+<div
+  css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 1728px; height: 780px;"
+>
+  <div
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 76%; left: 91%;"
+    data-testid="color-scale"
+  >
+    <div
+      css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #000000;"
+    >
+      Traffic Load
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #73BF69; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        0% - 25%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FADE2A; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        25% - 50%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #FF9830; height: 49.504950495049506px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        50% - 75%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #F2495C; height: 29.7029702970297px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        75% - 90%
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #C4162A; height: 21.782178217821784px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        90% - 100%
+      </span>
+    </div>
+  </div>
+  <div
+    css="position: absolute; bottom: 1%; left: 1%; z-index: 2; padding: 6px 10px; border-radius: 2px; background-color: #22252b; border: 1px solid rgba(204, 204, 220, 0.12); font-size: 0.8571428571428571rem; pointer-events: none; color: rgb(204, 204, 220);"
+    data-testid="animation-legend"
+  >
+    <div
+      css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
+    >
+      <span
+        css="width: 8px; height: 8px; border-radius: 100%; background-color: #1a7f4b; display: inline-block;"
+      />
+      moving dots — live traffic (speed & density follow utilization)
+    </div>
+    <div
+      css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
+    >
+      <span
+        css="width: 12px; height: 12px; border-radius: 100%; border: 1.5px solid rgba(204, 204, 220, 0.65); color: rgb(204, 204, 220); display: inline-flex; align-items: center; justify-content: center; font-size: 0.6428571428571429rem; font-weight: 500;"
+      >
+        ✕
+      </span>
+      static ✕ + DOWN — link down, no traffic (warm line colors = utilization, not failure)
+    </div>
+  </div>
+  <svg
+    font-family="sans-serif"
+    height="780"
+    id="nw-testing"
+    shape-rendering="crispEdges"
+    style="position: absolute; top: 0px; left: 0px; background-image: none; background-position: center; background-repeat: no-repeat; background-color: rgb(255, 255, 255);"
+    text-rendering="geometricPrecision"
+    viewBox="0 0 1250 870"
+    width="1728"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+  >
+    <defs />
+    <g
+      overflow="visible"
+      transform="translate(0, 0)"
+    />
+    <g
+      transform="translate(0, 0)"
+    >
+      <g>
+        <g
+          class="line"
+          data-testid="link"
+          height="0"
+          opacity="1"
+          stroke-opacity="1"
+          width="200"
+        >
+          <polyline
+            fill="none"
+            points="209,300 288,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="298 300 288 304 288 296"
+            style="cursor: pointer;"
+          />
+          <polyline
+            fill="none"
+            points="391,300 312,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="302 300 312 296 312 304"
+            style="cursor: pointer;"
+          />
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(200, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node A
+          </text>
+        </g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(400, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node B
+          </text>
+        </g>
+      </g>
+      <g />
+    </g>
+  </svg>
+  <div
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+  >
+    1970-01-01 00:00:02
+  </div>
+</div>
+`;
+
+exports[`panels the compact legend does not apply to render exactly as before (#545) value mode with signed values, at the designed width 1`] = `
+<div
+  css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
+>
+  <div
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
+    data-testid="color-scale"
+  >
+    <div
+      css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #000000;"
+    >
+      Traffic Load
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #ff0000; height: 50px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        -100 dBm to -41 dBm
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #ff9900; height: 50px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        -41 dBm to -36 dBm
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #00ff00; height: 50px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        -36 dBm to 0 dBm
+      </span>
+    </div>
+    <div
+      css="display: flex; align-items: center;"
+      data-testid="scale-item"
+    >
+      <span
+        css="margin-right: 5px; background: #9900ff; height: 50px; width: 50px;"
+      />
+      <span
+        css="line-height: normal; white-space: nowrap; font-size: 12px; color: #000000;"
+      >
+        ≥ 0 dBm
+      </span>
+    </div>
+  </div>
+  <svg
+    font-family="sans-serif"
+    height="400"
+    id="nw-testing"
+    shape-rendering="crispEdges"
+    style="position: absolute; top: 0px; left: 0px; background-image: none; background-position: center; background-repeat: no-repeat; background-color: rgb(255, 255, 255);"
+    text-rendering="geometricPrecision"
+    viewBox="0 0 600 600"
+    width="600"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+  >
+    <defs />
+    <g
+      overflow="visible"
+      transform="translate(0, 0)"
+    />
+    <g
+      transform="translate(0, 0)"
+    >
+      <g>
+        <g
+          class="line"
+          data-testid="link"
+          height="0"
+          opacity="1"
+          stroke-opacity="1"
+          width="200"
+        >
+          <polyline
+            fill="none"
+            points="209,300 288,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="298 300 288 304 288 296"
+            style="cursor: pointer;"
+          />
+          <polyline
+            fill="none"
+            points="391,300 312,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="302 300 312 296 312 304"
+            style="cursor: pointer;"
+          />
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(200, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node A
+          </text>
+        </g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(400, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node B
+          </text>
+        </g>
+      </g>
+      <g />
+    </g>
+  </svg>
+  <div
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+  >
+    1970-01-01 00:00:02
+  </div>
+</div>
+`;

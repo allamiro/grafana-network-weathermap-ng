@@ -112,8 +112,8 @@ For testing with Docker, follow the instructions on the [testing README](https:/
 ---
 ## Creating a New Weathermap
 
-1. In Grafana, create a new `Empty Panel`.
-2. Change the visualisation in the top right corner to `Network Weathermap`.
+1. In Grafana, open a dashboard and click `Add` → `Visualization`.
+2. In the visualization picker, select `Network Weathermap NG`.
 3. You now have a brand new network weathermap panel! 🎉
 4. Learn about weathermap basics below!
 
@@ -121,18 +121,18 @@ For testing with Docker, follow the instructions on the [testing README](https:/
 
 ## On Startup
 
-By default, the panel will start completely blank, looking something like this:
+A new panel starts with a small starter map: two nodes, `Node A` and `Node B`, joined by a link, and a five-step color scale.
 
-![Blank Panel](img/basics/1-on-startup.png)
+![A new panel with the starter map](img/basics/1-on-startup.png)
 
 ### Adding Nodes
 
 - Make sure you have selected `Edit` on the panel in Grafana.
 - On the right hand side, find the `Nodes` editor.
 
-    ![Nodes 0](img/basics/2-nodes-0.png)
+    ![The Nodes editor](img/basics/2-nodes-0.png)
 
-- Click `Add Node` to create a new node.
+- Click `Add Node` to create a new node. It is named `Node 3`, `Node 4`, … and placed next to the selected node.
 - Nodes have three basic fields:
     - X position (`number`): Node's X position.
     - Y position (`number`): Node's Y position.
@@ -144,25 +144,26 @@ By default, the panel will start completely blank, looking something like this:
 - Ensure you have at least two nodes.
 - On the right hand side, find the `Links` editor.
 
-    ![Nodes 1](img/basics/2-nodes-1.png)
+    ![The Links editor](img/basics/2-nodes-1.png)
 
 - Click `Add Link` to create a new link.
-- Links are split into two sides, `A` and `B`.
+- Links are split into two sides, `A` and `Z`.
 - Each side has four central fields:
     - Side (`Node`): The node this side of the link connects to.
     - Query (`Query`): A query representing the current side's throughput in the specified units.
     - Bandwidth # (`number`): A number representing the bandwidth of this side in specified units.
     - Bandwidth Query (`Query`): A query representing the bandwidth of this side in the specified units.
-    - Units (`unit`): The units the link expects to recieve its data as. This is used for both the main query and bandwidth. Defaults to `bits/sec (SI)` (`bps`).
-- Select `A` and `B` side nodes from their respective dropdowns.
+- The link's units are set once for both sides, under `Link Options`:
+    - Link Units (`unit`): The units the link expects to receive its data in, for both sides' queries and bandwidth. Without one, the link uses the panel's `Default Link Units`, else `bits/sec (SI)` (`bps`).
+- Select the `A` and `Z` side nodes from their respective dropdowns.
 
 ### Adding Data
 
 - The weathermap expects a data frame with two fields, a time and a number.
 - You probably want this number in `bits/sec`, unless your links are expecting something else (each link has customizable units, and default units are customizable in the global settings for the panel).
 - The weathermap will always choose the most recent data point available. If you want your links graphs to have data, make sure your queries are ranges and not "Instant" queries, as this will mean there is no data to show on each graph.
-- Once you have added a query in the panel editor, you can can see all queries and select one from the dropdown in the Query fields of the links.
-- See the [FAQ](faq.md) or [Github issues](https://github.com/allamiro/grafana-network-weathermap-ng/issues) if you are having issues adding data (especially Zabbix datasource users).
+- Once you have added a query in the panel editor, you can see all queries and select one from the dropdown in the Query fields of the links.
+- See the [FAQ](faq.md) or [GitHub issues](https://github.com/allamiro/grafana-network-weathermap-ng/issues) if you are having issues adding data (especially Zabbix datasource users).
 
 **PLEASE NOTE:** _Queries with the exact same labels will be considered as such. If you have multiple queries and are unable to select the one that you want, double check to make sure it is labeled uniquely._
 
@@ -170,7 +171,7 @@ By default, the panel will start completely blank, looking something like this:
 
 - The weathermap color scale allows you to color links based on their bandwidth usage.
 - On the right hand side, find the `Color Scale` editor.
-  ![Nodes 2](img/basics/2-nodes-2.png)
+  ![The Color Scale editor](img/basics/2-nodes-2.png)
 - Click `Add Scale Value` to create a new threshold.
 - Each threshold has two basic fields:
     - % (`number`): The percent of bandwidth usage at which to _start_ this threshold.
