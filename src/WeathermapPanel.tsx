@@ -99,6 +99,7 @@ import {
   splitSecondReading,
   SECOND_READING_SEPARATOR,
   getUnitFormatter,
+  nodeAnchorStrokes,
   nodeDrawnBoxes,
   clearOfBoxes,
   labelHitsBoxes,
@@ -785,15 +786,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     x = wm.settings.panel.grid.enabled && isNodeDragged(d) ? nearestMultiple(d.x, wm.settings.panel.grid.size) : x;
     y = wm.settings.panel.grid.enabled && isNodeDragged(d) ? nearestMultiple(d.y, wm.settings.panel.grid.size) : y;
 
-    // The maximum link width on this anchor point.
-    // Math.max(...[]) returns -Infinity for empty arrays, which corrupts
+    // The maximum link width on this anchor point, from the map's stroke
+    // index (#722). With no link there it is -Infinity, which corrupts
     // coordinates — default to 0 so positions stay finite.
-    const anchorStrokes = wm.links
-      .filter(isDrawableLink)
-      .filter((l) => l.nodes[0].id === d.id || l.nodes[1].id === d.id)
-      .filter((l) => side.anchor === l.sides.A.anchor || l.sides.Z.anchor === side.anchor)
-      .map((l) => l.stroke);
-    const maxLinkWidth = anchorStrokes.length > 0 ? Math.max(...anchorStrokes) : 0;
+    const anchorStroke = nodeAnchorStrokes(wm, d.id)[side.anchor];
+    const maxLinkWidth = anchorStroke === -Infinity ? 0 : anchorStroke;
 
     // Change x values for left/right anchors
     if (side.anchor === Anchor.Left || side.anchor === Anchor.Right) {

@@ -241,22 +241,51 @@ export const isDrawableLink = (l: Link | null | undefined): l is Link =>
   LINK_ANCHORS.includes(l.sides?.A?.anchor as Anchor) &&
   LINK_ANCHORS.includes(l.sides?.Z?.anchor as Anchor);
 
+// The widest stroke of a node's links at each anchor, Anchor.Center to
+// Anchor.Right: of its drawable links that use that anchor at either end
+// (-Infinity when none does). Worked out for every node in one pass over the
+// links, once per links array (#722). Each node's size and each link end's
+// position read it, and scanning every link for each of them made a render
+// of a 1,000-node, 2,000-link map read the links millions of times. The
+// editor and the panel replace a map's links array whenever they change a
+// link, never edit it in place, so an array's strokes never go stale.
+const anchorStrokeIndexes = new WeakMap<Link[], Map<string, number[]>>();
+const NO_STROKES: readonly number[] = [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity];
+
+export function nodeAnchorStrokes(wm: Weathermap, nodeId: string): readonly number[] {
+  let index = anchorStrokeIndexes.get(wm.links);
+  if (!index) {
+    index = new Map();
+    for (const l of wm.links) {
+      if (!isDrawableLink(l)) {
+        continue;
+      }
+      // Math.max one stroke at a time is Math.max over all of them, NaN and
+      // all, as the scans this replaces worked it out.
+      const ends = l.nodes[0].id === l.nodes[1].id ? [l.nodes[0].id] : [l.nodes[0].id, l.nodes[1].id];
+      for (const id of ends) {
+        let strokes = index.get(id);
+        if (!strokes) {
+          strokes = [...NO_STROKES];
+          index.set(id, strokes);
+        }
+        strokes[l.sides.A.anchor] = Math.max(strokes[l.sides.A.anchor], l.stroke);
+        if (l.sides.Z.anchor !== l.sides.A.anchor) {
+          strokes[l.sides.Z.anchor] = Math.max(strokes[l.sides.Z.anchor], l.stroke);
+        }
+      }
+    }
+    anchorStrokeIndexes.set(wm.links, index);
+  }
+  return index.get(nodeId) ?? NO_STROKES;
+}
+
 // Calculate the automatically determined widths for nodes with multiple links.
 export function calculateRectangleAutoWidth(d: DrawnNode, wm: Weathermap): number {
   const widerSideLinks = Math.max(d.anchors[Anchor.Top].numLinks, d.anchors[Anchor.Bottom].numLinks);
   // Gets the maximum width of any link associated with this node.
-  const maxLinkHeight = Math.max(
-    ...wm.links
-      .filter(isDrawableLink)
-      .filter((l) => l.nodes[0].id === d.id || l.nodes[1].id === d.id)
-      .filter(
-        (l) =>
-          [Anchor.Bottom, Anchor.Top].includes(l.sides.A.anchor) ||
-          [Anchor.Bottom, Anchor.Top].includes(l.sides.Z.anchor)
-      )
-      .map((l) => l.stroke),
-    0
-  );
+  const strokes = nodeAnchorStrokes(wm, d.id);
+  const maxLinkHeight = Math.max(strokes[Anchor.Bottom], strokes[Anchor.Top], 0);
 
   const maxWidth =
     maxLinkHeight * (widerSideLinks - 1) +
@@ -288,17 +317,8 @@ export function calculateRectangleAutoWidth(d: DrawnNode, wm: Weathermap): numbe
 export function calculateRectangleAutoHeight(d: DrawnNode, wm: Weathermap): number {
   const numLinks = Math.max(1, Math.max(d.anchors[Anchor.Left].numLinks, d.anchors[Anchor.Right].numLinks));
   // Gets the maximum height of any link associated with this node.
-  const maxLinkHeight = Math.max(
-    ...wm.links
-      .filter(isDrawableLink)
-      .filter((l) => l.nodes[0].id === d.id || l.nodes[1].id === d.id)
-      .filter(
-        (l) =>
-          [Anchor.Left, Anchor.Right].includes(l.sides.A.anchor) ||
-          [Anchor.Left, Anchor.Right].includes(l.sides.Z.anchor)
-      )
-      .map((l) => l.stroke)
-  );
+  const strokes = nodeAnchorStrokes(wm, d.id);
+  const maxLinkHeight = Math.max(strokes[Anchor.Left], strokes[Anchor.Right]);
   const nodeFontSize = d.fontSize ?? wm.settings.fontSizing.node;
   let minHeight = nodeFontSize + 2 * d.padding.vertical; // fontSize + padding
 
