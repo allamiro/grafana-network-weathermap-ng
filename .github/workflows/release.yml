@@ -119,6 +119,33 @@ jobs:
           fi
           echo "Community signature verified in $ARCHIVE"
 
+      # The last gate: Grafana's plugin validator, as the catalog runs it, on
+      # the signed zip and the tagged source, failing on any error or warning
+      # (no exceptions: this zip is signed and attested). See
+      # plugin-validator.yml and scripts/plugin-validator.sh, which also
+      # explains the one govulncheck finding it reports as a warning.
+      # build-plugin creates the draft release inside the action, so this
+      # can't run before the draft exists; when it fails, the step below
+      # deletes the draft, and there is nothing to publish.
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Run the plugin validator on the signed zip
+        id: validator
+        env:
+          ARCHIVE: ${{ steps.build.outputs.archive }}
+        run: scripts/plugin-validator.sh "$ARCHIVE"
+      - name: Delete the draft release the validator failed
+        if: failure() && steps.validator.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release delete "$TAG" --yes
+          echo "::error::Deleted the draft release for $TAG: fix the validator's findings above and tag again"
+
       # build-plugin only attaches a SHA1. Add a SHA-256 next to it, in
       # `sha256sum -c` format, so users can verify the zip with a current hash.
       - name: Attach a SHA-256 checksum

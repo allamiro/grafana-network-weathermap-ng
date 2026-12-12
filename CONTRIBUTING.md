@@ -117,13 +117,31 @@ scripts/release.sh prepare 1.5.3        # or: npm run release -- prepare 1.5.3
 scripts/release.sh tag 1.5.3            # or: npm run release -- tag 1.5.3
 ```
 
+### What goes in a release
+
+Releases are small and ship on a cutoff. A release takes what is reviewed and green when it is cut. Anything not ready moves to the next release instead of holding this one, so one slow item never delays the fixes around it. Bugs found along the way are tracked as to-dos on one tracking issue per release cycle, and feature ideas as to-dos on #557, rather than as an issue each.
+
+### What CI checks before a release
+
+Problems should fail in CI, not in review or in the Grafana catalog check after submission. Besides lint, typecheck, the unit tests, the upgrade corpus, the build, the Grafana API checks, CodeQL and E2E, these run:
+
+| Check                                 | Catches                                                                                     | Runs                                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `npm audit`                           | npm advisories the catalog check reads from the lockfile                                    | release gate; pull requests that touch `package.json` or the lockfile; weekly                         |
+| `scripts/check-go-vulns.sh`           | a Go module (the demo exporter) not on the newest Go release, or with a govulncheck finding | same as `npm audit`                                                                                   |
+| `scripts/plugin-validator.sh`         | anything Grafana's plugin validator, which the catalog runs, warns or errors on             | pull requests that touch `package.json` (every release PR); on the signed zip in the release workflow |
+| `src/labelOverlap.test.tsx`           | a new label overlap, or a label cut off at the map edge, on any saved or demo map           | every pull request (`npm run test:ci`)                                                                |
+| `src/WeathermapPanel.memory.test.tsx` | a panel that keeps earlier data updates in memory                                           | every pull request (`npm run test:ci`)                                                                |
+
+The label-overlap check keeps a baseline of overlaps that saved maps already have. It fails on a new one, and also when a recorded one disappears, so fix the baseline in the same change. Run the release-gate checks locally before tagging; each script explains its output.
+
 ### Release checklist
 
 - [ ] All feature/fix PRs for the release are merged into `main`
 - [ ] Pick a version per [semver](https://semver.org/): new feature → minor, bug/chore → patch
 - [ ] `scripts/release.sh prepare <version>` — bumps `package.json` and opens `CHANGELOG.md`
 - [ ] CHANGELOG entry added at the top with the correct date and issue/PR links
-- [ ] Open the `release/vX.Y.Z` PR; confirm CI (lint, typecheck, test, build, API checks) is green
+- [ ] Open the `release/vX.Y.Z` PR; confirm CI is green, including the dependency audit and the plugin validator
 - [ ] Squash-merge the release PR into `main`
 - [ ] `scripts/release.sh tag <version>` — pushes `vX.Y.Z`
 - [ ] Confirm the release workflow succeeds and the GitHub release + `.zip` asset are published

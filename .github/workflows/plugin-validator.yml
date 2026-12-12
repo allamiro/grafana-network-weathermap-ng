@@ -1,0 +1,74 @@
+name: Plugin validator
+
+# Grafana's plugin validator, the check the plugin catalog runs on every
+# submission, on the plugin zip packaged the way the catalog expects and the
+# source at this commit (scripts/plugin-validator.sh). The catalog review used
+# to be the first place its findings showed up: it warned about 1.8.1
+# (govulncheck-issue-found) after submission. Here it runs on every release
+# PR (each changes package.json's version) and on demand, so a release it
+# would flag fails before it's tagged. release.yml runs it once more on the
+# signed zip, before the draft can be published.
+#
+# Go history: 1.8.1's demo exporter pinned go1.26.6, and the validator
+# reported two standard-library advisories (GO-2026-7038, GO-2026-7052).
+# 1.8.2 pins go1.27.5, which fixes both, but the validator scans with its own
+# Go (1.27.4 in the image of 2026-12-09, GOTOOLCHAIN=local) and still reports
+# them. The script turns that one finding into a warning, naming the
+# validator's Go, only while scripts/check-go-vulns.sh passes; it prints the
+# validator's Go on every run, so a Grafana image update shows in the log.
+on:
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'scripts/plugin-validator.sh'
+      - '.github/workflows/plugin-validator.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  validate:
+    name: Grafana plugin validator
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '>=24.5.0 <25'
+          cache: 'npm'
+      # check-go-vulns.sh, which the script runs when the validator reports a
+      # govulncheck finding.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - run: npm ci
+      - run: npm run build
+      # The catalog's layout: dist/ in a folder named after the plugin id,
+      # zipped as <id>-<version>.zip.
+      - name: Package the plugin
+        id: package
+        run: |
+          set -euo pipefail
+          id=$(node -p "require('./dist/plugin.json').id")
+          version=$(node -p "require('./dist/plugin.json').info.version")
+          stage=$(mktemp -d)
+          cp -R dist "$stage/$id"
+          (cd "$stage" && zip -qr "$id-$version.zip" "$id")
+          echo "archive=$stage/$id-$version.zip" >> "$GITHUB_OUTPUT"
+      # Fails on every error or warning except these, which only apply to an
+      # unsigned build (signing happens at tag time, in release.yml, where
+      # nothing is allowed):
+      # - unsigned-plugin: the zip has no MANIFEST.txt.
+      - name: Run the plugin validator
+        env:
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        run: scripts/plugin-validator.sh --allow unsigned-plugin "$ARCHIVE"
