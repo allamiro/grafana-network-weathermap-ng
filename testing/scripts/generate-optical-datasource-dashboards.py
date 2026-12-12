@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Generate the per-datasource copies of the optical demo dashboards (#468):
-FTTx/PON, optical receive power levels and the DWDM ring, each on InfluxDB,
-Elasticsearch, Zabbix, PostgreSQL, MySQL and Graphite. The data sources added
-in #556 (Infinity JSON and CSV, Loki, VictoriaMetrics, Mimir and InfluxDB 3)
-get a copy of the optical levels demo. The network scenarios (#557) get the
-optical demos' six copies, of the animated map only: the static one reads the
-same series.
+FTTx/PON, optical receive power levels, the DWDM ring, SFP DOM and wireless
+backhaul, each on InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL and
+Graphite. The data sources added in #556 (Infinity JSON and CSV, Loki,
+VictoriaMetrics, Mimir and InfluxDB 3) get a copy of the optical levels demo.
+The network scenarios (#557) get the optical demos' six copies, of the
+animated map only: the static one reads the same series.
 
 The same trick as the WAN copies (generate-datasource-dashboards.py): the
 bridge writes every optical sample under the display name the Prometheus
@@ -18,6 +18,13 @@ A Prometheus target that is an instant max_over_time/min_over_time query
 (the worst reading over the range) has no counterpart in the other backends'
 single range query. Its tooltip metrics get the matching per-metric Value
 Display Mode instead, which gives the same reading.
+
+The SFP DOM dashboard's margin and out-of-DOM status are not exporter series
+but PromQL arithmetic over them: Rx power minus the DOM low-warning threshold,
+and Rx power against the low-alarm threshold. Each copy computes them in its
+own query language (DERIVED below), with the queries use case 17 of the guide
+shows; on Zabbix they are calculated items the bridge creates (bridge.py,
+ZBX_CALCULATED), so the copy's every-item query already returns them.
 
 Node status reads the last sample of its series by default, and a null last
 sample as down. Elasticsearch's date histogram and Graphite usually end in an
@@ -37,6 +44,8 @@ SOURCES = [
     ("wm-fttx-pon.json", "pon"),
     ("wm-optical-levels.json", "pon"),
     ("wm-dwdm-ring.json", "dwdm"),
+    ("wm-sfp-dom.json", "sfp"),
+    ("wm-wireless-backhaul.json", "wireless"),
     ("wm-leaf-spine.json", "leafspine"),
     ("wm-sdwan-overlay.json", "sdwan"),
     ("wm-mpls-core.json", "mpls"),
@@ -326,6 +335,186 @@ DATASOURCES = [
 ]
 
 
+# Derived series, by scenario and data source: extra targets that compute,
+# under the Prometheus legend's name, what the Prometheus dashboard computes
+# in PromQL. Use case 17 in website/docs/guide/use-cases.md shows them; keep
+# the two in step.
+def flux_sfp(other, value, name, window_fn):
+    # RX and one DOM threshold per transceiver, pivoted side by side; a row
+    # with only one of the two has no value.
+    return (
+        'import "strings"\n\n'
+        'from(bucket: "wm")\n'
+        "  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n"
+        '  |> filter(fn: (r) => r._measurement == "wm_optical" and r.scenario == "sfp")\n'
+        f'  |> filter(fn: (r) => strings.hasPrefix(v: r.series, prefix: "RX ") or strings.hasPrefix(v: r.series, prefix: "{other} "))\n'
+        f"  |> aggregateWindow(every: v.windowPeriod, fn: {window_fn}, createEmpty: false)\n"
+        '  |> map(fn: (r) => ({_time: r._time, _value: r._value, reading: strings.split(v: r.series, t: " ")[0],\n'
+        f'      transceiver: strings.trimPrefix(v: strings.trimPrefix(v: r.series, prefix: "RX "), prefix: "{other} ")}}))\n'
+        '  |> group(columns: ["transceiver"])\n'
+        '  |> pivot(rowKey: ["_time"], columnKey: ["reading"], valueColumn: "_value")\n'
+        f"  |> filter(fn: (r) => exists r.RX and exists r.{other})\n"
+        f'  |> map(fn: (r) => ({{_time: r._time, _field: "value", _value: {value}, series: {name}}}))\n'
+        '  |> group(columns: ["_field", "series"])'
+    )
+
+
+FLUX_MARGIN = flux_sfp("WARN", "r.RX - r.WARN", '"MARGIN " + r.transceiver', "mean")
+# The worse end of each link: the lowest of its two transceivers' 1 or 0.
+FLUX_DOM = (
+    flux_sfp(
+        "ALARM", "if r.RX > r.ALARM then 1.0 else 0.0", '"DOM " + strings.split(v: r.transceiver, t: " ")[0]', "min"
+    )
+    + "\n  |> aggregateWindow(every: v.windowPeriod, fn: min, createEmpty: false)"
+)
+
+# The SQL table has one row per reading, all of a bridge cycle's rows at the
+# same time, so the margin is a self-join of each RX row with its threshold.
+PG_MARGIN = (
+    "SELECT rx.\"time\", rx.value - warn.value AS value, 'MARGIN ' || substr(rx.series, 4) AS metric\n"
+    "FROM wm_optical rx\n"
+    "JOIN wm_optical warn ON warn.\"time\" = rx.\"time\" AND warn.scenario = rx.scenario\n"
+    "  AND warn.series = 'WARN ' || substr(rx.series, 4)\n"
+    "WHERE $__timeFilter(rx.\"time\") AND rx.scenario = 'sfp' AND rx.series LIKE 'RX %'\n"
+    "ORDER BY 1"
+)
+PG_DOM = (
+    "SELECT rx.\"time\", min(CASE WHEN rx.value > alarm.value THEN 1 ELSE 0 END) AS value,\n"
+    "  'DOM ' || split_part(rx.series, ' ', 2) AS metric\n"
+    "FROM wm_optical rx\n"
+    "JOIN wm_optical alarm ON alarm.\"time\" = rx.\"time\" AND alarm.scenario = rx.scenario\n"
+    "  AND alarm.series = 'ALARM ' || substr(rx.series, 4)\n"
+    "WHERE $__timeFilter(rx.\"time\") AND rx.scenario = 'sfp' AND rx.series LIKE 'RX %'\n"
+    "GROUP BY 1, 3\n"
+    "ORDER BY 1"
+)
+MY_MARGIN = (
+    "SELECT rx.`time`, rx.value - warn.value AS value, CONCAT('MARGIN ', SUBSTRING(rx.series, 4)) AS metric\n"
+    "FROM wm_optical rx\n"
+    "JOIN wm_optical warn ON warn.`time` = rx.`time` AND warn.scenario = rx.scenario\n"
+    "  AND warn.series = CONCAT('WARN ', SUBSTRING(rx.series, 4))\n"
+    "WHERE $__timeFilter(rx.`time`) AND rx.scenario = 'sfp' AND rx.series LIKE 'RX %'\n"
+    "ORDER BY 1"
+)
+MY_DOM = (
+    "SELECT rx.`time`, MIN(CASE WHEN rx.value > alarm.value THEN 1 ELSE 0 END) AS value,\n"
+    "  CONCAT('DOM ', SUBSTRING_INDEX(SUBSTRING_INDEX(rx.series, ' ', 2), ' ', -1)) AS metric\n"
+    "FROM wm_optical rx\n"
+    "JOIN wm_optical alarm ON alarm.`time` = rx.`time` AND alarm.scenario = rx.scenario\n"
+    "  AND alarm.series = CONCAT('ALARM ', SUBSTRING(rx.series, 4))\n"
+    "WHERE $__timeFilter(rx.`time`) AND rx.scenario = 'sfp' AND rx.series LIKE 'RX %'\n"
+    "GROUP BY 1, 3\n"
+    "ORDER BY 1"
+)
+
+
+def es_terms(id_, field, size):
+    return {
+        "id": id_,
+        "type": "terms",
+        "field": field,
+        "settings": {"size": size, "order": "asc", "orderBy": "_term", "min_doc_count": "1"},
+    }
+
+
+ES_HISTOGRAM = {"id": "9", "type": "date_histogram", "field": "@timestamp", "settings": {"interval": "auto"}}
+# Over the bridge's per-transceiver documents (bridge.py, DOC_FIELDS): bucket
+# scripts on each transceiver's (margin) and each link's (status) buckets.
+ES_MARGIN = {
+    "query": "scenario:sfp AND _exists_:rx_dbm",
+    "alias": "MARGIN {{term link.keyword}} {{term device.keyword}}",
+    "metrics": [
+        {"id": "1", "type": "avg", "field": "rx_dbm", "hide": True},
+        {"id": "2", "type": "avg", "field": "rx_low_warn_dbm", "hide": True},
+        {
+            "id": "3",
+            "type": "bucket_script",
+            "pipelineVariables": [{"name": "rx", "pipelineAgg": "1"}, {"name": "warn", "pipelineAgg": "2"}],
+            "settings": {"script": "params.rx - params.warn"},
+        },
+    ],
+    "bucketAggs": [es_terms("4", "link.keyword", "50"), es_terms("5", "device.keyword", "10"), ES_HISTOGRAM],
+}
+ES_DOM = {
+    "query": "scenario:sfp AND _exists_:rx_dbm",
+    "alias": "DOM {{term link.keyword}}",
+    "metrics": [
+        # The lowest of Rx minus the low alarm, over both ends of the link.
+        {
+            "id": "1",
+            "type": "min",
+            "field": "rx_dbm",
+            "hide": True,
+            "settings": {"script": "doc['rx_dbm'].value - doc['rx_low_alarm_dbm'].value"},
+        },
+        {
+            "id": "3",
+            "type": "bucket_script",
+            "pipelineVariables": [{"name": "over", "pipelineAgg": "1"}],
+            "settings": {"script": "params.over > 0 ? 1 : 0"},
+        },
+    ],
+    "bucketAggs": [es_terms("4", "link.keyword", "50"), ES_HISTOGRAM],
+}
+
+
+
+def graphite_sfp(reading):
+    return f"seriesByTag('name=wm_optical', 'scenario=sfp', 'series=~^{reading}__')"
+
+
+def graphite_minus(threshold):
+    """Each transceiver's Rx minus one of its DOM thresholds, named
+    <link>.<device>. groupByNodes pairs the two by name, and an xFilesFactor
+    of 1 leaves a point empty unless both readings are in it."""
+    return (
+        "groupByNodes(setXFilesFactor(group("
+        f"aliasSub({graphite_sfp('RX')}, '^.*series=RX__(.*)__(.*)$', '\\1.\\2'), "
+        f"aliasSub(scale({graphite_sfp(threshold)}, -1), '^.*series={threshold}__([^,]*)__([^,]*),.*$', '\\1.\\2')"
+        "), 1), 'sum', 0, 1)"
+    )
+
+
+GRAPHITE_MARGIN = f"aliasSub({graphite_minus('WARN')}, '^(.*)\\.(.*)$', 'MARGIN \\1 \\2')"
+# Hidden: per link, the lower of its two ends' Rx minus the low alarm.
+GRAPHITE_LINK = f"groupByNode(setXFilesFactor({graphite_minus('ALARM')}, 1), 0, 'min')"
+# 1 where that is above 0, 0 where it is not, and empty where it is empty:
+# isNonNull(removeAboveValue(x, 0)) is 1 at or below 0 and 0 elsewhere, empty
+# points included, so it is turned round, and dividing by isNonNull(x) empties
+# the points x has no value at (Graphite divides by zero as empty).
+GRAPHITE_DOM = (
+    "aliasSub(divideSeriesLists(offset(scale(isNonNull(removeAboveValue(#C, 0)), -1), 1), isNonNull(#C)), "
+    "'^.*isNonNull\\(([^)]*)\\)\\)$', 'DOM \\1')"
+)
+
+DERIVED = {
+    "sfp": {
+        "influx": [{"query": FLUX_MARGIN}, {"query": FLUX_DOM}],
+        "elastic": [{**ES_MARGIN, "timeField": "@timestamp"}, {**ES_DOM, "timeField": "@timestamp"}],
+        "postgres": [{"rawSql": PG_MARGIN, "format": "time_series"}, {"rawSql": PG_DOM, "format": "time_series"}],
+        "mysql": [{"rawSql": MY_MARGIN, "format": "time_series"}, {"rawSql": MY_DOM, "format": "time_series"}],
+        # C is referenced as #C by D; Grafana saves the expanded query as
+        # targetFull, which is what it runs.
+        "graphite": [
+            {"target": GRAPHITE_MARGIN, "textEditor": True},
+            {"target": GRAPHITE_LINK, "textEditor": True, "hide": True},
+            {
+                "target": GRAPHITE_DOM,
+                "targetFull": GRAPHITE_DOM.replace("#C", GRAPHITE_LINK),
+                "textEditor": True,
+            },
+        ],
+    },
+}
+
+
+def derived_targets(scenario, suffix, ds_uid, first):
+    extra = DERIVED.get(scenario, {}).get(suffix, [])
+    return [
+        {"refId": chr(ord("A") + first + i), **copy.deepcopy(t), "datasource": ref(ds_uid)} for i, t in enumerate(extra)
+    ]
+
+
 def over_time_modes(panel):
     """Legend prefix -> Value Display Mode, for the instant *_over_time targets."""
     modes = {}
@@ -373,6 +562,7 @@ for src, scenario in SOURCES:
             apply_modes(p["options"]["weathermap"], over_time_modes(p))
             p["datasource"] = ref(ds_uid)
             p["targets"] = targets(scenario, p)
+            p["targets"] += derived_targets(scenario, suffix, ds_uid, len(p["targets"]))
             p.update(copy.deepcopy(extra))
             p.update(copy.deepcopy(OVERRIDES.get((src, suffix), {})))
         name = f"{d['uid']}.json"

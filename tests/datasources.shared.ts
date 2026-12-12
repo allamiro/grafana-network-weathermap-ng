@@ -13,7 +13,7 @@ export const CORE = ['influx', 'elastic', 'zabbix', 'postgres', 'mysql', 'graphi
 const EXTRA = ['infinity', 'infinity-csv', 'loki', 'victoriametrics', 'mimir', 'influxdb3'];
 // Every data source with a demo copy: the WAN copies and the readiness probes.
 export const SUFFIXES = [...CORE, ...EXTRA];
-const OPTICAL = ['wm-fttx-pon', 'wm-optical-levels', 'wm-dwdm-ring'];
+const OPTICAL = ['wm-fttx-pon', 'wm-optical-levels', 'wm-dwdm-ring', 'wm-sfp-dom', 'wm-wireless-backhaul'];
 const SCENARIOS = ['wm-leaf-spine', 'wm-sdwan-overlay', 'wm-mpls-core', 'wm-ix-peering', 'wm-cloud-hybrid'];
 const copiesOf = (d: string) => (d === 'wm-optical-levels' ? SUFFIXES : CORE).map((s) => `${d}-${s}`);
 
@@ -21,7 +21,6 @@ export const DASHBOARDS = [
   'wm-wan-utilization',
   ...SUFFIXES.map((s) => `wm-wan-${s}`),
   ...OPTICAL.flatMap((d) => [d, ...copiesOf(d)]),
-  'wm-sfp-dom',
   // Network scenarios (#557): the animated dashboard on Prometheus and the
   // core data sources, the static one (animation off) on Prometheus.
   ...SCENARIOS.flatMap((d) => [d, `${d}-static`, ...CORE.map((s) => `${d}-${s}`)]),
@@ -37,13 +36,27 @@ export const PROBES: Record<string, string> = {
   ...Object.fromEntries(SUFFIXES.map((s) => [s, `wm-wan-${s}`])),
 };
 
-// Links whose value labels read n/a on purpose, by dashboard, with the reason.
-// Names are the links' accessible names: "<A node> to <Z node>".
-export const ALLOWED_NA: Record<string, Record<string, string>> = {
+// Links whose value labels read n/a on purpose, by dashboard, with the reason;
+// a dashboard's per-data-source copies share its list. Names are the links'
+// accessible names: "<A node> to <Z node>".
+const NA_BY_DASHBOARD: Record<string, Record<string, string>> = {
   // The MLAG peer link is a copper DAC with no DOM: no series for either side
   // (use case 17).
   'wm-sfp-dom': { 'LEAF-1 to LEAF-2': 'DAC peer link without DOM' },
+  // None on the wireless backhaul demo (use case 18): a hop that loses frame
+  // sync in the rain fade still reports its RSL, and reads DOWN, not n/a.
 };
+
+// The source dashboard a copy was made from: its uid without the data
+// source's suffix.
+const sourceOf = (uid: string): string => {
+  const suffix = SUFFIXES.find((s) => uid.endsWith(`-${s}`));
+  return suffix ? uid.slice(0, -(suffix.length + 1)) : uid;
+};
+
+export const ALLOWED_NA: Record<string, Record<string, string>> = Object.fromEntries(
+  DASHBOARDS.filter((uid) => sourceOf(uid) in NA_BY_DASHBOARD).map((uid) => [uid, NA_BY_DASHBOARD[sourceOf(uid)]])
+);
 
 export interface MapState {
   // Every value label's text.
