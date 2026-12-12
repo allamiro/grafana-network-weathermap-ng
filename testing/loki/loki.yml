@@ -1,0 +1,46 @@
+# Loki (#556) for the demo stack: one process, local filesystem, no auth.
+# The bridge pushes one logfmt line per simulated series every cycle; the Loki
+# demo dashboards turn them back into series with LogQL metric queries.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  log_level: warn
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  # A metric query returns one series per `by (series)` group. The WAN demo
+  # returns 243, under the default limit of 500.
+  max_query_series: 500
+  # Keep a week, so the 7-day range has data, and no more.
+  retention_period: 168h
+
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+# No usage reports from a demo stack.
+analytics:
+  reporting_enabled: false

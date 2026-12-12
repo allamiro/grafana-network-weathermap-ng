@@ -2,7 +2,7 @@ import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { FieldType, getDefaultRelativeTimeRange, LoadingState, PanelProps, toDataFrame } from '@grafana/data';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions, Weathermap } from './types';
 import { getData, theme } from './testData';
@@ -75,7 +75,7 @@ describe('link tooltip Bandwidth and Throughput rows', () => {
   test('a signed dBm link with no bandwidth shows no Bandwidth or Throughput row', () => {
     renderMap(signedMap());
     const lines = tooltipLines();
-    expect(lines).toContain('Usage - Inbound: -21.5  dBm, Outbound: -23  dBm');
+    expect(lines).toContain('Usage - at Node A: -23  dBm, at Node B: -21.5  dBm');
     expect(lines.some((l) => l.startsWith('Bandwidth'))).toBe(false);
     expect(lines.some((l) => l.startsWith('Throughput'))).toBe(false);
     expect(lines.join('\n')).not.toContain('n/a%');
@@ -84,7 +84,7 @@ describe('link tooltip Bandwidth and Throughput rows', () => {
   test('a throughput link with no bandwidth on either side shows no Bandwidth or Throughput row', () => {
     renderMap(throughputMap(() => undefined));
     const lines = tooltipLines();
-    expect(lines).toContain('Usage - Inbound: 500  b/s, Outbound: 250  b/s');
+    expect(lines).toContain('Usage - at Node A: 250  b/s, at Node B: 500  b/s');
     expect(lines.some((l) => l.startsWith('Bandwidth'))).toBe(false);
     expect(lines.some((l) => l.startsWith('Throughput'))).toBe(false);
   });
@@ -97,9 +97,9 @@ describe('link tooltip Bandwidth and Throughput rows', () => {
       })
     );
     expect(tooltipLines().slice(1, 4)).toEqual([
-      'Usage - Inbound: 500  b/s, Outbound: 250  b/s',
-      'Bandwidth - Inbound: 1  kb/s, Outbound: 1  kb/s',
-      'Throughput (%) - Inbound: 50.00%, Outbound: 25.00%',
+      'Usage - at Node A: 250  b/s, at Node B: 500  b/s',
+      'Bandwidth - at Node A: 1  kb/s, at Node B: 1  kb/s',
+      'Throughput (%) - at Node A: 25.00%, at Node B: 50.00%',
     ]);
   });
 
@@ -110,21 +110,21 @@ describe('link tooltip Bandwidth and Throughput rows', () => {
       })
     );
     const lines = tooltipLines();
-    expect(lines).toContain('Bandwidth - Outbound: 1  kb/s');
-    expect(lines).toContain('Throughput (%) - Outbound: 25.00%');
+    expect(lines).toContain('Bandwidth - at Node A: 1  kb/s');
+    expect(lines).toContain('Throughput (%) - at Node A: 25.00%');
   });
 
-  test('hovering the Z half keeps the capacity labels in hover direction order', () => {
+  test('hovering either half names the Z side capacity after its end', () => {
     renderMap(
       throughputMap((wm) => {
         wm.links[0].sides.Z.bandwidth = 1000;
       })
     );
     const lines = tooltipLines();
-    expect(lines).toContain('Bandwidth - Inbound: 1  kb/s');
-    expect(lines).toContain('Throughput (%) - Inbound: 50.00%');
+    expect(lines).toContain('Bandwidth - at Node B: 1  kb/s');
+    expect(lines).toContain('Throughput (%) - at Node B: 50.00%');
     fireEvent.mouseMove(screen.getByTestId('link').querySelectorAll('polyline')[1]);
-    expect(screen.getByTestId('weathermap-link-tooltip').textContent).toContain('Bandwidth - Outbound: 1  kb/s');
+    expect(screen.getByTestId('weathermap-link-tooltip').textContent).toContain('Bandwidth - at Node B: 1  kb/s');
     expect(screen.getByTestId('weathermap-link-tooltip').textContent).not.toContain('n/a%');
   });
 
@@ -147,8 +147,8 @@ describe('link tooltip Bandwidth and Throughput rows', () => {
       })
     );
     const lines = tooltipLines();
-    expect(lines).toContain('Bandwidth - Inbound: 1  kb/s, Outbound: 1  kb/s');
-    expect(lines).toContain('Throughput (%) - Inbound: 50.00%, Outbound: 25.00%');
+    expect(lines).toContain('Bandwidth - at Node A: 1  kb/s, at Node B: 1  kb/s');
+    expect(lines).toContain('Throughput (%) - at Node A: 25.00%, at Node B: 50.00%');
   });
 
   test('a signed link never shows capacity rows even with saved bandwidth', () => {
@@ -202,7 +202,7 @@ describe('link tooltip copy', () => {
         wm.links[0].sides.Z.bandwidth = 1000;
       })
     );
-    expect(tooltipLines()).toContain('Throughput (%) - Inbound: 50.00%, Outbound: n/a');
+    expect(tooltipLines()).toContain('Throughput (%) - at Node A: n/a, at Node B: 50.00%');
     expect(tooltip().textContent).not.toContain('n/a%');
   });
 
@@ -226,5 +226,111 @@ describe('link tooltip copy', () => {
       })
     );
     expect(tooltipLines()).toContain('Click to see more.');
+  });
+});
+
+// #627: a link through VIA (connection) nodes is one link to the reader. Its
+// tooltip reads the A data from the chain's first segment and the Z data from
+// its last, and the keyboard layer names it by its real ends. The header named
+// the hovered segment's own ends instead, so one side was the hidden VIA: blank
+// in the demos ("EDGE-2 →") and C0, C1, … for a VIA added on the canvas
+// ("EDGE-2 → C0"). The maps are the demos the issue names.
+describe('the link tooltip header names a VIA chain by its real ends (#627)', () => {
+  const demoMap = (file: string, viaLabel?: (i: number) => string): Weathermap => {
+    const dash = JSON.parse(
+      fs.readFileSync(path.join(__dirname, '..', 'testing', 'grafana', 'dashboards', file), 'utf8')
+    );
+    const wm: Weathermap = dash.panels.map((p: any) => p.options?.weathermap).find(Boolean);
+    if (viaLabel) {
+      wm.nodes.filter((n) => n.isConnection).forEach((n, i) => (n.label = viaLabel(i)));
+    }
+    return handleVersionedStateUpdates(wm, theme);
+  };
+  const isVia = (wm: Weathermap, id: string) => Boolean(wm.nodes.find((n) => n.id === id)?.isConnection);
+  // The links drawn in the map's order; these are the segments of a chain.
+  const segments = (wm: Weathermap) => wm.links.flatMap((l, i) => (l.nodes.some((n) => isVia(wm, n.id)) ? [i] : []));
+  const header = () => screen.getByTestId('weathermap-link-tooltip').children[0].textContent ?? '';
+  // Hover each drawn half of link `i` in turn (a segment that runs into a VIA
+  // draws one polyline; the last segment draws its Z half too), and return
+  // the tooltip header each one shows.
+  const headersOf = async (i: number) => {
+    const headers: string[] = [];
+    for (const half of Array.from(screen.getAllByTestId('link')[i].querySelectorAll('polyline'))) {
+      await act(async () => {
+        fireEvent.mouseMove(half, { clientX: 100, clientY: 150 });
+      });
+      headers.push(header());
+    }
+    return headers;
+  };
+  const arrowOf = (h: string) => (h.includes('←') ? '←' : '→');
+
+  test.each([
+    ['wm-device-health.json', 'blank, as saved', undefined, 'EDGE-2', 'SITE-NYC', 2],
+    ['wm-device-health.json', 'C0, as added on the canvas', (i: number) => `C${i}`, 'EDGE-2', 'SITE-NYC', 2],
+    ['wm-multihop.json', 'blank, as saved', undefined, 'DC-WEST', 'DC-EAST', 4],
+    ['wm-multihop.json', 'C0, C1, C2, as added on the canvas', (i: number) => `C${i}`, 'DC-WEST', 'DC-EAST', 4],
+  ] as Array<[string, string, ((i: number) => string) | undefined, string, string, number]>)(
+    "%s, VIA labels %s: every half of every segment names the chain's ends",
+    async (file, _, viaLabel, from, to, count) => {
+      const wm = demoMap(file, viaLabel);
+      renderMap(wm);
+      expect(screen.getAllByTestId('link')).toHaveLength(wm.links.length);
+      expect(segments(wm)).toHaveLength(count);
+      const seen: string[] = [];
+      for (const i of segments(wm)) {
+        (await headersOf(i)).forEach((h, j) => seen.push(`link ${i} half ${j}: ${h}`));
+      }
+      // Both directions are hovered: the chain's last segment draws its Z half.
+      expect(seen.some((h) => h.includes('←'))).toBe(true);
+      expect(seen).toEqual(seen.map((h) => `${h.slice(0, h.indexOf(': ') + 2)}${from} ${arrowOf(h)} ${to}`));
+    }
+  );
+
+  test('keyboard focus on the chain opens the tooltip with the same header', () => {
+    renderMap(demoMap('wm-device-health.json'));
+    const chain = Array.from(document.querySelectorAll('[data-a11y-target]')).find((el) =>
+      el.getAttribute('aria-label')?.startsWith('EDGE-2 to SITE-NYC')
+    );
+    expect(chain).toBeDefined();
+    act(() => (chain as unknown as SVGElement).focus());
+    expect(header()).toBe('EDGE-2 → SITE-NYC');
+  });
+
+  // The tooltip reads a copy of the hovered segment, carrying the chain's
+  // ends and data; the drawn links are never rewritten. A drawn segment whose
+  // start were rewritten would read as a chain start: it would lose its VIA
+  // junction circle, and the keyboard layer would give it a target of its own.
+  test.each(['wm-device-health.json', 'wm-multihop.json'])(
+    '%s: hovering every segment leaves the drawn map exactly as it was',
+    async (file) => {
+      const wm = demoMap(file);
+      renderMap(wm);
+      const drawn = () => screen.getByRole('group', { name: /^Network map/ }).outerHTML;
+      const before = drawn();
+      for (const i of segments(wm)) {
+        await headersOf(i);
+        const halves = screen.getAllByTestId('link')[i].querySelectorAll('polyline');
+        await act(async () => {
+          fireEvent.mouseLeave(halves[halves.length - 1]);
+        });
+      }
+      expect(drawn()).toBe(before);
+    }
+  );
+
+  // Control: a link with no VIA on it keeps its own ends.
+  test('a link that does not run through a VIA names its own ends (control)', async () => {
+    const wm = demoMap('wm-device-health.json');
+    renderMap(wm);
+    const label = (id: string) => wm.nodes.find((n) => n.id === id)!.label;
+    const plain = wm.links.map((l, i) => [l, i] as const).filter(([l]) => !l.nodes.some((n) => isVia(wm, n.id)));
+    expect(plain.length).toBeGreaterThan(0);
+    for (const [l, i] of plain) {
+      expect(await headersOf(i)).toEqual([
+        `${label(l.nodes[0].id)} → ${label(l.nodes[1].id)}`,
+        `${label(l.nodes[0].id)} ← ${label(l.nodes[1].id)}`,
+      ]);
+    }
   });
 });

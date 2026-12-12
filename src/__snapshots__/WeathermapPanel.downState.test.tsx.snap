@@ -5,7 +5,7 @@ exports[`unchanged animation off, status up: value labels, solid line, no badges
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -71,6 +71,7 @@ exports[`unchanged animation off, status up: value labels, solid line, no badges
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -129,7 +130,6 @@ exports[`unchanged animation off, status up: value labels, solid line, no badges
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -195,9 +195,9 @@ exports[`unchanged animation off, status up: value labels, solid line, no badges
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -207,7 +207,7 @@ exports[`unchanged animation on, status down, blinking: renders exactly as befor
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -300,65 +300,6 @@ exports[`unchanged animation on, status down, blinking: renders exactly as befor
       </g>
       <g>
         <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          style="cursor: pointer;"
-          transform="translate(259.05,300)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="14.5"
-            x="-7.25"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            DOWN
-          </text>
-        </g>
-      </g>
-      <g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          style="cursor: pointer;"
-          transform="translate(340.95,300)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="14.5"
-            x="-7.25"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            DOWN
-          </text>
-        </g>
-      </g>
-      <g />
-      <g>
-        <g
           pointer-events="none"
         >
           <g
@@ -437,6 +378,65 @@ exports[`unchanged animation on, status down, blinking: renders exactly as befor
       </g>
       <g>
         <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="14.5"
+            x="-7.25"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            DOWN
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="14.5"
+            x="-7.25"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            DOWN
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
           cursor=""
           display="inline"
           transform="translate(200, 300)"
@@ -499,9 +499,9 @@ exports[`unchanged animation on, status down, blinking: renders exactly as befor
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -511,7 +511,7 @@ exports[`unchanged animation on, status down: renders exactly as before 1`] = `
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -602,65 +602,6 @@ exports[`unchanged animation on, status down: renders exactly as before 1`] = `
           />
         </g>
       </g>
-      <g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          style="cursor: pointer;"
-          transform="translate(259.05,300)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="14.5"
-            x="-7.25"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            DOWN
-          </text>
-        </g>
-      </g>
-      <g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          style="cursor: pointer;"
-          transform="translate(340.95,300)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="14.5"
-            x="-7.25"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            DOWN
-          </text>
-        </g>
-      </g>
-      <g />
       <g>
         <g
           pointer-events="none"
@@ -741,6 +682,65 @@ exports[`unchanged animation on, status down: renders exactly as before 1`] = `
       </g>
       <g>
         <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="14.5"
+            x="-7.25"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            DOWN
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="14.5"
+            x="-7.25"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            DOWN
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
           cursor=""
           display="inline"
           transform="translate(200, 300)"
@@ -803,9 +803,9 @@ exports[`unchanged animation on, status down: renders exactly as before 1`] = `
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -815,7 +815,7 @@ exports[`unchanged animation on, status up: renders exactly as before 1`] = `
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -906,6 +906,146 @@ exports[`unchanged animation on, status up: renders exactly as before 1`] = `
       </g>
       <g>
         <g
+          pointer-events="none"
+        >
+          <circle
+            data-testid="link-anim-dot"
+            fill="#000000"
+            opacity="0.9"
+            r="2"
+          >
+            <animatemotion
+              begin="0s"
+              dur="2.0063790038250358s"
+              path="M 209 300 L 391 300"
+              repeatCount="indefinite"
+            />
+          </circle>
+          <circle
+            data-testid="link-anim-dot"
+            fill="#000000"
+            opacity="0.9"
+            r="2"
+          >
+            <animatemotion
+              begin="-0.40127580076500713s"
+              dur="2.0063790038250358s"
+              path="M 209 300 L 391 300"
+              repeatCount="indefinite"
+            />
+          </circle>
+          <circle
+            data-testid="link-anim-dot"
+            fill="#000000"
+            opacity="0.9"
+            r="2"
+          >
+            <animatemotion
+              begin="-0.8025516015300143s"
+              dur="2.0063790038250358s"
+              path="M 209 300 L 391 300"
+              repeatCount="indefinite"
+            />
+          </circle>
+          <circle
+            data-testid="link-anim-dot"
+            fill="#000000"
+            opacity="0.9"
+            r="2"
+          >
+            <animatemotion
+              begin="-1.2038274022950215s"
+              dur="2.0063790038250358s"
+              path="M 209 300 L 391 300"
+              repeatCount="indefinite"
+            />
+          </circle>
+          <circle
+            data-testid="link-anim-dot"
+            fill="#000000"
+            opacity="0.9"
+            r="2"
+          >
+            <animatemotion
+              begin="-1.6051032030600285s"
+              dur="2.0063790038250358s"
+              path="M 209 300 L 391 300"
+              repeatCount="indefinite"
+            />
+          </circle>
+        </g>
+        <g
+          pointer-events="none"
+        >
+          <circle
+            data-testid="link-anim-dot"
+            fill="#000000"
+            opacity="0.9"
+            r="2"
+          >
+            <animatemotion
+              begin="0s"
+              dur="2.0063790038250358s"
+              path="M 391 300 L 209 300"
+              repeatCount="indefinite"
+            />
+          </circle>
+          <circle
+            data-testid="link-anim-dot"
+            fill="#000000"
+            opacity="0.9"
+            r="2"
+          >
+            <animatemotion
+              begin="-0.40127580076500713s"
+              dur="2.0063790038250358s"
+              path="M 391 300 L 209 300"
+              repeatCount="indefinite"
+            />
+          </circle>
+          <circle
+            data-testid="link-anim-dot"
+            fill="#000000"
+            opacity="0.9"
+            r="2"
+          >
+            <animatemotion
+              begin="-0.8025516015300143s"
+              dur="2.0063790038250358s"
+              path="M 391 300 L 209 300"
+              repeatCount="indefinite"
+            />
+          </circle>
+          <circle
+            data-testid="link-anim-dot"
+            fill="#000000"
+            opacity="0.9"
+            r="2"
+          >
+            <animatemotion
+              begin="-1.2038274022950215s"
+              dur="2.0063790038250358s"
+              path="M 391 300 L 209 300"
+              repeatCount="indefinite"
+            />
+          </circle>
+          <circle
+            data-testid="link-anim-dot"
+            fill="#000000"
+            opacity="0.9"
+            r="2"
+          >
+            <animatemotion
+              begin="-1.6051032030600285s"
+              dur="2.0063790038250358s"
+              path="M 391 300 L 209 300"
+              repeatCount="indefinite"
+            />
+          </circle>
+        </g>
+      </g>
+      <g>
+        <g
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
@@ -963,146 +1103,6 @@ exports[`unchanged animation on, status up: renders exactly as before 1`] = `
         </g>
       </g>
       <g />
-      <g>
-        <g
-          pointer-events="none"
-        >
-          <circle
-            data-testid="link-anim-dot"
-            fill="#000000"
-            opacity="0.9"
-            r="2"
-          >
-            <animatemotion
-              begin="0s"
-              dur="2.0063790038250358s"
-              path="M 209 300 L 391 300"
-              repeatCount="indefinite"
-            />
-          </circle>
-          <circle
-            data-testid="link-anim-dot"
-            fill="#000000"
-            opacity="0.9"
-            r="2"
-          >
-            <animatemotion
-              begin="-0.40127580076500713s"
-              dur="2.0063790038250358s"
-              path="M 209 300 L 391 300"
-              repeatCount="indefinite"
-            />
-          </circle>
-          <circle
-            data-testid="link-anim-dot"
-            fill="#000000"
-            opacity="0.9"
-            r="2"
-          >
-            <animatemotion
-              begin="-0.8025516015300143s"
-              dur="2.0063790038250358s"
-              path="M 209 300 L 391 300"
-              repeatCount="indefinite"
-            />
-          </circle>
-          <circle
-            data-testid="link-anim-dot"
-            fill="#000000"
-            opacity="0.9"
-            r="2"
-          >
-            <animatemotion
-              begin="-1.2038274022950215s"
-              dur="2.0063790038250358s"
-              path="M 209 300 L 391 300"
-              repeatCount="indefinite"
-            />
-          </circle>
-          <circle
-            data-testid="link-anim-dot"
-            fill="#000000"
-            opacity="0.9"
-            r="2"
-          >
-            <animatemotion
-              begin="-1.6051032030600285s"
-              dur="2.0063790038250358s"
-              path="M 209 300 L 391 300"
-              repeatCount="indefinite"
-            />
-          </circle>
-        </g>
-        <g
-          pointer-events="none"
-        >
-          <circle
-            data-testid="link-anim-dot"
-            fill="#000000"
-            opacity="0.9"
-            r="2"
-          >
-            <animatemotion
-              begin="0s"
-              dur="2.0063790038250358s"
-              path="M 391 300 L 209 300"
-              repeatCount="indefinite"
-            />
-          </circle>
-          <circle
-            data-testid="link-anim-dot"
-            fill="#000000"
-            opacity="0.9"
-            r="2"
-          >
-            <animatemotion
-              begin="-0.40127580076500713s"
-              dur="2.0063790038250358s"
-              path="M 391 300 L 209 300"
-              repeatCount="indefinite"
-            />
-          </circle>
-          <circle
-            data-testid="link-anim-dot"
-            fill="#000000"
-            opacity="0.9"
-            r="2"
-          >
-            <animatemotion
-              begin="-0.8025516015300143s"
-              dur="2.0063790038250358s"
-              path="M 391 300 L 209 300"
-              repeatCount="indefinite"
-            />
-          </circle>
-          <circle
-            data-testid="link-anim-dot"
-            fill="#000000"
-            opacity="0.9"
-            r="2"
-          >
-            <animatemotion
-              begin="-1.2038274022950215s"
-              dur="2.0063790038250358s"
-              path="M 391 300 L 209 300"
-              repeatCount="indefinite"
-            />
-          </circle>
-          <circle
-            data-testid="link-anim-dot"
-            fill="#000000"
-            opacity="0.9"
-            r="2"
-          >
-            <animatemotion
-              begin="-1.6051032030600285s"
-              dur="2.0063790038250358s"
-              path="M 391 300 L 209 300"
-              repeatCount="indefinite"
-            />
-          </circle>
-        </g>
-      </g>
       <g>
         <g
           cursor=""
@@ -1167,9 +1167,9 @@ exports[`unchanged animation on, status up: renders exactly as before 1`] = `
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -1179,7 +1179,7 @@ exports[`unchanged no status query: value labels, solid line, no badges 1`] = `
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -1245,6 +1245,7 @@ exports[`unchanged no status query: value labels, solid line, no badges 1`] = `
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -1303,7 +1304,6 @@ exports[`unchanged no status query: value labels, solid line, no badges 1`] = `
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -1369,9 +1369,9 @@ exports[`unchanged no status query: value labels, solid line, no badges 1`] = `
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;

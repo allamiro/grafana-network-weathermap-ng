@@ -1,8 +1,21 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
-import { StandardEditorProps } from '@grafana/data';
-import { Weathermap } from 'types';
-import { getData, theme } from 'testData';
+import {
+  DataFrame,
+  FieldType,
+  getDefaultRelativeTimeRange,
+  getTimeZone,
+  LoadingState,
+  PanelProps,
+  StandardEditorProps,
+  toDataFrame,
+} from '@grafana/data';
+import { locationService } from '@grafana/runtime';
+import { Button } from '@grafana/ui';
+import { SimpleOptions, Weathermap } from 'types';
+import { getConnectedLinkData, getData, theme } from 'testData';
+import { handleVersionedStateUpdates } from 'utils';
+import { WeathermapPanel } from 'WeathermapPanel';
 import { ExportForm, REVOKE_DOWNLOAD_URL_AFTER_MS } from './ExportForm';
 import { getExportSvg, registerExportSvg, unregisterExportSvg } from 'exportSvgRegistry';
 
@@ -48,28 +61,55 @@ test('SVG export does not crash when the SVG element is missing', async () => {
   }
 });
 
-test('the download anchor is owned by React and no stray node is left in the document', async () => {
-  const value = getData(theme);
-  const props = { value, onChange: jest.fn() } as unknown as StandardEditorProps<Weathermap>;
-  const { container, unmount } = render(<ExportForm {...props} />);
+// The editor held a hidden <a> with no href until an export filled it in: a
+// link with no destination, which assistive technology still finds in the
+// options pane. Downloads now go through an anchor that is never put in the
+// document, so there is nothing to strand there either (it was once appended
+// to document.body and removed again, behind React's back).
+describe('the download link', () => {
+  const clicked: HTMLAnchorElement[] = [];
+  beforeEach(() => {
+    clicked.length = 0;
+    jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this);
+    });
+  });
+  afterEach(() => jest.restoreAllMocks());
 
-  // The anchor is part of the component's own subtree rather than something
-  // appended to document.body behind React's back.
-  const anchors = container.querySelectorAll('a');
-  expect(anchors).toHaveLength(1);
+  test('the Export options hold the two buttons and no link without a destination', () => {
+    const value = getData(theme);
+    const props = { value, onChange: jest.fn() } as unknown as StandardEditorProps<Weathermap>;
+    const { container } = render(<ExportForm {...props} />);
 
-  const anchorCountBefore = document.querySelectorAll('a').length;
-  fireEvent.click(screen.getByText('Export JSON'));
-  await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Export SVG', 'Export JSON']);
+    // An <a> without href has no link role, so a role query cannot see it.
+    expect(container.querySelectorAll('a:not([href])')).toHaveLength(0);
+    expect(container.querySelectorAll('a')).toHaveLength(0);
+  });
 
-  // Exporting reuses that one anchor: it neither appends nor leaks a node.
-  expect(document.querySelectorAll('a')).toHaveLength(anchorCountBefore);
-  expect(anchors[0].getAttribute('download')).toContain('network-weathermap-');
+  test('Export JSON downloads through a link with a destination, and leaves no node in the document', () => {
+    const value = getData(theme);
+    const props = { value, onChange: jest.fn() } as unknown as StandardEditorProps<Weathermap>;
+    const { container, unmount } = render(<ExportForm {...props} />);
+    const before = document.body.innerHTML;
 
-  // And unmounting takes the anchor with it, which an imperatively appended
-  // node would not have done.
-  unmount();
-  expect(document.querySelectorAll('a')).toHaveLength(anchorCountBefore - 1);
+    fireEvent.click(screen.getByRole('button', { name: 'Export JSON' }));
+
+    expect(clicked).toHaveLength(1);
+    const [anchor] = clicked;
+    expect(anchor.getAttribute('href')).toMatch(/^data:text\/json;charset=utf-8,/);
+    expect(JSON.parse(decodeURIComponent(anchor.getAttribute('href')!.split(',')[1]))).toEqual(
+      JSON.parse(JSON.stringify(value))
+    );
+    expect(anchor.download).toMatch(/^network-weathermap-.+\.json$/);
+    expect(anchor.target).toBe('_blank');
+    expect(anchor.rel).toBe('noreferrer');
+    // Never put in the document, so nothing is left behind.
+    expect(anchor.isConnected).toBe(false);
+    expect(document.body.innerHTML).toBe(before);
+    expect(container.querySelectorAll('a')).toHaveLength(0);
+    unmount();
+  });
 });
 
 describe('SVG export URL handling (#203)', () => {
@@ -348,13 +388,25 @@ describe('self-contained SVG icon export', () => {
   });
 
   test('releases the object URL only well after the download is initiated', async () => {
-    const timers = jest.spyOn(window, 'setTimeout');
-    await exportDocument();
+    // Records setTimeout calls with a plain wrapper, not jest.spyOn: Testing
+    // Library takes a mocked setTimeout for Jest fake timers and tries to
+    // advance them, which makes Jest warn (#577).
+    const realSetTimeout = window.setTimeout;
+    const timers: Array<[TimerHandler, number | undefined]> = [];
+    window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+      timers.push([handler, delay]);
+      return realSetTimeout(handler, delay, ...args);
+    }) as typeof window.setTimeout;
+    try {
+      await exportDocument();
+    } finally {
+      window.setTimeout = realSetTimeout;
+    }
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
     // A 0 ms revoke can cancel a download the browser starts after the click
     // handler returns, so the Blob must outlive the click by seconds.
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
-    const revoke = timers.mock.calls.find(([, delay]) => delay === REVOKE_DOWNLOAD_URL_AFTER_MS);
+    const revoke = timers.find(([, delay]) => delay === REVOKE_DOWNLOAD_URL_AFTER_MS);
     expect(revoke).toBeDefined();
     expect(REVOKE_DOWNLOAD_URL_AFTER_MS).toBeGreaterThanOrEqual(10_000);
     (revoke![0] as () => void)();
@@ -382,4 +434,280 @@ describe('self-contained SVG icon export', () => {
       base.remove();
     }
   });
+});
+
+describe('Export SVG holds the map, not the editing aids drawn over it', () => {
+  // Export SVG copies the live <svg>, which the panel registers only in edit
+  // mode, so the copy is taken while the editor's handles and grid are drawn.
+  const exportFromEditMode = async (
+    mutate: (wm: Weathermap) => void,
+    edit?: (panel: HTMLElement) => void,
+    build: typeof getData = getData,
+    series: DataFrame[] = []
+  ) => {
+    jest.spyOn(locationService, 'getSearch').mockReturnValue(new URLSearchParams('editPanel=1'));
+    const wm = handleVersionedStateUpdates(build(theme), theme);
+    mutate(wm);
+    const props = {
+      id: 1,
+      data: { state: LoadingState.Done, series, timeRange: getDefaultRelativeTimeRange() },
+      timeRange: getDefaultRelativeTimeRange(),
+      timeZone: getTimeZone(),
+      options: { weathermap: wm },
+      width: 600,
+      height: 400,
+      onOptionsChange: jest.fn(),
+    } as unknown as PanelProps<SimpleOptions>;
+    const panel = render(<WeathermapPanel {...props} />);
+    edit?.(panel.container);
+
+    (URL as unknown as { createObjectURL: unknown }).createObjectURL = jest.fn(() => 'blob:mock');
+    let exported = '';
+    const RealBlob = global.Blob;
+    jest.spyOn(global, 'Blob').mockImplementation((parts?: BlobPart[], opts?: BlobPropertyBag) => {
+      exported = ((parts ?? []) as string[]).join('');
+      return new RealBlob(parts, opts);
+    });
+    jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<ExportForm {...({ value: wm, onChange: jest.fn() } as unknown as StandardEditorProps<Weathermap>)} />);
+    await act(async () => {
+      fireEvent.click(screen.getByText('Export SVG'));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    // Parsed leniently: jsdom's XMLSerializer writes React's xmlns attribute
+    // twice, which browsers do not, so a strict XML parse fails here only.
+    const file = document.createElement('div');
+    file.innerHTML = exported.replace(/^<\?xml[^>]*\?>\s*/, '');
+    return { live: panel.container, file };
+  };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test('waypoint drag handles are left out; the bent link they shape is kept', async () => {
+    const { live, file } = await exportFromEditMode((wm) => {
+      wm.links[0].waypoints = [
+        { x: 260, y: 200 },
+        { x: 340, y: 220 },
+      ];
+    });
+    // The live editor still draws both handles: only the file leaves them out.
+    expect(live.querySelectorAll('[data-testid="waypoint-handle"]')).toHaveLength(2);
+    // Each handle is a 6px ring over a 14px transparent hit circle; neither is
+    // part of the drawing. (The file has no test ids, so they are found by
+    // their shape.)
+    expect(live.querySelectorAll('circle[r="6"], circle[r="14"]')).toHaveLength(4);
+    expect(file.querySelectorAll('circle[r="6"], circle[r="14"]')).toHaveLength(0);
+    // The link itself still bends through both waypoints (its A half runs to
+    // the midpoint, its Z half on from there).
+    const points = Array.from(file.querySelectorAll('polyline'))
+      .map((p) => p.getAttribute('points') ?? '')
+      .join(' ');
+    expect(points).toMatch(/\b260,200\b/);
+    expect(points).toMatch(/\b340,220\b/);
+  });
+
+  test('grid guides are left out; the grid pattern and the snapping setting are untouched', async () => {
+    const { live, file } = await exportFromEditMode((wm) => {
+      wm.settings.panel.grid.enabled = true;
+      wm.settings.panel.grid.guidesEnabled = true;
+    });
+    const gridFill = (root: ParentNode) =>
+      Array.from(root.querySelectorAll('rect')).filter((r) => /smallGrid/.test(r.getAttribute('fill') ?? ''));
+    expect(gridFill(live)).toHaveLength(1);
+    expect(gridFill(file)).toHaveLength(0);
+    // The map is still there.
+    expect(file.querySelectorAll('polyline').length).toBeGreaterThan(0);
+  });
+
+  // The strip takes the editor's aids only: an attached background is drawn
+  // in the same canvas as the grid guides, and is part of the map.
+  test('an attached background image is kept', async () => {
+    const url = 'data:image/png;base64,iVBORw0KGgo=';
+    const { file } = await exportFromEditMode((wm) => {
+      wm.settings.panel.backgroundImage = { url, fit: 'contain', attachToCanvas: true };
+      wm.settings.panel.grid.enabled = true;
+      wm.settings.panel.grid.guidesEnabled = true;
+    });
+    expect(Array.from(file.querySelectorAll('image')).map((image) => image.getAttribute('href'))).toContain(url);
+  });
+
+  test("a selected node's ring is left out; the node is kept", async () => {
+    const { live, file } = await exportFromEditMode(
+      () => {},
+      (panel) => {
+        fireEvent.click(within(panel).getByText('Node A').closest('g')!, { ctrlKey: true });
+      }
+    );
+    // The ring is the dashed rect around the node (the file has no test ids).
+    const ring = (root: ParentNode) => root.querySelectorAll('rect[stroke-dasharray="4 3"]');
+    expect(live.querySelectorAll('[data-testid="node-selection-ring"]')).toHaveLength(1);
+    expect(ring(live)).toHaveLength(1);
+    expect(ring(file)).toHaveLength(0);
+    expect(file.textContent).toContain('Node A');
+  });
+
+  // Each node's box border and name, in drawing order. A name the file
+  // leaves out reads '', as a viewer's empty one does.
+  const nodeBoxes = (root: ParentNode) =>
+    Array.from(root.querySelectorAll('rect[rx="6"][ry="7"]')).map((box) => ({
+      stroke: box.getAttribute('stroke'),
+      name: box.nextElementSibling?.tagName.toLowerCase() === 'text' ? box.nextElementSibling.textContent : '',
+    }));
+  // The same map as a viewer sees it (view mode), read by `read`.
+  const asViewerSees = <T,>(
+    read: (root: HTMLElement) => T,
+    mutate: (wm: Weathermap) => void = () => {},
+    build: typeof getData = getData,
+    series: DataFrame[] = []
+  ) => {
+    jest.spyOn(locationService, 'getSearch').mockReturnValue(new URLSearchParams(''));
+    const wm = handleVersionedStateUpdates(build(theme), theme);
+    mutate(wm);
+    const props = {
+      id: 1,
+      data: { state: LoadingState.Done, series, timeRange: getDefaultRelativeTimeRange() },
+      timeRange: getDefaultRelativeTimeRange(),
+      timeZone: getTimeZone(),
+      options: { weathermap: wm },
+      width: 600,
+      height: 400,
+      onOptionsChange: jest.fn(),
+    } as unknown as PanelProps<SimpleOptions>;
+    const view = render(<WeathermapPanel {...props} />);
+    const result = read(view.container);
+    view.unmount();
+    jest.restoreAllMocks();
+    return result;
+  };
+  const viewerBoxes = (build: typeof getData) => asViewerSees(nodeBoxes, undefined, build);
+
+  // A VIA (connection) node only joins links: a viewer sees neither its box's
+  // border nor its name. The editor draws both, so it can be found and dragged.
+  test('a VIA node is exported as a viewer sees it: no border, no name', async () => {
+    const viewer = viewerBoxes(getConnectedLinkData);
+    expect(viewer).toHaveLength(3);
+    expect(viewer[2]).toEqual({ stroke: 'transparent', name: '' });
+    const { live, file } = await exportFromEditMode(() => {}, undefined, getConnectedLinkData);
+    // The editor still draws the VIA's border and name: only the file leaves them out.
+    expect(nodeBoxes(live)[2].stroke).not.toBe('transparent');
+    expect(nodeBoxes(live)[2].name).toBe('C0');
+    expect(nodeBoxes(file)).toEqual(viewer);
+    expect(file.textContent).not.toContain('C0');
+    expect(file.querySelectorAll('[data-wm-view-stroke], [data-wm-edit-only]')).toHaveLength(0);
+  });
+
+  test("a selected node's border is exported in its own color, not the editor's font color", async () => {
+    const viewer = viewerBoxes(getData);
+    const { live, file } = await exportFromEditMode(
+      () => {},
+      (panel) => {
+        fireEvent.click(within(panel).getByText('Node A').closest('g')!, { ctrlKey: true });
+      }
+    );
+    // Selected, Node A's border is drawn in its font color: the copy is taken
+    // while it is, so the test is not passing on a map that looks the same.
+    expect(nodeBoxes(live)).not.toEqual(viewer);
+    expect(nodeBoxes(file)).toEqual(viewer);
+    expect(file.querySelectorAll('[data-wm-view-stroke]')).toHaveLength(0);
+  });
+
+  // A link whose Status Query reads down (0) at the last sample.
+  const downSeries = () => [
+    toDataFrame({
+      fields: [
+        { name: 'Time', type: FieldType.time, values: [1000, 2000] },
+        { name: 'status-down', type: FieldType.number, values: [1, 0] },
+      ],
+    }),
+  ];
+  const withDownLink = (wm: Weathermap) => {
+    wm.links[0].statusQuery = 'status-down';
+  };
+  // Every ✕ badge shown, as its disc: a hidden one (under display="none")
+  // is not shown.
+  const shownBadges = (root: ParentNode) =>
+    Array.from(root.querySelectorAll('circle'))
+      .filter((disc) => disc.nextElementSibling?.textContent?.trim() === '✕' && !disc.closest('[display="none"]'))
+      .map((disc) => ['cx', 'cy', 'r', 'fill', 'stroke'].map((a) => disc.getAttribute(a)).join(' '));
+
+  // The editor leaves a down link's ✕ badges out, so labels and nodes stay
+  // easy to grab, but a viewer sees them: the file must have them.
+  test("a down link's ✕ badges are exported as a viewer sees them; the editor still hides them", async () => {
+    const viewer = asViewerSees(shownBadges, withDownLink, getData, downSeries());
+    expect(viewer).toHaveLength(3);
+    const { live, file } = await exportFromEditMode(withDownLink, undefined, getData, downSeries());
+    expect(shownBadges(live)).toEqual([]);
+    expect(within(live).getAllByText('DOWN')).toHaveLength(2);
+    expect(shownBadges(file)).toEqual(viewer);
+    expect(file.querySelectorAll('[data-wm-view-only], [display="none"]')).toHaveLength(0);
+  });
+
+  // The editor's cursors (move on each node, copy on each link) and the test
+  // ids are for the live panel. Opened in a browser, the file showed a move
+  // cursor over every node, as if it could be dragged. A link's pointer cursor
+  // goes too: the file has no dashboard link to follow.
+  test("the editor's cursors and test ids are left out; the drawing is kept", async () => {
+    const { live, file } = await exportFromEditMode(
+      (wm) => {
+        wm.links[0].sides.A.dashboardLink = 'https://example.com/d/abc';
+        // Flow animation's moving dash shares the linked side's style with
+        // its pointer cursor: only the cursor may go.
+        wm.settings.link.flowAnimation = { enabled: true, speed: 2 };
+      },
+      undefined,
+      getConnectedLinkData
+    );
+    const cursors = (root: Element) =>
+      [root, ...Array.from(root.querySelectorAll('*'))].filter(
+        (el) => el.hasAttribute('cursor') || /cursor/.test(el.getAttribute('style') ?? '')
+      );
+    // The live editor keeps them: a move cursor on each of the three nodes,
+    // and a pointer on the linked side.
+    expect(live.querySelectorAll('[cursor="move"]')).toHaveLength(3);
+    expect(cursors(live).some((el) => /cursor: pointer/.test(el.getAttribute('style') ?? ''))).toBe(true);
+    expect(live.querySelectorAll('[data-testid]').length).toBeGreaterThan(0);
+    expect(cursors(file.querySelector('svg')!)).toEqual([]);
+    expect(file.querySelectorAll('[data-testid]')).toHaveLength(0);
+    // The drawing is all there: three node boxes, both links' halves.
+    expect(file.querySelectorAll('rect[rx="6"][ry="7"]')).toHaveLength(3);
+    expect(file.querySelectorAll('polyline').length).toBe(live.querySelectorAll('polyline').length);
+    // Each half keeps the rest of its style: the linked side its moving dash
+    // and animation too, not only the halves without a cursor.
+    const flow = (root: ParentNode) =>
+      Array.from(root.querySelectorAll('polyline')).map((half) => {
+        const style = (half as SVGElement).style;
+        return `${style.getPropertyValue('stroke-dasharray')} ${style.getPropertyValue('animation') !== ''}`;
+      });
+    const linked = Array.from(live.querySelectorAll('polyline')).filter((half) =>
+      /cursor: pointer/.test(half.getAttribute('style') ?? '')
+    );
+    expect(linked.length).toBeGreaterThan(0);
+    expect(flow(live).every((f) => f === '10 5 true')).toBe(true);
+    expect(flow(file)).toEqual(flow(live));
+  });
+
+  test('a map with neither exports as before (control)', async () => {
+    const { file } = await exportFromEditMode(() => {});
+    expect(file.querySelectorAll('svg')).toHaveLength(1);
+    expect(file.querySelectorAll('polyline').length).toBeGreaterThan(0);
+  });
+});
+
+// Two filled primary buttons side by side gave the block no lead action.
+// Export SVG stays primary; Export JSON is secondary.
+test('Export SVG is the one primary button; Export JSON is secondary', () => {
+  const props = { value: getData(theme), onChange: jest.fn() } as unknown as StandardEditorProps<Weathermap>;
+  render(
+    <>
+      <ExportForm {...props} />
+      <Button variant="primary">Primary reference</Button>
+      <Button variant="secondary">Secondary reference</Button>
+    </>
+  );
+  const fill = (name: string) => getComputedStyle(screen.getByRole('button', { name })).backgroundColor;
+  expect(fill('Export SVG')).toBe(fill('Primary reference'));
+  expect(fill('Export JSON')).toBe(fill('Secondary reference'));
+  expect(fill('Export JSON')).not.toBe(fill('Export SVG'));
 });

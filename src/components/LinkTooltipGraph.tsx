@@ -1,24 +1,24 @@
 import React, { memo, useMemo } from 'react';
+import { colorManipulator, Field, FieldType, GrafanaTheme2, PanelData, ThemeContext, TimeRange } from '@grafana/data';
 import {
-  colorManipulator,
-  DataFrame,
-  Field,
-  FieldType,
-  GrafanaTheme2,
-  PanelData,
-  ThemeContext,
-  TimeRange,
-} from '@grafana/data';
-import { LegendDisplayMode, TimeSeries, TooltipDisplayMode, TooltipPlugin, useTheme2 } from '@grafana/ui';
+  LegendDisplayMode,
+  measureText,
+  TimeSeries,
+  TooltipDisplayMode,
+  TooltipPlugin,
+  UPLOT_AXIS_FONT_SIZE,
+  useTheme2,
+} from '@grafana/ui';
 import { TooltipOptions } from '../types';
 import {
   formatValueText,
   getSolidFromAlphaColor,
-  getTimeField,
   getUnitFormatter,
-  getValueSeries,
+  normalizeColor,
+  readByGrafana,
   safeCssColor,
 } from '../utils';
+import { getLinkGraphSeries } from './linkGraphSeries';
 
 interface Props {
   data: PanelData;
@@ -32,6 +32,9 @@ interface Props {
   inboundLabel: string;
   outboundLabel: string;
 }
+
+// The Outbound line's dash in the tooltip graph (Grafana's lineStyle).
+const OUTBOUND_LINE_STYLE = { fill: 'dash' as const, dash: [6, 3] };
 
 const getlinkGraphFormatter =
   (fmt_id: string) =>
@@ -69,20 +72,75 @@ const withTooltipColors = (theme: GrafanaTheme2, settings: TooltipOptions): Graf
   };
 };
 
-// A frame the graph can't read is reported once per query and error for this
-// page, as broken connection nodes are (#512): the tooltip renders again on
-// every hover, and repeating the warning buries real errors (#570).
-const warnedFrames = new Set<string>();
-const warnUnreadableFrame = (frame: DataFrame, e: unknown) => {
-  const query = frame.refId ?? frame.name ?? '';
-  const key = `${query}: ${e instanceof Error ? e.message : String(e)}`;
-  if (!warnedFrames.has(key)) {
-    warnedFrames.add(key);
-    console.warn(
-      `Network Weathermap: Error while attempting to access query data${query ? ` (query ${query})` : ''}.`,
-      e
-    );
+// The default In and Out line colours, for a saved one that is not a colour.
+const DEFAULT_INBOUND = '#00cf00';
+const DEFAULT_OUTBOUND = '#fade2a';
+
+// A saved In or Out colour in a form Grafana's graph can draw. Grafana's
+// colour helpers throw on CSS colour names ("orange", "transparent"), so the
+// graph threw on every draw and drew no line at all. A colour Grafana reads
+// is kept exactly as saved. Any other the browser reads as a colour is
+// handed over as the browser reads it (#rrggbb or rgba()); one it doesn't
+// read draws in the default colour.
+const graphLineColor = (saved: unknown, fallback: string): string =>
+  readByGrafana(saved) ?? normalizeColor(saved) ?? fallback;
+
+// The plot, as far as the padding below reads it. `_splits` and `_values` are
+// uPlot's ticks and labels for an axis, set before padding is computed; if a
+// uPlot version lacks them, the padding stays Grafana's.
+type SidesWithAxes = [boolean, boolean, boolean, boolean];
+interface PaddedPlot {
+  axes: Array<{ side?: number; scale?: string; _splits?: number[]; _values?: Array<string | null> }>;
+  scales: Record<string, { max?: number | null } | undefined>;
+  valToPos: (val: number, scaleKey: string) => number;
+}
+
+// Grafana's padding: 8 px on a side without an axis, facing an axis.
+const grafanaPadding = (side: number, sidesWithAxes: SidesWithAxes) => {
+  const hasCrossAxis = side % 2 ? sidesWithAxes[0] || sidesWithAxes[2] : sidesWithAxes[1] || sidesWithAxes[3];
+  return sidesWithAxes[side] || !hasCrossAxis ? 0 : 8;
+};
+
+// uPlot centres each time label on its tick, and Grafana leaves 8 px right of
+// the plot. A tick at the right edge, as when the time range ends on the
+// hour, had half its label cut off ("20:0"). The right side's padding grows
+// to fit the last label, and only then; the other sides keep Grafana's.
+const lastLabelPadding = (u: PaddedPlot, padding: number): number => {
+  const axis = u.axes.find((a) => a.side === 2);
+  const splits = axis?._splits ?? [];
+  const values = axis?._values ?? [];
+  const scale = axis?.scale ?? 'x';
+  const max = u.scales[scale]?.max;
+  let last = Math.min(splits.length, values.length) - 1;
+  while (last >= 0 && !values[last]) {
+    last--;
   }
+  if (last < 0 || max == null) {
+    return padding;
+  }
+  const room = u.valToPos(max, scale) - u.valToPos(splits[last], scale);
+  const overhang = measureText(String(values[last]), UPLOT_AXIS_FONT_SIZE).width / 2 - room;
+  return Math.max(padding, Math.ceil(overhang) + 1);
+};
+
+// uPlot sizes a plot in up to three cycles, each laying out the axes for the
+// padding the cycle before returned. The label format can depend on the room:
+// a two-day range ending at midnight ends "01/01 00:00" on the wider plot and
+// "01/01" on the narrower one. Fitted to each cycle's label in turn, the
+// padding flipped between the two, and the last cycle drew "01/01 00:00" in
+// the room for "01/01" ("01/01 00:"). So within one sizing the right padding
+// never shrinks: it settles on room for the widest last label it measured.
+const rightPaddingThisSizing = new WeakMap<PaddedPlot, number>();
+
+export const timeLabelPadding = (u: PaddedPlot, side: number, sidesWithAxes: SidesWithAxes, cycleNum = 1): number => {
+  const padding = grafanaPadding(side, sidesWithAxes);
+  if (side !== 1) {
+    return padding;
+  }
+  const fitted = lastLabelPadding(u, padding);
+  const kept = cycleNum > 1 ? Math.max(fitted, rightPaddingThisSizing.get(u) ?? 0) : fitted;
+  rightPaddingThisSizing.set(u, kept);
+  return kept;
 };
 
 // Cursor position belongs to the tooltip wrapper. Keep the chart's inputs
@@ -107,61 +165,15 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [theme, settings.textColor, settings.backgroundColor]
   );
+  // The graph's lines and the key below draw in the same colours.
+  const inboundColor = useMemo(() => graphLineColor(settings.inboundColor, DEFAULT_INBOUND), [settings.inboundColor]);
+  const outboundColor = useMemo(
+    () => graphLineColor(settings.outboundColor, DEFAULT_OUTBOUND),
+    [settings.outboundColor]
+  );
   // Depend on the data snapshot, too: a refresh can reuse its series array.
   const { series } = data;
-  // Tooltip graph series: one slim frame (time + value field) per value series
-  // bound to the hovered link. Wide frames (#260) can carry both bound series —
-  // or unrelated ones — inside a single frame, so matching happens per value
-  // field rather than per frame, and only the matching field is graphed.
-  const filteredGraphSeries: Array<{ frame: DataFrame; isInbound: boolean }> = [];
-  if (queryA || queryZ) {
-    for (const frame of series) {
-      // A query that matches nothing comes back as a frame with no fields
-      // (Prometheus), and a frame may hold a time column alone. Neither has a
-      // series to graph, and neither is an error: skipped, as the panel's
-      // other readers of the query data skip them (#570).
-      if (frame.fields.length < 2) {
-        continue;
-      }
-      let valueSeries: Array<{ name: string; field: Field }> = [];
-      try {
-        valueSeries = getValueSeries(frame, series);
-      } catch (e) {
-        warnUnreadableFrame(frame, e);
-        continue;
-      }
-      const timeField = getTimeField(frame);
-      for (const { name, field } of valueSeries) {
-        if (name !== queryA && name !== queryZ) {
-          continue;
-        }
-        // Grafana's <TimeSeries> requires an x field of FieldType.time and
-        // crashes on hover when none exists (#364). getTimeField's epoch-ms
-        // fallback returns a number-typed field (e.g. Infinity's table parser
-        // leaves "Time" as a plain number), so the slim copy retypes it to
-        // time — dropping the inherited display processor, which was built for
-        // a number field and would render the graph-tooltip timestamp as an
-        // SI-abbreviated number. Frames with no usable time axis — or where
-        // the fallback is the value field itself — keep the text tooltip but
-        // skip the graph.
-        if (!timeField || timeField === field) {
-          continue;
-        }
-        filteredGraphSeries.push({
-          frame: {
-            ...frame,
-            fields: [
-              timeField.type === FieldType.time
-                ? timeField
-                : { ...timeField, type: FieldType.time, display: undefined },
-              field,
-            ],
-          },
-          isInbound: name === queryZ,
-        });
-      }
-    }
-  }
+  const filteredGraphSeries = getLinkGraphSeries(series, queryA, queryZ);
 
   if (filteredGraphSeries.length === 0) {
     return null;
@@ -176,7 +188,7 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
         timeRange={timeRange}
         timeZone={timeZone}
         frames={filteredGraphSeries.map(({ frame, isInbound }) => {
-          const lineColor = isInbound ? settings.inboundColor : settings.outboundColor;
+          const lineColor = isInbound ? inboundColor : outboundColor;
           // Spread each field and drop its `state` so <TimeSeries> never writes into
           // data.series. A plain spread still shares the state object, and Grafana's
           // outerJoinDataFrames deletes and recomputes state.displayName against only
@@ -193,6 +205,9 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
                   ...f.config.custom,
                   fillOpacity: 10,
                   lineColor,
+                  // Outbound is dashed, so In and Out differ by more than
+                  // their colors; the key below shows the same dash.
+                  ...(isInbound ? {} : { lineStyle: OUTBOUND_LINE_STYLE }),
                 },
               },
             })),
@@ -229,6 +244,9 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
         }}
       >
         {(config, alignedDataFrame) => {
+          // Before the plot is created: <UPlotChart> reads the config after
+          // its children render.
+          config.setPadding([timeLabelPadding, timeLabelPadding, timeLabelPadding, timeLabelPadding]);
           return (
             // Grafana's hover readout keeps the dashboard theme.
             <ThemeContext.Provider value={theme}>
@@ -242,22 +260,25 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
           );
         }}
       </TimeSeries>
+      {/* A side (outbound colour) first, then Z, like every row above (#571). */}
       <div style={{ display: 'flex', alignItems: 'center', paddingTop: '10px' }}>
         <div
+          data-testid="tooltip-graph-outbound-key"
           style={{
             width: '10px',
             height: '3px',
-            background: settings.inboundColor,
+            // The Outbound line's dash, at the key's size.
+            background: `repeating-linear-gradient(90deg, ${outboundColor} 0 4px, transparent 4px 6px)`,
             paddingLeft: '5px',
             marginRight: '4px',
           }}
         ></div>
-        <div style={{ fontSize: settings.fontSize }}>{inboundLabel}</div>
+        <div style={{ fontSize: settings.fontSize }}>{outboundLabel}</div>
         <div
           style={{
             width: '10px',
             height: '3px',
-            background: settings.outboundColor,
+            background: inboundColor,
             marginLeft: '10px',
             marginRight: '4px',
           }}
@@ -267,7 +288,7 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
             fontSize: settings.fontSize,
           }}
         >
-          {outboundLabel}
+          {inboundLabel}
         </div>
       </div>
     </ThemeContext.Provider>

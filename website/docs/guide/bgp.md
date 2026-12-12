@@ -28,10 +28,16 @@ label, blink.
 
 ## The one gotcha: normalize the state to 1/0
 
-The plugin treats a Status Query as **`0` or absent = down, any non-zero = up**.
+The plugin treats a Status Query as **below `1` = down, `1` or more = up**. No
+value at all follows [Missing Data Shows As](panel-options.md#missing-data-shows-as):
+down on maps saved before 1.8.0, grey **unknown** on new maps, and up with
+**Lowest threshold**.
 BGP state metrics are **enums** — `idle=1 … established=6` — so a session in
-`active` (3) would read as "up" if bound raw. Collapse it with `== bool 6`
-(ideally in a Prometheus recording rule):
+`active` (3) would read as "up" if bound raw. A state reported as text doesn't
+help either: the panel reads only the [status words](links.md#link-status-up-down)
+such as `up` and `down`, so `established` or `idle` is no value and every session
+would read down (or unknown, or up with **Lowest threshold**). Collapse the
+state with `== bool 6` (ideally in a Prometheus recording rule):
 
 ```promql
 # Link Status Query — 1 only when Established

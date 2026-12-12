@@ -82,6 +82,10 @@ bindings that currently resolve to **nothing**, only when a legacy name maps to 
 **one** current series and doesn't collide with a live name, and only once every query has
 loaded without error. Working bindings and template-variable queries are never touched.
 
+The map draws with the re-bound names straight away, on the dashboard too. They are
+written into the dashboard only from the panel editor, so open the panel's editor once
+and save the dashboard to keep them. Viewing the dashboard never changes it.
+
 Automatic re-binding covers every place a query name is stored:
 
 | Location | Fields |
@@ -109,6 +113,7 @@ stable.
 | Area | Result |
 |---|---|
 | Nodes, links, layout, colours, scales | Carried over unchanged |
+| Link width and arrow size of maps saved before the original plugin's schema 7, which set them once for the whole map | Applied to every link that doesn't set its own, since v1.8.0 |
 | Link query bindings | Automatic since v1.6.7; ambiguous cases need one manual re-select |
 | Minimum Grafana version | **11.0.0+** — see the [FAQ](../faq.md) |
 | Plugin signature | Releases from the Grafana catalog are signed |

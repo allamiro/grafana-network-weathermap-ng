@@ -3,6 +3,15 @@ import { defineConfig, devices } from '@playwright/test';
 
 const pluginE2eAuth = `${dirname(require.resolve('@grafana/plugin-e2e'))}/auth`;
 
+// PW_CHANNEL=chrome reuses the system Chrome install instead of downloading
+// Playwright's bundled Chromium (handy locally / offline). Chromium projects
+// only: Firefox and WebKit have no such channel.
+const channel = process.env.PW_CHANNEL || undefined;
+
+// Every browser project logs in through the same auth setup and reads its
+// saved session.
+const storageState = 'playwright/.auth/admin.json';
+
 export default defineConfig({
   testDir: './tests',
   // Provisions the fixtures several tests share, once per run (#551). Runs
@@ -21,26 +30,41 @@ export default defineConfig({
     // the plugin, Prometheus, and demo dashboards provisioned); CI passes
     // its own URL explicitly.
     baseURL: process.env.GRAFANA_URL || 'http://localhost:3101',
-    // PW_CHANNEL=chrome reuses the system Chrome install instead of
-    // downloading Playwright's bundled Chromium (handy locally / offline).
-    // Top-level so the auth setup project inherits it too.
-    channel: process.env.PW_CHANNEL || undefined,
     trace: 'on-first-retry',
   },
+  // One project per browser engine (#558): Chromium, Firefox (Gecko) and
+  // WebKit (Safari's engine). CI runs each in its own job with
+  // --project=<name>; a plain `npx playwright test` runs all three.
   projects: [
     {
+      // Runs in Chromium whichever browser is tested (plugin-e2e's API client
+      // opens a Chromium context), so a Firefox or WebKit job installs
+      // Chromium's headless shell too.
       name: 'auth',
       testDir: pluginE2eAuth,
       testMatch: [/.*\.js/],
+      use: { channel },
     },
     {
-      name: 'run-tests',
-      use: {
-        ...devices['Desktop Chrome'],
-        channel: process.env.PW_CHANNEL || undefined,
-        storageState: 'playwright/.auth/admin.json',
-      },
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'], channel, storageState },
       dependencies: ['auth'],
+    },
+    // Firefox runs Grafana's editor about 1.4x slower than Chromium: the
+    // save-and-reload test took 28 s of the default 30 s there (17 s in
+    // Chromium). Both non-Chromium engines get a 60 s ceiling, which costs
+    // nothing while tests pass.
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'], storageState },
+      dependencies: ['auth'],
+      timeout: 60_000,
+    },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'], storageState },
+      dependencies: ['auth'],
+      timeout: 60_000,
     },
   ],
 });

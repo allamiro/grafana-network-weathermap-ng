@@ -122,6 +122,16 @@ export const normalizeRender = (root: Element, { omit = [] as string[] } = {}): 
   return clone;
 };
 
+// Every rule an element gets from its emotion classes, as the snapshots
+// write them: plain declarations, or `selector { declarations }` with `&`
+// for the element.
+export const emotionRuleTexts = (el: Element): string[] => {
+  const rules = emotionRules();
+  return Array.from(el.classList)
+    .filter((t) => EMOTION_CLASS.test(t))
+    .flatMap((t) => rules.get(t) ?? []);
+};
+
 // The plain declarations an element gets from its emotion classes, by
 // property, e.g. { background: '#222222', height: '100px' }.
 export const emotionStyle = (el: Element): Record<string, string> => {

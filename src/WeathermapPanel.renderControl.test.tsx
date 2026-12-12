@@ -188,7 +188,7 @@ describe('render control: existing maps render exactly as before (#469, #470)', 
         { strokes: ['#111111', '#444444'], arrows: ['#111111', '#444444'] },
       ],
       // All A-side labels, then all Z-side labels.
-      labels: ['60  b/s', 'n/a%', '10  b/s', '90.00%'],
+      labels: ['60  b/s', 'n/a', '10  b/s', '90.00%'],
       legend: {
         title: 'Traffic Load',
         rows: [
@@ -313,13 +313,13 @@ describe('render control: existing maps render exactly as before (#469, #470)', 
       { percent: 0, color: '#111111' },
       { percent: 50, color: '#222222' },
     ];
-    // Percentages need a bandwidth: without one the label reads n/a%.
+    // Percentages need a bandwidth: without one the label reads n/a.
     bind(wm, 0, { query: 'traffic-60', bandwidth: 0 }, { query: 'traffic-10', bandwidth: 40 });
     const { container } = render(<WeathermapPanel {...panelProps(wm)} />);
 
     expect(scaleFacts(container)).toEqual({
       links: [{ strokes: ['#222222', '#111111'], arrows: ['#222222', '#111111'] }],
-      labels: ['n/a%', '25.00%'],
+      labels: ['n/a', '25.00%'],
       legend: {
         title: 'Traffic Load',
         rows: [

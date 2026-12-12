@@ -349,6 +349,11 @@ func main() {
 			simulateDWDM(p, i, now)
 			simulateSFP(p, i, now)
 			simulateMicrowave(p, i, now)
+			simulateLeafSpine(p, i, now)
+			simulateSDWAN(p, i, now)
+			simulateMPLS(p, i, now)
+			simulateIX(p, i, now)
+			simulateCloud(p, i, now)
 
 			i++
 			time.Sleep(updateDelay)

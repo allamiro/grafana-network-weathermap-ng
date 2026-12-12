@@ -11,7 +11,10 @@
       "id": 1,
       "type": "stat",
       "title": "Session state",
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 4,
         "w": 24,
@@ -24,7 +27,10 @@
           "expr": "bgp_session_up{node_name=~\"${node_name}\"}",
           "instant": true,
           "legendFormat": "{{node_name}}>{{peer}}/{{afi}}",
-          "datasource": "Prometheus"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          }
         }
       ],
       "options": {
@@ -79,7 +85,10 @@
       "id": 2,
       "type": "timeseries",
       "title": "Prefixes received",
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -91,7 +100,10 @@
           "refId": "A",
           "expr": "bgp_prefixes_received{node_name=~\"${node_name}\"}",
           "legendFormat": "{{peer}}/{{afi}}",
-          "datasource": "Prometheus"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          }
         }
       ],
       "fieldConfig": {
@@ -124,7 +136,10 @@
       "id": 3,
       "type": "timeseries",
       "title": "Prefixes advertised",
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -136,7 +151,10 @@
           "refId": "A",
           "expr": "bgp_prefixes_advertised{node_name=~\"${node_name}\"}",
           "legendFormat": "{{peer}}/{{afi}}",
-          "datasource": "Prometheus"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          }
         }
       ],
       "fieldConfig": {
@@ -169,7 +187,10 @@
       "id": 4,
       "type": "timeseries",
       "title": "Session uptime",
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 7,
         "w": 12,
@@ -181,7 +202,10 @@
           "refId": "A",
           "expr": "bgp_session_uptime_seconds{node_name=~\"${node_name}\"}",
           "legendFormat": "{{peer}}/{{afi}}",
-          "datasource": "Prometheus"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          }
         }
       ],
       "fieldConfig": {
@@ -214,7 +238,10 @@
       "id": 5,
       "type": "timeseries",
       "title": "Peer flaps",
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 7,
         "w": 12,
@@ -226,7 +253,10 @@
           "refId": "A",
           "expr": "bgp_peer_flaps_total{node_name=~\"${node_name}\"}",
           "legendFormat": "{{peer}}/{{afi}}",
-          "datasource": "Prometheus"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          }
         }
       ],
       "fieldConfig": {
@@ -267,7 +297,10 @@
       {
         "name": "node_name",
         "type": "query",
-        "datasource": "Prometheus",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus-wm"
+        },
         "definition": "label_values(bgp_session_up, node_name)",
         "query": {
           "query": "label_values(bgp_session_up, node_name)",

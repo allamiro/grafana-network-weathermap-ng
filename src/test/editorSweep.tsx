@@ -22,6 +22,11 @@
 //
 // Not swept: the background file input, which goes through FileReader; the
 // upload tests in PanelForm.test.tsx cover it with a frozen harness.
+//
+// Time (#621): a whole form's sweep takes several seconds, and on a loaded
+// machine it ran past its test's timeout. Callers split it with
+// sweepInParts(), so each test drives a slice of the controls. A sweep never
+// outlives its test: see the afterEach below.
 import React, { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StandardEditorProps, toDataFrame } from '@grafana/data';
@@ -29,6 +34,7 @@ import { Weathermap } from 'types';
 import { generateBasicLink, handleVersionedStateUpdates } from 'utils';
 import { getData, theme } from '../testData';
 import { deepFreeze } from './deepFreeze';
+import { confirmDelete } from './confirmDelete';
 
 type EditorProps = StandardEditorProps<Weathermap, { placeholder: string }>;
 type Delivery = { prev: Weathermap; next: Weathermap };
@@ -156,6 +162,13 @@ const waitForAll = async (selector: string) => {
 const drive = async ({ kind, el }: Control) => {
   switch (kind) {
     case 'button':
+      fireEvent.click(el);
+      // Delete buttons ask first in a ConfirmModal (portaled outside the
+      // form, so it is not one of the form's controls): confirm it.
+      if (document.querySelector('[role="dialog"]')) {
+        await confirmDelete();
+      }
+      return;
     case 'toggle':
     case 'radio':
       fireEvent.click(el);
@@ -203,6 +216,22 @@ const drive = async ({ kind, el }: Control) => {
   }
 };
 
+// The sweep that is running, if any. When a test times out, Jest moves on but
+// cannot stop the test's async work, so a sweep would go on driving controls
+// during the next test, and its cleanup() would unmount that test's render
+// (#621). This hook tells it to stop and waits until it has: by then it has
+// unmounted its form, restored window.confirm and removed its error listener.
+// A stopped sweep rejects rather than return the controls it drove so far, so
+// it is never taken for a sweep that finished.
+let running: { stop: () => void; done: Promise<unknown> } | undefined;
+afterEach(async () => {
+  const sweep = running;
+  if (sweep) {
+    sweep.stop();
+    await sweep.done;
+  }
+}, 30000);
+
 export type SweepCase = {
   Form: React.ComponentType<EditorProps>;
   initial: () => Weathermap;
@@ -220,15 +249,43 @@ const mount = async ({ Form, initial, setup }: SweepCase, deliveries: Delivery[]
 
 const shape = (controls: Control[]) => controls.map((c) => c.kind).join(',');
 
+export type SweepResult = {
+  problems: Array<{ control: string; problem: string }>;
+  changed: string[];
+  silent: string[];
+};
+
+/** A slice of a form's controls: part `index` (from 0) of `of` equal parts. */
+export type SweepPart = { index: number; of: number };
+
 /**
- * Drives every control of the form once. Returns each rule violation as
- * `{ control, problem }`, the labels of the controls that delivered state, and
- * `silent`: the controls that delivered nothing, as `kind "name"` without the
- * index so the list survives reordering. Tests pin `silent` exactly, so a
- * handler that stops calling onChange fails, and a new control must be
- * classified.
+ * Drives every control of the form once, or only `part` of them. Returns each
+ * rule violation as `{ control, problem }`, the labels of the controls that
+ * delivered state, and `silent`: the controls that delivered nothing, as
+ * `kind "name"` without the index so the list survives reordering. Tests pin
+ * `silent` exactly, so a handler that stops calling onChange fails, and a new
+ * control must be classified.
  */
-export const sweepEditor = async (c: SweepCase) => {
+export const sweepEditor = async (c: SweepCase, part: SweepPart = { index: 0, of: 1 }): Promise<SweepResult> => {
+  let stopped = false;
+  const done = sweep(c, part, () => stopped);
+  const self = {
+    stop: () => {
+      stopped = true;
+    },
+    done: done.catch(() => undefined),
+  };
+  running = self;
+  try {
+    return await done;
+  } finally {
+    if (running === self) {
+      running = undefined;
+    }
+  }
+};
+
+const sweep = async (c: SweepCase, part: SweepPart, stopped: () => boolean): Promise<SweepResult> => {
   // React reports an error thrown in an event handler through the window
   // 'error' event rather than out of fireEvent.
   let uncaught: string[] = [];
@@ -247,12 +304,20 @@ export const sweepEditor = async (c: SweepCase) => {
     const deliveries: Delivery[] = [];
     let container = await mount(c, deliveries);
     const expected = findControls(container);
-    // Color pickers go last: their popovers stay open and hold focus, which
-    // would close a unit picker's search box before it can be typed into.
-    const order = expected
-      .map((_, k) => k)
-      .sort((a, b) => +(expected[a].kind === 'color') - +(expected[b].kind === 'color'));
-    for (const k of order) {
+    // This part's share of the controls. Color pickers go last: their
+    // popovers stay open and hold focus, which would close a unit picker's
+    // search box before it can be typed into. They are also the slowest to
+    // drive, so each part takes its share of them too.
+    const share = (ks: number[]) =>
+      ks.slice(Math.round((ks.length * part.index) / part.of), Math.round((ks.length * (part.index + 1)) / part.of));
+    const indexes = expected.map((_, k) => k);
+    const isColor = (k: number) => expected[k].kind === 'color';
+    const slice = [...share(indexes.filter((k) => !isColor(k))), ...share(indexes.filter(isColor))];
+    for (let i = 0; i < slice.length; i++) {
+      if (stopped()) {
+        throw new Error(`sweep stopped when its test ended, after ${i} of ${slice.length} controls`);
+      }
+      const k = slice[i];
       // Keep driving the same render while the form shows the same controls;
       // start over when an earlier control changed the layout (removed a node,
       // switched mode, ...), so control k is always control k of the original.
@@ -293,9 +358,46 @@ export const sweepEditor = async (c: SweepCase) => {
 };
 
 /**
+ * A form's sweep as `parts` tests, so that each fits its timeout on a loaded
+ * machine (#621). Part n mounts the form afresh and drives the n-th slice of
+ * its controls. `totals()` joins what the parts found, in part order, for a
+ * last test that pins it; it throws if a part did not finish, including a
+ * part stopped because its test timed out.
+ */
+export const sweepInParts = (c: SweepCase, parts: number) => {
+  const results: Array<SweepResult | undefined> = Array.from({ length: parts }, () => undefined);
+  return {
+    // 1 to `parts`, for test.each.
+    parts: results.map((_, i) => i + 1),
+    run: async (n: number) => {
+      const result = await sweepEditor(c, { index: n - 1, of: parts });
+      results[n - 1] = result;
+      return result.problems;
+    },
+    totals: () => {
+      const missing = results.flatMap((r, i) => (r ? [] : [i + 1]));
+      if (missing.length > 0) {
+        throw new Error(`sweep part(s) ${missing.join(', ')} of ${parts} did not finish`);
+      }
+      return {
+        changed: results.flatMap((r) => r!.changed),
+        silent: results.flatMap((r) => r!.silent),
+      };
+    },
+  };
+};
+
+/**
+ * Timeout for one part of a sweep (#621). Measured on an 18-core machine, in
+ * whole-suite runs with every core busy (load average 90 to 120): a part took
+ * at most 9 s, where a whole sweep took up to 31 s and sometimes timed out.
+ */
+export const SWEEP_PART_TIMEOUT = 30000;
+
+/**
  * A current-version map in which every optional editor section has content:
  * Node A has an icon, link, status mapping and tooltip metric; the A-B link
- * has tooltip metrics, units and a waypoint. Node B and a second (B-A) link
+ * has tooltip metrics, units, a second reading and a waypoint. Node B and a second (B-A) link
  * differ from Node A and the first link, so "Apply to All?" changes something.
  */
 export const richMap = (): Weathermap => {
@@ -324,6 +426,9 @@ export const richMap = (): Weathermap => {
   link.tooltipMetrics = [{ label: 'Errors', queryA: 'series-a', queryZ: 'series-b', units: 'short' }];
   link.statusQuery = 'series-b';
   link.units = 'bps';
+  // A second reading (#470) on A, so the second reading units field shows.
+  link.sides.A.secondaryQuery = 'series-b';
+  link.secondaryUnits = 'dBm';
   link.waypoints = [{ x: 260, y: 200 }];
   link.cornerRadius = 5;
   wm.scale = [

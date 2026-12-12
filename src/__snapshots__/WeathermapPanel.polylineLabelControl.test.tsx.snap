@@ -1,0 +1,117 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`value labels on bent links in the demo dashboards stay where they were (#625) wm-global-backbone.json 1`] = `
+{
+  "link-lon<->dxb A": "translate(482.2942654170137,218.40460102900363)",
+  "link-lon<->dxb Z": "translate(540.5660668082802,267.13787855641084)",
+}
+`;
+
+exports[`value labels on bent links in the demo dashboards stay where they were (#625) wm-layer-visibility.json 1`] = `
+{
+  "link-fw:2<->sw1:1 A": "translate(380.48,240)",
+  "link-fw:2<->sw1:1 Z": "translate(301.6,298)",
+  "link-pwr-NAS-1-a A": "translate(844.76,850)",
+  "link-pwr-NAS-1-b A": "translate(835.29,870)",
+  "link-pwr-SAN-1-a A": "translate(844.45,730)",
+  "link-pwr-SAN-1-b A": "translate(834.8,748)",
+  "link-pwr-SRV-1-a A": "translate(844.76,490)",
+  "link-pwr-SRV-1-b A": "translate(835.55,512)",
+  "link-pwr-SRV-2-a A": "translate(844.6,550)",
+  "link-pwr-SRV-3-a A": "translate(844.72,610)",
+  "link-pwr-SRV-3-b A": "translate(835.47,570)",
+  "link-sw1:2<->srv1:eth0 A": "translate(328.84000000000003,482)",
+  "link-sw1:2<->srv1:eth0 Z": "translate(448.68000000000006,482)",
+  "link-sw1:3<->srv2:eth0 A": "translate(342.0400000000001,516)",
+  "link-sw1:3<->srv2:eth0 Z": "translate(452.20000000000005,516)",
+  "link-sw2:2<->srv3:eth0 A": "translate(328.4,586)",
+  "link-sw2:2<->srv3:eth0 Z": "translate(450.20000000000005,586)",
+  "link-sw2:3<->srv1:eth1 A": "translate(380.135,500)",
+  "link-sw2:3<->srv1:eth1 Z": "translate(497.875,500)",
+  "link-sw2:4<->nas:eth0 A": "translate(307.8499999999999,846)",
+  "link-sw2:4<->nas:eth0 Z": "translate(428.6300000000001,846)",
+}
+`;
+
+exports[`value labels on bent links in the demo dashboards stay where they were (#625) wm-optical-levels.json 1`] = `
+{
+  "link-olt-cbu A": "translate(571.3352921883177,260.60743984358163)",
+  "link-olt-mxu A": "translate(579.698130171646,423.3429627530755)",
+  "link-olt-ont A": "translate(571.3352921883177,339.39256015641837)",
+  "link-olt-sbu A": "translate(579.698130171646,176.65703724692452)",
+}
+`;
+
+exports[`value labels on bent links in the demo dashboards stay where they were (#625) wm-polyline-links.json 1`] = `
+{
+  "link-core-b<->inet A": "translate(626.8336651169768,146.5327084716985)",
+  "link-core-b<->inet Z": "translate(701.7731283267126,97.68415993691042)",
+  "link-edge-1<->site-dfw A": "translate(272.0292881723752,366.35285878158345)",
+  "link-edge-1<->site-dfw Z": "translate(332.4899636565603,423.3243883398501)",
+  "link-edge-2<->site-nyc A": "translate(719.2682781093408,374.1463348178594)",
+  "link-edge-2<->site-nyc Z": "translate(726.0008212788841,478.07605750722826)",
+}
+`;
+
+exports[`value labels on bent links in the demo dashboards stay where they were (#625) wm-polyline-offset.json 1`] = `
+{
+  "link-agg-a<->agg-b/1/-14 A": "translate(387.68140451831977,161)",
+  "link-agg-a<->agg-b/1/-14 Z": "translate(512.3185954816802,161)",
+  "link-agg-a<->agg-b/2 A": "translate(386.7865597214564,175)",
+  "link-agg-a<->agg-b/2 Z": "translate(513.2134402785437,175)",
+  "link-agg-a<->agg-b/3/14 A": "translate(385.8075398858804,189)",
+  "link-agg-a<->agg-b/3/14 Z": "translate(514.1924601141197,189)",
+}
+`;
+
+exports[`value labels on bent links in the demo dashboards stay where they were (#625) wm-rack-cabling.json 1`] = `
+{
+  "link-fw:2<->sw1:1 A": "translate(380.48,240)",
+  "link-fw:2<->sw1:1 Z": "translate(301.6,298)",
+  "link-pwr-NAS-1-a A": "translate(844.76,850)",
+  "link-pwr-NAS-1-b A": "translate(835.29,870)",
+  "link-pwr-SAN-1-a A": "translate(844.45,730)",
+  "link-pwr-SAN-1-b A": "translate(834.8,748)",
+  "link-pwr-SRV-1-a A": "translate(844.76,490)",
+  "link-pwr-SRV-1-b A": "translate(835.55,512)",
+  "link-pwr-SRV-2-a A": "translate(844.6,550)",
+  "link-pwr-SRV-3-a A": "translate(844.72,610)",
+  "link-pwr-SRV-3-b A": "translate(835.47,570)",
+  "link-sw1:2<->srv1:eth0 A": "translate(328.84000000000003,482)",
+  "link-sw1:2<->srv1:eth0 Z": "translate(448.68000000000006,482)",
+  "link-sw1:3<->srv2:eth0 A": "translate(342.0400000000001,516)",
+  "link-sw1:3<->srv2:eth0 Z": "translate(452.20000000000005,516)",
+  "link-sw2:2<->srv3:eth0 A": "translate(328.4,586)",
+  "link-sw2:2<->srv3:eth0 Z": "translate(450.20000000000005,586)",
+  "link-sw2:3<->srv1:eth1 A": "translate(380.135,500)",
+  "link-sw2:3<->srv1:eth1 Z": "translate(497.875,500)",
+  "link-sw2:4<->nas:eth0 A": "translate(307.8499999999999,846)",
+  "link-sw2:4<->nas:eth0 Z": "translate(428.6300000000001,846)",
+}
+`;
+
+exports[`value labels on bent links in the demo dashboards stay where they were (#625) wm-rack-interactive.json 1`] = `
+{
+  "link-fw:2<->sw1:1 A": "translate(380.48,240)",
+  "link-fw:2<->sw1:1 Z": "translate(301.6,298)",
+  "link-pwr-NAS-1-a A": "translate(844.76,850)",
+  "link-pwr-NAS-1-b A": "translate(835.29,870)",
+  "link-pwr-SAN-1-a A": "translate(844.45,730)",
+  "link-pwr-SAN-1-b A": "translate(834.8,748)",
+  "link-pwr-SRV-1-a A": "translate(844.76,490)",
+  "link-pwr-SRV-1-b A": "translate(835.55,512)",
+  "link-pwr-SRV-2-a A": "translate(844.6,550)",
+  "link-pwr-SRV-3-a A": "translate(844.72,610)",
+  "link-pwr-SRV-3-b A": "translate(835.47,570)",
+  "link-sw1:2<->srv1:eth0 A": "translate(328.84000000000003,482)",
+  "link-sw1:2<->srv1:eth0 Z": "translate(380.19999999999993,482)",
+  "link-sw1:3<->srv2:eth0 A": "translate(342.0400000000001,516)",
+  "link-sw1:3<->srv2:eth0 Z": "translate(452.20000000000005,516)",
+  "link-sw2:2<->srv3:eth0 A": "translate(328.4,586)",
+  "link-sw2:2<->srv3:eth0 Z": "translate(383,586)",
+  "link-sw2:3<->srv1:eth1 A": "translate(380.135,500)",
+  "link-sw2:3<->srv1:eth1 Z": "translate(497.875,500)",
+  "link-sw2:4<->nas:eth0 A": "translate(307.8499999999999,846)",
+  "link-sw2:4<->nas:eth0 Z": "translate(252.95000000000005,846)",
+}
+`;

@@ -1,38 +1,63 @@
 import {
+  colorManipulator,
   DataFrame,
+  dateMath,
+  dateTime,
   Field,
   FieldType,
   FormattedValue,
+  formattedValueToString,
   GrafanaTheme2,
   getFieldDisplayName,
   getValueFormat,
+  PanelData,
   toFixedUnit,
   ValueFormatter,
 } from '@grafana/data';
 import merge from 'lodash.merge';
 import {
   Anchor,
+  DrawnLinkSide,
   DrawnNode,
   LayerVisibility,
   Link,
   Node,
   Position,
+  ResolvedScale,
+  ScaleProfile,
   Threshold,
   ValueMappingMode,
   Weathermap,
 } from 'types';
+import { isNewestFirst, readsAsEpochMs, reversed } from 'timeAxis';
 import { v4 as uuidv4 } from 'uuid';
 import { isValueMappingMode } from 'valueDisplayModes';
+import { isFailedFrame, resolveMissingData, StatusOptions } from 'missingData';
+import { normalizeColor } from './cssColor';
+
+export { normalizeColor };
 
 export const CURRENT_VERSION = 14;
 
 let colorsCalculatedCache: { [colors: string]: string } = {};
 
 /**
- * Creates a solid color from an translucent foreground.
+ * The colour a saved colour is drawn in over the panel background.
+ *
+ * Only an rgb()/rgba() colour with an alpha is flattened, as it always was:
+ * blended over the panel background into a solid rgb(). Every other saved
+ * colour is drawn exactly as saved, including 8-digit hex (the colour picker's
+ * translucent colours), named colours and `transparent`, and the browser
+ * blends it over whatever is really behind it, lines included.
+ *
+ * A background that is not opaque (transparent, #00000000, rgba(…, 0.5)) or
+ * not a colour at all has no solid colour to blend over: blending over its rgb
+ * alone drew translucent colours dark (#615) and made rgb(NaN, …) (#574). The
+ * colour is then drawn as saved too, so the browser blends it over what shows
+ * through the panel.
  * @param fg foreground color
  * @param bg background color
- * @returns calculated solid color
+ * @returns the colour to draw
  */
 export function getSolidFromAlphaColor(fg: string, bg: string): string {
   if (bg.startsWith('image')) {
@@ -48,9 +73,9 @@ export function getSolidFromAlphaColor(fg: string, bg: string): string {
     return fg;
   }
 
-  let bgColor = parseColor(bg.toUpperCase());
-  if (bgColor.length < 4) {
-    bgColor.push(1.0);
+  let bgColor = readColor(bg);
+  if (bgColor.length < 3 || (bgColor.length > 3 && bgColor[3] < 1)) {
+    return fg;
   }
 
   let finalColor = [
@@ -64,26 +89,88 @@ export function getSolidFromAlphaColor(fg: string, bg: string): string {
 }
 
 /**
- * Parses a given color into a useable rgb array.
- * @param input rgb or hex css string
+ * Parses the colours this plugin has always read, exactly as it read them:
+ * #rgb and #rrggbb hex, and rgb()/rgba() with comma-separated numbers, as
+ * [r, g, b] or [r, g, b, a]. Anything else gives [] instead of throwing or
+ * reading as NaN (#574); readColor reads every other colour.
+ * @param input an upper-cased rgb or hex css string
  * @returns color as rgb array
  */
-function parseColor(input: string) {
+function parseColor(input: string): number[] {
+  let values: number[];
   if (input.substring(0, 1) === '#') {
     let collen = (input.length - 1) / 3;
     let factors = [17, 1, 0.062272];
     let fact = factors[collen - 1];
-    return [
+    values = [
       Math.round(parseInt(input.substring(1, 1 + collen), 16) * fact),
       Math.round(parseInt(input.substring(1 + collen, 1 + 2 * collen), 16) * fact),
       Math.round(parseInt(input.substring(1 + 2 * collen), 16) * fact),
     ];
   } else {
-    return input
-      .split('(')[1]
+    const inner = input.split('(')[1];
+    if (inner === undefined) {
+      return [];
+    }
+    values = inner
       .split(')')[0]
       .split(',')
       .map((x) => +x);
+  }
+  return values.every(Number.isFinite) ? values : [];
+}
+
+/**
+ * Any saved colour as [r, g, b] or [r, g, b, a] (#574): the colours parseColor
+ * reads, 4 and 8-digit hex with their alpha, and every other CSS colour the
+ * browser reads (named colours, `transparent`, hsl(), space-separated rgb()).
+ * [] for anything that is not a colour.
+ */
+function readColor(input: string): number[] {
+  const parsed = parseColor(input.toUpperCase());
+  if (parsed.length >= 3) {
+    return parsed;
+  }
+  const hex = /^#([0-9a-f]{4}|[0-9a-f]{8})$/i.exec(input.trim())?.[1];
+  if (hex !== undefined) {
+    const size = hex.length / 4;
+    const max = size === 1 ? 15 : 255;
+    const [r, g, b, a] = [0, 1, 2, 3].map((i) => parseInt(hex.substring(i * size, (i + 1) * size), 16));
+    return [r * (255 / max), g * (255 / max), b * (255 / max), a / max];
+  }
+  const canonical = normalizeColor(input);
+  return canonical === undefined ? [] : parseColor(canonical.toUpperCase());
+}
+
+/**
+ * The text colour that reads on a saved panel background (#574): Grafana's
+ * contrast text for it. Grafana's helper reads a translucent background over
+ * the panel colour (background.primary), which the map sits on. A colour
+ * Grafana's own parser reads is handed over as saved, exactly as before, so
+ * its text colour is unchanged to the last rounding step (Grafana rounds an
+ * 8-digit hex alpha to 3 decimals). Any other colour (named colours, which
+ * Grafana rejects, `transparent`, space-separated rgb()) is handed over
+ * normalized, and one that is not a colour at all counts as the panel colour.
+ * An image background uses its colour part.
+ */
+export function contrastTextOn(background: unknown, theme: GrafanaTheme2): string {
+  const raw =
+    typeof background === 'string' && background.startsWith('image') ? background.split('|', 3)[1] : background;
+  return theme.colors.getContrastText(readByGrafana(raw) ?? normalizeColor(raw) ?? theme.colors.background.primary);
+}
+
+// A saved colour as saved, when Grafana's own colour parser reads it to
+// finite numbers; undefined when it throws on it or reads NaN.
+export function readByGrafana(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  try {
+    const { values } = colorManipulator.decomposeColor(value);
+    const channels: unknown[] = Array.from(values);
+    return channels.length >= 3 && channels.every((v) => Number.isFinite(Number(v))) ? value : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -485,6 +572,28 @@ export function handleFileUploadErrors(files: FileList | null): void {
 }
 
 /**
+ * Every string in a saved value that can hold a Grafana template variable
+ * (`$var`, `${var}`, `[[var]]`), in a stable order (#566). The panel resolves
+ * these on each render Grafana asks for (not on its own hover renders) and
+ * rebuilds what it drew from them when the result changes, so a variable
+ * change is shown even when the host keeps the same options, data and
+ * replaceVariables function. Collected once per options change; strings
+ * without a variable never need resolving again.
+ */
+export function templatedStrings(value: unknown, out: string[] = [], depth = 0): string[] {
+  if (typeof value === 'string') {
+    if (value.includes('$') || value.includes('[[')) {
+      out.push(value);
+    }
+  } else if (value && typeof value === 'object' && depth < 8) {
+    for (const v of Array.isArray(value) ? value : Object.values(value)) {
+      templatedStrings(v, out, depth + 1);
+    }
+  }
+  return out;
+}
+
+/**
  * Is a display layer visible? (#269) Absent settings, an absent block, and an
  * absent field all mean VISIBLE, so a saved map without any layer config —
  * i.e. every map that existed before this feature — renders unchanged.
@@ -496,19 +605,347 @@ export function isLayerVisible(wm: Weathermap | undefined | null, layer: keyof L
 }
 
 /**
+ * The color scales of a map (#469): the default scale, read from today's
+ * panel-wide fields exactly as the panel has always read them, and each
+ * extra scale profile by id. The one place the "absent means today" rule for
+ * scales lives, so the links, the legend and the editor cannot disagree.
+ *
+ * - The default keeps the saved threshold order unless Signed Values is on
+ *   (#461), so existing maps resolve colors exactly as before.
+ * - A profile always sorts its thresholds: it has no saved behavior to keep.
+ * - Saved options are hand-editable: a non-array `scaleProfiles`, entries
+ *   that aren't objects, and entries without a non-empty string id are
+ *   ignored. On duplicate ids the first one wins, as for duplicate series
+ *   names (#204).
+ */
+export interface MapScales {
+  fallback: ResolvedScale;
+  byId: Map<string, ResolvedScale>;
+}
+
+export function resolveScales(wm: Weathermap | undefined | null): MapScales {
+  const signed = wm?.settings?.link?.signedValues === true;
+  const fallback: ResolvedScale = {
+    key: undefined,
+    thresholds: signed ? sortThresholds(wm?.scale) : (wm?.scale ?? []),
+    mode: wm?.settings?.colorScaleMode === 'value' ? 'value' : 'percent',
+    unit: wm?.settings?.scale?.scaleUnit,
+    signed,
+    title: wm?.settings?.scale?.title ?? '',
+    showLegend: true,
+  };
+  const byId = new Map<string, ResolvedScale>();
+  savedScaleProfiles(wm).forEach((p) => {
+    const name = typeof p.name === 'string' ? p.name : '';
+    const legend: Partial<NonNullable<ScaleProfile['legend']>> =
+      p.legend && typeof p.legend === 'object' ? p.legend : {};
+    byId.set(p.id, {
+      key: p.id,
+      thresholds: sortThresholds(p.thresholds),
+      mode: p.mode === 'value' ? 'value' : 'percent',
+      unit: typeof p.unit === 'string' && p.unit !== '' ? p.unit : undefined,
+      signed: p.signedValues === true,
+      title: typeof legend.title === 'string' && legend.title.trim() !== '' ? legend.title : name,
+      showLegend: legend.show !== false,
+    });
+  });
+  return { fallback, byId };
+}
+
+/**
+ * The saved scale profiles a map can use (#469), in saved order: entries
+ * that are objects with a non-empty string id, the first of each id. Other
+ * fields are as saved; read them defensively (resolveScales does).
+ */
+export function savedScaleProfiles(wm: Pick<Weathermap, 'scaleProfiles'> | undefined | null): ScaleProfile[] {
+  const profiles: unknown = wm?.scaleProfiles;
+  if (!Array.isArray(profiles)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  return profiles.filter((p: Partial<ScaleProfile> | null | undefined): p is ScaleProfile => {
+    if (!p || typeof p !== 'object' || typeof p.id !== 'string' || p.id === '' || seen.has(p.id)) {
+      return false;
+    }
+    seen.add(p.id);
+    return true;
+  });
+}
+
+/**
+ * The scale a link uses (#469): its profile, or the default when it has none
+ * or names a profile that doesn't exist.
+ */
+export function scaleForLink(scales: MapScales, link: Pick<Link, 'scaleProfile'> | undefined | null): ResolvedScale {
+  const id: unknown = link?.scaleProfile;
+  return (typeof id === 'string' && scales.byId.get(id)) || scales.fallback;
+}
+
+/**
+ * A color made opaque over a base color (#469): a color with alpha below 1
+ * (`#00000000`, `rgba(…, 0.5)`, `transparent`) is blended over `base`, so a
+ * backing drawn in it really hides what is under it. Opaque colors, and
+ * anything that doesn't read as a color with alpha, pass through unchanged
+ * (callers validate colors first, e.g. with safeCssColor).
+ */
+export function opaqueOver(color: string, base: string): string {
+  try {
+    const [r, g, b, a = 1] = colorManipulator.decomposeColor(colorManipulator.asRgbString(color)).values;
+    if (a >= 1) {
+      return color;
+    }
+    const [br, bg, bb] = colorManipulator.decomposeColor(colorManipulator.asRgbString(base)).values;
+    const mix = (f: number, k: number) => Math.round(k + (f - k) * Math.max(0, a));
+    return `rgb(${mix(r, br)}, ${mix(g, bg)}, ${mix(b, bb)})`;
+  } catch {
+    return base;
+  }
+}
+
+/**
+ * Fits the stack of legend blocks into its panel (#469). Run on the DOM after
+ * each commit, with no React state, so it never costs a second render.
+ *
+ * - The stack ends `gap` px above the panel bottom, or above any bottom
+ *   overlay it would cover or be covered by (the timeline bar, and the
+ *   `overlays` passed in: the corner timestamp, the animation legend) when
+ *   that overlay is under it horizontally. An overlay is an element, read
+ *   where it shows, or a box in the panel's CSS pixels, such as where the
+ *   animation legend or the timestamp is being placed (legendPlacement.ts
+ *   fits the stack while it places them, #711, #544).
+ * - It ends `gap` px before the right edge.
+ * - When the legend position leaves less room than its first block, the
+ *   stack moves up (and left) far enough to show that block in full, never
+ *   past the panel's top or left edge.
+ *
+ * All of it in the panel's CSS pixels, the pixels the stack's size and
+ * translate are given in. The boxes the browser reports are on screen:
+ * `scale` is the panel's scale on screen (screenScaleOf), which a scaled
+ * ancestor (transform: scale(), zoom) makes other than 1, and they are
+ * divided by it.
+ *
+ * A panel with no size (no layout yet, or jsdom) is left alone.
+ */
+export function fitLegendStack(
+  stack: HTMLElement,
+  panel: HTMLElement,
+  topPercent: number,
+  leftPercent: number,
+  gap: number,
+  overlays: Array<Element | { left: number; top: number; width: number; height: number } | null | undefined> = [],
+  scale: { x: number; y: number } = { x: 1, y: 1 }
+): void {
+  const box = panel.getBoundingClientRect();
+  if (!box.width || !box.height) {
+    return;
+  }
+  const width = box.width / scale.x;
+  const height = box.height / scale.y;
+  const topPx = (height * Math.min(100, Math.max(0, topPercent))) / 100;
+  const leftPx = (width * Math.min(100, Math.max(0, leftPercent))) / 100;
+  const first = stack.firstElementChild as HTMLElement | null;
+  const minHeight = first?.offsetHeight ?? 0;
+  const minWidth = first?.offsetWidth ?? 0;
+  // Horizontal first: which overlays are under the stack depends on where
+  // it ends up. From the panel's left edge.
+  const roomWidth = width - leftPx - gap;
+  const shiftX = roomWidth < minWidth ? Math.min(leftPx, minWidth - roomWidth) : 0;
+  const stackLeft = leftPx - shiftX;
+  const stackRight = stackLeft + Math.max(stack.offsetWidth, minWidth);
+  // An element is read on screen, from the panel's top-left corner, in CSS
+  // pixels; a box is in them already.
+  const inPanel = (r: DOMRect) => ({
+    left: (r.left - box.left) / scale.x,
+    top: (r.top - box.top) / scale.y,
+    width: r.width / scale.x,
+    height: r.height / scale.y,
+  });
+  let reserve = 0;
+  [...Array.from(panel.querySelectorAll('[data-testid="weathermap-timeline"]')), ...overlays].forEach((overlay) => {
+    const o = overlay instanceof Element ? inPanel(overlay.getBoundingClientRect()) : overlay;
+    if (!o || o.width <= 0 || o.height <= 0) {
+      return;
+    }
+    if (o.left + o.width > stackLeft && o.left < stackRight) {
+      reserve = Math.max(reserve, height - o.top);
+    }
+  });
+  const roomHeight = height - topPx - reserve - gap;
+  const shiftY = roomHeight < minHeight ? Math.min(topPx, minHeight - roomHeight) : 0;
+  stack.style.maxHeight = `${Math.max(0, roomHeight + shiftY)}px`;
+  stack.style.maxWidth = `${Math.max(0, roomWidth + shiftX)}px`;
+  stack.style.transform = shiftX || shiftY ? `translate(${-shiftX}px, ${-shiftY}px)` : '';
+}
+
+/**
+ * The unit a scale lends to links without Link Units of their own (#469):
+ * a value-mode profile's Scale Unit. The default scale and percent-mode
+ * profiles lend none, so links on them keep today's unit chain.
+ */
+export function profileLinkUnit(scale: ResolvedScale): string | undefined {
+  return scale.key !== undefined && scale.mode === 'value' ? scale.unit : undefined;
+}
+
+/**
+ * The unit a link's values are written in, everywhere they are written:
+ * value labels, tooltip rows and the tooltip graph (#469). Link Units, else
+ * the unit its profile lends, else the panel's Default Link Units, else bps.
+ * For a link on the default scale this is exactly the chain used before
+ * profiles.
+ */
+export function linkUnits(
+  link: Pick<Link, 'units' | 'scaleProfile'> | undefined | null,
+  scales: MapScales,
+  defaultUnits: string | undefined
+): string {
+  return link?.units || profileLinkUnit(scaleForLink(scales, link)) || defaultUnits || 'bps';
+}
+
+/**
+ * The opacity a value label's second reading (#470) is drawn at, in the
+ * label's own font color over the pill: 0.7, or more, up to 1, as far as it
+ * takes to keep at least 4.5:1 contrast (WCAG AA) against the pill. A font
+ * that is already below 4.5:1 is not dimmed at all. Colors are the map's
+ * saved label colors, read as drawn: a translucent pill (8-digit hex,
+ * rgba(), `transparent`) over `behind`, the panel background, and a
+ * translucent font over the pill. A panel background that is itself
+ * translucent is read over `beneath`, the color under the map (Grafana's panel
+ * color, background.primary, as its own contrast helper uses), not over
+ * black. Named colors count too. A string that is not a color, or a map
+ * without them, gets 0.8.
+ */
+export function secondReadingOpacity(font: string, pill: string, behind?: string, beneath?: string): number {
+  try {
+    // `top` drawn over `base`, as rgb: a translucent color blends into what
+    // is under it.
+    const over = (top: number[], base: number[] | undefined) =>
+      [0, 1, 2].map((i) => (base ? base[i] + (top[i] - base[i]) * top[3] : top[i]));
+    const p = colorChannels(pill);
+    const ground = beneath !== undefined && beneath !== '' ? [...colorChannels(beneath).slice(0, 3), 1] : undefined;
+    // A translucent pill is drawn over the panel background (its color part
+    // when the panel has a background image), and a translucent panel over
+    // the color under the map.
+    const panel =
+      behind !== undefined && behind !== ''
+        ? colorChannels(behind.startsWith('image') ? behind.split('|', 3)[1] : behind)
+        : undefined;
+    const under = panel ? [...over(panel, ground), 1] : ground;
+    const bg = over(p, under);
+    const fg = colorChannels(font);
+    // The font as drawn on the pill, then dimmed further toward the pill.
+    const solid = [0, 1, 2].map((i) => bg[i] + (fg[i] - bg[i]) * fg[3]);
+    const pillRgb = `rgb(${bg.join(',')})`;
+    for (let step = 70; step < 100; step += 5) {
+      const dimmed = solid.map((v, i) => bg[i] + ((v - bg[i]) * step) / 100);
+      if (colorManipulator.getContrastRatio(`rgb(${dimmed.join(',')})`, pillRgb) >= 4.5) {
+        return step / 100;
+      }
+    }
+    return 1;
+  } catch {
+    return 0.8;
+  }
+}
+
+// A CSS color's [r, g, b, alpha]: hex (3, 4, 6 or 8 digits), rgb(a) and
+// hsl(a) as Grafana reads them, and anything else the browser reads (named
+// colors, `transparent`) through normalizeColor (#574). Throws on a string
+// that is not a color.
+const colorChannels = (color: string): number[] => {
+  if (typeof color !== 'string' || color.trim() === '') {
+    throw new Error('no color');
+  }
+  let parts: ReturnType<typeof colorManipulator.decomposeColor>;
+  try {
+    parts = colorManipulator.decomposeColor(color);
+  } catch {
+    const normalized = normalizeColor(color);
+    if (normalized === undefined) {
+      throw new Error(`not a color: ${color}`);
+    }
+    parts = colorManipulator.decomposeColor(normalized);
+  }
+  if (parts.type.startsWith('hsl')) {
+    parts = colorManipulator.decomposeColor(colorManipulator.hslToRgb(colorManipulator.recomposeColor(parts)));
+  }
+  const [r, g, b, a] = parts.values.map(Number);
+  if (![r, g, b].every(Number.isFinite)) {
+    throw new Error(`not a color: ${color}`);
+  }
+  return [r, g, b, parts.type.endsWith('a') && Number.isFinite(a) ? a : 1];
+};
+
+// Between a side's first and second reading on its label (#470): a comma,
+// as the editor joins facts, not a middot.
+export const SECOND_READING_SEPARATOR = ', ';
+
+/**
+ * A side's label text split into its first reading and, when the side shows
+ * one (#470), its second. A DOWN label, and a side without a second reading,
+ * are all first reading.
+ */
+export function splitSecondReading(side: Pick<DrawnLinkSide, 'currentText' | 'secondaryQuery' | 'secondaryText'>): {
+  first: string;
+  second?: string;
+} {
+  const text = `${side.currentText}`;
+  const run =
+    side.secondaryQuery && side.secondaryText !== undefined
+      ? `${SECOND_READING_SEPARATOR}${side.secondaryText}`
+      : undefined;
+  if (run === undefined || !text.endsWith(run)) {
+    return { first: text };
+  }
+  return { first: text.slice(0, text.length - run.length), second: side.secondaryText };
+}
+
+/**
+ * What a link calls its second reading (#470): its saved label, trimmed, or
+ * undefined when it has none (the tooltip then says "Second reading"). Saved
+ * options are hand-editable, so anything but a non-blank string is none.
+ */
+export function secondReadingLabel(link: Pick<Link, 'secondaryLabel'> | undefined | null): string | undefined {
+  const label: unknown = link?.secondaryLabel;
+  return typeof label === 'string' && label.trim() !== '' ? label.trim() : undefined;
+}
+
+/**
+ * The unit a link's second reading (#470) is written in: its own
+ * secondaryUnits, else the link's own unit (linkUnits), so it follows the
+ * same chain as the link's values. Saved options are hand-editable, so
+ * anything but a non-empty string is no unit of its own.
+ */
+export function secondReadingUnits(
+  link: Pick<Link, 'units' | 'scaleProfile' | 'secondaryUnits'> | undefined | null,
+  scales: MapScales,
+  defaultUnits: string | undefined
+): string {
+  const own: unknown = link?.secondaryUnits;
+  return typeof own === 'string' && own !== '' ? own : linkUnits(link, scales, defaultUnits);
+}
+
+/**
  * What a node's status query reports, as MapNode draws it:
  * - 'none': no status query, so the node shows no status;
- * - 'down': no sample in the window (empty buckets don't count), or
- *   (without value mappings) a value below 1. The node takes its statusDown
- *   color;
- * - 'up': (without value mappings) a value of 1 or more. No color change;
+ * - 'down': (without value mappings) a value below 1, a down status word
+ *   included (#669, statusWordReading), or no sample when missing data shows
+ *   as Down. The node takes its statusDown color;
+ * - 'up': (without value mappings) a value of 1 or more, or no sample when
+ *   missing data shows as Lowest threshold. No color change;
  * - 'mapped': a value matched against the node's value mappings; `color` is
- *   the mapping's color, or null when no mapping applies.
+ *   the mapping's color, or null when no mapping applies;
+ * - 'unknown' (#568): no sample, when missing data shows as Unknown. Neither
+ *   up nor down: a grey dashed outline and a "?" badge.
+ * No sample means the query failed, returned no series for the binding, or
+ * the series has no sample in the window (empty buckets don't count, #539;
+ * see lastStatusSample) or, while scrubbed, none at or before that time. A
+ * failed query's frames are not read unless missing data shows as Down,
+ * which reads them as it always has.
  * The one rule for the node's color and its accessible name, so the two
  * cannot disagree.
  */
 export interface NodeStatus {
-  state: 'none' | 'down' | 'up' | 'mapped';
+  state: 'none' | 'down' | 'up' | 'mapped' | 'unknown';
   value?: number;
   color: string | null;
 }
@@ -517,11 +954,15 @@ export interface NodeStatus {
  * A live node status sample (#539): the last sample in the window that is not
  * an empty bucket. Elasticsearch date histograms and Graphite often end the
  * window with an empty bucket (null), and reading the raw last sample took
- * that for no data, so the node read DOWN. Only empty buckets are skipped:
- * null, undefined and the empty string. Every other sample, a NaN, Infinity,
- * text, a blank string or a boolean included, is returned as it is, so nodeStatus
- * compares and names it exactly as it always has. A series with nothing but
- * empty buckets has no sample (undefined).
+ * that for no data, so the node read DOWN. Skipped: empty buckets (null,
+ * undefined and the empty string) and non-finite numbers (#632). A status
+ * query that divides by zero ends in NaN or Infinity, which compared as "not
+ * below 1" and read up while a link on the same series read down; link status
+ * skips them too. Every other sample, text, a blank string or a boolean
+ * included, is returned as it is. nodeStatus reads a status word as 1 or 0
+ * (#669, statusWordReading) and compares and names any other sample exactly
+ * as it always has, so a saved map bound to other text reads as before. A
+ * series with nothing else has no sample (undefined).
  */
 function lastStatusSample(values: ArrayLike<unknown> | null | undefined): unknown {
   if (!values) {
@@ -529,7 +970,7 @@ function lastStatusSample(values: ArrayLike<unknown> | null | undefined): unknow
   }
   for (let i = values.length - 1; i >= 0; i--) {
     const v = values[i];
-    if (v === null || v === undefined || v === '') {
+    if (v === null || v === undefined || v === '' || (typeof v === 'number' && !Number.isFinite(v))) {
       continue;
     }
     return v;
@@ -538,44 +979,81 @@ function lastStatusSample(values: ArrayLike<unknown> | null | undefined): unknow
 }
 
 export function nodeStatus(
-  node: Pick<DrawnNode, 'statusQuery' | 'statusValueMappings' | 'statusValueMappingMode' | 'colors'>,
+  node: Pick<DrawnNode, 'statusQuery' | 'statusValueMappings' | 'statusValueMappingMode' | 'colors' | 'missingData'>,
   series: DataFrame[],
-  scrubTimeMs?: number | null
+  scrubTimeMs?: number | null,
+  // How missing data shows (#568; without it, Down, as before the option),
+  // and `memo`: the time-axis memo of the data snapshot `series` comes from
+  // (timeAxisMemo), so scrubbing works each time axis out once (#707).
+  options?: Partial<StatusOptions> & { memo?: TimeAxisMemo }
 ): NodeStatus {
   if (!node.statusQuery) {
     return { state: 'none', color: null };
   }
+  const scrubAt = scrubTimeMs ?? null;
+  const memo = scrubAt === null ? undefined : options?.memo;
+  // Missing data shows as (#568): the node's own choice, else the panel's.
+  // Without options (no panel) the default is Down, as before the option.
+  const missingData = resolveMissingData(node.missingData, options?.missingData ?? 'down');
+  // A failed query's series hold no reading, except where missing data shows
+  // as Down, which reads them as it always has.
+  const failedRefIds = missingData !== 'down' ? options?.failedRefIds : undefined;
   const matches: Array<number | null | undefined> = [];
   for (const frame of series) {
+    const failed = failedRefIds !== undefined && isFailedFrame(frame, failedRefIds);
     // A transient empty or valueless frame (fresh exporter, scrape gap,
     // regex matching nothing) must not take down the whole panel (#178) —
     // series resolution throws for frames without a value field. Wide
     // frames carry one bindable series per value field (#260).
     try {
+      // The frame's time axis while scrubbing, found once for all its series
+      // (#707).
+      const time = scrubAt === null ? undefined : getTimeField(frame, memo);
       for (const { name, field } of getValueSeries(frame, series)) {
         if (name !== node.statusQuery) {
+          continue;
+        }
+        if (failed) {
+          // No reading, in this series' place: the first series of the name
+          // is the binding, as for links and the query picker, so a later
+          // series of the same name never stands in for it.
+          matches.push(undefined);
           continue;
         }
         // Timeline scrubbing (#201): while scrubbing, node status replays
         // the raw value at the selected time (step-hold like link values,
         // but without their throughput negative-clamp — negative status
         // values are legitimate mapping inputs and must resolve like live
-        // mode).
-        if (scrubTimeMs !== null && scrubTimeMs !== undefined) {
+        // mode). A series with no time axis has no history, so it reads as
+        // it does live, at every moment: a table with no time column (#676),
+        // or a single value field (#665). Under Unknown (#568), a time
+        // before the series' first sample has no reading, as it has none
+        // when the series starts with empty buckets; Down and Lowest
+        // threshold read the first sample there, as they always have.
+        const times = scrubAt === null ? undefined : seriesTimes(frame, field, time);
+        if (scrubAt !== null && times) {
           matches.push(
-            sampleAtTime(
-              getTimeField(frame)?.values as Array<number | null | undefined>,
-              field.values as Array<number | null | undefined>,
-              scrubTimeMs
-            )
+            sampleAtTime(times, field.values as Array<number | null | undefined>, scrubAt, {
+              strict: missingData === 'unknown',
+              memo,
+            })
           );
         } else if (isValueMappingMode(node.statusValueMappingMode)) {
           // A per-node Value Display Mode override.
           matches.push(aggregateFieldValues(field.values, node.statusValueMappingMode, { preserveNegative: true }));
-        } else {
+        } else if (missingData === 'down') {
           // Live mode: the last sample in the window that is not an empty
-          // bucket, as it is.
-          matches.push(lastStatusSample(field.values) as number | null | undefined);
+          // bucket, as it is, except that a status word reads as toReading
+          // reads it (#669): a node on "down" read up, as all text did.
+          const sample = lastStatusSample(field.values);
+          const word = typeof sample === 'string' ? statusWordReading(sample) : undefined;
+          matches.push((word ?? sample) as number | null | undefined);
+        } else {
+          // Unknown and Lowest threshold (#568): the last sample that is a
+          // reading, as link values and the timeline read it. A status word
+          // reads as 1 or 0 (#669); a NaN, Infinity or other text sample is
+          // no reading here, never an up.
+          matches.push(aggregateFieldValues(field.values, 'last', { preserveNegative: true }));
         }
       }
     } catch (e) {
@@ -587,6 +1065,12 @@ export function nodeStatus(
   const rawValue = matches.length > 0 ? (matches[0] ?? undefined) : undefined;
 
   if (rawValue === undefined) {
+    if (missingData === 'unknown') {
+      return { state: 'unknown', color: null };
+    }
+    if (missingData === 'lowestThreshold') {
+      return { state: 'up', color: null };
+    }
     return { state: 'down', color: node.colors.statusDown };
   }
   if (node.statusValueMappings && node.statusValueMappings.length > 0) {
@@ -598,6 +1082,41 @@ export function nodeStatus(
   return rawValue < 1
     ? { state: 'down', value: rawValue, color: node.colors.statusDown }
     : { state: 'up', value: rawValue, color: null };
+}
+
+/**
+ * A node's mapped status in words, for a viewer who can't tell its color: the
+ * Status Legend's label for the mapped color, or else the status value,
+ * formatted as a unitless number. Null
+ * when the node shows no mapped color. Colors match however they are written
+ * ("#FF9830", "#ff9830", "rgb(255, 152, 48)").
+ */
+export function mappedStatusText(
+  status: NodeStatus,
+  legend: Array<{ color: string; label: string }> | undefined
+): string | null {
+  if (status.state !== 'mapped' || !status.color) {
+    return null;
+  }
+  const key = (c: string) => {
+    try {
+      return colorManipulator.asHexString(c).toLowerCase();
+    } catch (e) {
+      return c.trim().toLowerCase();
+    }
+  };
+  const mine = key(status.color);
+  const item = (Array.isArray(legend) ? legend : []).find(
+    (i) => i && typeof i.color === 'string' && typeof i.label === 'string' && i.label.trim() && key(i.color) === mine
+  );
+  if (item) {
+    return item.label.trim();
+  }
+  // The value as Grafana writes a number with no unit, to a sensible number of
+  // decimals ("0.123", not "0.123456789"); a whole number as it is.
+  return typeof status.value === 'number' && Number.isFinite(status.value)
+    ? formatValueText(getUnitFormatter('none')(status.value))
+    : String(status.value);
 }
 
 /**
@@ -678,6 +1197,38 @@ export function isNewerSchema(wm: Weathermap | undefined | null): boolean {
 }
 
 /**
+ * The settings render code reads directly, and the type each must have
+ * (#224, #232). needsMigration() asks for every one of them, and
+ * handleVersionedStateUpdates() makes sure of every one (#584).
+ */
+const REQUIRED_SETTINGS: ReadonlyArray<readonly [string[], 'number' | 'string']> = [
+  [['link', 'spacing', 'horizontal'], 'number'],
+  [['link', 'spacing', 'vertical'], 'number'],
+  [['link', 'stroke', 'color'], 'string'],
+  [['link', 'label', 'background'], 'string'],
+  [['link', 'label', 'border'], 'string'],
+  [['link', 'label', 'font'], 'string'],
+  [['fontSizing', 'node'], 'number'],
+  [['fontSizing', 'link'], 'number'],
+  [['panel', 'panelSize', 'width'], 'number'],
+  [['panel', 'panelSize', 'height'], 'number'],
+  [['panel', 'offset', 'x'], 'number'],
+  [['panel', 'offset', 'y'], 'number'],
+  [['panel', 'zoomScale'], 'number'],
+  [['panel', 'backgroundColor'], 'string'],
+  [['tooltip', 'fontSize'], 'number'],
+  [['scale', 'position', 'x'], 'number'],
+  [['scale', 'position', 'y'], 'number'],
+  [['scale', 'size', 'width'], 'number'],
+  [['scale', 'size', 'height'], 'number'],
+  [['scale', 'fontSizing', 'title'], 'number'],
+  [['scale', 'fontSizing', 'threshold'], 'number'],
+];
+
+const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
  * Whether a saved weathermap needs the defaults deep-merge before render.
  * True for old/missing schema versions AND for current-or-newer maps whose
  * nested settings are incomplete (hand-edited or provisioned JSON) — render
@@ -692,44 +1243,110 @@ export function needsMigration(wm: Weathermap | undefined | null): boolean {
   if (typeof wm.version !== 'number' || !Number.isFinite(wm.version) || wm.version < CURRENT_VERSION) {
     return true;
   }
-  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
-  const str = (v: unknown) => typeof v === 'string';
-  const get = (o: unknown, ...keys: string[]): unknown =>
+  const get = (o: unknown, keys: string[]): unknown =>
     keys.reduce(
       (acc: unknown, k) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[k] : undefined),
       o
     );
   const st = wm.settings as unknown;
-  // Validate the numeric leaves render code dereferences — presence of an
-  // empty object (e.g. panelSize: {}) must also trigger repair.
+  // Validate the leaves render code dereferences — presence of an empty
+  // object (e.g. panelSize: {}) must also trigger repair.
   return !(
     st &&
-    num(get(st, 'link', 'spacing', 'horizontal')) &&
-    num(get(st, 'link', 'spacing', 'vertical')) &&
-    str(get(st, 'link', 'stroke', 'color')) &&
-    str(get(st, 'link', 'label', 'background')) &&
-    str(get(st, 'link', 'label', 'border')) &&
-    str(get(st, 'link', 'label', 'font')) &&
-    num(get(st, 'fontSizing', 'node')) &&
-    num(get(st, 'fontSizing', 'link')) &&
-    num(get(st, 'panel', 'panelSize', 'width')) &&
-    num(get(st, 'panel', 'panelSize', 'height')) &&
-    num(get(st, 'panel', 'offset', 'x')) &&
-    num(get(st, 'panel', 'offset', 'y')) &&
-    num(get(st, 'panel', 'zoomScale')) &&
-    str(get(st, 'panel', 'backgroundColor')) &&
-    get(st, 'panel', 'grid') &&
-    num(get(st, 'tooltip', 'fontSize')) &&
-    num(get(st, 'scale', 'position', 'x')) &&
-    num(get(st, 'scale', 'position', 'y')) &&
-    num(get(st, 'scale', 'size', 'width')) &&
-    num(get(st, 'scale', 'size', 'height')) &&
-    num(get(st, 'scale', 'fontSizing', 'title')) &&
-    num(get(st, 'scale', 'fontSizing', 'threshold'))
+    REQUIRED_SETTINGS.every(([keys, type]) =>
+      type === 'number' ? isFiniteNumber(get(st, keys)) : typeof get(st, keys) === 'string'
+    ) &&
+    get(st, ['panel', 'grid'])
   );
 }
 
-export function handleVersionedStateUpdates(wm: Weathermap, theme: GrafanaTheme2): Weathermap {
+/**
+ * The map-wide link width and arrow size of a map saved before schema v7 of
+ * the original plugin (#585), where they are finite numbers.
+ */
+function preV7LinkSizes(settings: unknown): {
+  oldWidth: number | undefined;
+  oldArrows: Partial<Record<'width' | 'height' | 'offset', number>> | undefined;
+} {
+  const st = (settings && typeof settings === 'object' ? settings : {}) as {
+    link?: { stroke?: { width?: unknown } };
+    linkArrow?: Record<string, unknown>;
+  };
+  const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const width = st.link && typeof st.link === 'object' ? st.link.stroke?.width : undefined;
+  const arrow = st.linkArrow && typeof st.linkArrow === 'object' ? st.linkArrow : {};
+  const oldArrows = Object.fromEntries(
+    (['width', 'height', 'offset'] as const).filter((k) => finite(arrow[k])).map((k) => [k, arrow[k] as number])
+  );
+  return {
+    oldWidth: finite(width) ? width : undefined,
+    oldArrows: Object.keys(oldArrows).length > 0 ? oldArrows : undefined,
+  };
+}
+
+/**
+ * Gives every setting in REQUIRED_SETTINGS the type render code needs, in
+ * place (#584). Saved JSON can hold a number or a string where a settings
+ * block belongs ("fontSizing": "fixed", "stroke": 5), a number saved as a
+ * string ("width": "600"), or a value of the wrong type. The defaults merge
+ * keeps all of these, because a saved primitive wins over a default object,
+ * so the map still needed migrating after it was migrated, and the panel
+ * wrote it back again every time Grafana handed it over. A number saved as a
+ * string becomes that number; anything else that is not of the right type
+ * becomes the default.
+ */
+function repairRequiredSettings(settings: Record<string, unknown>, defaults: Record<string, unknown>): void {
+  for (const [keys, type] of REQUIRED_SETTINGS) {
+    let target = settings;
+    let fallback = defaults;
+    for (const k of keys.slice(0, -1)) {
+      if (!isPlainObject(target[k])) {
+        target[k] = JSON.parse(JSON.stringify(fallback[k]));
+      }
+      target = target[k] as Record<string, unknown>;
+      fallback = fallback[k] as Record<string, unknown>;
+    }
+    const leaf = keys[keys.length - 1];
+    const value = target[leaf];
+    if (type === 'number' && !isFiniteNumber(value)) {
+      const parsed = typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+      target[leaf] = Number.isFinite(parsed) ? parsed : fallback[leaf];
+    } else if (type === 'string' && typeof value !== 'string') {
+      target[leaf] = fallback[leaf];
+    }
+  }
+}
+
+/**
+ * A deep copy of saved options without their `null` properties (#589). This
+ * is what Grafana 12 hands a panel: its dashboards drop `null` object
+ * properties when they load, while Grafana 11's hand them over as saved.
+ * Entries of arrays are kept, `null` ones included, as Grafana keeps them.
+ */
+export function withoutNullProps<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((v) => withoutNullProps(v)) as T;
+  }
+  const proto = value && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined;
+  if (proto === Object.prototype || proto === null) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== null) {
+        out[k] = withoutNullProps(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
+export function handleVersionedStateUpdates(saved: Weathermap, theme: GrafanaTheme2): Weathermap {
+  // A saved `null` is a missing value, as it is on Grafana 12 (#589). The
+  // defaults below are merged with lodash `merge`, which skips only
+  // `undefined`: a `null` colour or size would win over its default and
+  // reach the renderer, and the map would still need migrating afterwards.
+  // This also works on a copy, so the saved options are never mutated.
+  const wm = withoutNullProps(saved);
   const modelWeathermap: Weathermap = {
     version: CURRENT_VERSION,
     id: '',
@@ -808,18 +1425,139 @@ export function handleVersionedStateUpdates(wm: Weathermap, theme: GrafanaTheme2
   const migrated: Weathermap = { ...wm };
   // Never lower the version marker of a map saved by a newer release.
   migrated.version = isNewerSchema(wm) ? wm.version : CURRENT_VERSION;
-  migrated.nodes = (wm.nodes ?? []).map((n) => merge(generateBasicNode('Node A', [200, 300], theme), n));
-  migrated.links = (wm.links ?? []).map((l) => merge(generateBasicLink(), l));
+  const preV7 = !(typeof wm.version === 'number' && wm.version >= 7);
+  const { oldWidth, oldArrows } = preV7LinkSizes(wm.settings);
+  migrated.nodes = (wm.nodes ?? []).map((n, i) => {
+    const node = merge(generateBasicNode('Node A', [200, 300], theme), n);
+    // Except a node position: one that can't be read is drawn at a fallback
+    // and never written over with a guess (#339), so a saved null stays.
+    if (Array.isArray(saved.nodes) && saved.nodes[i]?.position === null) {
+      node.position = null as unknown as Node['position'];
+    }
+    return node;
+  });
+  migrated.links = (wm.links ?? []).map((l) => {
+    const link = merge(generateBasicLink(), l);
+    // Before schema v7 of the original plugin one link width and one arrow
+    // size served the whole map (settings.link.stroke.width and
+    // settings.linkArrow). v7 moved both into each link, and nothing carried
+    // them over, so such maps drew every link at the defaults (#585). A link
+    // that has its own keeps them (a saved null is none, as Grafana 12 loads
+    // it). The old settings stay where they are:
+    // nothing reads them once the map is at the current version.
+    if (preV7 && l && typeof l === 'object') {
+      if ((l.stroke === undefined || l.stroke === null) && oldWidth !== undefined) {
+        link.stroke = oldWidth;
+      }
+      if ((l.arrows === undefined || l.arrows === null) && oldArrows) {
+        link.arrows = { ...generateBasicLink().arrows, ...oldArrows };
+      }
+    }
+    return link;
+  });
   if (!(migrated.scale instanceof Array)) {
-    const oldScale = (migrated.scale ?? {}) as unknown as Record<string, string>;
-    migrated.scale = Object.keys(oldScale).map((key: string) => {
-      return {
-        percent: Number(key),
-        color: oldScale[key],
-      };
-    });
+    migrated.scale = scaleFromObject((migrated.scale ?? {}) as unknown as Record<string, string>);
   }
-  return merge(modelWeathermap, migrated);
+  const defaults = JSON.parse(JSON.stringify(modelWeathermap.settings));
+  const out: Weathermap = merge(modelWeathermap, migrated);
+  if (!isPlainObject(out.settings)) {
+    out.settings = defaults;
+  }
+  const settings = out.settings as unknown as Record<string, Record<string, unknown>>;
+  repairRequiredSettings(settings, defaults);
+  if (!settings.panel.grid) {
+    settings.panel.grid = defaults.panel.grid;
+  }
+  return out;
+}
+
+/**
+ * The color scale in its old object form, `{ "<percent>": "<color>" }` (maps
+ * saved before schema v4), as thresholds. The migration converts it, and so
+ * does normalizeWeathermap for a current-version map that still has it
+ * (#580).
+ */
+function scaleFromObject(scale: Record<string, string>): Threshold[] {
+  return Object.keys(scale).map((key: string) => {
+    return {
+      percent: Number(key),
+      color: scale[key],
+    };
+  });
+}
+
+/**
+ * Saved dashboards can carry missing or partial weathermap options
+ * (hand-edited JSON, provisioning, interrupted saves). Normalize the shape so
+ * render code never dereferences a missing array; a missing weathermap stays
+ * undefined and renders the empty state.
+ *
+ * The panel draws from this copy and the editor's forms read it. Neither
+ * writes it back on its own, so the saved map only changes when the user
+ * edits it. Its links' ends are the map's nodes (withLiveLinkEnds).
+ */
+export function normalizeWeathermap(raw: Weathermap | undefined | null): Weathermap | undefined {
+  return raw
+    ? withLiveLinkEnds({
+        ...raw,
+        nodes: savedEntries(raw.nodes),
+        links: savedEntries(raw.links),
+        scale: savedScale(raw.scale),
+      })
+    : undefined;
+}
+
+/**
+ * A link keeps a copy of each end node in `link.nodes`, taken when the end
+ * was picked. A node edit puts a new node object in `wm.nodes` (#225) and
+ * left those copies as they were, so a link could keep a node's old label,
+ * position or VIA flag: the link editor named a renamed node's links by the
+ * old label, and the saved map kept it. Returns the map with each end that
+ * names a node of the map replaced by that node, found by id. An end whose
+ * node isn't in the map keeps its copy. A link already in step keeps its
+ * object, and a map with nothing to refresh is returned as it is.
+ */
+export function withLiveLinkEnds(wm: Weathermap): Weathermap {
+  const byId = new Map<string, Node>();
+  for (const n of wm.nodes ?? []) {
+    if (n && typeof n === 'object' && !byId.has(n.id)) {
+      byId.set(n.id, n);
+    }
+  }
+  let changed = false;
+  const links = (wm.links ?? []).map((l) => {
+    if (!l || !Array.isArray(l.nodes)) {
+      return l;
+    }
+    const ends = l.nodes.map((end) => (end && byId.get(end.id)) || end);
+    if (ends.every((end, k) => end === l.nodes[k])) {
+      return l;
+    }
+    changed = true;
+    return { ...l, nodes: ends as Link['nodes'] };
+  });
+  return changed ? { ...wm, links } : wm;
+}
+
+// The saved nodes or links that are objects. A `null` entry (hand-edited or
+// merged JSON, or a template that emits null for a skipped link; Grafana
+// keeps null array entries when it loads a dashboard) is neither drawn nor
+// listed (#581). An array without one is kept as it is.
+function savedEntries<T>(entries: T[] | undefined): T[] {
+  const saved = entries ?? [];
+  const objects = saved.filter((e) => e !== null && typeof e === 'object' && !Array.isArray(e));
+  return objects.length === saved.length ? saved : objects;
+}
+
+// The saved color scale, as thresholds. A current-version map can still hold
+// the old object form (hand-edited or provisioned JSON, or a tool that bumped
+// the version without converting it), which the migration only converts for
+// maps saved before v14 (#580): it reads as the migration converts it.
+function savedScale(scale: Threshold[] | undefined): Threshold[] {
+  const saved: unknown = scale ?? [];
+  return saved !== null && typeof saved === 'object' && !Array.isArray(saved)
+    ? scaleFromObject(saved as Record<string, string>)
+    : (saved as Threshold[]);
 }
 
 // Traffic-flow animation mapping (#273). Symbolic scaling, not per-packet:
@@ -872,25 +1610,110 @@ export function getValueField(frame: DataFrame): Field {
   throw new Error(`No value field found in frame "${frame.name}"`);
 }
 
-// Find the time field of a data frame (used by the timeline slider). Prefers a
-// FieldType.time field; only falls back to the first field when it is numeric
-// (epoch-ms style), never to a string/category/unrelated field.
-export function getTimeField(frame: DataFrame): Field | undefined {
+/**
+ * What the timeline works out from one data update's arrays (see timeAxis),
+ * kept while the panel shows that update (#707): whether a number column holds
+ * epoch-ms times, and a newest-first column's arrays in time order. While the
+ * timeline is scrubbed, each render reads every series three ways (valueAtTime
+ * and two sampleAtTime reads), and node status reads its series once per node.
+ * Worked out on each read, a 10,000-row table with 200 series cost 14 ms a
+ * render, enough to make dragging the slider stutter.
+ *
+ * A memo belongs to one data snapshot: the PanelData object, which Grafana
+ * sends anew with every response, a refresh or a streaming push, even when it
+ * reuses the series list and changes its arrays in place. Scrubbing and
+ * hovering re-render with the same snapshot, so they work each array out once,
+ * and the next snapshot starts over. Without a memo, each call works the
+ * arrays out as they are now.
+ */
+export type TimeAxisMemo = {
+  epochMs: WeakMap<object, boolean>;
+  inTimeOrder: WeakMap<object, Array<number | null | undefined>>;
+};
+const timeAxisMemos = new WeakMap<object, TimeAxisMemo>();
+
+/** The memo for one data snapshot (the panel's `data`). */
+export function timeAxisMemo(data: Pick<PanelData, 'series'>): TimeAxisMemo {
+  let memo = timeAxisMemos.get(data);
+  if (!memo) {
+    memo = { epochMs: new WeakMap(), inTimeOrder: new WeakMap() };
+    timeAxisMemos.set(data, memo);
+  }
+  return memo;
+}
+
+function remembered<T>(cache: WeakMap<object, T> | undefined, key: object, work: () => T): T {
+  if (!cache) {
+    return work();
+  }
+  if (cache.has(key)) {
+    return cache.get(key) as T;
+  }
+  const value = work();
+  cache.set(key, value);
+  return value;
+}
+
+// Find the time field of a data frame (used by the timeline slider and the
+// tooltip graph). Prefers a FieldType.time field. Without one, it falls back to
+// the first field only when it is a number column of epoch-ms timestamps
+// (readsAsEpochMs; #364: Infinity and JSONata leave a time column typed as a
+// plain number), never to a string/category/unrelated field. A numeric ID
+// column first, such as `SELECT ifIndex, up` or an SNMP table, is not a time
+// axis (#707).
+export function getTimeField(frame: DataFrame, memo?: TimeAxisMemo): Field | undefined {
   const timeField = frame.fields.find((f) => f.type === FieldType.time);
   if (timeField) {
     return timeField;
   }
   const first = frame.fields[0];
-  if (first && first.type === FieldType.number) {
+  if (
+    first &&
+    first.type === FieldType.number &&
+    remembered(memo?.epochMs, first.values, () => readsAsEpochMs(first.values))
+  ) {
     return first;
   }
   return undefined;
 }
 
 /**
+ * A frame's number-typed time column (#364), for the query pickers to leave
+ * out (#670): the field getTimeField falls back to when no field is typed as
+ * time. It reads as timestamps (readsAsEpochMs), so a table without a time
+ * column whose first field is a value (a one-row `in_bps, out_bps` reading, a
+ * per-interface counter table) keeps that field in the pickers, and the
+ * pickers and the timeline agree on what the time axis is (#707).
+ */
+export function numericTimeColumn(frame: DataFrame): Field | undefined {
+  const field = getTimeField(frame);
+  return field && field.type !== FieldType.time ? field : undefined;
+}
+
+/**
+ * The timestamps a series is read against while the timeline is scrubbed: its
+ * frame's time field, unless the frame has none or that field is the series
+ * itself. Then it has no history to step through, and the caller reads it as
+ * it does live, at every moment. A table with no time column has none (a
+ * Table-format SQL query, an Infinity table with a text and a number column,
+ * #676), and in a frame whose only field is a number getTimeField's epoch-ms
+ * fallback (#364) is that number (#665).
+ */
+export function seriesTimes(
+  frame: DataFrame,
+  field: Field,
+  // The frame's time axis, when the caller has found it already: once per
+  // frame, for all its series (#707).
+  time: Field | undefined = getTimeField(frame)
+): Array<number | null | undefined> | undefined {
+  return time && time !== field ? (time.values as Array<number | null | undefined>) : undefined;
+}
+
+/**
  * Resolve the value of a series at a specific point in time (timeline slider).
  * Uses a step-hold: returns the value of the most recent sample at or before
- * `timeMs`. Times are assumed ascending. Samples that are not readings (null,
+ * `timeMs`. Times run oldest first or newest first (ORDER BY time DESC; read
+ * in time order either way). Samples that are not readings (null,
  * NaN, Infinity, text; see toReading) are skipped (walking backwards to the
  * previous valid one), numeric strings and booleans count as numbers, and
  * negatives are clamped to 0, matching
@@ -899,9 +1722,10 @@ export function getTimeField(frame: DataFrame): Field | undefined {
 export function valueAtTime(
   times: Array<number | null | undefined> | null | undefined,
   values: Array<number | null | undefined> | null | undefined,
-  timeMs: number
+  timeMs: number,
+  memo?: TimeAxisMemo
 ): number {
-  const raw = sampleAtTime(times, values, timeMs);
+  const raw = sampleAtTime(times, values, timeMs, { memo });
   return raw === undefined ? 0 : Math.max(0, raw);
 }
 
@@ -913,16 +1737,25 @@ export function valueAtTime(
  * node status (#201), where negative values are legitimate mapping inputs
  * and "no usable sample" must stay distinguishable from a real 0.
  * With `{ strict: true }` a time before the first sample is also "no usable
- * sample" (undefined) instead of falling back to the first sample.
+ * sample" (undefined) instead of falling back to the first sample. With a
+ * `memo`, a newest-first column is put in time order once per data update.
  */
 export function sampleAtTime(
   times: Array<number | null | undefined> | null | undefined,
   values: Array<number | null | undefined> | null | undefined,
   timeMs: number,
-  options?: { strict?: boolean }
+  options?: { strict?: boolean; memo?: TimeAxisMemo }
 ): number | undefined {
   if (!times || !values || times.length === 0) {
     return undefined;
+  }
+  // A time column sorted newest first (ORDER BY time DESC), which getTimeField
+  // accepts as a #364 time axis, is walked in time order (#707).
+  if (isNewestFirst(times)) {
+    const [newestTimes, newestValues] = [times, values];
+    const cache = options?.memo?.inTimeOrder;
+    times = remembered(cache, newestTimes, () => reversed(newestTimes));
+    values = remembered(cache, newestValues, () => reversed(newestValues));
   }
 
   // Index of the most recent sample at or before timeMs.
@@ -957,6 +1790,107 @@ export function sampleAtTime(
     }
   }
   return undefined;
+}
+
+/**
+ * Whether a time range runs up to the present (#619), so the timeline may
+ * call its latest values live. `nowMs` is the present: the panel passes the
+ * time its data was requested. A relative end that is not before now counts
+ * ("now", "now/d", "now+1h"); "now-1h", or an absolute end before now, does
+ * not, and neither does a relative end that can't be read. Without a raw end
+ * the end time itself decides. A "now" end resolves to a moment that has
+ * already passed by the time it is checked, so the raw end is read first.
+ */
+export function timeRangeEndsNow(range: { to: { valueOf(): number }; raw?: { to?: unknown } }, nowMs: number): boolean {
+  const rawTo = range.raw?.to;
+  if (typeof rawTo === 'string' && rawTo.trim().startsWith('now')) {
+    const end = dateMath.parseDateMath(rawTo.trim().slice(3), dateTime(nowMs), true);
+    return end !== undefined && end.valueOf() >= nowMs;
+  }
+  return range.to.valueOf() >= nowMs;
+}
+
+/** What realSampleTimes finds for one series. */
+export interface SampleTimes {
+  /** The time of its last real sample at or before the moment asked about. */
+  last?: number;
+  /** The time of its first real sample after that moment. */
+  next?: number;
+  /**
+   * Its last sample at or before that moment that is there but is no
+   * reading (text that is no status word, NaN, ±Infinity), when it has no
+   * real sample by then.
+   */
+  other?: unknown;
+}
+
+/**
+ * When each bound series last had a real sample at or before
+ * `untilMs`, and when it next has one after it (#568). The tooltip of an
+ * unknown link or node says "No data since" the first, or "No data before"
+ * the second while the timeline is scrubbed to before a series starts. A
+ * series that came back with samples, none of them a reading, says what it
+ * holds instead (`other`). A series with no time axis (a single value field,
+ * a table with no time column: #665, #676, #707) has no times to give, and
+ * all its samples are at every moment. Duplicate display names keep the
+ * first series, as value resolution does. The panel passes its time-axis
+ * memo (#707), so a scrubbed render works each time axis out once; a caller
+ * without one gets them worked out as they are now.
+ */
+export function realSampleTimes(series: DataFrame[], untilMs: number, memo?: TimeAxisMemo): Map<string, SampleTimes> {
+  const times = new Map<string, SampleTimes>();
+  for (const frame of series) {
+    try {
+      // The frame's time axis, found once for all its series and, with the
+      // panel's memo, once per data snapshot (#707).
+      const time = getTimeField(frame, memo);
+      for (const { name, field } of getValueSeries(frame, series)) {
+        if (times.has(name)) {
+          continue;
+        }
+        // The series' own time axis, as the timeline reads it.
+        const timeValues = seriesTimes(frame, field, time);
+        const found: SampleTimes = {};
+        let readingByNow = false;
+        let otherAt = -Infinity;
+        for (let i = 0; i < field.values.length; i++) {
+          const v = field.values[i];
+          const t = timeValues ? timeValues[i] : i;
+          if (typeof t !== 'number') {
+            continue;
+          }
+          const byNow = !timeValues || t <= untilMs;
+          // A real sample is a reading as value resolution counts one (#554).
+          if (toReading(v) === undefined) {
+            const empty = v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
+            if (!empty && byNow && t >= otherAt) {
+              found.other = v;
+              otherAt = t;
+            }
+            continue;
+          }
+          if (byNow) {
+            readingByNow = true;
+          }
+          if (!timeValues) {
+            continue;
+          }
+          if (byNow) {
+            found.last = found.last === undefined ? t : Math.max(found.last, t);
+          } else {
+            found.next = found.next === undefined ? t : Math.min(found.next, t);
+          }
+        }
+        if (readingByNow) {
+          delete found.other;
+        }
+        times.set(name, found);
+      }
+    } catch (e) {
+      continue;
+    }
+  }
+  return times;
 }
 
 /**
@@ -995,12 +1929,52 @@ const UNSCALED_UNITS = new Map<string, ValueFormatter>([['dBm', toFixedUnit('dBm
 export const getUnitFormatter = (unit: string): ValueFormatter => UNSCALED_UNITS.get(unit) ?? getValueFormat(unit);
 
 /**
+ * A unit's display symbol, as the panel writes it after a value: '°C' for
+ * 'celsius', 'dBm', 'b/s' for 'bps', '%' for 'percent' (#469). Falls back to
+ * the unit id when the formatter gives no symbol.
+ */
+export const unitSymbol = (unit: string): string => {
+  try {
+    const v = getUnitFormatter(unit)(1);
+    return `${v.prefix ?? ''}${v.suffix ?? ''}`.trim() || unit;
+  } catch {
+    return unit;
+  }
+};
+
+/**
  * Join a Grafana FormattedValue into display text. Grafana leaves prefix and
  * suffix undefined for some units: 'none' (the node tooltip default) has no
  * suffix, and currencies put the symbol in prefix. Joining the parts raw
  * rendered "5 undefined" and dropped "$" (#380).
  */
 export const formatValueText = (v: FormattedValue): string => `${v.prefix ?? ''}${v.text} ${v.suffix ?? ''}`.trim();
+
+/**
+ * Whether a frame has a series to read: false for a query that matched
+ * nothing, which Prometheus returns as a frame with no fields, and for a time
+ * column alone. Neither is an error, so callers skip them quietly (#622);
+ * getValueField and getValueSeries throw for exactly these frames.
+ */
+export const hasValueField = (frame: DataFrame): boolean =>
+  frame.fields.length >= 2 || frame.fields.some((f) => f.type === FieldType.number);
+
+// A frame that can't be read for another reason is reported once per query and
+// error for this page, as broken connection nodes are (#512): the editors build
+// their query options on every render, and repeating the warning buries real
+// errors (#622).
+const reportedFrames = new Set<string>();
+export const warnUnreadableFrame = (frame: DataFrame, e: unknown) => {
+  const query = frame.refId ?? frame.name ?? '';
+  const key = `${query}: ${e instanceof Error ? e.message : String(e)}`;
+  if (!reportedFrames.has(key)) {
+    reportedFrames.add(key);
+    console.warn(
+      `Network Weathermap: Error while attempting to access query data${query ? ` (query ${query})` : ''}.`,
+      e
+    );
+  }
+};
 
 export const getDataFrameName = (frame: DataFrame, allFrames: DataFrame[]): string => {
   return getFieldDisplayName(getValueField(frame), frame, allFrames);
@@ -1030,17 +2004,39 @@ const QUERY_LABEL_MAX_VERBATIM = 60;
  *  - One query returning many series gave every frame the same "A: Value"
  *    concise label (#191), so when concise labels collide the full display
  *    name (with its distinguishing label set) is used instead.
+ *
+ * Frames with fewer than two fields are left out: links and node tooltip
+ * metrics read their values from the panel's value map, which skips them
+ * (#42, #46). Node status reads every frame (nodeStatus), a Reduce
+ * transformation's single field included, so the node editor passes
+ * `singleFieldFrames` to keep offering those.
+ *
+ * A number-typed time column (numericTimeColumn) is the frame's time axis,
+ * not a series, so it is left out too (#670). It stays when it is the frame's
+ * only series, or when one of `bound`, the map's saved bindings, names it: such
+ * a binding still resolves, and its picker shows it.
  */
-export const buildQueryOptions = (frames: DataFrame[]): QueryOption[] => {
+export const buildQueryOptions = (
+  frames: DataFrame[],
+  options: { singleFieldFrames?: boolean; bound?: Iterable<string | undefined> } = {}
+): QueryOption[] => {
+  const bound = new Set(options.bound ?? []);
   const seenNames = new Set<string>();
   const entries: Array<{ value: string; concise: string }> = [];
   for (const d of frames) {
-    if (d.fields.length < 2) {
+    // With singleFieldFrames, a frame with no value field (a query that
+    // matched nothing, a time column alone) is still skipped quietly (#622).
+    if (options.singleFieldFrames ? !hasValueField(d) : d.fields.length < 2) {
       continue;
     }
     try {
       // Wide frames carry one bindable series per value field (#260).
-      for (const { name, field } of getValueSeries(d, frames)) {
+      const series = getValueSeries(d, frames);
+      const timeColumn = numericTimeColumn(d);
+      for (const { name, field } of series) {
+        if (field === timeColumn && series.length > 1 && !bound.has(name)) {
+          continue;
+        }
         if (seenNames.has(name)) {
           continue;
         }
@@ -1050,7 +2046,7 @@ export const buildQueryOptions = (frames: DataFrame[]): QueryOption[] => {
         entries.push({ value: name, concise });
       }
     } catch (e) {
-      console.warn('Network Weathermap: Error while attempting to access query data.', e);
+      warnUnreadableFrame(d, e);
     }
   }
 
@@ -1098,7 +2094,12 @@ export function buildLegacyNameAliases(frames: DataFrame[]): Map<string, string>
   const legacyTargets = new Map<string, Set<string>>();
 
   for (const frame of frames) {
-    if (frame.fields.length < 2) {
+    // A frame whose one field is a number is a series the value map reads
+    // (#626), so its name counts when checking a target is unique. The
+    // original panel never bound one: getLegacyDataFrameName gives it no
+    // legacy name, so it supplies no alias.
+    const singleValue = frame.fields.length === 1 && frame.fields[0].type === FieldType.number;
+    if (frame.fields.length < 2 && !singleValue) {
       continue;
     }
     try {
@@ -1130,21 +2131,26 @@ export function buildLegacyNameAliases(frames: DataFrame[]): Map<string, string>
 }
 
 /** Every query-binding string stored in a weathermap, in a stable order. */
-function collectQueryBindings(wm: Weathermap): Array<string | undefined> {
+export function collectQueryBindings(wm: Weathermap): Array<string | undefined> {
   const bindings: Array<string | undefined> = [];
-  for (const link of wm.links) {
+  // The editor reads the map as saved, before migration repairs it: a partial
+  // saved link (#392) may lack a side, an older map its links or nodes.
+  for (const link of wm.links ?? []) {
     for (const side of ['A', 'Z'] as const) {
-      bindings.push(link.sides[side].query, link.sides[side].bandwidthQuery);
+      const linkSide = link?.sides?.[side];
+      if (linkSide) {
+        bindings.push(linkSide.query, linkSide.bandwidthQuery, linkSide.secondaryQuery);
+      }
     }
-    bindings.push(link.statusQuery);
-    for (const metric of link.tooltipMetrics ?? []) {
-      bindings.push(metric.queryA, metric.queryZ);
+    bindings.push(link?.statusQuery);
+    for (const metric of link?.tooltipMetrics ?? []) {
+      bindings.push(metric?.queryA, metric?.queryZ);
     }
   }
-  for (const node of wm.nodes) {
-    bindings.push(node.statusQuery);
-    for (const metric of node.tooltipMetrics ?? []) {
-      bindings.push(metric.query);
+  for (const node of wm.nodes ?? []) {
+    bindings.push(node?.statusQuery);
+    for (const metric of node?.tooltipMetrics ?? []) {
+      bindings.push(metric?.query);
     }
   }
   return bindings;
@@ -1178,6 +2184,10 @@ export function rebindLegacyQueryNames(wm: Weathermap, frames: DataFrame[]): Wea
     for (const side of ['A', 'Z'] as const) {
       link.sides[side].query = remap(link.sides[side].query);
       link.sides[side].bandwidthQuery = remap(link.sides[side].bandwidthQuery);
+      // Optional (#470): rewritten only where saved, so no side gains a key.
+      if (link.sides[side].secondaryQuery !== undefined) {
+        link.sides[side].secondaryQuery = remap(link.sides[side].secondaryQuery);
+      }
     }
     link.statusQuery = remap(link.statusQuery);
     for (const metric of link.tooltipMetrics ?? []) {
@@ -1269,24 +2279,19 @@ const ALLOWED_IMAGE_DATA_TYPES = ['png', 'jpeg', 'jpg', 'gif', 'webp', 'svg+xml'
  *
  * WARN is advisory (the upload still happens, with a visible note); MAX is
  * refused outright. A vector floor plan or rack elevation lands far under both
- * — the bundled demo rack art is ~53 KB — so anything approaching these is a
+ * — the bundled demo rack art is ~53 KiB — so anything approaching these is a
  * screenshot that would be better linked by URL or converted to SVG.
  */
-export const BG_IMAGE_WARN_BYTES = 1024 * 1024; // 1 MB
-export const BG_IMAGE_MAX_BYTES = 4 * 1024 * 1024; // 4 MB
+export const BG_IMAGE_WARN_BYTES = 1024 * 1024; // 1 MiB
+export const BG_IMAGE_MAX_BYTES = 4 * 1024 * 1024; // 4 MiB
 
-/** Human-readable byte size for editor messages ("1.4 MB", "512 KB"). */
+/**
+ * A byte size for editor messages ("53 KiB", "4 MiB"), in Grafana's own
+ * "bytes(IEC)" unit: the limits above are powers of 1024, so KiB and MiB are
+ * the units that state them exactly.
+ */
 export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) {
-    return '0 B';
-  }
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return formattedValueToString(getValueFormat('bytes')(Number.isFinite(bytes) && bytes > 0 ? bytes : 0));
 }
 
 /**
@@ -1437,8 +2442,14 @@ export function addViaToLink(wm: Weathermap, linkId: string, theme: GrafanaTheme
     return wm;
   }
 
-  const aPos = link.nodes[0].position;
-  const bPos = link.nodes[1].position;
+  // The VIA goes midway between the ends as drawn. The panel draws a link to
+  // its end nodes found by id; the copies in link.nodes go stale once an end
+  // is dragged (a drag saves only the node), as Add Waypoint also allows for.
+  // A saved position that can't be read (null, missing) is kept as saved
+  // (#339, #589) and drawn at its finite copy.
+  const drawnAt = (end: Node) => finitePosition((wm.nodes.find((n) => n.id === end.id) ?? end).position);
+  const aPos = drawnAt(link.nodes[0]);
+  const bPos = drawnAt(link.nodes[1]);
   const midpoint: [number, number] = [Math.round((aPos[0] + bPos[0]) / 2), Math.round((aPos[1] + bPos[1]) / 2)];
 
   const connCount = wm.nodes.filter((n) => n.isConnection).length;
@@ -1467,13 +2478,17 @@ export function addViaToLink(wm: Weathermap, linkId: string, theme: GrafanaTheme
   });
 
   // New link C <-> B keeps all link-level properties (units, arrows, stroke,
-  // status, tooltip metrics, etc.) and the original B-side data. Waypoints
+  // status, tooltip metrics, etc.) and the original B-side data. It gets its
+  // own copies of the nested ones (#679): a shallow `{...link}` would leave
+  // both segments holding one `arrows` object and one `tooltipMetrics` list,
+  // and the editor's structuredClone keeps that sharing, so an edit to one
+  // segment's metric or arrow would also edit the other's. Waypoints
   // (#332) are dropped from BOTH segments: `{...link}` would otherwise copy
   // the full A->Z bend list onto each half, making both retrace every bend.
   // Splitting the list at the VIA is ambiguous (the VIA sits on the straight
   // chord, not the bent path), so inserting a VIA resets polyline routing.
   const newLink: Link = {
-    ...link,
+    ...structuredClone({ ...link, nodes: undefined, sides: undefined, waypoints: undefined }),
     id: uuidv4(),
     nodes: [conn, endNode],
     sides: {
@@ -1524,6 +2539,33 @@ export function removeVia(wm: Weathermap, connectionNodeId: string): Weathermap 
   // inLink (A<->C) now reaches outLink's target (B), keeping B-side data.
   inLink.nodes = [inLink.nodes[0], outLink.nodes[1]];
   inLink.sides = { A: inLink.sides.A, Z: outLink.sides.Z };
+  // A chain's arrows are drawn by its last segment, so the merged link keeps
+  // that segment's arrows, Single Direction and Arrow Meeting Point (#679).
+  // The other segments' values were never drawn and may be stale. The editor
+  // shows the arrow controls only on the last segment; the other two show on
+  // every segment but only the last one's take effect. Unset there means the
+  // default (two-way, meeting at 50 %), so it is kept unset.
+  inLink.arrows = outLink.arrows ?? inLink.arrows;
+  for (const key of ['singleDirection', 'arrowMeetPercent'] as const) {
+    if (outLink[key] === undefined) {
+      delete inLink[key];
+    } else {
+      (inLink as unknown as Record<string, unknown>)[key] = outLink[key];
+    }
+  }
+  // Link-level settings (#636): the merged link holds one value for each, so
+  // the incoming segment keeps its own. Where it has none (unset, null, an
+  // empty string or an empty list), the outgoing segment's is carried over,
+  // so B's side keeps the Link Units, status query, tooltip metrics and so on
+  // that it was drawn with. Every field is treated alike, so a link setting
+  // added later (#528's scale profile) is carried without a change here.
+  const unset = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+  const merged = inLink as unknown as Record<string, unknown>;
+  for (const [key, value] of Object.entries(outLink)) {
+    if (!['id', 'nodes', 'sides', 'waypoints'].includes(key) && unset(merged[key]) && !unset(value)) {
+      merged[key] = value;
+    }
+  }
   // Preserve the merged shape (#332): each segment's waypoints concatenate in
   // path order (A->C bends, then C->B bends). Segments without waypoints
   // contribute nothing, so plain VIA removal still straightens as before.
@@ -1541,8 +2583,9 @@ export function removeVia(wm: Weathermap, connectionNodeId: string): Weathermap 
  * One sample as a number (#554), or undefined when it is not a reading.
  * Finite numbers are readings. So are numeric strings and booleans, which
  * untyped and legacy frames carry: getValueSeries binds the second field of a
- * frame without a number-typed one. Null, undefined, empty or blank strings,
- * other text, non-finite values and objects are not.
+ * frame without a number-typed one, and so are status words (#669, see
+ * statusWordReading). Null, undefined, empty or blank strings, other text,
+ * non-finite values and objects are not.
  */
 export function toReading(value: unknown): number | undefined {
   if (typeof value === 'number') {
@@ -1553,9 +2596,30 @@ export function toReading(value: unknown): number | undefined {
   }
   if (typeof value === 'string' && value.trim() !== '') {
     const n = Number(value);
-    return Number.isFinite(n) ? n : undefined;
+    return Number.isFinite(n) ? n : statusWordReading(value);
   }
   return undefined;
+}
+
+// Status words (#669), compared trimmed and case-insensitively.
+const STATUS_UP_WORDS = new Set(['up', 'ok', 'online', 'true', 'yes']);
+const STATUS_DOWN_WORDS = new Set(['down', 'offline', 'false', 'no', 'fail', 'failed', 'failure', 'error', 'critical']);
+
+/**
+ * A status word as a status reading (#669): 1 for up, ok, online, true and
+ * yes; 0 for down, offline, false, no, fail, failed, failure, error and
+ * critical; undefined for any other text. SQL VARCHAR columns, InfluxDB
+ * string fields, Infinity untyped columns, Zabbix Text and Elasticsearch
+ * keywords report status as text. toReading reads these words, so a link and
+ * a node on the same series agree, and so do live, scrubbed and overridden
+ * reads of a node.
+ */
+function statusWordReading(text: string): 0 | 1 | undefined {
+  const word = text.trim().toLowerCase();
+  if (STATUS_UP_WORDS.has(word)) {
+    return 1;
+  }
+  return STATUS_DOWN_WORDS.has(word) ? 0 : undefined;
 }
 
 /**
@@ -1709,6 +2773,42 @@ export function resolveLinkChain(allLinks: Link[], linkId: string): Set<string> 
   }
 
   return chain;
+}
+
+/**
+ * The segments a link tooltip reads its two sides from (#627). On a link
+ * through VIA (connection) nodes the tooltip shows the whole chain: the A side
+ * as the chain's first segment has it and the Z side as its last segment has
+ * it, named after their outer nodes. A side that doesn't end at a VIA is read
+ * from `link` itself. A side whose VIA doesn't lead to exactly one segment, a
+ * broken or branching chain, is null: the tooltip keeps `link`'s own data for
+ * it. The panel and the link editor share this walk, so the editor names each
+ * side as the tooltip does.
+ */
+export function chainEndLinks<L, N extends { id: string }>(
+  links: readonly L[],
+  link: L,
+  endsOf: (l: L) => readonly [N | undefined, N | undefined],
+  isVia: (node: N) => boolean
+): { A: L | null; Z: L | null } {
+  const walk = (end: 0 | 1): L | null => {
+    const far = end === 0 ? 1 : 0;
+    let node = endsOf(link)[end];
+    // A chain has fewer hops than there are links; a loop of VIAs is cut off.
+    for (let hop = 0; node && isVia(node) && hop < links.length; hop++) {
+      const id = node.id;
+      const next = links.filter((l) => endsOf(l)[far]?.id === id);
+      if (next.length !== 1) {
+        return null;
+      }
+      node = endsOf(next[0])[end];
+      if (!node || !isVia(node)) {
+        return next[0];
+      }
+    }
+    return node && isVia(node) ? null : link;
+  };
+  return { A: walk(0), Z: walk(1) };
 }
 
 /*

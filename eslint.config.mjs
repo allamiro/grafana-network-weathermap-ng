@@ -18,6 +18,7 @@ export default [
       '.config/',
       'jest.config.js',
       'jest-setup.js',
+      'jest-console-guard.js',
       'jest-polyfills.js',
       '.prettierrc.js',
       'playwright.config.ts',

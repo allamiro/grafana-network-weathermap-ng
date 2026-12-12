@@ -1,0 +1,18 @@
+# InfluxDB 3 Core (#556), in the stack's optional "extra" profile, read with
+# SQL over Flight SQL (gRPC on the same port as the HTTP API).
+apiVersion: 1
+datasources:
+  - name: InfluxDB 3 (SQL)
+    uid: influxdb3-wm
+    type: influxdb
+    access: proxy
+    url: http://influxdb3:8181
+    jsonData:
+      version: SQL
+      dbName: wm
+      httpMode: POST
+      # The demo server has no TLS.
+      insecureGrpc: true
+    secureJsonData:
+      # The demo server runs without authentication; Grafana still needs a token.
+      token: wm-token

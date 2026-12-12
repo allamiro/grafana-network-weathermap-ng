@@ -1,0 +1,427 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`maps the fix must not change (#616) with the timeline, before any layout 1`] = `
+<div
+  css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
+>
+  <div
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
+    data-testid="color-scale"
+  >
+    <div
+      css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #000000;"
+    >
+      Traffic Load
+    </div>
+  </div>
+  <svg
+    font-family="sans-serif"
+    height="400"
+    id="nw-testing"
+    shape-rendering="crispEdges"
+    style="position: absolute; top: 0px; left: 0px; background-image: none; background-position: center; background-repeat: no-repeat; background-color: rgb(255, 255, 255);"
+    text-rendering="geometricPrecision"
+    viewBox="0 0 600 600"
+    width="600"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+  >
+    <defs />
+    <g
+      overflow="visible"
+      transform="translate(0, 0)"
+    />
+    <g
+      transform="translate(0, 0)"
+    >
+      <g>
+        <g
+          class="line"
+          data-testid="link"
+          height="0"
+          opacity="1"
+          stroke-opacity="1"
+          width="200"
+        >
+          <polyline
+            fill="none"
+            points="209,300 288,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="298 300 288 304 288 296"
+            style="cursor: pointer;"
+          />
+          <polyline
+            fill="none"
+            points="391,300 312,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="302 300 312 296 312 304"
+            style="cursor: pointer;"
+          />
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(200, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node A
+          </text>
+        </g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(400, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node B
+          </text>
+        </g>
+      </g>
+      <g />
+    </g>
+  </svg>
+  <div
+    css="position: absolute; bottom: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background-color: #22252b; border-top: 1px solid rgba(204, 204, 220, 0.12);"
+    data-testid="weathermap-timeline"
+  >
+    <span
+      css="font-size: 0.8571428571428571rem; white-space: nowrap; flex-shrink: 0; min-width: 128px;"
+    >
+      Live (latest)
+    </span>
+    <button
+      aria-disabled="false"
+      class="css-<grafana>-button"
+      disabled=""
+      type="button"
+    >
+      <span
+        css="display: flex; flex-direction: row; align-items: center; white-space: nowrap; overflow: hidden; height: 100%;"
+      >
+        Live
+      </span>
+    </button>
+    <span
+      css="position: absolute; bottom: 100%; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    >
+      2026-03-01 12:00:00
+    </span>
+  </div>
+</div>
+`;
+
+exports[`maps the fix must not change (#616) without the timeline, with the bar layout faked 1`] = `
+<div
+  css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
+>
+  <div
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
+    data-testid="color-scale"
+  >
+    <div
+      css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #000000;"
+    >
+      Traffic Load
+    </div>
+  </div>
+  <svg
+    font-family="sans-serif"
+    height="400"
+    id="nw-testing"
+    shape-rendering="crispEdges"
+    style="position: absolute; top: 0px; left: 0px; background-image: none; background-position: center; background-repeat: no-repeat; background-color: rgb(255, 255, 255);"
+    text-rendering="geometricPrecision"
+    viewBox="0 0 600 600"
+    width="600"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+  >
+    <defs />
+    <g
+      overflow="visible"
+      transform="translate(0, 0)"
+    />
+    <g
+      transform="translate(0, 0)"
+    >
+      <g>
+        <g
+          class="line"
+          data-testid="link"
+          height="0"
+          opacity="1"
+          stroke-opacity="1"
+          width="200"
+        >
+          <polyline
+            fill="none"
+            points="209,300 288,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="298 300 288 304 288 296"
+            style="cursor: pointer;"
+          />
+          <polyline
+            fill="none"
+            points="391,300 312,300"
+            stroke="#000000"
+            stroke-linejoin="round"
+            stroke-width="8"
+            style="cursor: pointer;"
+          />
+          <polygon
+            fill="#000000"
+            points="302 300 312 296 312 304"
+            style="cursor: pointer;"
+          />
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,300)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="13.5"
+            x="-6.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            n/a
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(200, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node A
+          </text>
+        </g>
+        <g
+          cursor=""
+          display="inline"
+          transform="translate(400, 300)"
+        >
+          <rect
+            fill="#000000"
+            height="18"
+            rx="6"
+            ry="7"
+            stroke="#CCCCCC"
+            stroke-width="4"
+            width="26"
+            x="-13"
+            y="-9"
+          />
+          <text
+            alignment-baseline="central"
+            css="user-select: none;"
+            dominant-baseline="central"
+            fill="#FFFFFF"
+            font-size="10px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            Node B
+          </text>
+        </g>
+      </g>
+      <g />
+    </g>
+  </svg>
+  <div
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+  >
+    2026-03-01 12:00:00
+  </div>
+</div>
+`;

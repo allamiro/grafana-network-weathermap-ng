@@ -1,0 +1,13 @@
+# Grafana Mimir (#556), in the stack's optional "extra" profile, read with the
+# Prometheus data source at Mimir's Prometheus API prefix.
+apiVersion: 1
+datasources:
+  - name: Mimir
+    uid: mimir-wm
+    type: prometheus
+    access: proxy
+    url: http://mimir:9009/prometheus
+    jsonData:
+      httpMethod: POST
+      prometheusType: Mimir
+      timeInterval: 15s

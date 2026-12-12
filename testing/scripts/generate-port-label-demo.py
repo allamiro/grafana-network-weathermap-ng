@@ -6,12 +6,16 @@ link axis) and Port Label Distance (perpendicular) on the interface labels, so
 each label is lifted clear of its node icon — the exact overlap the feature
 solves. Only the label placement differs from wm-wan-utilization.
 
-Run from testing/:  python3 scripts/generate-port-label-demo.py
+Run from anywhere, for example the repo root:  python3 testing/scripts/generate-port-label-demo.py
 """
 import copy
 import json
+import os
 
-base = json.load(open("grafana/dashboards/wm-wan-utilization.json"))
+# The dashboards directory, wherever the script is run from.
+DASH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "grafana", "dashboards")
+
+base = json.load(open(os.path.join(DASH, "wm-wan-utilization.json")))
 d = copy.deepcopy(base)
 d["uid"] = "wm-port-label-offset"
 d["title"] = "WAN Demo — Port Label Positioning"
@@ -62,6 +66,6 @@ for link in wm["links"]:
             link["sides"][side]["portLabelDistance"] = dist
             touched += 1
 
-with open("grafana/dashboards/wm-port-label-offset.json", "w") as f:
+with open(os.path.join(DASH, "wm-port-label-offset.json"), "w") as f:
     json.dump(d, f, indent=2)
 print(f"wrote wm-port-label-offset.json — {touched} port labels positioned")

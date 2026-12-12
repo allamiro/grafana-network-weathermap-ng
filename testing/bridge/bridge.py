@@ -9,18 +9,28 @@ and writes identical values to:
   - Zabbix        (trapper items on host wm-sim, named by series)
   - PostgreSQL / MySQL (table wm_metrics: time, series, value)
   - Graphite      (carbon plaintext, tagged series wm;series=<name>)
+  - Loki          (one logfmt line per sample, stream {job="wm-bridge", scenario="wan"})
+  - InfluxDB 3    (the InfluxDB 2 line protocol, database "wm", read with SQL)
+and serves them itself, as JSON and CSV, for the Infinity data source (see
+"Infinity" below). VictoriaMetrics and Mimir read the exporter directly.
 
 One source of truth -> every datasource in sync, so the per-datasource demo
 dashboards render the same map from the same numbers.
 
-The optical demos' series (#468) go to a sink of their own in every backend,
-tagged with their scenario, so the WAN dashboards' "every series" queries
-read exactly what they did before:
+The optical demos' series (#468), and the network scenarios' (#557: the
+leaf-spine fabric, the SD-WAN overlay, the MPLS core, the internet exchange
+and the hybrid cloud), go to a sink of their own in every backend, tagged with
+their scenario, so the WAN dashboards' "every series" queries read exactly
+what they did before:
   - InfluxDB      measurement "wm_optical", tags "scenario" and "series"
   - Elasticsearch index wm-optical (@timestamp, scenario, series, value)
-  - Zabbix        one host per scenario: wm-pon, wm-dwdm
+  - Zabbix        one host per scenario: wm-pon, wm-dwdm, wm-leafspine, wm-sdwan,
+                  wm-mpls, wm-ix, wm-cloud
   - PostgreSQL / MySQL table wm_optical (time, scenario, series, value)
   - Graphite      wm_optical;scenario=<scenario>;series=<name>
+  - Loki          stream {job="wm-bridge", scenario="<scenario>"}
+  - InfluxDB 3    measurement "wm_optical", as on InfluxDB 2
+  - Infinity      ?scenario=<scenario>
 """
 import json
 import os
@@ -84,6 +94,50 @@ OPTICAL = {
     "wm_dwdm_prefec_ber": ("dwdm", lambda l: f"BER {l.get('span','')} {l.get('direction','')}"),
     "wm_dwdm_q_db": ("dwdm", lambda l: f"Q {l.get('span','')} {l.get('direction','')}"),
     "wm_dwdm_span_status": ("dwdm", lambda l: f"LOS {l.get('span','')}"),
+    # The leaf-spine fabric (#557) shares the scenario sinks.
+    "wm_ls_link_bps": ("leafspine", lambda l: f"{l.get('link','')} {l.get('direction','')}"),
+    "wm_ls_link_status": ("leafspine", lambda l: f"LINK {l.get('link','')}"),
+    "wm_ls_link_errors": ("leafspine", lambda l: f"ERR {l.get('link','')}"),
+    "wm_ls_link_discards": ("leafspine", lambda l: f"DISC {l.get('link','')} {l.get('direction','')}"),
+    "wm_ls_lag_capacity_bps": ("leafspine", lambda l: f"CAP {l.get('link','')}"),
+    "wm_ls_lag_members_up": ("leafspine", lambda l: f"MEMBERS {l.get('link','')}"),
+    "wm_ls_lag_member_bps": ("leafspine", lambda l: f"MEMBER {l.get('link','')} {l.get('member','')} {l.get('direction','')}"),
+    "wm_ls_device_status": ("leafspine", lambda l: f"STATUS {l.get('device','')}"),
+    "wm_ls_bgp_peers_up": ("leafspine", lambda l: f"BGP {l.get('device','')}"),
+    # SD-WAN overlay demo (#557).
+    "wm_sdwan_tunnel_bps": ("sdwan", lambda l: f"{l.get('tunnel','')} {l.get('direction','')}"),
+    "wm_sdwan_tunnel_latency_ms": ("sdwan", lambda l: f"LAT {l.get('tunnel','')} {l.get('direction','')}"),
+    "wm_sdwan_tunnel_loss_pct": ("sdwan", lambda l: f"LOSS {l.get('tunnel','')} {l.get('direction','')}"),
+    "wm_sdwan_tunnel_jitter_ms": ("sdwan", lambda l: f"JIT {l.get('tunnel','')} {l.get('direction','')}"),
+    "wm_sdwan_tunnel_sla_class": ("sdwan", lambda l: f"SLA {l.get('tunnel','')} {l.get('direction','')}"),
+    "wm_sdwan_tunnel_up": ("sdwan", lambda l: f"BFD {l.get('tunnel','')}"),
+    "wm_sdwan_link_bps": ("sdwan", lambda l: f"{l.get('link','')} {l.get('direction','')}"),
+    "wm_sdwan_link_up": ("sdwan", lambda l: f"LINK {l.get('link','')}"),
+    "wm_sdwan_tunnels_up": ("sdwan", lambda l: f"TUNNELS {l.get('device','')}"),
+    # MPLS core demo (#557).
+    "wm_mpls_link_bps": ("mpls", lambda l: f"{l.get('link','')} {l.get('direction','')}"),
+    "wm_mpls_link_up": ("mpls", lambda l: f"LINK {l.get('link','')}"),
+    "wm_mpls_link_discards_pps": ("mpls", lambda l: f"DISC {l.get('link','')} {l.get('direction','')}"),
+    "wm_mpls_link_lsps": ("mpls", lambda l: f"LSPS {l.get('link','')} {l.get('direction','')}"),
+    "wm_mpls_lsp_bps": ("mpls", lambda l: f"LSP {l.get('lsp','')} {l.get('path','')}"),
+    "wm_mpls_device_up": ("mpls", lambda l: f"STATUS {l.get('device','')}"),
+    # Internet exchange demo (#557).
+    "wm_ix_link_bps": ("ix", lambda l: f"{l.get('link','')} {l.get('direction','')}"),
+    "wm_ix_link_up": ("ix", lambda l: f"LINK {l.get('link','')}"),
+    "wm_ix_link_discards_pps": ("ix", lambda l: f"DISC {l.get('link','')} {l.get('direction','')}"),
+    "wm_ix_bgp_prefixes": ("ix", lambda l: f"PFX {l.get('session','')} {l.get('direction','')}"),
+    "wm_ix_bgp_up": ("ix", lambda l: f"BGP {l.get('session','')}"),
+    "wm_ix_bgp_state": ("ix", lambda l: f"STATE {l.get('session','')}"),
+    # The hybrid cloud (#557) shares the scenario sinks.
+    "wm_cloud_link_bps": ("cloud", lambda l: f"{l.get('link','')} {l.get('direction','')}"),
+    "wm_cloud_link_status": ("cloud", lambda l: f"LINK {l.get('link','')}"),
+    "wm_cloud_path_latency_ms": ("cloud", lambda l: f"LAT {l.get('link','')}"),
+    "wm_cloud_path_loss_pct": ("cloud", lambda l: f"LOSS {l.get('link','')}"),
+    "wm_cloud_path_jitter_ms": ("cloud", lambda l: f"JITTER {l.get('link','')}"),
+    "wm_cloud_bgp_prefixes": ("cloud", lambda l: f"PFX {l.get('link','')}"),
+    "wm_cloud_tgw_noroute_drops_pps": ("cloud", lambda l: f"NOROUTE {l.get('device','')}"),
+    "wm_cloud_nat_active_connections": ("cloud", lambda l: f"CONN {l.get('device','')}"),
+    "wm_cloud_nat_port_alloc_errors": ("cloud", lambda l: f"PORTERR {l.get('device','')}"),
 }
 OPTICAL_MEASUREMENT = "wm_optical"  # InfluxDB measurement, SQL table, Graphite name
 OPTICAL_INDEX = "wm-optical"  # Elasticsearch index
@@ -325,8 +379,175 @@ def graphite_write(samples, optical, ts):
         sock.sendall(lines.encode())
 
 
+# ---------------------------------------------------------------------------
+# Sinks added in #556 (Loki, InfluxDB 3) run in an optional Compose profile,
+# so they are often absent. Their errors are logged when they change, not on
+# every cycle.
+_sink_errors = {}
+
+
+def sink_result(name, error=None):
+    previous = _sink_errors.get(name)
+    if error is None:
+        if previous:
+            print(f"{name}: writing again", flush=True)
+        _sink_errors[name] = ""
+        return
+    message = str(error)
+    if message != previous:
+        print(f"{name} write error (will retry, logged again only if it changes): {message}", flush=True)
+    _sink_errors[name] = message
+
+
+# ---------------------------------------------------------------------------
+# Loki (#556): one logfmt line per sample, in a stream per scenario. The demo
+# dashboards read them back with a metric query (LogQL), for example
+#   avg_over_time({job="wm-bridge", scenario="wan"} | logfmt | unwrap value [$__auto]) by (series)
+# with the legend {{series}}, so the display names match the bindings.
+LOKI = os.environ.get("LOKI_URL", "http://loki:3100")
+
+
+def logfmt_quote(v: str) -> str:
+    return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def loki_write(samples, optical, ts_ns):
+    def line(series, value):
+        return f'level=info msg="interface sample" series={logfmt_quote(series)} value={value!r}'
+
+    streams = {"wan": [[str(ts_ns), line(s, v)] for s, v in samples]}
+    for sc, s, v in optical:
+        streams.setdefault(sc, []).append([str(ts_ns), line(s, v)])
+    body = {
+        "streams": [
+            {"stream": {"job": "wm-bridge", "scenario": sc}, "values": values}
+            for sc, values in streams.items()
+        ]
+    }
+    post(f"{LOKI}/loki/api/v1/push", json.dumps(body).encode(), {"Content-Type": "application/json"})
+
+
+# ---------------------------------------------------------------------------
+# InfluxDB 3 Core (#556): the same line protocol as InfluxDB 2, written to the
+# database "wm" (created by the first write). Grafana reads it with SQL.
+INFLUX3 = os.environ.get("INFLUX3_URL", "http://influxdb3:8181")
+
+
+def influx3_write(lines):
+    post(f"{INFLUX3}/api/v3/write_lp?db=wm&precision=nanosecond", lines.encode(), {"Content-Type": "text/plain"})
+
+
+# ---------------------------------------------------------------------------
+# Infinity (#556): the bridge keeps the last few hours of samples in memory and
+# serves them the way a network controller's REST API would, for the Infinity
+# data source:
+#   GET /api/v1/history?scenario=wan&from=<epoch ms>&to=<epoch ms>
+#     {"scenario": "wan", "step_ms": 5000,
+#      "data": [{"entry_time": 1784835810000, "series": "core-a<->core-b/1 tx", "value": 1.2e9}, ...]}
+#   GET /api/v1/history.csv?...   the same rows: entry_time,series,value
+# entry_time is epoch milliseconds as a JSON number, as many controller APIs
+# return it (#364). Each response holds about API_MAX_POINTS samples per
+# series: longer ranges are averaged into steps (step_ms), like any data
+# source's display interval.
+import collections
+import csv
+import io
+import threading
+from array import array
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+API_PORT = int(os.environ.get("API_PORT", "8090"))
+API_RETENTION_MIN = int(os.environ.get("API_RETENTION_MIN", str(SQL_RETENTION_MIN)))
+API_MAX_POINTS = int(os.environ.get("API_MAX_POINTS", "100"))
+_history = collections.deque()  # (ts_ms, {scenario: (names tuple, array of values)})
+_history_lock = threading.Lock()
+_names_cache = {}  # one names tuple per distinct series list, shared by every cycle
+
+
+def api_record(samples, optical, ts_ms):
+    by_scenario = {"wan": samples}
+    for sc, s, v in optical:
+        by_scenario.setdefault(sc, []).append((s, v))
+    cycle = {}
+    for sc, pairs in by_scenario.items():
+        names = tuple(s for s, _ in pairs)
+        names = _names_cache.setdefault(names, names)
+        cycle[sc] = (names, array("d", (v for _, v in pairs)))
+    cut = ts_ms - API_RETENTION_MIN * 60_000
+    with _history_lock:
+        _history.append((ts_ms, cycle))
+        while _history and _history[0][0] < cut:
+            _history.popleft()
+
+
+def api_rows(scenario, start, end):
+    """[(time ms, series, value)] between start and end, at most API_MAX_POINTS per series."""
+    with _history_lock:
+        cycles = [c for c in _history if start <= c[0] <= end and scenario in c[1]]
+    step = max(int(INTERVAL * 1000), -(-(end - start) // API_MAX_POINTS))
+    sums = {}
+    for ts, cycle in cycles:
+        bucket = ts - ts % step
+        names, values = cycle[scenario]
+        for name, value in zip(names, values):
+            key = (bucket, name)
+            total, count = sums.get(key, (0.0, 0))
+            sums[key] = (total + value, count + 1)
+    rows = [(bucket, name, total / count) for (bucket, name), (total, count) in sums.items()]
+    rows.sort(key=lambda r: (r[0], r[1]))
+    return step, rows
+
+
+class ApiHandler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):  # quiet: Grafana polls every 10 s
+        pass
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        q = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        if url.path not in ("/api/v1/history", "/api/v1/history.csv"):
+            self.send_error(404, "unknown path")
+            return
+        now = int(time.time() * 1000)
+        try:
+            end = int(float(q.get("to", now)))
+            start = int(float(q.get("from", end - 3_600_000)))
+        except ValueError:
+            self.send_error(400, "from and to are epoch milliseconds")
+            return
+        scenario = q.get("scenario", "wan")
+        step, rows = api_rows(scenario, start, end)
+        if url.path.endswith(".csv"):
+            out = io.StringIO()
+            writer = csv.writer(out, lineterminator="\n")
+            writer.writerow(["entry_time", "series", "value"])
+            writer.writerows((t, s, repr(v)) for t, s, v in rows)
+            body, ctype = out.getvalue().encode(), "text/csv; charset=utf-8"
+        else:
+            doc = {
+                "scenario": scenario,
+                "step_ms": step,
+                "data": [{"entry_time": t, "series": s, "value": v} for t, s, v in rows],
+            }
+            body, ctype = json.dumps(doc, separators=(",", ":")).encode(), "application/json"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def start_api():
+    server = ThreadingHTTPServer(("0.0.0.0", API_PORT), ApiHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    print(f"bridge: Infinity API on :{API_PORT}", flush=True)
+
+
 def main():
-    print(f"bridge: {EXPORTER} -> {INFLUX} + {ES} + zabbix + postgres + mysql + graphite every {INTERVAL}s", flush=True)
+    print(f"bridge: {EXPORTER} -> {INFLUX} + {ES} + zabbix + postgres + mysql + graphite"
+          f" + {LOKI} + {INFLUX3} every {INTERVAL}s", flush=True)
+    start_api()
     while True:
         try:
             samples, optical = scrape()
@@ -341,14 +562,14 @@ def main():
 
         # Independent error boundaries per sink: one backend being down must
         # not create a data gap in the other.
+        lines = "\n".join(
+            [f"wm,series={esc_tag(s)} value={v} {ts_ns}" for s, v in samples]
+            + [
+                f"{OPTICAL_MEASUREMENT},scenario={esc_tag(sc)},series={esc_tag(s)} value={v} {ts_ns}"
+                for sc, s, v in optical
+            ]
+        )
         try:
-            lines = "\n".join(
-                [f"wm,series={esc_tag(s)} value={v} {ts_ns}" for s, v in samples]
-                + [
-                    f"{OPTICAL_MEASUREMENT},scenario={esc_tag(sc)},series={esc_tag(s)} value={v} {ts_ns}"
-                    for sc, s, v in optical
-                ]
-            )
             post(
                 f"{INFLUX}/api/v2/write?org=wm&bucket=wm&precision=ns",
                 lines.encode(),
@@ -411,6 +632,23 @@ def main():
             ok.append("graphite")
         except Exception as e:
             print(f"graphite write error (will retry): {e}", flush=True)
+
+        try:
+            loki_write(samples, optical, ts_ns)
+            sink_result("loki")
+            ok.append("loki")
+        except Exception as e:
+            sink_result("loki", e)
+
+        try:
+            influx3_write(lines)
+            sink_result("influxdb3")
+            ok.append("influxdb3")
+        except Exception as e:
+            sink_result("influxdb3", e)
+
+        api_record(samples, optical, ts_ns // 1_000_000)
+        ok.append("api")
 
         print(f"forwarded {len(samples)} + {len(optical)} optical samples -> {'+'.join(ok) or 'none'}", flush=True)
         time.sleep(INTERVAL)

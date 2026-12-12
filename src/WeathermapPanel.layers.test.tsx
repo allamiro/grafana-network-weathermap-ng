@@ -8,6 +8,7 @@ import { WeathermapPanel } from 'WeathermapPanel';
 import { SimpleOptions, Weathermap } from 'types';
 import { getData, theme } from 'testData';
 import { handleVersionedStateUpdates, isLayerVisible } from 'utils';
+import { hover } from 'test/hover';
 
 const frame = (name: string) =>
   toDataFrame({
@@ -228,7 +229,7 @@ describe('layer settings persist (#269)', () => {
 });
 
 describe('layer visibility and adjacent behaviour (#269)', () => {
-  test('hiding value labels does not stop values resolving', () => {
+  test('hiding value labels does not stop values resolving', async () => {
     // Visualization-only by design: hidden elements still resolve their
     // queries, so value mapping and timeline scrubbing are unaffected.
     const hidden = renderPanel((wm) => {
@@ -239,9 +240,9 @@ describe('layer visibility and adjacent behaviour (#269)', () => {
     // show: 20 b/s, the latest sample of each side's series (it reads n/a
     // when a side's query matches no data).
     const line = hidden.container.querySelector('g[data-testid="link"] polyline')!;
-    fireEvent.mouseMove(line, { clientX: 100, clientY: 100 });
+    await hover(line, { clientX: 100, clientY: 100 });
     expect(screen.getByTestId('weathermap-link-tooltip').textContent).toContain(
-      'Usage - Inbound: 20  b/s, Outbound: 20  b/s'
+      'Usage - at Node A: 20  b/s, at Node B: 20  b/s'
     );
   });
 
@@ -268,14 +269,14 @@ describe('layer visibility and adjacent behaviour (#269)', () => {
     expect(measured().length).toBeGreaterThan(0);
   });
 
-  test('hover still works on the link itself when labels are hidden', () => {
+  test('hover still works on the link itself when labels are hidden', async () => {
     const { container } = renderPanel((wm) => {
       wm.settings.layers = { valueLabels: false, portLabels: false };
     });
     expect(valueLabels(container)).toBe(0);
     expect(portLabels(container)).toBe(0);
     const line = container.querySelector('g[data-testid="link"] polyline')!;
-    fireEvent.mouseMove(line, { clientX: 100, clientY: 100 });
+    await hover(line, { clientX: 100, clientY: 100 });
     expect(screen.getByTestId('weathermap-link-tooltip')).toBeInTheDocument();
   });
 

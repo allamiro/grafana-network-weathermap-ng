@@ -20,3 +20,50 @@ export const unregisterExportSvg = (id: string, el: SVGSVGElement) => {
 };
 
 export const getExportSvg = (id: string): SVGSVGElement | undefined => svgs.get(id);
+
+// Marks what the panel draws only to edit the map: the waypoint drag handles,
+// the grid guides, the selected nodes' rings and the VIA nodes' names. Export
+// SVG leaves it out, so the file holds the map as a viewer sees it, not the
+// editor's handles and graph paper.
+export const EDIT_ONLY = 'data-wm-edit-only';
+
+// Holds the stroke a viewer sees on an element the editor strokes otherwise:
+// a VIA node's box, which a viewer never sees, and a selected node's border,
+// which the editor draws in the node's font color. Export SVG writes it back.
+export const VIEW_STROKE = 'data-wm-view-stroke';
+
+// Marks what the panel draws only for viewers: a down link's static ✕
+// badges. The editor draws them hidden, so its own drawing stays clear of
+// them, and Export SVG shows them.
+export const VIEW_ONLY = 'data-wm-view-only';
+
+// Turns a copy of the editor's drawing into the map a viewer sees.
+export const stripEditOnly = (root: Element): void => {
+  root.querySelectorAll(`[${EDIT_ONLY}]`).forEach((el) => el.remove());
+  root.querySelectorAll(`[${VIEW_STROKE}]`).forEach((el) => {
+    el.setAttribute('stroke', el.getAttribute(VIEW_STROKE) ?? '');
+    el.removeAttribute(VIEW_STROKE);
+  });
+  root.querySelectorAll(`[${VIEW_ONLY}]`).forEach((el) => {
+    el.removeAttribute('display');
+    el.removeAttribute(VIEW_ONLY);
+  });
+};
+
+// Takes out what only the live panel uses: the cursors (a move cursor on
+// each node in the editor, a pointer on a link to a dashboard) and the test
+// ids. A file has nothing to drag or follow, so a browser showing it must
+// not suggest otherwise.
+export const stripInteractionMarkup = (root: Element): void => {
+  [root, ...Array.from(root.querySelectorAll('*'))].forEach((el) => {
+    el.removeAttribute('cursor');
+    el.removeAttribute('data-testid');
+    const style = (el as SVGElement | HTMLElement).style;
+    if (style?.getPropertyValue('cursor')) {
+      style.removeProperty('cursor');
+      if (style.length === 0) {
+        el.removeAttribute('style');
+      }
+    }
+  });
+};

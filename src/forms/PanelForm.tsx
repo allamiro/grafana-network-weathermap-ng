@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Button,
   ColorPicker,
+  FileUpload,
   InlineField,
   InlineFieldRow,
   InlineLabel,
@@ -9,14 +10,15 @@ import {
   Input,
   Select,
   useStyles2,
-  UnitPicker,
   useTheme2,
 } from '@grafana/ui';
 import { GrafanaTheme2, StandardEditorProps } from '@grafana/data';
-import { Weathermap, ValueMappingMode, LayerVisibility } from 'types';
+import { Weathermap, ValueMappingMode, LayerVisibility, MissingDataMode } from 'types';
 import { VALUE_DISPLAY_MODES } from 'valueDisplayModes';
+import { MISSING_DATA_MODES, panelMissingData } from 'missingData';
 import { v4 as uuidv4 } from 'uuid';
 import { FormDivider } from './FormDivider';
+import { NamedUnitPicker } from './NamedUnitPicker';
 import { EditorSlider } from './EditorSlider';
 import { css } from '@emotion/css';
 import {
@@ -28,6 +30,7 @@ import {
   BG_IMAGE_MAX_BYTES,
   BG_IMAGE_WARN_BYTES,
   resolveTooltipTextColor,
+  contrastTextOn,
 } from 'utils';
 
 interface Settings {}
@@ -42,7 +45,7 @@ interface Props extends StandardEditorProps<Weathermap, Settings> {}
  */
 const isEmbeddedImage = (src: string | undefined) => /^data:/i.test(sanitizeImageSource(src ?? ''));
 
-/** "SVG, 53 KB" for the read-only source field of an embedded image. */
+/** "SVG, 53 KiB" for the read-only source field of an embedded image. */
 const embeddedImageLabel = (raw: string) => {
   const src = sanitizeImageSource(raw);
   const type = /^data:image\/([a-z0-9+.-]+);/i.exec(src)?.[1] ?? 'image';
@@ -98,6 +101,11 @@ export const PanelForm = ({ value, onChange }: Props) => {
     });
   };
 
+  // The scale's automatic font color: the text color that reads on the panel
+  // background color, as the scale itself picks it (ColorScale), so a saved
+  // named or transparent background reads as it does there (#574).
+  const autoScaleFontColor = (wm: Weathermap) => contrastTextOn(wm.settings.panel.backgroundColor, theme);
+
   const handleColorChange = (color: string) => {
     let options = structuredClone(value);
     if (!color.startsWith('image') && options.settings.panel.backgroundColor.startsWith('image')) {
@@ -136,7 +144,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
               data-testid="bg-image-remove"
               aria-label="Remove background image"
               onClick={() => {
-                if (!confirm('Are you sure you want remove the background image?')) {
+                if (!confirm('Are you sure you want to remove the background image?')) {
                   return;
                 }
                 let options = structuredClone(value);
@@ -199,12 +207,13 @@ export const PanelForm = ({ value, onChange }: Props) => {
             </InlineField>
             <InlineField grow label="Upload Image" className={styles.inlineField} style={{ marginLeft: '24px' }}>
               <div>
-                <input
-                  type="file"
-                  name="bgImageUpload"
-                  data-testid="bg-image-upload"
+                {/* Grafana's file picker: a button that Tab reaches and that
+                    matches the editor, over the browser's own file input. Its
+                    default size is the row's height, so it lines up with the
+                    Upload Image label. */}
+                <FileUpload
                   accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
-                  onChange={(e) => {
+                  onFileUpload={(e) => {
                     const file = e.currentTarget.files?.[0];
                     // Reset so re-picking the same file fires change again.
                     e.currentTarget.value = '';
@@ -272,7 +281,9 @@ export const PanelForm = ({ value, onChange }: Props) => {
                     };
                     reader.readAsDataURL(file);
                   }}
-                />
+                >
+                  Choose image
+                </FileUpload>
                 {bgUploadNote ? (
                   <div
                     data-testid="bg-image-upload-note"
@@ -432,7 +443,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           grow
           label={'Signed Values'}
           tooltip={
-            'For readings that are not throughput, such as optical power in dBm or temperatures. Link values keep their sign (live and timeline), thresholds are applied low to high, and a side with no data shows n/a in the plain link color instead of the color of 0. Pair with Color Scale Mode = Absolute Value. Off: negative values show as 0, as for traffic.'
+            'For readings that are not throughput, such as optical power in dBm or temperatures. Link values keep their sign (live and timeline), thresholds are applied low to high, and a side with no data shows n/a in the plain link color instead of the color of 0. Pair with Color Scale Mode = Absolute Value. Off: negative values show as 0, as for traffic. Applies to links on the default Color Scale; a scale profile has its own Signed Values switch.'
           }
         >
           <InlineSwitch
@@ -465,6 +476,41 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField
           grow
+          label={'Missing Data Shows As'}
+          tooltip={
+            'How a reading that is not there is drawn: the query failed, returned no series, or the series has no real sample in the time range. ' +
+            'Unknown: grey and short-dashed, "no data" on links and "?" on nodes. Down: a missing status is DOWN and a missing value takes the color of 0 (maps saved before 1.8.0). ' +
+            'Lowest threshold: a missing value takes the lowest threshold color and a missing status reads up. A link or node can override it.'
+          }
+        >
+          <Select
+            aria-label="Missing Data Shows As"
+            options={MISSING_DATA_MODES}
+            value={panelMissingData(value.settings.missingData)}
+            onChange={(selected) => {
+              onChange({
+                ...value,
+                settings: { ...value.settings, missingData: selected.value as MissingDataMode },
+              });
+            }}
+          />
+        </InlineField>
+        {value.settings.missingData === undefined && (
+          // Maps saved before the option read missing data as Down. One click
+          // moves them to Unknown; nothing changes until someone does.
+          <div className={styles.missingDataHint} data-testid="nwm-missing-data-hint">
+            <span>Saved before this option, so a failed or empty query shows as Down.</span>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => onChange({ ...value, settings: { ...value.settings, missingData: 'unknown' } })}
+            >
+              Use Unknown
+            </Button>
+          </div>
+        )}
+        <InlineField
+          grow
           label={'Timeline Slider'}
           tooltip={
             'Show a slider at the bottom of the panel to scrub through the selected time range and view link values as they were at that moment.'
@@ -480,7 +526,8 @@ export const PanelForm = ({ value, onChange }: Props) => {
           />
         </InlineField>
         <InlineField grow label={'Default Link Units'}>
-          <UnitPicker
+          <NamedUnitPicker
+            label="Default Link Units"
             onChange={(val) => {
               let wm = structuredClone(value);
               wm.settings.link.defaultUnits = val;
@@ -543,6 +590,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineLabel>
         <InlineField grow label="Link Spacing Horizontal" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Link Spacing Horizontal"
             min={0}
             max={30}
             value={value.settings.link.spacing.horizontal}
@@ -556,6 +604,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Link Spacing Vertical" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Link Spacing Vertical"
             min={0}
             max={30}
             value={value.settings.link.spacing.vertical}
@@ -600,8 +649,6 @@ export const PanelForm = ({ value, onChange }: Props) => {
             }}
           />
         </InlineLabel>
-        <FormDivider title="Arrow Options" />
-
         <FormDivider title="Link Visualization" />
         <InlineField
           grow
@@ -644,6 +691,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
             className={styles.inlineField}
           >
             <EditorSlider
+              ariaLabelForHandle="Animation Speed (s)"
               min={0.5}
               max={10}
               value={value.settings.link.flowAnimation?.speed ?? 2}
@@ -681,6 +729,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           <>
             <InlineField grow label="Min Stroke Width" className={styles.inlineField}>
               <EditorSlider
+                ariaLabelForHandle="Min Stroke Width"
                 min={1}
                 max={20}
                 value={value.settings.link.dynamicStroke?.minWidth ?? 1}
@@ -694,6 +743,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
             </InlineField>
             <InlineField grow label="Max Stroke Width" className={styles.inlineField}>
               <EditorSlider
+                ariaLabelForHandle="Max Stroke Width"
                 min={1}
                 max={30}
                 value={value.settings.link.dynamicStroke?.maxWidth ?? 10}
@@ -749,6 +799,18 @@ export const PanelForm = ({ value, onChange }: Props) => {
             data-testid="layer-portLabels"
           />
         </InlineField>
+        <InlineField
+          grow
+          label="Show Zones"
+          className={styles.inlineField}
+          tooltip={'Hide the boxes drawn around groups of nodes, and their labels.'}
+        >
+          <InlineSwitch
+            value={isLayerVisible(value, 'zones')}
+            onChange={(e) => updateLayer('zones', e.currentTarget.checked)}
+            data-testid="layer-zones"
+          />
+        </InlineField>
         <FormDivider title="Grid Options" />
         <InlineFieldRow className={styles.inlineRow}>
           <InlineField grow label="Enable Node Grid Snapping" className={styles.inlineField}>
@@ -765,6 +827,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           {value.settings.panel.grid.enabled ? (
             <InlineField grow label="Grid Size (px)" className={styles.inlineField}>
               <EditorSlider
+                ariaLabelForHandle="Grid Size (px)"
                 min={2}
                 max={50}
                 value={value.settings.panel.grid.size}
@@ -799,6 +862,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         <FormDivider title="Font Options" />
         <InlineField grow label="Node Font Size" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Node Font Size"
             min={2}
             max={40}
             value={value.settings.fontSizing.node}
@@ -812,6 +876,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Link Font Size" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Link Font Size"
             min={2}
             max={40}
             value={value.settings.fontSizing.link}
@@ -830,6 +895,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           className={styles.inlineField}
           tooltip={
             'Let viewers zoom with the mouse wheel and pan by dragging; double-click resets. ' +
+            'On a touch screen, drag with one finger to pan, pinch to zoom, and double-tap to reset. ' +
             'When off, viewers zoom with Shift+wheel and pan with Shift+drag. ' +
             'Either way, a viewer’s zoom and pan are never saved.'
           }
@@ -881,6 +947,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           }
         >
           <EditorSlider
+            ariaLabelForHandle="Hide Labels When Zoomed Out"
             min={0}
             max={10}
             step={1}
@@ -923,6 +990,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           <React.Fragment>
             <InlineField grow label="Legend Position X (%)" className={styles.inlineField}>
               <EditorSlider
+                ariaLabelForHandle="Legend Position X (%)"
                 min={0}
                 max={100}
                 step={1}
@@ -936,6 +1004,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
             </InlineField>
             <InlineField grow label="Legend Position Y (%)" className={styles.inlineField}>
               <EditorSlider
+                ariaLabelForHandle="Legend Position Y (%)"
                 min={0}
                 max={100}
                 step={1}
@@ -1000,7 +1069,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         ) : (
           ''
         )}
-        <FormDivider title="Tootlip Options" />
+        <FormDivider title="Tooltip Options" />
         <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
           Background Color:
           <ColorPicker
@@ -1025,6 +1094,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineLabel>
         <InlineField grow label="Tooltip Font Size" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Tooltip Font Size"
             min={2}
             max={40}
             value={value.settings.tooltip.fontSize}
@@ -1036,24 +1106,27 @@ export const PanelForm = ({ value, onChange }: Props) => {
             }}
           />
         </InlineField>
+        {/* Named after the side each colours, A first, as the tooltip's rows
+            and legend are: the A side's line and swatch use outboundColor,
+            the Z side's inboundColor (#571, #596). */}
         <InlineLabel width="auto" style={{ marginBottom: '4px' }}>
-          Inbound Graph Color:
-          <ColorPicker
-            color={value.settings.tooltip.inboundColor}
-            onChange={(color) => {
-              let options = structuredClone(value);
-              options.settings.tooltip.inboundColor = color;
-              onChange(options);
-            }}
-          />
-        </InlineLabel>
-        <InlineLabel width="auto" style={{ marginBottom: '4px' }}>
-          Outbound Graph Color:
+          A Side Graph Color:
           <ColorPicker
             color={value.settings.tooltip.outboundColor}
             onChange={(color) => {
               let options = structuredClone(value);
               options.settings.tooltip.outboundColor = color;
+              onChange(options);
+            }}
+          />
+        </InlineLabel>
+        <InlineLabel width="auto" style={{ marginBottom: '4px' }}>
+          Z Side Graph Color:
+          <ColorPicker
+            color={value.settings.tooltip.inboundColor}
+            onChange={(color) => {
+              let options = structuredClone(value);
+              options.settings.tooltip.inboundColor = color;
               onChange(options);
             }}
           />
@@ -1084,6 +1157,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Scale Width" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Scale Width"
             min={10}
             max={200}
             value={value.settings.scale.size.width}
@@ -1097,6 +1171,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Scale Height" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Scale Height"
             min={0}
             max={1000}
             value={value.settings.scale.size.height}
@@ -1110,6 +1185,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Scale Position X" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Scale Position X"
             min={0}
             max={100}
             value={value.settings.scale.position.x}
@@ -1123,6 +1199,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Scale Position Y" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Scale Position Y"
             min={0}
             max={100}
             value={value.settings.scale.position.y}
@@ -1136,6 +1213,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Title Font Size" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Title Font Size"
             min={2}
             max={40}
             value={value.settings.scale.fontSizing.title}
@@ -1149,6 +1227,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Threshold Font Size" className={styles.inlineField}>
           <EditorSlider
+            ariaLabelForHandle="Threshold Font Size"
             min={2}
             max={40}
             value={value.settings.scale.fontSizing.threshold}
@@ -1165,30 +1244,35 @@ export const PanelForm = ({ value, onChange }: Props) => {
             or light map content. Unset = previous automatic behavior. */}
         <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
           Scale Font Color:
-          <ColorPicker
-            color={value.settings.scale.fontColor || '#ffffff'}
-            onChange={(color) => {
-              let options = structuredClone(value);
-              options.settings.scale.fontColor = color;
-              onChange(options);
-            }}
-          />
-          {value.settings.scale.fontColor ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              style={{ marginLeft: '8px' }}
-              onClick={() => {
+          {/* The swatch stays at the right edge, like the other swatches. It
+              comes first in the markup so the label still names it (and a
+              click on the label opens it, not Reset to Auto). */}
+          <span className={styles.swatchWithState}>
+            <ColorPicker
+              // Unset is Auto: show the color the scale actually draws with.
+              color={value.settings.scale.fontColor || autoScaleFontColor(value)}
+              onChange={(color) => {
                 let options = structuredClone(value);
-                options.settings.scale.fontColor = undefined;
+                options.settings.scale.fontColor = color;
                 onChange(options);
               }}
-            >
-              Auto
-            </Button>
-          ) : (
-            ''
-          )}
+            />
+            {value.settings.scale.fontColor ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  let options = structuredClone(value);
+                  options.settings.scale.fontColor = undefined;
+                  onChange(options);
+                }}
+              >
+                Reset to Auto
+              </Button>
+            ) : (
+              <span className={styles.autoState}>Auto</span>
+            )}
+          </span>
         </InlineLabel>
         <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
           Scale Background:
@@ -1225,7 +1309,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           grow
           label="Enable Traffic Animation"
           className={styles.inlineField}
-          tooltip="Animated dots along links showing metric-derived direction and intensity. Individual links can also opt in or out in the link editor."
+          tooltip="Animated dots along links showing metric-derived direction and intensity. Individual links can also opt in or out in the link editor. Viewers whose system asks for reduced motion see no movement."
         >
           <InlineSwitch
             data-testid="nwm-animation-enabled"
@@ -1235,20 +1319,6 @@ export const PanelForm = ({ value, onChange }: Props) => {
               options.settings.animation = {
                 ...(options.settings.animation ?? {}),
                 enabled: e.currentTarget.checked,
-              };
-              onChange(options);
-            }}
-          />
-        </InlineField>
-        <InlineField grow label="Respect Reduced Motion" className={styles.inlineField}>
-          <InlineSwitch
-            value={value.settings.animation?.respectReducedMotion ?? true}
-            onChange={(e) => {
-              let options = structuredClone(value);
-              options.settings.animation = {
-                enabled: options.settings.animation?.enabled ?? false,
-                ...(options.settings.animation ?? {}),
-                respectReducedMotion: e.currentTarget.checked,
               };
               onChange(options);
             }}
@@ -1272,7 +1342,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           grow
           label="Show Animation Legend"
           className={styles.inlineField}
-          tooltip="Legend explaining the animation glyphs. Only rendered while animation is active on this panel."
+          tooltip="Legend explaining the animation glyphs, on a panel with animation on. While animation is paused for reduced motion or the timeline, it shows only the ✕ row."
         >
           <InlineSwitch
             value={value.settings.animation?.showLegend ?? true}
@@ -1320,6 +1390,24 @@ const getStyles = (theme: GrafanaTheme2) => {
     `,
     inlineRow: css`
       flex-flow: column;
+    `,
+    swatchWithState: css`
+      display: inline-flex;
+      flex-direction: row-reverse;
+      align-items: center;
+      gap: ${theme.spacing(1)};
+    `,
+    autoState: css`
+      color: ${theme.colors.text.secondary};
+      font-weight: ${theme.typography.fontWeightRegular};
+    `,
+    missingDataHint: css`
+      display: flex;
+      align-items: center;
+      gap: ${theme.spacing(1)};
+      margin: ${theme.spacing(0, 0, 1, 0)};
+      font-size: ${theme.typography.bodySmall.fontSize};
+      color: ${theme.colors.text.secondary};
     `,
   };
 };

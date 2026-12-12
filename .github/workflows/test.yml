@@ -18,6 +18,7 @@ on:
       - 'jest.config.js'
       - 'jest-setup.js'
       - 'jest-polyfills.js'
+      - 'jest-console-guard.js'
       - 'playwright.config.ts'
       - 'eslint.config.mjs'
       - '.prettierrc.js'
@@ -75,8 +76,10 @@ jobs:
             while IFS= read -r f; do
               case "$f" in
                 src/* | CHANGELOG.md) code=true ;;
+                # The demo generators: src/demoGenerators.test.ts runs them.
+                testing/scripts/*) code=true ;;
                 # Scripts eslint ignores (eslint.config.mjs) and nothing tests.
-                testing/scripts/* | website/scripts/* | website/docs/javascripts/*) ;;
+                website/scripts/* | website/docs/javascripts/*) ;;
                 # Any other JS/TS file is linted by npm run lint.
                 *.js | *.jsx | *.ts | *.tsx | *.mjs | *.cjs) code=true ;;
                 # Unit tests read demo dashboards (all_dashboards.json).
@@ -110,6 +113,10 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:ci
+      # The upgrade corpus (#559): every saved map of every release, against
+      # the stored output of the last release. A jest project of its own, so
+      # the unit tests above stay quick; this step still gates the PR.
+      - run: npm run test:corpus
       - run: npm run build
       - name: Verify dist packaging
         run: node scripts/verify-dist.js

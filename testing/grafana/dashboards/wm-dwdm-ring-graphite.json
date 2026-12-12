@@ -31,6 +31,7 @@
   "panels": [
     {
       "datasource": {
+        "type": "graphite",
         "uid": "graphite-wm"
       },
       "gridPos": {
@@ -48,6 +49,7 @@
           "target": "aliasSub(aliasByTags(seriesByTag('name=wm_optical', 'scenario=dwdm'), 'series'), '__', ' ')",
           "textEditor": true,
           "datasource": {
+            "type": "graphite",
             "uid": "graphite-wm"
           }
         }

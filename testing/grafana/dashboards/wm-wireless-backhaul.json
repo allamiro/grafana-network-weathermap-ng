@@ -29,7 +29,10 @@
   "version": 1,
   "panels": [
     {
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 26,
         "w": 24,

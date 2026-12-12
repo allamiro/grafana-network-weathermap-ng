@@ -77,7 +77,10 @@ const persistedOnce = (onOptionsChange: jest.Mock, rendered: Weathermap): Weathe
 const firePointer = (el: Element, type: string, opts: MouseEventInit = {}) =>
   fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts }));
 
+// In the panel editor: a map that is only viewed is never written (#575).
 describe('options persisted after render', () => {
+  beforeEach(() => enterEditMode());
+
   test('migrating an old map persists a new, migrated weathermap', () => {
     // getData() is schema version 1; the panel migrates it for render and
     // persists the result from an effect.

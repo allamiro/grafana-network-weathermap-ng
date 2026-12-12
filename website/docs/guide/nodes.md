@@ -8,10 +8,10 @@ Open **Panel options → Nodes** to manage nodes. Select a node from the dropdow
 
 ## Add, position, duplicate, and remove
 
-- **Add Node** — creates a node in the centre of the canvas.
+- **Add Node** — creates `Node 3`, `Node 4`, … (the next number no node uses) one step from the node selected in the dropdown, else from the last node, on the side with the most room, in view and clear of other nodes. Clicking it again spreads the new nodes round the same node. The first node of an empty map goes in the middle of the view.
 - **Move** — in edit mode, click and drag the node on the canvas.
 - **Duplicate** — copies a node (including its colors and icon) next to the original.
-- **Remove** — deletes the node and any links attached to it.
+- **Delete Node** — deletes the node and any links attached to it. It asks first, and says what goes: *Delete CORE-A and its 3 links?* **Clear All**, under **Add Node**, deletes every node and link, also after asking. A delete has no undo of its own: discarding the panel's changes brings it back, but drops your other unsaved edits to the panel too.
 
 !!! tip "Snap to a grid"
     Enable **Panel Options → Grid** to make dragging snap to a fixed grid for tidy alignment.
@@ -69,7 +69,11 @@ Open the node's **Status** section:
 
 **Status Value Display Mode** can override the status query with Last, Average, Min, Max, or 95th Percentile. Panel default reads the last sample (see below); selecting it removes the saved override. During timeline scrubbing, status uses the selected sample instead.
 
-**Which sample is read:** without an override, status uses the last sample in the time range that is not empty. An empty bucket at the end of the range is skipped rather than read as down: Elasticsearch date histograms often end with a bucket that is still filling, and Graphite with a null for the interval not yet written. A series with only empty buckets in the range is down, and so is a status query that returns no series. One consequence: a device that stops reporting keeps showing its last value until that sample leaves the time range, as links already do.
+**Which sample is read:** without an override, status uses the last sample in the time range that is not empty. An empty bucket at the end of the range is skipped rather than read as down: Elasticsearch date histograms often end with a bucket that is still filling, and Graphite with a null for the interval not yet written. `NaN` and `Infinity` (a status query that divides by zero, say) are skipped the same way, as link status skips them. A series with only empty buckets, `NaN` and `Infinity` in the range has no reading, and neither has a status query that returns no series (see **No reading** below). One consequence: a device that stops reporting keeps showing its last value until that sample leaves the time range, as links already do.
+
+**Text status:** some sources report status as text (an SQL `VARCHAR` column, InfluxDB string fields, untyped Infinity columns, Zabbix Text items, Elasticsearch keywords). These words read as numbers, trimmed and in any case: `up`, `ok`, `online`, `true` and `yes` read 1 (up), and `down`, `offline`, `false`, `no`, `fail`, `failed`, `failure`, `error` and `critical` read 0 (down). They read the same way with Threshold Mappings (a `down` matches the mapping for 0), with a Value Display Mode override, while scrubbing, with every **Missing Data Shows As** choice, and in a link's status query, so a node and a link on the same series agree. With **Down**, any other text reads as it always has: up, with no mapping applying, and down with an override or while scrubbing. With **Unknown** or **Lowest threshold** it is no reading (below). To color other text, turn it into a number in the query (an SQL `CASE`, say).
+
+**No reading.** When the status query failed, returned no series, or the series has only empty buckets, `NaN` and `Infinity` in the range, the node follows **Missing Data Shows As**: with **Unknown** it gets a grey dashed outline and a small **?** badge where the ✕ goes, and reads "unknown" to screen readers; with **Down** (maps saved before 1.8.0) it takes its StatusDown color and the ✕ badge; with **Lowest threshold** it reads up. A value that is reported, even `0` or `down`, is never missing. With **Unknown** or **Lowest threshold**, a sample that isn't a number or a status word (`NaN`, `Infinity`, other text) isn't a reading either: status reads the last sample that is one, as link values do. The node's own **Missing Data Shows As** in the Status section overrides the panel's; **Panel default** follows it. See [Missing data shows as](panel-options.md#missing-data-shows-as).
 
 **Example — CPU heat:** `0 → green`, `60 → yellow`, `85 → red`, Color Target = *Background*.
 

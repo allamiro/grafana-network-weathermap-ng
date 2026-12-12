@@ -1,0 +1,12 @@
+# VictoriaMetrics (#556), in the stack's optional "extra" profile. Its query
+# API is Prometheus-compatible, so Grafana's Prometheus data source reads it.
+apiVersion: 1
+datasources:
+  - name: VictoriaMetrics
+    uid: victoria-wm
+    type: prometheus
+    access: proxy
+    url: http://victoriametrics:8428
+    jsonData:
+      httpMethod: POST
+      timeInterval: 15s

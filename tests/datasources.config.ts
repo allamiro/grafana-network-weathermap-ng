@@ -5,7 +5,7 @@ import { defineConfig, devices } from '@playwright/test';
 // the bridge. Its own config so the regular E2E suite (playwright.config.ts,
 // *.spec.ts) never picks it up: that suite runs against a bare Grafana with no
 // data sources. Run by .github/workflows/datasources.yml; locally:
-//   npm run build && (cd testing && docker compose up -d --build)
+//   npm run build && (cd testing && docker compose --profile extra up -d --build)
 //   npx playwright test -c tests/datasources.config.ts
 export default defineConfig({
   testDir: '.',
@@ -20,7 +20,7 @@ export default defineConfig({
   globalTimeout: 14 * 60_000,
   // One dashboard: a 90 s poll once its data source is ready, plus page loads.
   timeout: 3 * 60_000,
-  // Two dashboards at a time; the runner also hosts the seven backends.
+  // Two dashboards at a time; the runner also hosts the eleven backends.
   fullyParallel: true,
   workers: 2,
   forbidOnly: !!process.env.CI,

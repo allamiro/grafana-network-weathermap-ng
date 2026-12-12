@@ -30,15 +30,17 @@ Grafana will be available at `http://localhost:3000` (admin / admin).
 
 ## Commands
 
-| Command | Description |
-|---|---|
-| `npm run dev` | Start webpack in watch mode |
-| `npm run build` | Production build |
-| `npm run test:ci` | Run unit tests |
-| `npm run e2e` | Run Playwright E2E tests (`GRAFANA_URL` targets any instance) |
-| `npm run e2e:local` | E2E against the anonymous-admin `testing/` stack on :3101 |
-| `npm run lint` | ESLint check |
-| `npm run typecheck` | TypeScript type check |
+| Command                                  | Description                                                                                                    |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                            | Start webpack in watch mode                                                                                    |
+| `npm run build`                          | Production build                                                                                               |
+| `npm run test:ci`                        | Run unit tests                                                                                                 |
+| `npm run test:corpus`                    | Run the upgrade corpus: every saved map from every release must load as the last release loaded it (see below) |
+| `npm run upgrade-corpus:record -- <tag>` | Re-record the upgrade corpus baseline from a release                                                           |
+| `npm run e2e`                            | Run Playwright E2E tests (`GRAFANA_URL` targets any instance)                                                  |
+| `npm run e2e:local`                      | E2E against the anonymous-admin `testing/` stack on :3101                                                      |
+| `npm run lint`                           | ESLint check                                                                                                   |
+| `npm run typecheck`                      | TypeScript type check                                                                                          |
 
 ## Docker environments
 
@@ -63,23 +65,36 @@ Grafana at `http://localhost:3101` (anonymous admin, login form disabled) with t
 ### Running E2E locally
 
 ```bash
+npx playwright install chromium firefox webkit   # once
 cd testing && docker compose up -d      # Grafana on :3101
-npm run e2e:local                        # seeds anonymous auth, runs the suite
+npm run e2e:local                        # seeds anonymous auth, runs the suite in all three browsers
 # or against any instance with password auth:
 GRAFANA_URL=http://localhost:3000 npm run e2e
+# one browser only:
+GRAFANA_URL=http://localhost:3000 npm run e2e -- --project=webkit
 ```
 
-`PW_CHANNEL=chrome` reuses your system Chrome instead of downloading Playwright's bundled browser. In CI, the E2E workflow runs weekly, on demand, and on PRs touching `src/**`, the build config (`.config/**`), `tsconfig.json`, `package.json`/`package-lock.json`, `patches/**`, `vendor/**`, `tests/**` or the Playwright config.
+The suite runs in Chromium, Firefox and WebKit (Safari's engine), one Playwright project each. `PW_CHANNEL=chrome` reuses your system Chrome for the Chromium project instead of downloading Playwright's bundled browser. In CI, the E2E workflow runs weekly, on demand, and on PRs touching `src/**`, the build config (`.config/**`), `tsconfig.json`, `package.json`/`package-lock.json`, `patches/**`, `vendor/**`, `tests/**` or the Playwright config.
+
+## Upgrade corpus
+
+`src/test/upgrade-corpus/` holds saved maps from every release (demo dashboards and fixtures of every tag, the original knightss27 plugin's maps, panel JSON from issues, and hand-made edge cases), with `manifest.json` saying where each comes from. `npm run test:corpus` renders every one with the real panel and compares it with `baseline.json`, what the last release did with it: rendering in both themes, tooltips, the timeline, what is written back on load, the editor, Export JSON and a save/reload round trip. It is a jest project of its own (`corpus`), kept out of `npm run test:ci` because it adds about 1,900 tests; the Test workflow runs both.
+
+A difference is either a bug, or an intended change: list it in `CHANGES` in `src/test/upgradeCorpusSuite.tsx` with the PR that makes it. Known bugs are listed in `KNOWN_BUGS` with their issue. A listed entry that stops applying fails, so remove it when the bug is fixed. When a release ships, re-record the baseline from its tag in a commit of its own and drop the `CHANGES` entries it made: `npm run upgrade-corpus:record -- vX.Y.Z`.
 
 ## Submitting changes
 
 1. Open an issue first to discuss significant changes
 2. Fork the repo and create a branch from `main`
 3. Make your changes and add tests where applicable
-4. Ensure `npm run test:ci` and `npm run typecheck` pass
+4. Ensure `npm run test:ci`, `npm run test:corpus` and `npm run typecheck` pass
 5. Open a pull request referencing the issue number
 
 Pull requests are squash-merged, so each one lands on `main` as a single commit titled after the PR. If you work from a fork, you don't need to squash your branch. Branches in this repository are kept at one commit: review fixes are amended in and force-pushed with lease.
+
+`npm run test:ci` prints every test file's console output, and fails a test that logs a React `act()` warning or a `console.error` it doesn't expect (`jest-console-guard.js`). Wrap the update in `act()` or await what schedules it. A test that expects an error spies on `console.error` itself and restores the spy before it ends: a spy left in place fails the next test.
+
+Test fixtures go in a `test/`, `tests/`, `__tests__/` or `__mocks__/` folder, or in a file named `*.test.*`, `*.spec.*` or `*.jest.*`: the build leaves those out of the plugin. After `npm run build`, `node scripts/verify-dist.js` checks the plugin's files, as CI does, and fails if `dist/` holds any of them.
 
 ## Releasing
 

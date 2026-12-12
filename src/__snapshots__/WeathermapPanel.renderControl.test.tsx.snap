@@ -5,7 +5,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) Abs
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -97,6 +97,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) Abs
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -111,8 +112,8 @@ exports[`render control: existing maps render exactly as before (#469, #470) Abs
             rx="7.5"
             stroke="#CCCCCC"
             stroke-width="2"
-            width="14.5"
-            x="-7.25"
+            width="13.5"
+            x="-6.75"
             y="-7"
           />
           <text
@@ -122,7 +123,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) Abs
             x="0"
             y="0"
           >
-            n/a%
+            n/a
           </text>
         </g>
       </g>
@@ -155,7 +156,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) Abs
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -221,9 +221,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) Abs
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -233,7 +233,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a b
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -394,6 +394,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a b
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -452,7 +453,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) a b
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -518,9 +518,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) a b
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -530,7 +530,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a l
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -666,6 +666,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a l
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -748,7 +749,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) a l
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -841,9 +841,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) a l
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -853,7 +853,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -1002,6 +1002,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -1113,7 +1114,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
         </g>
       </g>
       <g />
-      <g />
       <g>
         <g
           cursor=""
@@ -1198,9 +1198,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
       </span>
     </button>
     <span
-      css="position: absolute; bottom: 100%; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+      css="position: absolute; bottom: 100%; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
     >
-      Thu Jan 01 1970 00:00:02 GMT+0000
+      1970-01-01 00:00:02
     </span>
   </div>
 </div>
@@ -1211,7 +1211,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -1360,6 +1360,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -1471,7 +1472,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
         </g>
       </g>
       <g />
-      <g />
       <g>
         <g
           cursor=""
@@ -1536,9 +1536,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -1548,7 +1548,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -1709,91 +1709,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           />
         </g>
       </g>
-      <g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          style="cursor: pointer;"
-          transform="translate(259.05,293.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="17.5"
-            x="-8.75"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            60  b/s
-          </text>
-        </g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          transform="translate(259.05,306.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="17.5"
-            x="-8.75"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            90  b/s
-          </text>
-        </g>
-      </g>
-      <g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          style="cursor: pointer;"
-          transform="translate(340.95,293.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="17.5"
-            x="-8.75"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            10  b/s
-          </text>
-        </g>
-      </g>
-      <g />
       <g>
         <g
           pointer-events="none"
@@ -1992,6 +1907,91 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
       </g>
       <g>
         <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,293.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="17.5"
+            x="-8.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            60  b/s
+          </text>
+        </g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          transform="translate(259.05,306.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="17.5"
+            x="-8.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            90  b/s
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,293.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="17.5"
+            x="-8.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            10  b/s
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
           cursor=""
           display="inline"
           transform="translate(200, 300)"
@@ -2054,9 +2054,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -2066,7 +2066,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) per
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -2215,6 +2215,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) per
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -2326,7 +2327,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) per
         </g>
       </g>
       <g />
-      <g />
       <g>
         <g
           cursor=""
@@ -2391,9 +2391,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) per
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -2403,7 +2403,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -2543,6 +2543,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -2599,7 +2600,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -2665,9 +2665,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #ffffff; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #ffffff; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -2677,7 +2677,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -2817,6 +2817,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -2873,7 +2874,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -2939,9 +2939,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #ffffff; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #ffffff; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -2951,7 +2951,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -3196,117 +3196,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
       </g>
       <g>
         <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          style="cursor: pointer;"
-          transform="translate(259.05,293.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="17.5"
-            x="-8.75"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            60  b/s
-          </text>
-        </g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          transform="translate(259.05,306.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="14.5"
-            x="-7.25"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            DOWN
-          </text>
-        </g>
-      </g>
-      <g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          style="cursor: pointer;"
-          transform="translate(340.95,293.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="17.5"
-            x="-8.75"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            10  b/s
-          </text>
-        </g>
-        <g
-          data-testid="link-value-label"
-          font-style="italic"
-          opacity="1"
-          transform="translate(340.95,306.5)"
-        >
-          <rect
-            fill="#000000"
-            height="14"
-            rx="7.5"
-            stroke="#CCCCCC"
-            stroke-width="2"
-            width="14.5"
-            x="-7.25"
-            y="-7"
-          />
-          <text
-            fill="#FFFFFF"
-            font-size="7px"
-            text-anchor="middle"
-            x="0"
-            y="0"
-          >
-            DOWN
-          </text>
-        </g>
-      </g>
-      <g />
-      <g>
-        <g
           pointer-events="none"
         >
           <circle
@@ -3484,6 +3373,117 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
       </g>
       <g>
         <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(259.05,293.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="17.5"
+            x="-8.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            60  b/s
+          </text>
+        </g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          transform="translate(259.05,306.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="14.5"
+            x="-7.25"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            DOWN
+          </text>
+        </g>
+      </g>
+      <g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          style="cursor: pointer;"
+          transform="translate(340.95,293.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="17.5"
+            x="-8.75"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            10  b/s
+          </text>
+        </g>
+        <g
+          data-testid="link-value-label"
+          font-style="italic"
+          opacity="1"
+          transform="translate(340.95,306.5)"
+        >
+          <rect
+            fill="#000000"
+            height="14"
+            rx="7.5"
+            stroke="#CCCCCC"
+            stroke-width="2"
+            width="14.5"
+            x="-7.25"
+            y="-7"
+          />
+          <text
+            fill="#FFFFFF"
+            font-size="7px"
+            text-anchor="middle"
+            x="0"
+            y="0"
+          >
+            DOWN
+          </text>
+        </g>
+      </g>
+      <g />
+      <g>
+        <g
           cursor=""
           display="inline"
           transform="translate(200, 300)"
@@ -3546,9 +3546,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -3558,7 +3558,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -3694,6 +3694,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -3805,7 +3806,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
         </g>
       </g>
       <g />
-      <g />
       <g>
         <g
           cursor=""
@@ -3870,9 +3870,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -3882,7 +3882,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -3987,6 +3987,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -4045,7 +4046,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           </text>
         </g>
       </g>
-      <g />
       <g />
       <g>
         <g
@@ -4111,9 +4111,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;
@@ -4123,7 +4123,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
   css="position: relative; font-size: 0.7142857142857143rem; font-family: sans-serif; width: 600px; height: 400px;"
 >
   <div
-    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 0%; left: 0%;"
+    css="position: relative; padding: 10px; display: flex; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"
     data-testid="color-scale"
   >
     <div
@@ -4272,6 +4272,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           />
         </g>
       </g>
+      <g />
       <g>
         <g
           data-testid="link-value-label"
@@ -4312,8 +4313,8 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
             rx="7.5"
             stroke="#CCCCCC"
             stroke-width="2"
-            width="14.5"
-            x="-7.25"
+            width="13.5"
+            x="-6.75"
             y="-7"
           />
           <text
@@ -4323,7 +4324,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
             x="0"
             y="0"
           >
-            n/a%
+            n/a
           </text>
         </g>
       </g>
@@ -4414,7 +4415,6 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           </text>
         </g>
       </g>
-      <g />
       <g>
         <g
           cursor=""
@@ -4479,9 +4479,9 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
     </g>
   </svg>
   <div
-    css="position: absolute; bottom: 0; right: 0; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
+    css="position: absolute; bottom: 0; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
   >
-    Thu Jan 01 1970 00:00:02 GMT+0000
+    1970-01-01 00:00:02
   </div>
 </div>
 `;

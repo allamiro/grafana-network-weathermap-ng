@@ -1,4 +1,4 @@
-import { test, expect } from '@grafana/plugin-e2e';
+import { test, expect } from './support';
 import { Locator, Page } from '@playwright/test';
 import dashboard from './fixtures/sliders-dashboard.json';
 
@@ -57,6 +57,9 @@ for (const width of [1440, 1728]) {
 
     // tests/global-setup.ts provisions the fixture dashboard once per run.
     test('every slider number box shows its longest value whole (#543)', async ({ gotoPanelEditPage, page }) => {
+      // About 270 browser round trips, eight per slider. Firefox takes about
+      // 1.5 s a slider, so the loop alone ran 52 s of the 60 s budget (#558).
+      test.slow();
       await gotoPanelEditPage({ dashboard: { uid: dashboard.uid }, id: '1' });
       await pick(page, '#nwm-node-picker', /^Node A$/, page.getByRole('button', { name: 'Icon', exact: true }));
       await pick(page, '#nwm-link-picker', /^Node A <> Node B$/, page.getByText('A Side Options', { exact: true }));
@@ -92,3 +95,38 @@ for (const width of [1440, 1728]) {
     });
   });
 }
+
+// Every slider handle is named after its field, so a screen reader can tell
+// the 34 apart. Grafana 12.4 and later call an unnamed handle "Use arrow keys
+// to change the value", every one alike; the unit suite runs Grafana 11.6's
+// Slider, which has no such default, so this reads the names the running
+// Grafana gives.
+test('every slider handle is named after its field', async ({ gotoPanelEditPage, page }) => {
+  await gotoPanelEditPage({ dashboard: { uid: dashboard.uid }, id: '1' });
+  await pick(page, '#nwm-node-picker', /^Node A$/, page.getByRole('button', { name: 'Icon', exact: true }));
+  await pick(page, '#nwm-link-picker', /^Node A <> Node B$/, page.getByText('A Side Options', { exact: true }));
+  for (const section of ['Icon', 'Padding', 'Stroke and Arrow']) {
+    await page.getByRole('button', { name: section, exact: true }).click();
+  }
+
+  const tracks = page.locator('.rc-slider');
+  await expect(tracks).toHaveCount(SLIDERS);
+
+  const wrong: string[] = [];
+  for (let i = 0; i < SLIDERS; i++) {
+    const track = tracks.nth(i);
+    const label = await track.evaluate(
+      (el) => el.closest('label + div')?.previousElementSibling?.textContent?.trim() ?? '?'
+    );
+    const name = (await track.getByRole('slider').getAttribute('aria-label')) ?? '';
+    // The name holds the visible label; it may add the section where the
+    // label alone repeats ("Icon Padding Horizontal").
+    if (!name.includes(label)) {
+      wrong.push(`${label}: named "${name}"`);
+      continue;
+    }
+    // Exactly one handle answers to the name.
+    await expect(page.getByRole('slider', { name, exact: true })).toHaveCount(1);
+  }
+  expect(wrong).toEqual([]);
+});

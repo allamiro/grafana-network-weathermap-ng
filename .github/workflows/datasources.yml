@@ -1,13 +1,14 @@
 name: Data-source demos
 
 # Brings up the whole demo stack in testing/ (Prometheus, the exporter,
-# InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL, Graphite and the bridge)
+# InfluxDB, Elasticsearch, Zabbix, PostgreSQL, MySQL, Graphite, the bridge,
+# and Loki, VictoriaMetrics, Mimir and InfluxDB 3 from the "extra" profile)
 # with Grafana and the built plugin, and checks that every data source's demo
-# dashboards render live values (tests/datasources.live.ts). A regression in
-# how one data source's frames are named or read shows up here even when the
-# others still work.
+# dashboards, Infinity's included, render live values
+# (tests/datasources.live.ts). A regression in how one data source's frames
+# are named or read shows up here even when the others still work.
 #
-# Heavy (seven backends on one runner), so not on every PR: nightly, on demand
+# Heavy (eleven backends on one runner), so not on every PR: nightly, on demand
 # (Actions tab -> Data-source demos -> Run workflow), and on pull requests that
 # change the demo stack, the code that turns query results into link values,
 # or this check itself. Not a required check.
@@ -59,10 +60,11 @@ jobs:
         run: npm run build
 
       # docker-compose.ci.yml lifts carbon's limit on new Graphite series, so
-      # Graphite is ready as soon as the other backends (see the file).
+      # Graphite is ready as soon as the other backends (see the file). The
+      # "extra" profile adds the data sources from #556.
       - name: Start the demo stack
         working-directory: testing
-        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d --build
+        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile extra up -d --build
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
@@ -91,8 +93,8 @@ jobs:
         if: failure() || cancelled()
         working-directory: testing
         run: |
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml ps -a > compose-ps.txt 2>&1 || true
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml logs --no-color --timestamps > compose-logs.txt 2>&1 || true
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile extra ps -a > compose-ps.txt 2>&1 || true
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile extra logs --no-color --timestamps > compose-logs.txt 2>&1 || true
 
       - name: Upload the Playwright report and stack logs
         if: failure() || cancelled()
@@ -109,4 +111,4 @@ jobs:
       - name: Stop the demo stack
         if: always()
         working-directory: testing
-        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml down -v
+        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile extra down -v

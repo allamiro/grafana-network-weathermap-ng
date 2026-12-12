@@ -6,12 +6,16 @@ they bend around the middle of the map instead of crossing it — the exact
 overlap problem the feature solves. Only the link geometry differs from
 wm-wan-utilization.
 
-Run from testing/:  python3 scripts/generate-polyline-demo.py
+Run from anywhere, for example the repo root:  python3 testing/scripts/generate-polyline-demo.py
 """
 import copy
 import json
+import os
 
-base = json.load(open("grafana/dashboards/wm-wan-utilization.json"))
+# The dashboards directory, wherever the script is run from.
+DASH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "grafana", "dashboards")
+
+base = json.load(open(os.path.join(DASH, "wm-wan-utilization.json")))
 d = copy.deepcopy(base)
 d["uid"] = "wm-polyline-links"
 d["title"] = "WAN Demo — Polyline Links"
@@ -139,6 +143,6 @@ assert applied == len(WAYPOINTS), f"only matched {applied} of {len(WAYPOINTS)} l
 assigned = {l["id"]: l.get("linkOffset") for l in wm["links"] if l["id"] in CORE_OFFSETS}
 assert assigned == CORE_OFFSETS, f"unexpected core offsets: {assigned}"
 
-out = "grafana/dashboards/wm-polyline-links.json"
+out = os.path.join(DASH, "wm-polyline-links.json")
 json.dump(d, open(out, "w"), indent=2)
-print(f"wrote {out} ({applied} polyline links)")
+print(f"wrote {os.path.basename(out)} ({applied} polyline links)")

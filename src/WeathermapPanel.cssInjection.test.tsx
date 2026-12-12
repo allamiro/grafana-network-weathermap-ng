@@ -217,7 +217,7 @@ describe('valid saved values render unchanged (S1 control)', () => {
     const parts = [scale, ...Array.from(scale.querySelectorAll('div, span'))];
     expect(parts.map((p) => p.className)).toMatchInlineSnapshot(`
       [
-        "css-cjc9g4",
+        "css-1smlg6q",
         "css-zd56vb",
         "css-xhqy0o",
         "css-n6gnb",
@@ -232,7 +232,7 @@ describe('valid saved values render unchanged (S1 control)', () => {
     `);
     expect(parts.flatMap(rulesFor)).toMatchInlineSnapshot(`
       [
-        ".css-cjc9g4 {position: relative; padding: 10px; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; top: 3%; left: 2%; background: hsla(0, 0%, 10%, 0.6); border: 1px solid rgba(204, 204, 220, 0.12); border-radius: 2px;}",
+        ".css-1smlg6q {position: relative; padding: 10px; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; color: rgb(204, 204, 220); z-index: 2; width: fit-content; pointer-events: none; top: 3%; left: 2%; background: hsla(0, 0%, 10%, 0.6); border: 1px solid rgba(204, 204, 220, 0.12); border-radius: 2px;}",
         ".css-zd56vb {font-weight: bold; padding: 5px 0px; font-size: 14px; color: dark-red;}",
         ".css-xhqy0o {display: flex; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center;}",
         ".css-n6gnb {margin-right: 5px; background: #73BF69; height: 59.4059405940594px; width: 30px;}",

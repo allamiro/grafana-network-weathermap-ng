@@ -124,6 +124,8 @@ wm.settings.scale = {
 };
 wm.settings.panel = { ...wm.settings.panel, panelSize: { width: 900, height: 620 } };
 delete wm.settings.panel.backgroundImage;
+// The FTTx demo's zones (#530) group nodes this map doesn't have.
+delete wm.zones;
 
 const dash = {
   ...tmpl,

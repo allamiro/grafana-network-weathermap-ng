@@ -6,10 +6,12 @@
  * (https://www.optcore.net/passive-optical-network-knowledge-introduction/).
  *
  * Fed by simulatePON in testing/exporter/pon.go (wm_pon_bps,
- * wm_pon_link_status, wm_pon_rx_dbm, wm_pon_onu_status); the background with
- * one dashed box per access scenario is the exporter's /pon.svg. Panel and
- * link defaults come from the animated traffic demo, so run
- * generate-animated-dashboard.py first if that changes.
+ * wm_pon_link_status, wm_pon_rx_dbm, wm_pon_onu_status). Each access scenario
+ * is a zone (#530): a dashed box the panel draws around the scenario's nodes,
+ * which turns red with a ✕ when one of its units or links is down. (The
+ * exporter's /pon.svg draws the same boxes as a background picture, the way
+ * maps did before zones.) Panel and link defaults come from the animated
+ * traffic demo, so run generate-animated-dashboard.py first if that changes.
  *
  * Usage: node testing/scripts/generate-fttx-demo.js
  */
@@ -43,7 +45,7 @@ const N = [
   ['stb', 'STB', 'cisco/stb', 285, 765],
   // FTTB
   ['mxu', 'MxU', 'optical/mdu', 500, 625, [28, 37], 'MXU'],
-  ['building', 'Building', 'cisco/generic-building', 500, 770],
+  ['building', 'Building', 'cisco/generic-building', 500, 755],
   // FTTC
   ['curb', 'Curb', 'optical/mdu', 790, 575, [28, 37], 'CURB'],
   ['home-1', 'Subscriber', 'cisco/telecommuter-house', 715, 765],
@@ -179,7 +181,28 @@ wm.id = 'wm-fttx-pon';
 wm.nodes = nodes;
 wm.links = links;
 wm.settings.panel.panelSize = { width: 1250, height: 870 };
-wm.settings.panel.backgroundImage = { url: 'http://localhost:8080/pon.svg', fit: 'contain', attachToCanvas: true };
+delete wm.settings.panel.backgroundImage;
+// One fit zone per access scenario, in the reference diagram's places. The
+// status roll-up shows which scenario a failure is in: the home ONT's fault
+// (pon.go) turns FTTH red. The down color is the nodes' own red.
+const zone = (id, label, nodeIds, padding) => ({
+  id: `zone-${id}`,
+  label,
+  nodes: nodeIds.map((n) => byId[n].id),
+  padding,
+  showStatus: true,
+  statusDownColor: byId.ont.colors.statusDown,
+});
+// Paddings keep each box close to the reference layout without touching its
+// neighbour, the canvas edge, a link's value label or the animation legend
+// (bottom left, as the docs screenshot frames the panel).
+wm.zones = [
+  zone('ftto', 'FTTO', ['router', 'pbx', 'switch', 'sbu'], 28),
+  zone('bsa', 'Base station access', ['bts', 'nodeb', 'cbu'], 24),
+  zone('ftth', 'FTTH', ['pc', 'phone', 'ont', 'stb'], 20),
+  zone('fttb', 'FTTB', ['mxu', 'building'], 34),
+  zone('fttc', 'FTTC', ['curb', 'home-1', 'home-2'], 30),
+];
 wm.settings.scale = { ...wm.settings.scale, position: { x: 91, y: 76 }, size: { width: 50, height: 110 } };
 
 const dash = {

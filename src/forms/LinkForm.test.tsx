@@ -3,13 +3,15 @@
 // and selecting an option must store the frame's full display name (the
 // stored value is what the panel matches series by).
 import React, { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StandardEditorProps, toDataFrame } from '@grafana/data';
 import { LinkForm } from './LinkForm';
-import { Anchor, Weathermap } from 'types';
+import { Anchor, Node, Weathermap } from 'types';
+import { addViaToLink, generateBasicNode } from 'utils';
 import { getData, theme } from '../testData';
 import { deepFreeze } from '../test/deepFreeze';
-import { openSections, pickOption, richMap, sweepEditor } from '../test/editorSweep';
+import { openSections, pickOption, richMap, sweepInParts, SWEEP_PART_TIMEOUT } from '../test/editorSweep';
+import { cancelDelete, confirmDelete } from '../test/confirmDelete';
 
 const promFrame = (refId: string, displayName: string, fieldName = 'Value') =>
   toDataFrame({
@@ -110,23 +112,32 @@ test('short custom legends appear verbatim in the dropdown', async () => {
   expect(screen.getByText('BKB-CARPINA to SW-CORE')).toBeInTheDocument();
 });
 
-// Anchor accounting regressions (#202): addNewLink creates a self-link and
-// increments the center anchor by 2, so removeLink must decrement both
-// endpoint sides independently — an else-if between them drifts the count.
+// Anchor accounting regressions (#202): a self-link counts twice on its
+// node's anchor (older releases' Add Link made one on the first node, so saved
+// maps can hold it), so removeLink must decrement both endpoint sides
+// independently — an else-if between them drifts the count.
 describe('link anchor accounting (#202)', () => {
   const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
 
-  test('removing_self_link_restores_anchor_counts', () => {
+  test('removing_self_link_restores_anchor_counts', async () => {
     const initial = getData(theme);
-    const before = initial.nodes[0].anchors[Anchor.Center].numLinks;
+    const node = initial.nodes[0];
+    const before = node.anchors[Anchor.Center].numLinks;
+    const [template] = initial.links;
+    initial.links.push({
+      ...template,
+      id: 'self-link',
+      nodes: [node, node],
+      sides: { A: { ...template.sides.A, anchor: Anchor.Center }, Z: { ...template.sides.Z, anchor: Anchor.Center } },
+    });
+    node.anchors[Anchor.Center].numLinks = before + 2;
     const spy = jest.fn();
     render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
+    openSelectShowing('Select a link');
+    fireEvent.click(await screen.findByText('Node A <> Node A'));
 
-    // Add Link creates a self-link on nodes[0] and selects it.
-    fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
-    expect(lastValue(spy).nodes[0].anchors[Anchor.Center].numLinks).toBe(before + 2);
-
-    fireEvent.click(screen.getByRole('button', { name: /Remove Link/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
     expect(lastValue(spy).nodes[0].anchors[Anchor.Center].numLinks).toBe(before);
   });
 
@@ -147,7 +158,8 @@ describe('link anchor accounting (#202)', () => {
     openSelectShowing('Select a link');
     fireEvent.click(await screen.findByText('Node A <> Node A'));
 
-    fireEvent.click(screen.getByRole('button', { name: /Remove Link/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
     const updated = lastValue(spy);
     expect(updated.links).toHaveLength(0);
     expect(updated.nodes[0].anchors[Anchor.Center].numLinks).toBe(0);
@@ -168,7 +180,8 @@ describe('link anchor accounting (#202)', () => {
     render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
     await selectFirstLink();
 
-    fireEvent.click(screen.getByRole('button', { name: /Remove Link/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
     const updated = lastValue(spy);
     expect(updated.nodes.find((n) => n.id === idA)!.anchors[anchorA].numLinks).toBe(beforeA - 1);
     expect(updated.nodes.find((n) => n.id === idZ)!.anchors[anchorZ].numLinks).toBe(beforeZ - 1);
@@ -176,6 +189,119 @@ describe('link anchor accounting (#202)', () => {
 });
 
 // #200: clearing the bandwidth input must not write NaN into link options.
+// UX review: Add Link made a self-link ("Node A <> Node A") on the first
+// node. A new link goes from the selected (else the last) node to the next
+// one, never to itself (the node editor's selection is covered in
+// WeathermapBuilder.test.tsx).
+describe('Add Link', () => {
+  const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
+  const threeNodes = () => {
+    const wm = getData(theme); // Node A, Node B and the A-B link
+    wm.nodes.push(generateBasicNode('Node C', [300, 450], theme));
+    return wm;
+  };
+
+  test('goes from the last node to the next one it is not linked to yet, never a self-link', () => {
+    const initial = threeNodes();
+    const spy = jest.fn();
+    render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
+
+    const updated = lastValue(spy);
+    const added = updated.links[updated.links.length - 1];
+    expect(added.nodes.map((n) => n.label)).toEqual(['Node C', 'Node A']);
+    // One end on each node's center anchor.
+    const center = (label: string, wm: Weathermap) => wm.nodes.find((n) => n.label === label)!.anchors[Anchor.Center];
+    expect(center('Node C', updated).numLinks).toBe(center('Node C', initial).numLinks + 1);
+    expect(center('Node A', updated).numLinks).toBe(center('Node A', initial).numLinks + 1);
+    expect(center('Node B', updated).numLinks).toBe(center('Node B', initial).numLinks);
+  });
+
+  // A saved position that can't be read stays as saved (#339, #654), and the
+  // panel draws the node at 0 (finitePosition). Add Link read position[0] of
+  // it and threw.
+  test('reads a node whose saved position is null where the panel draws it, and keeps the saved value', () => {
+    const initial = threeNodes();
+    (initial.nodes[0] as unknown as { position: unknown }).position = null; // Node A, drawn at (0, 0)
+    const spy = jest.fn();
+    render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
+
+    const updated = lastValue(spy);
+    // From Node C (300, 450), Node B (400, 300) is nearer than Node A at (0, 0).
+    expect(updated.links[updated.links.length - 1].nodes.map((n) => n.label)).toEqual(['Node C', 'Node B']);
+    expect(updated.nodes[0].position).toBeNull();
+  });
+
+  test('with a single node it adds nothing', () => {
+    const initial = getData(theme);
+    initial.nodes = initial.nodes.slice(0, 1);
+    initial.links = [];
+    const spy = jest.fn();
+    render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+// A node position that can't be read is kept as saved (#339, #589) and the
+// panel draws the node at its finite copy (finitePosition). Add Waypoint
+// found no position for such an end and silently did nothing.
+describe('Add Waypoint on a link whose end node has no readable position', () => {
+  test.each([
+    ['null', null],
+    ['missing', undefined],
+  ])('at %s, it adds a waypoint midway between the ends as drawn', async (_, position) => {
+    const initial = getData(theme); // Node A (200, 300) - Node B (400, 300)
+    for (const node of [initial.nodes[0], initial.links[0].nodes[0]]) {
+      (node as unknown as { position: unknown }).position = position;
+    }
+    const spy = jest.fn();
+    render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
+    await selectFirstLink();
+    fireEvent.click(screen.getByRole('button', { name: /Add Waypoint/ }));
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    const updated: Weathermap = spy.mock.calls[0][0];
+    // Node A is drawn at (0, 0).
+    expect(updated.links[0].waypoints).toEqual([{ x: 200, y: 150 }]);
+    expect(updated.nodes[0].position).toBe(position);
+  });
+
+  // The link's own copies of its nodes go stale once a node is dragged; the
+  // link is drawn to the nodes themselves.
+  test('it reads each end where the node is drawn, not the link’s stale copy of it', async () => {
+    const initial = getData(theme);
+    const [a, b] = initial.links[0].nodes;
+    initial.links[0].nodes = [structuredClone(a), structuredClone(b)]; // link copies at (200, 300), (400, 300)
+    (initial.nodes[0] as unknown as { position: unknown }).position = null; // drawn at (0, 0)
+    initial.nodes[1].position = [400, 100];
+    const spy = jest.fn();
+    render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
+    await selectFirstLink();
+    fireEvent.click(screen.getByRole('button', { name: /Add Waypoint/ }));
+    expect(spy.mock.calls[0][0].links[0].waypoints).toEqual([{ x: 200, y: 50 }]);
+  });
+
+  test('a link with no node at one end gets no waypoint', async () => {
+    const initial = getData(theme);
+    initial.links[0].nodes = [initial.links[0].nodes[0], undefined as unknown as Node];
+    const spy = jest.fn();
+    render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
+    await selectFirstLink();
+    fireEvent.click(screen.getByRole('button', { name: /Add Waypoint/ }));
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  test('a link whose ends read keeps its waypoint at the midpoint (control)', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={[]} />);
+    await selectFirstLink();
+    fireEvent.click(screen.getByRole('button', { name: /Add Waypoint/ }));
+    expect(spy.mock.calls[0][0].links[0].waypoints).toEqual([{ x: 300, y: 300 }]);
+  });
+});
+
 describe('number inputs do not store NaN (#200)', () => {
   const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
 
@@ -336,7 +462,8 @@ describe('partial saved links (#392)', () => {
     render(<Harness initial={withPartialLinks()} onChangeSpy={spy} frames={[]} />);
     openSelectShowing('Select a link');
     fireEvent.click(await screen.findByText('Node A <> undefined'));
-    fireEvent.click(screen.getByRole('button', { name: /Remove Link/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
 
     const next: Weathermap = spy.mock.calls[spy.mock.calls.length - 1][0];
     expect(next.links.map((l) => l.id)).toEqual([getData(theme).links[0].id, 'no-endpoints']);
@@ -399,34 +526,248 @@ describe('partial saved links (#392)', () => {
     render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
     openSelectShowing('Select a link');
     fireEvent.click(await screen.findByText('Node B <> Node A'));
-    fireEvent.click(screen.getByRole('button', { name: /Remove Link/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
 
     expect(lastValue(spy).links.map((l) => l.id)).toEqual([initial.links[0].id]);
+  });
+});
+
+// UX review: with fewer than two nodes Add Link threw (with none) or made a
+// self-link (with one), and nothing on screen said why. It now waits for two
+// nodes and says so.
+describe('Add Link needs two nodes', () => {
+  test.each([0, 1])('with %i nodes it is disabled, explains why, and adds nothing', async (count) => {
+    const wm = getData(theme);
+    wm.nodes = wm.nodes.slice(0, count);
+    wm.links = [];
+    const spy = jest.fn();
+    const errors: unknown[] = [];
+    const onError = (e: ErrorEvent) => {
+      errors.push(e.error);
+      e.preventDefault();
+    };
+    window.addEventListener('error', onError);
+    try {
+      render(<Harness initial={wm} onChangeSpy={spy} frames={[]} />);
+      const add = screen.getByRole('button', { name: /Add Link/ });
+      expect(add).toBeDisabled();
+
+      fireEvent.click(add);
+      expect(spy).not.toHaveBeenCalled();
+      expect(errors).toEqual([]);
+
+      // A disabled button gets no hover or focus on any Grafana version, so
+      // the reason is on a focusable wrapper around it.
+      const reason = screen.getByTestId('nwm-add-link-disabled');
+      expect(reason).toContainElement(add);
+      expect(reason).toHaveAttribute('tabindex', '0');
+      fireEvent.mouseEnter(reason);
+      expect(await screen.findByText('A link needs two nodes')).toBeInTheDocument();
+    } finally {
+      window.removeEventListener('error', onError);
+    }
+  });
+
+  test('with two nodes it adds a link (control)', () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={[]} />);
+    const add = screen.getByRole('button', { name: /Add Link/ });
+    expect(add).toBeEnabled();
+    expect(screen.queryByTestId('nwm-add-link-disabled')).toBeNull();
+    fireEvent.click(add);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0].links).toHaveLength(2);
+  });
+});
+
+// UX review: Clear All deleted every link on one click. It now asks first,
+// with the count, and Cancel deletes nothing. A deleted link no longer
+// lingers in the link picker.
+describe('Clear All links asks first', () => {
+  const twoLinks = () => {
+    const wm = getData(theme);
+    wm.links.push({ ...wm.links[0], id: 'second-link' });
+    return wm;
+  };
+
+  test('it names how many links go, and Cancel keeps them', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={twoLinks()} onChangeSpy={spy} frames={[]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Clear all links')).toBeInTheDocument();
+    expect(within(dialog).getByText('Clear 2 links?')).toBeInTheDocument();
+    cancelDelete();
+    expect(spy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    await confirmDelete();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0].links).toEqual([]);
+  });
+
+  test('it has nothing to delete without links', () => {
+    const wm = getData(theme);
+    wm.links = [];
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={[]} />);
+    expect(screen.getByRole('button', { name: /Clear All/ })).toBeDisabled();
+  });
+
+  test('afterwards the link picker no longer shows the deleted link', async () => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} frames={[]} />);
+    await selectFirstLink();
+    expect(screen.getByText('Node A <> Node B')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    await confirmDelete();
+
+    expect(screen.queryByText('Node A <> Node B')).not.toBeInTheDocument();
+    expect(screen.getByText('Select a link')).toBeInTheDocument();
+  });
+});
+
+// UX review: Remove Link deleted the link at once from a full-size red button
+// right above Add Link. It is now a small outlined Delete Link that asks first.
+// Focus returns to the button after Cancel or Escape, and moves to Add Link
+// after the delete.
+describe('Delete Link', () => {
+  test('names the link, and Cancel keeps it', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={[]} />);
+    await selectFirstLink();
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Delete link')).toBeInTheDocument();
+    expect(within(dialog).getByText('Delete the link Node A <> Node B?')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    cancelDelete();
+    expect(spy).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Delete Link/ })).toHaveFocus());
+  });
+
+  test('Escape keeps the link and returns focus to Delete Link', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={[]} />);
+    await selectFirstLink();
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(spy).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Delete Link/ })).toHaveFocus());
+  });
+
+  test('after the delete, focus moves to Add Link', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={[]} />);
+    await selectFirstLink();
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
+    expect(spy.mock.calls[0][0].links).toEqual([]);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Add Link/ })).toHaveFocus());
+  });
+
+  // #552: the picker kept showing a deleted item's name.
+  // #702: on a slow machine a timer tick can pass before React removes the
+  // dialog. Focus was moved on a 0 ms timer, so it reached Add Link while the
+  // dialog still held focus inside itself, and ended on the page body. It
+  // now moves once the dialog has left the page. Clear All keeps its button;
+  // Delete Link goes with the link.
+  test.each([
+    ['Clear All', /Clear All/, false],
+    ['Delete Link', /Delete Link/, true],
+  ])(
+    'after %s, focus reaches Add Link even when the dialog closes a timer tick late (#702)',
+    async (_, trigger, pick) => {
+      const spy = jest.fn();
+      render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={[]} />);
+      if (pick) {
+        await selectFirstLink();
+      }
+      fireEvent.click(screen.getByRole('button', { name: trigger }));
+      jest.useFakeTimers();
+      try {
+        await act(async () => {
+          fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^(Delete|Clear all)$/ }));
+          // The dialog's form submits on a promise; then the delete is queued.
+          for (let i = 0; i < 20 && !spy.mock.calls.length; i++) {
+            await Promise.resolve();
+          }
+          expect(spy).toHaveBeenCalled();
+          // A timer tick passes before React commits the close.
+          jest.advanceTimersByTime(1);
+        });
+        // Then the frames after it (focus restoring runs on animation frames).
+        await act(async () => {
+          jest.advanceTimersByTime(100);
+        });
+      } finally {
+        jest.useRealTimers();
+      }
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(spy.mock.calls[spy.mock.calls.length - 1][0].links).toEqual([]);
+      expect(screen.getByRole('button', { name: /Add Link/ })).toHaveFocus();
+    }
+  );
+
+  test('afterwards the link picker no longer shows the deleted link (#552)', async () => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} frames={[]} />);
+    await selectFirstLink();
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    await confirmDelete();
+    expect(screen.queryByText('Node A <> Node B')).not.toBeInTheDocument();
+    expect(screen.getByText('Select a link')).toBeInTheDocument();
+  });
+
+  test('after Clear All links, focus moves to Add Link', async () => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} frames={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Clear All/ }));
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Clear all' })).toBeInTheDocument();
+    await confirmDelete();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Add Link/ })).toHaveFocus());
   });
 });
 
 // Every control in the form, driven once against a deep-frozen value: none may
 // throw, and each onChange must carry a new object that differs from the one
 // it replaced (#225, #233). The count is how many controls must deliver a
-// change, so a handler that stops calling onChange fails too. See
-// src/test/editorSweep.tsx.
-test('every LinkForm control delivers new state without mutating props.value', async () => {
-  const { problems, changed, silent } = await sweepEditor({
-    Form: LinkForm,
-    initial: richMap,
-    setup: async () => {
-      await pickOption('Select a link', /Node A <> Node B/);
-      openSections('Stroke and Arrow');
+// change, so a handler that stops calling onChange fails too. The sweep runs
+// in parts so each fits its timeout (#621). See src/test/editorSweep.tsx.
+describe('every LinkForm control delivers new state without mutating props.value', () => {
+  const sweep = sweepInParts(
+    {
+      Form: LinkForm,
+      initial: richMap,
+      setup: async () => {
+        await pickOption('Select a link', /Node A <> Node B/);
+        openSections('Stroke and Arrow');
+      },
     },
+    4
+  );
+  test.each(sweep.parts)(
+    'controls, part %i of 4',
+    async (n) => {
+      expect(await sweep.run(n)).toEqual([]);
+    },
+    SWEEP_PART_TIMEOUT
+  );
+
+  test('each control delivers a change, or is one of the known silent ones', () => {
+    const { changed, silent } = sweep.totals();
+    // Pinned exactly: a control that stops delivering moves into `silent`, a
+    // removed one lowers the count, and a new one has to be classified here.
+    // The link picker only chooses which link to edit; the section button only expands.
+    expect(silent).toEqual(['select "nwm-link-picker"', 'button "Stroke and Arrow"']);
+    // 52, plus the Status Value Display Mode and Metric 1 Value Display Mode
+    // selects, plus the A and Z second reading selects, the second reading
+    // units picker with its clear button and the second reading label (#470),
+    // and the link's Missing Data Shows As (#568).
+    expect(changed).toHaveLength(60);
   });
-  expect(problems).toEqual([]);
-  // Pinned exactly: a control that stops delivering moves into `silent`, a
-  // removed one lowers the count, and a new one has to be classified here.
-  // The link picker only chooses which link to edit; the section button only expands.
-  expect(silent).toEqual(['select "nwm-link-picker"', 'button "Stroke and Arrow"']);
-  // 52, plus the Status Value Display Mode and Metric 1 Value Display Mode selects.
-  expect(changed).toHaveLength(54);
-}, 30000);
+});
 
 // Per-metric Value Display Mode: each tooltip metric and the status query can
 // override the panel's mode. "Panel default" saves nothing.
@@ -459,6 +800,16 @@ describe('Value Display Mode overrides', () => {
     expect(lastValue(spy).links[0].tooltipMetrics![0]).not.toHaveProperty('valueMappingMode');
   });
 
+  // Grafana's UnitPicker gives its input no id or name up to 12.x, so a
+  // label beside it doesn't name it and screen readers read its placeholder.
+  test('the Link Units and metric units pickers are named by their labels, not "Choose"', async () => {
+    render(<Harness initial={mapWithMetric()} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(screen.getByRole('textbox', { name: 'Link Units' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Metric 1 Units' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Choose' })).toBeNull();
+  });
+
   test('the status query has its own override', async () => {
     const spy = jest.fn();
     render(<Harness initial={mapWithMetric()} onChangeSpy={spy} frames={MULTI_SERIES} />);
@@ -479,5 +830,266 @@ describe('Value Display Mode overrides', () => {
     await selectFirstLink();
 
     expect(screen.getAllByText('Panel default (Last)')).toHaveLength(2);
+  });
+});
+
+// UX review: a tooltip metric's two queries were called "Inbound Query" and
+// "Outbound Query", but the tooltip prints them under the A and Z sides'
+// direction labels: in the WAN demo an "Errors" query set as "Inbound Query"
+// shows as "Errors - Out". They are now named by side, and their help says
+// what the tooltip prints (LinkForm.sideQueryHelp.test.tsx).
+// UX review: a long series name ran past the pane, or was cut at the end,
+// which hides what tells two series apart ("… tx" / "… rx"). The selected
+// name is cut in the middle instead, and the full name is its title.
+test('a long selected series name keeps its end in view and its full name as the title', async () => {
+  const wm = getData(theme);
+  const name = MULTI_SERIES[0].fields[1].config.displayNameFromDS!;
+  wm.links[0].sides.A.query = name;
+  render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+  await selectFirstLink();
+  const shown = screen.getByTitle(name);
+  expect(shown.textContent).toBe(name);
+  expect(shown.lastElementChild!.textContent).toBe(name.slice(-12));
+});
+
+test('tooltip metric side queries are named by side', async () => {
+  const wm = getData(theme);
+  wm.links[0].tooltipMetrics = [{ label: 'Errors', queryA: undefined, queryZ: undefined }];
+  render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+  await selectFirstLink();
+  expect(screen.getByText('Metric 1 A Side Query')).toBeInTheDocument();
+  expect(screen.getByText('Metric 1 Z Side Query')).toBeInTheDocument();
+  expect(screen.queryByText(/Inbound Query|Outbound Query/)).toBeNull();
+});
+
+// UX review: a bandwidth was a bare number of bits per second
+// ("10000000000"), easy to get wrong by 1000x. The field now names its unit
+// and shows the number as the tooltip will.
+describe('bandwidth names its unit', () => {
+  const bandwidthField = (side: 'A' | 'Z') =>
+    document.querySelector(`input[name="${side}bandwidth"]`)!.closest('[class*="input-wrapper"]') as HTMLElement;
+
+  test('a bits per second bandwidth says bps and shows "= 10 Gb/s"', async () => {
+    const wm = getData(theme);
+    wm.links[0].sides.A.bandwidth = 10000000000;
+    wm.links[0].sides.Z.bandwidth = 0;
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(within(bandwidthField('A')).getByText('bps')).toBeInTheDocument();
+    expect(screen.getByTestId('nwm-bandwidth-hint-A')).toHaveTextContent('= 10 Gb/s');
+    // Nothing to spell out for an unset bandwidth.
+    expect(screen.queryByTestId('nwm-bandwidth-hint-Z')).toBeNull();
+  });
+
+  test('a link in another unit uses that unit', async () => {
+    const wm = getData(theme);
+    wm.links[0].units = 'percent';
+    wm.links[0].sides.A.bandwidth = 100;
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(within(bandwidthField('A')).getByText('%')).toBeInTheDocument();
+    expect(screen.getByTestId('nwm-bandwidth-hint-A')).toHaveTextContent('= 100 %');
+  });
+
+  // Percent (0.0-1.0) formats a raw 1 as "100%", so its symbol must not
+  // label the raw number. Nor may "ms" label a raw number of timeticks
+  // (hundredths of a second), which formats a raw 1 as "10 ms".
+  test.each([
+    ['percentunit', 1, 'fraction (0–1)', '= 100 %'],
+    ['percent', 100, '%', '= 100 %'],
+    ['bps', 10000000000, 'bps', '= 10 Gb/s'],
+    ['timeticks', 1, undefined, '= 10 ms'],
+    ['none', 1000, undefined, undefined],
+  ])('in %s, a raw %s is labelled %s and shown as %s', async (unit, bandwidth, suffix, hint) => {
+    const wm = getData(theme);
+    wm.links[0].units = unit;
+    wm.links[0].sides.A.bandwidth = bandwidth;
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    const field = bandwidthField('A');
+    if (suffix) {
+      expect(within(field).getByText(suffix)).toBeInTheDocument();
+    } else {
+      // Only the number: nothing after the input.
+      expect(field.textContent).toBe('');
+    }
+    if (hint) {
+      expect(screen.getByTestId('nwm-bandwidth-hint-A')).toHaveTextContent(hint);
+    } else {
+      expect(screen.queryByTestId('nwm-bandwidth-hint-A')).toBeNull();
+    }
+  });
+
+  test('no hint while a Bandwidth Query sets the bandwidth', async () => {
+    const wm = getData(theme);
+    // A hand-edited map can carry both; the query's value is the one used.
+    wm.links[0].sides.A.bandwidth = 10000000000;
+    wm.links[0].sides.A.bandwidthQuery = 'capacity';
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(screen.queryByTestId('nwm-bandwidth-hint-A')).toBeNull();
+  });
+
+  test('the panel default unit applies to a link without its own', async () => {
+    const wm = getData(theme);
+    wm.settings.link.defaultUnits = 'Bps';
+    wm.links[0].sides.A.bandwidth = 1250000000;
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(within(bandwidthField('A')).getByText('B/s')).toBeInTheDocument();
+    expect(screen.getByTestId('nwm-bandwidth-hint-A')).toHaveTextContent('= 1.25 GB/s');
+  });
+});
+
+// #679: after a VIA is added, the link picker offers each segment on its own.
+// An edit made to the picked segment must not reach the other one. Both used
+// to hold one tooltip metrics list and one arrows object, and the form's
+// structuredClone kept them shared.
+describe('editing one VIA segment leaves the other alone (#679)', () => {
+  const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
+  const splitMap = () => {
+    const wm = getData(theme);
+    wm.links[0].tooltipMetrics = [{ label: 'Rx', queryA: undefined, queryZ: undefined }];
+    return addViaToLink(structuredClone(wm), wm.links[0].id, theme);
+  };
+  const renderSegment = async (segment: string) => {
+    const spy = jest.fn();
+    render(<Harness initial={splitMap()} onChangeSpy={spy} frames={MULTI_SERIES} />);
+    openSelectShowing('Select a link');
+    fireEvent.click(await screen.findByText(segment));
+    return spy;
+  };
+  const segments: Array<[string, number, number]> = [
+    ['Node A <> C0', 0, 1],
+    ['C0 <> Node B', 1, 0],
+  ];
+
+  test.each(segments)('Metric 1 Label on %s', async (segment, edited, other) => {
+    const spy = await renderSegment(segment);
+    fireEvent.change(screen.getByDisplayValue('Rx'), { target: { value: 'Span loss' } });
+    expect(lastValue(spy).links[edited].tooltipMetrics![0].label).toBe('Span loss');
+    expect(lastValue(spy).links[other].tooltipMetrics![0].label).toBe('Rx');
+  });
+
+  test.each(segments)('Remove Metric 1 on %s', async (segment, edited, other) => {
+    const spy = await renderSegment(segment);
+    fireEvent.click(screen.getByRole('button', { name: /Remove Metric 1/ }));
+    expect(lastValue(spy).links[edited].tooltipMetrics).toEqual([]);
+    expect(lastValue(spy).links[other].tooltipMetrics).toHaveLength(1);
+  });
+
+  test.each(segments)('Add Metric on %s', async (segment, edited, other) => {
+    const spy = await renderSegment(segment);
+    fireEvent.click(screen.getByRole('button', { name: /Add Metric/ }));
+    expect(lastValue(spy).links[edited].tooltipMetrics).toHaveLength(2);
+    expect(lastValue(spy).links[other].tooltipMetrics).toHaveLength(1);
+  });
+
+  // Only the chain's last segment draws arrows, so only it shows their controls.
+  test('Arrow Width on the last segment', async () => {
+    const spy = await renderSegment('C0 <> Node B');
+    openSections('Stroke and Arrow');
+    const field = screen.getByText('Arrow Width').closest('label')!.parentElement!;
+    fireEvent.change(field.querySelector('input')!, { target: { value: '20' } });
+    expect(lastValue(spy).links[1].arrows.width).toBe(20);
+    expect(lastValue(spy).links[0].arrows.width).toBe(8);
+  });
+});
+
+// A link keeps a copy of each end node (link.nodes), and a node edit replaced
+// the node without them, so a renamed node's links kept its old label. Maps
+// saved since v1.5.14 carry such copies. The link editor names the ends by the
+// map's nodes, whatever the copies say.
+describe('a link names its ends by their nodes, not by its copies of them', () => {
+  const renamed = () => {
+    const wm = getData(theme);
+    wm.nodes[0].label = 'SW-CORE';
+    wm.nodes[1].label = 'BKB-CARPINA';
+    // The copies keep the labels the link was drawn with.
+    wm.links[0].nodes = [
+      { ...wm.nodes[0], label: 'Node A' },
+      { ...wm.nodes[1], label: 'Node B' },
+    ];
+    return wm;
+  };
+
+  // The text a side's select shows: the first ancestor of its input with text.
+  const sideShows = (side: 'A' | 'Z') => {
+    let el: HTMLElement | null = document.getElementById(`nwm-link-side-${side}`);
+    while (el && !el.textContent) {
+      el = el.parentElement;
+    }
+    return el?.textContent;
+  };
+
+  test('in the link picker', async () => {
+    render(<Harness initial={renamed()} onChangeSpy={jest.fn()} frames={[]} />);
+    openSelectShowing('Select a link');
+    const options = await screen.findAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual(['SW-CORE <> BKB-CARPINA']);
+  });
+
+  test('in the A Side and Z Side selects and the Delete Link dialog', async () => {
+    const spy = jest.fn();
+    render(<Harness initial={renamed()} onChangeSpy={spy} frames={[]} />);
+    openSelectShowing('Select a link');
+    fireEvent.click(await screen.findByText('SW-CORE <> BKB-CARPINA'));
+
+    expect([sideShows('A'), sideShows('Z')]).toEqual(['SW-CORE', 'BKB-CARPINA']);
+    fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
+    expect(within(screen.getByRole('dialog')).getByText('Delete the link SW-CORE <> BKB-CARPINA?')).toBeInTheDocument();
+    cancelDelete();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  // Two nodes with one id (hand-edited or merged JSON): the editor names the
+  // end after the first, as the panel draws it.
+  test('of two nodes with the same id, the end is named after the first', async () => {
+    const wm = renamed();
+    wm.nodes.push({ ...wm.nodes[0], label: 'DUPLICATE' });
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={[]} />);
+    openSelectShowing('Select a link');
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['SW-CORE <> BKB-CARPINA']);
+  });
+
+  // Control: an end whose node isn't in the map is named by its copy, as
+  // before.
+  test('an end with no node in the map keeps the label of its copy', async () => {
+    const wm = renamed();
+    wm.links[0].nodes = [wm.nodes[0], { ...wm.nodes[1], id: 'gone', label: 'GONE' }];
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={[]} />);
+    openSelectShowing('Select a link');
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['SW-CORE <> GONE']);
+  });
+});
+
+// Missing data shows as (#568): a link can override the panel's choice for its
+// values and status. "Panel default" saves nothing and names what it follows.
+describe('Missing Data Shows As override', () => {
+  const lastValue = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
+  const pick = async (option: string | RegExp) => {
+    fireEvent.keyDown(screen.getByLabelText('Link Missing Data Shows As'), { key: 'ArrowDown' });
+    const menu = await screen.findByLabelText('Select options menu');
+    fireEvent.click(within(menu).getByText(option));
+  };
+
+  test('saves a chosen override, and Panel default clears it', async () => {
+    const spy = jest.fn();
+    const initial = getData(theme);
+    initial.settings.missingData = 'unknown';
+    render(<Harness initial={initial} onChangeSpy={spy} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(screen.getByText('Panel default (Unknown)')).toBeInTheDocument();
+
+    await pick('Lowest threshold');
+    expect(lastValue(spy).links[0].missingData).toBe('lowestThreshold');
+    await pick(/^Panel default/);
+    expect(lastValue(spy).links[0]).not.toHaveProperty('missingData');
+  });
+
+  test('on a map saved before the option, the default reads Down', async () => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} frames={MULTI_SERIES} />);
+    await selectFirstLink();
+    expect(screen.getByText('Panel default (Down)')).toBeInTheDocument();
   });
 });

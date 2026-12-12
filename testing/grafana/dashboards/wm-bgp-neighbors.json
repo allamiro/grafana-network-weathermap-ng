@@ -8,7 +8,10 @@
   "links": [],
   "panels": [
     {
-      "datasource": "Prometheus",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-wm"
+      },
       "gridPos": {
         "h": 20,
         "w": 24,
@@ -21,7 +24,10 @@
       "targets": [
         {
           "refId": "A",
-          "datasource": "Prometheus",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          },
           "expr": "bgp_prefixes_advertised",
           "legendFormat": "{{node_name}}>{{peer}}/{{afi}} adv",
           "instant": false,
@@ -29,7 +35,10 @@
         },
         {
           "refId": "B",
-          "datasource": "Prometheus",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          },
           "expr": "bgp_prefixes_received",
           "legendFormat": "{{node_name}}>{{peer}}/{{afi}} recv",
           "instant": false,
@@ -37,7 +46,10 @@
         },
         {
           "refId": "C",
-          "datasource": "Prometheus",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          },
           "expr": "bgp_session_up",
           "legendFormat": "{{node_name}}>{{peer}}/{{afi}} up",
           "instant": false,
@@ -45,7 +57,10 @@
         },
         {
           "refId": "D",
-          "datasource": "Prometheus",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          },
           "expr": "bgp_session_state",
           "legendFormat": "{{node_name}}>{{peer}}/{{afi}} state",
           "instant": false,
@@ -53,7 +68,10 @@
         },
         {
           "refId": "E",
-          "datasource": "Prometheus",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          },
           "expr": "bgp_session_uptime_seconds",
           "legendFormat": "{{node_name}}>{{peer}}/{{afi}} uptime",
           "instant": false,
@@ -61,7 +79,10 @@
         },
         {
           "refId": "F",
-          "datasource": "Prometheus",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-wm"
+          },
           "expr": "bgp_peer_flaps_total",
           "legendFormat": "{{node_name}}>{{peer}}/{{afi}} flaps",
           "instant": false,

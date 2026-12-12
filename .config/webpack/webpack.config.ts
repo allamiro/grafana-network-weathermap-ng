@@ -18,6 +18,16 @@ import { SOURCE_DIR, DIST_DIR } from './constants';
 
 const pluginJson = getPluginJson();
 
+// Test files are not part of the plugin: the copy globs below take every
+// json, svg, png and html file under src/ (and all of img/, libs/, static/),
+// so leave out what jest treats as tests and their fixtures: test/, tests/,
+// __tests__/ and __mocks__/ folders (the upgrade corpus of saved maps, #559)
+// and *.test.*, *.spec.* and *.jest.* files (#675). scripts/verify-dist.js
+// applies the same rule and fails the build if any reach dist/.
+const NOT_TESTS = {
+  ignore: ['**/test/**', '**/tests/**', '**/__tests__/**', '**/__mocks__/**', '**/*.{test,spec,jest}.*'],
+};
+
 const config = async (env): Promise<Configuration> => ({
   cache: {
     type: 'filesystem',
@@ -149,13 +159,13 @@ const config = async (env): Promise<Configuration> => ({
         // redistributions, so ship it inside the plugin archive.
         { from: '../NOTICE', to: '.' },
         { from: '../CHANGELOG.md', to: '.', force: true },
-        { from: '**/*.json', to: '.' }, // TODO<Add an error for checking the basic structure of the repo>
-        { from: '**/*.svg', to: '.', noErrorOnMissing: true }, // Optional
-        { from: '**/*.png', to: '.', noErrorOnMissing: true }, // Optional
-        { from: '**/*.html', to: '.', noErrorOnMissing: true }, // Optional
-        { from: 'img/**/*', to: '.', noErrorOnMissing: true }, // Optional
-        { from: 'libs/**/*', to: '.', noErrorOnMissing: true }, // Optional
-        { from: 'static/**/*', to: '.', noErrorOnMissing: true }, // Optional
+        { from: '**/*.json', to: '.', globOptions: NOT_TESTS }, // TODO<Add an error for checking the basic structure of the repo>
+        { from: '**/*.svg', to: '.', noErrorOnMissing: true, globOptions: NOT_TESTS }, // Optional
+        { from: '**/*.png', to: '.', noErrorOnMissing: true, globOptions: NOT_TESTS }, // Optional
+        { from: '**/*.html', to: '.', noErrorOnMissing: true, globOptions: NOT_TESTS }, // Optional
+        { from: 'img/**/*', to: '.', noErrorOnMissing: true, globOptions: NOT_TESTS }, // Optional
+        { from: 'libs/**/*', to: '.', noErrorOnMissing: true, globOptions: NOT_TESTS }, // Optional
+        { from: 'static/**/*', to: '.', noErrorOnMissing: true, globOptions: NOT_TESTS }, // Optional
       ],
     }),
     // Replace certain template-variables in the README and plugin.json

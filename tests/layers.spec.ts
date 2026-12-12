@@ -1,4 +1,4 @@
-import { test, expect } from '@grafana/plugin-e2e';
+import { test, expect } from './support';
 import { Page, Locator } from '@playwright/test';
 
 // E2E for layer visibility (#269): the three Panel Options → Layers switches

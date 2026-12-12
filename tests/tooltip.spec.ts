@@ -1,6 +1,8 @@
-import { test, expect } from '@grafana/plugin-e2e';
+import { test, expect } from './support';
 import { Locator, Page } from '@playwright/test';
 import dashboard from './fixtures/tooltip-dashboard.json';
+import longLabelDashboard, { LONG_LABEL_A, LONG_LABEL_B } from './fixtures/tooltip-long-label-dashboard';
+import widthDashboard from './fixtures/tooltip-width-dashboard';
 
 // Link and node tooltips on real Grafana (#375, #377, #380).
 //
@@ -78,5 +80,209 @@ test.describe('Tooltips', () => {
     await expect(tooltip).toBeVisible();
     await expect(tooltip).toContainText('Status: 1');
     await expect(tooltip).not.toContainText('undefined');
+  });
+
+  test('the corner timestamp lets the pointer through to the map under it (#657)', async ({ page }) => {
+    // The timestamp is laid over the map's bottom-right corner. A pointer
+    // there must reach the map, so a node or link under the timestamp can be
+    // hovered and clicked.
+    const svg = page.locator('svg[id^="nw-"]');
+    await expect(svg).toBeVisible({ timeout: 20000 });
+    const timestamp = svg.locator('xpath=..').getByText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    await expect(timestamp).toBeVisible();
+    // elementFromPoint only sees the viewport: bring the panel's bottom edge
+    // into it first.
+    await timestamp.scrollIntoViewIfNeeded();
+    const box = (await timestamp.boundingBox())!;
+    const hit = await page.evaluate(
+      ([x, y]) => {
+        const el = document.elementFromPoint(x, y);
+        const map = document.querySelector('svg[id^="nw-"]');
+        return { inMap: !!el && !!map && map.contains(el), tag: el ? el.tagName.toLowerCase() : 'nothing' };
+      },
+      [box.x + box.width / 2, box.y + box.height / 2]
+    );
+    expect(hit, `the pointer landed on a ${hit.tag}`).toEqual(expect.objectContaining({ inMap: true }));
+  });
+
+  test('the color scale lets the pointer through to the map under it (#710)', async ({ page }) => {
+    // The color scale is laid over the map, at the top-left on this fixture.
+    // A pointer on it must reach the map, so a node or link under the scale
+    // can be hovered and clicked, even through its transparent background.
+    const svg = page.locator('svg[id^="nw-"]');
+    await expect(svg).toBeVisible({ timeout: 20000 });
+    const title = page.getByTestId('color-scale').getByText('Traffic Load');
+    await expect(title).toBeVisible();
+    await title.scrollIntoViewIfNeeded();
+    const box = (await title.boundingBox())!;
+    const hit = await page.evaluate(
+      ([x, y]) => {
+        const el = document.elementFromPoint(x, y);
+        const map = document.querySelector('svg[id^="nw-"]');
+        return { inMap: !!el && !!map && map.contains(el), tag: el ? el.tagName.toLowerCase() : 'nothing' };
+      },
+      [box.x + box.width / 2, box.y + box.height / 2]
+    );
+    expect(hit, `the pointer landed on a ${hit.tag}`).toEqual(expect.objectContaining({ inMap: true }));
+  });
+});
+
+// #631: an absolutely positioned box is only as wide as the room between its
+// `left` and the panel's right edge, and the left flip is a transform, which
+// doesn't change layout. Hovered near the panel's right edge, the link tooltip
+// wrapped into a narrow column. Its width must not depend on where it opens,
+// so it is measured with the panel wide (the link mid-panel, plenty of room)
+// and narrow (the link's right end close to the panel's right edge), on a
+// fixture whose rows are wider than the tooltip's graph.
+test.describe('Tooltip width', () => {
+  // A point `fraction` of the way along the first link's hit area, in page px.
+  const pointOnLink = (page: Page, fraction: number) =>
+    firstLink(page).evaluate((el, f) => {
+      const shape = el as unknown as SVGGeometryElement;
+      const p = shape.getPointAtLength(shape.getTotalLength() * f);
+      const m = shape.getScreenCTM()!;
+      return { x: p.x * m.a + p.y * m.c + m.e, y: p.x * m.b + p.y * m.d + m.f };
+    }, fraction);
+
+  const tooltipBoxAt = async (page: Page, fraction: number) => {
+    await expect(page.locator('svg[id^="nw-"]')).toBeVisible({ timeout: 20000 });
+    await hoverAway(page);
+    const { x, y } = await pointOnLink(page, fraction);
+    await page.mouse.move(x, y);
+    const tooltip = page.getByTestId('weathermap-link-tooltip');
+    await expect(tooltip.locator('canvas').first()).toBeVisible();
+    // The strip between the graph's right edge and the tooltip's padding.
+    const besideGraph = await tooltip.evaluate((el) => {
+      const graph = el.querySelector('canvas')!.parentElement!.getBoundingClientRect();
+      const { right } = el.getBoundingClientRect();
+      const { paddingRight, borderRightWidth } = getComputedStyle(el);
+      return right - parseFloat(borderRightWidth) - parseFloat(paddingRight) - graph.right;
+    });
+    return { cursorX: x, box: (await tooltip.boundingBox())!, besideGraph };
+  };
+
+  test("a tooltip near the panel's right edge is as wide as one with room to spare (#631)", async ({
+    page,
+    gotoDashboardPage,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await gotoDashboardPage({ uid: widthDashboard.uid });
+    const { box: roomy, besideGraph: roomyBesideGraph } = await tooltipBoxAt(page, 0.5);
+
+    await page.setViewportSize({ width: 600, height: 900 });
+    await gotoDashboardPage({ uid: widthDashboard.uid });
+    const { cursorX, box: nearEdge, besideGraph } = await tooltipBoxAt(page, 0.95);
+    const panel = (await page.getByTestId('weathermap-link-tooltip').locator('xpath=..').boundingBox())!;
+    // The tooltip opens 14 px right of the cursor. The room from there to the
+    // panel's right edge is less than the tooltip's width, so this is the hover
+    // that used to wrap.
+    expect(panel.x + panel.width - (cursorX + 14)).toBeLessThan(roomy.width);
+    expect(Math.abs(nearEdge.width - roomy.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(nearEdge.height - roomy.height)).toBeLessThanOrEqual(1);
+    // Its rows are wider than the graph: they wrap to the graph's width, so
+    // no empty strip is left beside the graph, wherever the tooltip opens.
+    expect(roomyBesideGraph).toBeLessThanOrEqual(1);
+    expect(besideGraph).toBeLessThanOrEqual(1);
+  });
+
+  // Capped at the panel's width, a tooltip could still be overflowed by a
+  // word wider than the panel: node labels with no spaces, on a phone-sized
+  // panel. The headers are centred, so both ends of the word were cut off
+  // ("ROUTER_01_…_BACKBONE_EXAMP"), and the rows and legend ran past the box.
+  // Every line of text must now end inside the tooltip, and the tooltip
+  // inside the panel.
+  const textOutsideTooltip = (tooltip: Locator) =>
+    tooltip.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const panel = el.parentElement!.getBoundingClientRect();
+      const outside: string[] = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const line of Array.from(range.getClientRects())) {
+          if (line.width > 0 && (line.left < box.left - 0.5 || line.right > box.right + 0.5)) {
+            outside.push(`"${node.textContent!.slice(0, 24)}" ${line.left.toFixed(0)}..${line.right.toFixed(0)}`);
+          }
+        }
+      }
+      const inPanel = box.left >= panel.left - 0.5 && box.right <= panel.right + 0.5;
+      return { outside, inPanel, box: `${box.left.toFixed(0)}..${box.right.toFixed(0)}` };
+    });
+
+  test('a label wider than the panel breaks inside the tooltip', async ({ page, gotoDashboardPage }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await gotoDashboardPage({ uid: longLabelDashboard.uid });
+    await tooltipBoxAt(page, 0.5);
+    const linkTip = page.getByTestId('weathermap-link-tooltip');
+    await expect(linkTip).toContainText(LONG_LABEL_A);
+    await expect(linkTip).toContainText(LONG_LABEL_B);
+    const link = await textOutsideTooltip(linkTip);
+    expect(link.outside, `link tooltip ${link.box}`).toEqual([]);
+    expect(link.inPanel, `link tooltip ${link.box}`).toBe(true);
+
+    await hoverAway(page);
+    const label = (await page.locator('svg text', { hasText: LONG_LABEL_A }).first().boundingBox())!;
+    await page.mouse.move(label.x + label.width / 2, label.y + label.height / 2);
+    const nodeTip = page.getByTestId('weathermap-node-tooltip');
+    await expect(nodeTip).toContainText(LONG_LABEL_A);
+    const node = await textOutsideTooltip(nodeTip);
+    expect(node.outside, `node tooltip ${node.box}`).toEqual([]);
+    expect(node.inPanel, `node tooltip ${node.box}`).toBe(true);
+  });
+
+  // The rightmost canvas column holding label ink, and the canvas width, in
+  // the band below the plot where only the time labels are drawn (12 px font).
+  const lastLabelInk = (page: Page) =>
+    page
+      .getByTestId('weathermap-link-tooltip')
+      .locator('canvas')
+      .first()
+      .evaluate((el) => {
+        const c = el as HTMLCanvasElement;
+        const band = Math.round(12 * (c.height / c.getBoundingClientRect().height));
+        const { data } = c.getContext('2d')!.getImageData(0, c.height - band, c.width, band);
+        let right = -1;
+        for (let y = 0; y < band; y++) {
+          for (let x = 0; x < c.width; x++) {
+            if (data[(y * c.width + x) * 4 + 3] > 0) {
+              right = Math.max(right, x);
+            }
+          }
+        }
+        return { right, width: c.width };
+      });
+
+  // This fixture's range ends on the hour, so the last tick is on the graph's
+  // right edge. uPlot centres a label on its tick, and Grafana leaves 8 px:
+  // half the label was cut off ("20:0"). Its ink must end inside the canvas.
+  test("the graph's last time label is whole when the range ends on the hour", async ({ page, gotoDashboardPage }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await gotoDashboardPage({ uid: widthDashboard.uid });
+    await tooltipBoxAt(page, 0.5);
+    const ink = await lastLabelInk(page);
+    expect(ink.right).toBeGreaterThan(0);
+    expect(ink.right).toBeLessThan(ink.width - 1);
+  });
+
+  test.describe('in UTC', () => {
+    test.use({ timezoneId: 'UTC' });
+
+    // Two days ending at midnight: the last label reads "01/01 00:00" on a
+    // wider plot and "01/01" on a narrower one. uPlot sizes the plot in
+    // cycles, and padding fitted to each cycle's label flipped between the
+    // two, so the last cycle drew "01/01 00:00" in the room for "01/01".
+    test("the graph's last time label is whole when its format depends on the room", async ({
+      page,
+      gotoDashboardPage,
+    }) => {
+      await page.setViewportSize({ width: 1600, height: 900 });
+      const range = { from: String(Date.UTC(2025, 11, 30)), to: String(Date.UTC(2026, 0, 1)) };
+      await gotoDashboardPage({ uid: widthDashboard.uid, queryParams: new URLSearchParams(range) });
+      await tooltipBoxAt(page, 0.5);
+      const ink = await lastLabelInk(page);
+      expect(ink.right).toBeGreaterThan(0);
+      expect(ink.right).toBeLessThan(ink.width - 1);
+    });
   });
 });
