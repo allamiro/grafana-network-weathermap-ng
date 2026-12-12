@@ -214,7 +214,7 @@ describe('first-run defaults', () => {
     render(<Stateful />);
     const links = () => JSON.parse(screen.getByTestId('links').textContent!);
 
-    // Node 3 right of Node B; Node 4 also beside Node B, below and to the left.
+    // Node 3 right of Node B; Node 4 also beside Node B, below it.
     fireEvent.click(screen.getByText('Add Node'));
     fireEvent.click(screen.getByText('Add Node')); // Node 4, now selected
     fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
@@ -229,9 +229,88 @@ describe('first-run defaults', () => {
     fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
     // Node A's nearest node it is not linked to yet.
     expect(links()[2]).toEqual(['Node A', 'Node 4']);
+    // Not a second link from Node A to Node B: in a view 200 high, Node 4
+    // sat so close below Node B that the line to it passed within 60 of
+    // Node B, and Add Link fell back to a parallel link (#720).
+    const joinsAandB = (l: string[]) => l.includes('Node A') && l.includes('Node B');
+    expect(links().filter(joinsAandB)).toHaveLength(1);
     // It drives the whole editor (every section re-renders on each click), so
     // it gets the editor sweeps' time limit, not Jest's 5 s.
   }, 30000);
+});
+
+// #720: a new map's Viewbox was 600 x 600, and a new panel is wide and short,
+// so the panel drew the map at 0.4, with labels 3 to 5 px high. A new map now
+// starts landscape, the shape of a new panel, with its nodes on the middle
+// line (how big it is drawn there: WeathermapPanel.newMap.test.tsx). A saved
+// map keeps the Viewbox it has, whatever its shape, also when the editor
+// migrates or repairs it.
+describe('Viewbox: a new map starts landscape, a saved map keeps its own (#720)', () => {
+  const viewboxFields = () =>
+    ['panelWidth', 'panelHeight'].map(
+      (name) => document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value
+    );
+
+  test('a new map starts 450 x 220, with Node A and Node B on its middle line, a third of the way in from each side', () => {
+    const wm: Weathermap = renderBuilder(undefined).mock.calls[0][0];
+    expect(wm.settings.panel.panelSize).toEqual({ width: 450, height: 220 });
+    expect(wm.nodes.map((n) => [n.label, n.position])).toEqual([
+      ['Node A', [150, 110]],
+      ['Node B', [300, 110]],
+    ]);
+    // The link's own copies of its ends are where the nodes are.
+    expect(wm.links[0].nodes.map((n) => n.position)).toEqual([
+      [150, 110],
+      [300, 110],
+    ]);
+    expect(viewboxFields()).toEqual(['450', '220']);
+  });
+
+  test('each new map gets its own Viewbox and positions, so a change to one is not in the next', () => {
+    const first: Weathermap = renderBuilder(undefined).mock.calls[0][0];
+    first.settings.panel.panelSize.height = 900;
+    first.nodes[0].position[1] = 450;
+
+    const next: Weathermap = renderBuilder(undefined).mock.calls[0][0];
+    expect(next.settings.panel.panelSize).toEqual({ width: 450, height: 220 });
+    expect(next.nodes[0].position).toEqual([150, 110]);
+  });
+
+  // Controls: the shapes a saved map comes in, the old new-map square first.
+  test.each([
+    ['square 600 x 600', { width: 600, height: 600 }],
+    ['landscape 1250 x 870', { width: 1250, height: 870 }],
+    ['portrait 400 x 900', { width: 400, height: 900 }],
+  ])('a saved %s map keeps its Viewbox, and opening the editor writes nothing', (_shape, size) => {
+    const saved = handleVersionedStateUpdates(getData(theme), theme);
+    saved.settings.panel.panelSize = size;
+    const writes = openEditor(deepFreeze(saved));
+
+    expect(writes).toEqual([]);
+    expect(viewboxFields()).toEqual([String(size.width), String(size.height)]);
+  });
+
+  test.each([
+    ['600 x 600', { width: 600, height: 600 }],
+    ['1250 x 870', { width: 1250, height: 870 }],
+  ])('a pre-v14 map the editor migrates keeps its %s Viewbox', (_shape, size) => {
+    const legacy = JSON.parse(JSON.stringify(legacyWeathermap));
+    legacy.settings.panel.panelSize = size;
+    const onChange = renderBuilder(legacy);
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0].version).toBe(CURRENT_VERSION);
+    expect(onChange.mock.calls[0][0].settings.panel.panelSize).toEqual(size);
+  });
+
+  // A saved map with an empty panelSize (the upgrade corpus's) is repaired
+  // with the size every release has given it, which the panel draws it at.
+  test("a saved map without a Viewbox is repaired to 600 x 600, as before, not the new map's 450 x 220", () => {
+    const onChange = renderBuilder(corpusMap('empty-panel-size'));
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0].settings.panel.panelSize).toEqual({ width: 600, height: 600 });
+  });
 });
 
 // #224: the editor must also repair current-version maps with missing nested

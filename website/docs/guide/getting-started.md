@@ -50,8 +50,8 @@ Here query **A** is the outbound series with legend `SW-CORE to BKB-CARPINA`, an
 ## 3. Add your devices (nodes)
 
 1. In the panel options, open the **Nodes** section.
-2. Click **Add Node** (or pick one of the starter nodes from the dropdown). The node's form opens. A new node is named `Node 3`, `Node 4`, … and placed next to the node selected in the dropdown, clear of the others.
-3. Set its **Label** (e.g. `SW-CORE`) and, if you like, exact **X**/**Y** coordinates.
+2. Click **Add Node** (or pick one of the starter nodes from the dropdown). The node's form opens. A new node is named `Node 3`, `Node 4`, … and placed next to the node selected in the dropdown, in view and clear of the others.
+3. Set its **Label** (e.g. `SW-CORE`) and, if you like, exact **X**/**Y** coordinates. A new map is 450 wide and 220 high (its **Viewbox Width / Height**), so keep X between 0 and 450 and Y between 0 and 220. The screenshots use `100`, `110` and `350`, `110`.
 4. Or simply drag the node on the canvas to position it. (Hold nothing — just click-drag in edit mode.)
 5. Repeat for a second device (e.g. `BKB-CARPINA`).
 

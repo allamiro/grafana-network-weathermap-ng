@@ -8,7 +8,7 @@ Open **Panel options → Nodes** to manage nodes. Select a node from the dropdow
 
 ## Add, position, duplicate, and remove
 
-- **Add Node** — creates `Node 3`, `Node 4`, … (the next number no node uses) one step from the node selected in the dropdown, else from the last node, on the side with the most room, in view and clear of other nodes. Clicking it again spreads the new nodes round the same node. The first node of an empty map goes in the middle of the view.
+- **Add Node** — creates `Node 3`, `Node 4`, … (the next number no node uses) one step from the node selected in the dropdown, else from the last node, on the side with the most room, in view and clear of other nodes. Near the edge of the view, as above and below the starter nodes of a new map, the step stops at the edge, if that still leaves the 60-unit gap from the node it is placed from. Clicking it again spreads the new nodes round the same node. The first node of an empty map goes in the middle of the view.
 - **Move** — in edit mode, click and drag the node on the canvas.
 - **Duplicate** — copies a node (including its colors and icon) next to the original.
 - **Delete Node** — deletes the node and any links attached to it. It asks first, and says what goes: *Delete CORE-A and its 3 links?* **Clear All**, under **Add Node**, deletes every node and link, also after asking. A delete has no undo of its own: discarding the panel's changes brings it back, but drops your other unsaved edits to the panel too.
