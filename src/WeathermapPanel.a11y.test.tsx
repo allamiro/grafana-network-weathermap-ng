@@ -560,6 +560,85 @@ describe('a link whose halves open different drill-downs', () => {
   });
 });
 
+// A focus target can be swapped or dropped while it has focus: a variable
+// change can make a link's two halves open the same page again (two stops
+// become one, with a new key), or a link or node can leave the map. React then
+// removes the focused element. Focus falls to the page, but no blur event
+// reaches the layer, so the ring and the tooltip it opened stayed (#722).
+describe('a focused stop that is redrawn or removed', () => {
+  const focus = async (el: Element) => {
+    await act(async () => {
+      (el as HTMLElement).focus();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  };
+  const rerenderWith = async (rerender: (ui: React.ReactElement) => void, wm: Weathermap) => {
+    await act(async () => {
+      rerender(<WeathermapPanel {...panelProps(wm)} />);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  };
+  const splitMap = (zHref: string) => {
+    const wm = a11yMap();
+    wm.links[0].sides.A.dashboardLink = 'https://example.com/a';
+    wm.links[0].sides.Z.dashboardLink = zHref;
+    return wm;
+  };
+
+  test("a link's two stops becoming one clear the ring and the tooltip", async () => {
+    const { rerender } = render(<WeathermapPanel {...panelProps(splitMap('https://example.com/z'))} />);
+    await focus(screen.getByRole('link', { name: 'Core to Edge, 20 b/s' }));
+    expect(screen.getByTestId('weathermap-link-tooltip')).toBeInTheDocument();
+    expect(screen.getByTestId('weathermap-link-focus-ring')).toBeInTheDocument();
+
+    // Z now opens A's page too: the link is one stop again, a new element.
+    await rerenderWith(rerender, splitMap('https://example.com/a'));
+    expect(screen.getByRole('link', { name: 'Core to Edge, 20 b/s; Edge to Core, 40 b/s' })).not.toBe(
+      document.activeElement
+    );
+    expect(screen.queryByTestId('weathermap-link-tooltip')).toBeNull();
+    expect(screen.queryByTestId('weathermap-link-focus-ring')).toBeNull();
+  });
+
+  test('a focused link removed from the map takes its ring and tooltip with it', async () => {
+    const wm = a11yMap();
+    const { rerender } = render(<WeathermapPanel {...panelProps(wm)} />);
+    await focus(target(/^Core to Edge/));
+    expect(screen.getByTestId('weathermap-link-tooltip')).toBeInTheDocument();
+    expect(screen.getByTestId('weathermap-link-focus-ring')).toBeInTheDocument();
+
+    const without = a11yMap();
+    without.links = without.links.filter((l) => l.id !== wm.links[0].id);
+    await rerenderWith(rerender, without);
+    expect(screen.queryByRole('link', { name: /^Core to Edge/ })).toBeNull();
+    expect(screen.queryByTestId('weathermap-link-tooltip')).toBeNull();
+    expect(screen.queryByTestId('weathermap-link-focus-ring')).toBeNull();
+  });
+
+  test('a focused node removed from the map takes its tooltip with it', async () => {
+    const { rerender } = render(<WeathermapPanel {...panelProps()} />);
+    await focus(target('Core, up'));
+    expect(screen.getByTestId('weathermap-node-tooltip')).toBeInTheDocument();
+
+    const without = a11yMap();
+    without.links = without.links.filter((l) => !l.nodes.some((n) => n.id === without.nodes[0].id));
+    without.nodes = without.nodes.slice(1);
+    await rerenderWith(rerender, without);
+    expect(screen.queryByRole('img', { name: 'Core, up' })).toBeNull();
+    expect(screen.queryByTestId('weathermap-node-tooltip')).toBeNull();
+  });
+
+  test('a focused stop that stays keeps its ring and tooltip through a redraw', async () => {
+    const { rerender } = render(<WeathermapPanel {...panelProps()} />);
+    const stop = target(/^Core to Edge/);
+    await focus(stop);
+    await rerenderWith(rerender, a11yMap());
+    expect(document.activeElement).toBe(stop);
+    expect(screen.getByTestId('weathermap-link-tooltip')).toBeInTheDocument();
+    expect(screen.getByTestId('weathermap-link-focus-ring')).toBeInTheDocument();
+  });
+});
+
 describe('what the mouse, edit mode and Export SVG see is unchanged', () => {
   test('hover still opens the tooltip at the cursor and draws no focus ring', () => {
     render(<WeathermapPanel {...panelProps()} />);

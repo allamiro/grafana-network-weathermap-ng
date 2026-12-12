@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { css } from '@emotion/css';
 import { DataFrame, GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
@@ -253,6 +253,19 @@ const MapA11yLayerInner = ({
   const describe = (keys: string[]) =>
     describedKey && describedById && keys.includes(describedKey) ? describedById : undefined;
 
+  // The focused target's element. A redraw can remove it while it has focus:
+  // its key changes (a link's two stops become one, or the reverse) or it
+  // leaves the map. Focus then falls to the page with no blur event, so the
+  // ring and the tooltip it opened would stay (#722). Close them as a blur
+  // would.
+  const focused = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (focused.current && !focused.current.isConnected) {
+      focused.current = null;
+      handlers.blur();
+    }
+  });
+
   return (
     <g
       {...{ [A11Y_ONLY]: 'layer' }}
@@ -262,10 +275,14 @@ const MapA11yLayerInner = ({
       onFocus={(e) => {
         const hit = targetOf(e.target);
         if (hit) {
+          focused.current = hit[1];
           handlers.focus(hit[0], hit[1]);
         }
       }}
-      onBlur={() => handlers.blur()}
+      onBlur={() => {
+        focused.current = null;
+        handlers.blur();
+      }}
       onKeyDown={(e) => {
         const hit = targetOf(e.target);
         if (!hit) {
