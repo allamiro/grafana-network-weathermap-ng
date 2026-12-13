@@ -27,10 +27,18 @@ export const DEFAULT_SCALE: Threshold[] = [
  */
 export const NEW_MAP_VIEWBOX = { width: 450, height: 220 };
 
-/** Where a new map's Node A and Node B go: a third of the way in from each side, on the middle line. */
+/**
+ * Where a new map's Node A and Node B go, on the middle line. 230 apart, so
+ * the starter link shows its line between its two n/a pills when labels are
+ * drawn at the 9 px minimum (at a third of the way in from each side, the
+ * pills covered the link and touched its arrowheads). Node A stays clear of
+ * the color scale a new panel draws over the left of the map. Node B stays
+ * 90 inside the right edge, so a new node placed from it can still go right
+ * or diagonally (newNodePosition) instead of onto the starter link.
+ */
 export const STARTER_NODE_POSITIONS: [[number, number], [number, number]] = [
-  [NEW_MAP_VIEWBOX.width / 3, NEW_MAP_VIEWBOX.height / 2],
-  [(NEW_MAP_VIEWBOX.width * 2) / 3, NEW_MAP_VIEWBOX.height / 2],
+  [130, NEW_MAP_VIEWBOX.height / 2],
+  [360, NEW_MAP_VIEWBOX.height / 2],
 ];
 
 /** "Node 3" on a map with two nodes, or the next number no node uses yet. */

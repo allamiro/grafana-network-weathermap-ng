@@ -63,7 +63,7 @@ exports[`the new map the editor writes for a panel with no map, whole 1`] = `
             "vertical": 4,
           },
           "position": [
-            150,
+            130,
             110,
           ],
           "useConstantSpacing": false,
@@ -119,7 +119,7 @@ exports[`the new map the editor writes for a panel with no map, whole 1`] = `
             "vertical": 4,
           },
           "position": [
-            300,
+            360,
             110,
           ],
           "useConstantSpacing": false,
@@ -195,7 +195,7 @@ exports[`the new map the editor writes for a panel with no map, whole 1`] = `
         "vertical": 4,
       },
       "position": [
-        150,
+        130,
         110,
       ],
       "useConstantSpacing": false,
@@ -251,7 +251,7 @@ exports[`the new map the editor writes for a panel with no map, whole 1`] = `
         "vertical": 4,
       },
       "position": [
-        300,
+        360,
         110,
       ],
       "useConstantSpacing": false,

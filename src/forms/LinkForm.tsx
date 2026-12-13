@@ -685,8 +685,16 @@ export const LinkForm = (props: Props) => {
                     (link.nodes?.[0]?.isConnection && link.nodes?.[1]?.isConnection) ? (
                       ''
                     ) : (
-                      <InlineField grow label={`${sName} Side Query`} labelWidth={'auto'}>
+                      <InlineField
+                        grow
+                        label={`${sName} Side Query`}
+                        labelWidth={'auto'}
+                        htmlFor={`nwm-link-query-${sName}`}
+                      >
                         <Select
+                          // Tied to its label (htmlFor) so screen readers name
+                          // the query picker.
+                          inputId={`nwm-link-query-${sName}`}
                           onChange={(v) => {
                             handleDataChange(sName, i, v ? v.value : undefined);
                           }}
@@ -765,8 +773,10 @@ export const LinkForm = (props: Props) => {
                           label={`${sName} Bandwidth Query`}
                           style={{ width: '100%' }}
                           labelWidth={'auto'}
+                          htmlFor={`nwm-link-bandwidth-query-${sName}`}
                         >
                           <Select
+                            inputId={`nwm-link-bandwidth-query-${sName}`}
                             onChange={(v) => {
                               handleBandwidthQueryChange(v ? v.value : undefined, i, sName);
                             }}
@@ -1806,8 +1816,13 @@ export const LinkForm = (props: Props) => {
                         : sideQueryHelp(value, link, 'A')
                     }
                     style={{ width: '100%' }}
+                    htmlFor={`nwm-link-metric-query-a-${i}-${mi}`}
                   >
                     <Select
+                      // Tied to its label (htmlFor), one id per metric, so
+                      // screen readers name each metric's query picker. The
+                      // whole-link Query edits queryA, so it keeps this id.
+                      inputId={`nwm-link-metric-query-a-${i}-${mi}`}
                       onChange={(v) => {
                         let wm = structuredClone(value);
                         const m = wm.links[i].tooltipMetrics![mi];
@@ -1834,8 +1849,10 @@ export const LinkForm = (props: Props) => {
                       label={`Metric ${mi + 1} Z Side Query`}
                       tooltip={sideQueryHelp(value, link, 'Z')}
                       style={{ width: '100%' }}
+                      htmlFor={`nwm-link-metric-query-z-${i}-${mi}`}
                     >
                       <Select
+                        inputId={`nwm-link-metric-query-z-${i}-${mi}`}
                         onChange={(v) => {
                           let wm = structuredClone(value);
                           wm.links[i].tooltipMetrics![mi].queryZ = v ? v.value : undefined;

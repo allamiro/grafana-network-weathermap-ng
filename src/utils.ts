@@ -196,7 +196,13 @@ function getCanvasContext() {
 
 export function measureText(text: string, fontSize: number): TextMetrics {
   const fontStyle = `${fontSize}px ${MAP_FONT_FAMILY}`;
-  const cacheKey = text + fontStyle;
+  // The font first: text + font ran the two together, so "1" at 19.25 px
+  // and "11" at 9.25 px were one entry ("119.25px sans-serif"), and a label
+  // took the width of whichever was measured first, on this map or another
+  // drawn before it. Minimum Label Size (#545) measures at quarter sizes,
+  // where these meet (#722). The font ends in the family, which no number
+  // contains, so the two can't run together this way.
+  const cacheKey = `${fontStyle}|${text}`;
   const fromCache = cache.get(cacheKey);
 
   if (fromCache) {
@@ -926,6 +932,32 @@ const colorChannels = (color: string): number[] => {
   }
   return [r, g, b, parts.type.endsWith('a') && Number.isFinite(a) ? a : 1];
 };
+
+/**
+ * A node label's text colour on its status fill (Color Target = Background or
+ * Both):
+ * the saved font colour while it reads on the fill (WCAG AA, 4.5:1, for the
+ * small label text), else black or white, whichever contrasts more with it.
+ * `fill` is the fill as drawn (solid over the panel). A colour that does not
+ * parse keeps the font colour, as before.
+ */
+export function readableTextOnFill(font: string, fill: string): string {
+  try {
+    const bg = colorChannels(fill);
+    const fg = colorChannels(font);
+    const fillRgb = `rgb(${bg.slice(0, 3).join(',')})`;
+    const drawn = [0, 1, 2].map((i) => bg[i] + (fg[i] - bg[i]) * fg[3]);
+    if (colorManipulator.getContrastRatio(`rgb(${drawn.join(',')})`, fillRgb) >= 4.5) {
+      return font;
+    }
+    return colorManipulator.getContrastRatio('#000000', fillRgb) >=
+      colorManipulator.getContrastRatio('#ffffff', fillRgb)
+      ? '#000000'
+      : '#ffffff';
+  } catch {
+    return font;
+  }
+}
 
 // Between a side's first and second reading on its label (#470): a comma,
 // as the editor joins facts, not a middot.
@@ -3124,6 +3156,46 @@ export function subPath(pts: Position[], fromDist: number, toDist: number): Posi
   }
   result.push(pointAtPathLength(pts, to));
   return result;
+}
+
+/**
+ * The area of a polygon (an arrowhead) inside a box: the polygon clipped to
+ * the box's four edges (Sutherland-Hodgman), then its area. 0 when they
+ * don't meet, or for a box with an edge that is not a finite number. How
+ * much of a one-way link's arrowhead its Z node covers (#722).
+ */
+export function polygonAreaInBox(polygon: Position[], box: Box): number {
+  if (![box.x1, box.y1, box.x2, box.y2].every(Number.isFinite)) {
+    return 0;
+  }
+  const edges: Array<['x' | 'y', number, number]> = [
+    ['x', box.x1, 1],
+    ['x', box.x2, -1],
+    ['y', box.y1, 1],
+    ['y', box.y2, -1],
+  ];
+  let poly = polygon;
+  for (const [axis, at, sign] of edges) {
+    const inside = (p: Position) => sign * (p[axis] - at) >= 0;
+    const next: Position[] = [];
+    poly.forEach((p, k) => {
+      const q = poly[(k + 1) % poly.length];
+      if (inside(p)) {
+        next.push(p);
+      }
+      if (inside(p) !== inside(q)) {
+        const t = (at - p[axis]) / (q[axis] - p[axis]);
+        next.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+      }
+    });
+    poly = next;
+  }
+  let twice = 0;
+  poly.forEach((p, k) => {
+    const q = poly[(k + 1) % poly.length];
+    twice += p.x * q.y - q.x * p.y;
+  });
+  return poly.length < 3 ? 0 : Math.abs(twice) / 2;
 }
 
 /**

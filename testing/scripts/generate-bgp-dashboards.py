@@ -29,16 +29,19 @@ PROMETHEUS = {"type": "prometheus", "uid": "prometheus-wm"}
 # --- Topology (mirrors the exporter's simBGPSessions) ---------------------- #
 # node -> (x, y, icon, role). The transits sit well away from the edge
 # routers: each pair carries two parallel sessions with four value labels.
+# The top row is far enough down for its cloud icons to fit inside the map
+# (at y 40 their tops were cut off), and PEER-Y far enough left to clear the
+# map's right edge (#722).
 NODES = {
-    "TRANSIT-A": (90, 40, "cloud", "AS64500 upstream"),
-    "PEER-X":    (440, 40, "cloud", "AS64502 IX peer"),
-    "TRANSIT-B": (810, 40, "cloud", "AS64501 upstream"),
-    "EDGE1":     (240, 240, "router", "AS65001 border (Juniper)"),
-    "EDGE2":     (650, 240, "router", "AS65001 border (Juniper)"),
-    "CORE1":     (350, 370, "router", "AS65001 RR (Cisco)"),
-    "CORE2":     (560, 370, "router", "AS65001 RR (Cisco)"),
-    "LB1":       (455, 490, "loadbalancer", "AS65001 F5 (VIP inject)"),
-    "PEER-Y":    (870, 240, "cloud", "AS64503 peer (down)"),
+    "TRANSIT-A": (90, 70, "cloud", "AS64500 upstream"),
+    "PEER-X":    (440, 70, "cloud", "AS64502 IX peer"),
+    "TRANSIT-B": (810, 70, "cloud", "AS64501 upstream"),
+    "EDGE1":     (240, 270, "router", "AS65001 border (Juniper)"),
+    "EDGE2":     (650, 270, "router", "AS65001 border (Juniper)"),
+    "CORE1":     (350, 400, "router", "AS65001 RR (Cisco)"),
+    "CORE2":     (560, 400, "router", "AS65001 RR (Cisco)"),
+    "LB1":       (455, 520, "loadbalancer", "AS65001 F5 (VIP inject)"),
+    "PEER-Y":    (845, 270, "cloud", "AS64503 peer (down)"),
 }
 
 # local, peer, afi, type, peer_as, limit, offset(parallel)
@@ -153,6 +156,9 @@ def build_map(template_dash):
     wm["nodes"] = nodes
     wm["links"] = links
     wm["settings"]["scale"]["title"] = "Max-prefix %"
+    # Left edge, below EDGE1's links: in the top-left corner it covered
+    # TRANSIT-A and its sessions on a narrow panel (#722).
+    wm["settings"]["scale"]["position"] = {"x": 0, "y": 42}
     wm["settings"]["colorScaleMode"] = "percent"
     wm["settings"]["link"]["defaultUnits"] = "short"
     # Two sessions per transit share each edge router's link: four value

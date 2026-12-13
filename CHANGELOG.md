@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.5](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.5) (2026-12-13)
+
+One-way arrowheads stay visible with Minimum Label Size on; label widths no longer borrow another label's measurement; readable text on filled nodes and on idle backup links; editor query fields named for screen readers; a clearer starter map; and demo dashboards with legends and labels kept clear. No dashboard migration or new setting is needed.
+
+### Fixed
+
+* **A one-way link keeps its arrowhead when Minimum Label Size grows the node it points at** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #740](https://github.com/allamiro/grafana-network-weathermap-ng/pull/740)). The known issue of 1.8.3: on a map drawn small, the target node grew over the link's only arrowhead, so the link lost its direction. Links are laid out from each node at its own size, and growth then enlarged the opaque node box over the tip. The arrowhead and the end of the line now move back along the link, only as far as it takes for the grown node to cover no more of the arrowhead than the node at its own size does. Node growth, two-way links, centre-anchored arrows and type markers are as before, and with the option off nothing changes.
+* **A label no longer takes the width measured for a different label** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #740](https://github.com/allamiro/grafana-network-weathermap-ng/pull/740)). Text widths were cached under the text and the font run together, so "1" at 19.25 px and "11" at 9.25 px shared one entry ("119.25px sans-serif"), and a value pill or node box could be sized for another text measured earlier on the page. The cache key now separates the font and the text.
+* **Node labels are readable on a status fill** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #740](https://github.com/allamiro/grafana-network-weathermap-ng/pull/740)). With **Color Target** set to **Background** or **Both**, a node's label kept its font color on the status fill, such as white on green (2.2:1) or on red (3.2:1). When the saved font color doesn't reach 4.5:1 against the fill, the label is now drawn in black or white, whichever contrasts more. A font color that already reads well is kept, Border and nodes without a status are unchanged. Saved maps that use a light font on these fills, including several demos, now show black labels on green and red nodes.
+* **An idle backup link's values are readable** ([#557](https://github.com/allamiro/grafana-network-weathermap-ng/issues/557), [PR #740](https://github.com/allamiro/grafana-network-weathermap-ng/pull/740)). An idle **Backup** link was drawn at 40 % opacity including its value pills, so their text was faint. The line, arrows, dots and type marker stay muted; the value pills are drawn at full strength. Hover Highlight still fades them like any other link.
+* **The editor's query pickers are named for screen readers** ([#557](https://github.com/allamiro/grafana-network-weathermap-ng/issues/557), [PR #740](https://github.com/allamiro/grafana-network-weathermap-ng/pull/740)). The link and node query fields (A/Z Side Query, Bandwidth Query, Metric N Query, Status Query) had labels not tied to their pickers, so a screen reader announced an unnamed combo box. Each picker now carries its label.
+* **The starter map's link is visible between its value pills** ([#557](https://github.com/allamiro/grafana-network-weathermap-ng/issues/557), [PR #740](https://github.com/allamiro/grafana-network-weathermap-ng/pull/740)). With labels at 9 px, the two `n/a` pills of a new panel's Node A → Node B link covered most of it and touched the arrowheads. The starter nodes are placed further apart (x 130 and 360 in the 450 × 220 Viewbox). Existing maps are not affected.
+
+### Documentation
+
+* **Demo dashboards keep their legends and labels clear** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #740](https://github.com/allamiro/grafana-network-weathermap-ng/pull/740)). The rack, leaf-spine, BGP and IX demos had legends covering links, nodes and rack units at laptop widths; the BGP clouds were cut off at the top; a line crossed the leaf-spine Po10 label; and the two parallel WAN trunk pills overlapped. Legends and labels are moved. The demos keep Minimum Label Size off for now: on core and edge maps drawn small, grown value labels still stack over arrowheads ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722)).
+
+### Tests
+
+* **The test that could time out on a busy machine is fast again** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #740](https://github.com/allamiro/grafana-network-weathermap-ng/pull/740)). "clearing every node also empties the link picker" rendered the whole editor and hit Jest's 5 s limit under load; it now renders only the node and link forms.
+
+### Chores
+
+* **The lockfile matches package.json again** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #740](https://github.com/allamiro/grafana-network-weathermap-ng/pull/740)). A dependency update ([PR #739](https://github.com/allamiro/grafana-network-weathermap-ng/pull/739)) left minimatch at 11.0.11 in the lockfile, which `npm ci` on newer npm rejects; it is now 11.0.13.
+
 ## [1.8.4](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.4) (2026-12-12)
 
 The repository no longer contains Go code, so the Grafana catalog validator has nothing to report from govulncheck. The plugin itself is unchanged from 1.8.3. No dashboard migration or new setting is needed.

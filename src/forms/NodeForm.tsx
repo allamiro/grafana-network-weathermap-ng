@@ -645,8 +645,11 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
               <InlineFieldRow className={styles.inlineRow}>
                 <ControlledCollapse label="Status">
                   <InlineFieldRow className={styles.inlineRow}>
-                    <InlineField grow label={'Query'}>
+                    <InlineField grow label={'Query'} htmlFor={`nwm-node-status-query-${i}`}>
                       <Select
+                        // Tied to its label (htmlFor) so screen readers name
+                        // the query picker.
+                        inputId={`nwm-node-status-query-${i}`}
                         onChange={(v) => {
                           handleStatusQueryChange(v ? v.value : undefined, i);
                         }}
@@ -829,8 +832,14 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                           />
                         </InlineField>
                       </InlineFieldRow>
-                      <InlineField grow label={`Metric ${mi + 1} Query`} style={{ width: '100%' }}>
+                      <InlineField
+                        grow
+                        label={`Metric ${mi + 1} Query`}
+                        style={{ width: '100%' }}
+                        htmlFor={`nwm-node-metric-query-${i}-${mi}`}
+                      >
                         <Select
+                          inputId={`nwm-node-metric-query-${i}-${mi}`}
                           onChange={(v) => {
                             let weathermap: Weathermap = structuredClone(value);
                             weathermap.nodes[i].tooltipMetrics![mi].query = v ? v.value : undefined;

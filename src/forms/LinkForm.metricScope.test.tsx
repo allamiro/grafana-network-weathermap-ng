@@ -28,9 +28,9 @@ const Harness = ({ initial, spy }: { initial: Weathermap; spy: jest.Mock }) => {
 
 const last = (spy: jest.Mock): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
 
-const open = async (metric: LinkTooltipMetric) => {
+const open = async (...metrics: LinkTooltipMetric[]) => {
   const initial = handleVersionedStateUpdates(getData(theme), theme);
-  initial.links[0].tooltipMetrics = [metric];
+  initial.links[0].tooltipMetrics = metrics;
   const spy = jest.fn();
   render(<Harness initial={initial} spy={spy} />);
   let control: HTMLElement | null = screen.getByText('Select a link').parentElement;
@@ -83,16 +83,39 @@ describe('link editor: metric Scope (#557)', () => {
   // tooltip shows nothing, as the editor does.
   test('clearing a whole-link Query clears the kept Z side query too', async () => {
     const spy = await open({ label: 'Latency', queryA: 'lat', queryZ: 'lat-back', scope: 'link' });
-    // Its label isn't tied to the Select, so find the combobox beside it.
-    let field: HTMLElement | null = screen.getByText('Metric 1 Query', { selector: 'label' });
-    while (field && !field.querySelector('[role="combobox"]')) {
-      field = field.parentElement;
-    }
     // Grafana's clearable Select clears on Backspace in an empty input.
-    fireEvent.keyDown(field!.querySelector('[role="combobox"]')!, { key: 'Backspace' });
+    fireEvent.keyDown(screen.getByLabelText('Metric 1 Query'), { key: 'Backspace' });
     const m = last(spy).links[0].tooltipMetrics![0];
     expect(m.queryA).toBeUndefined();
     expect(m).not.toHaveProperty('queryZ');
     expect(m.scope).toBe('link');
+  });
+});
+
+// Every query picker's label names its Select (inputId = the InlineField's
+// htmlFor), so screen readers announce which query it picks and tests find it
+// by its label. Two metrics, because the ids must differ per metric: a shared
+// id would tie Metric 2's label to Metric 1's picker.
+describe('link editor: query pickers are named by their labels', () => {
+  const combobox = (label: string) => {
+    const el = screen.getByLabelText(label);
+    expect(el).toHaveAttribute('role', 'combobox');
+    return el;
+  };
+
+  test('side, bandwidth and per-side metric queries', async () => {
+    await open({ label: 'Latency', queryA: 'lat' });
+    for (const label of ['A Side Query', 'Z Side Query', 'A Bandwidth Query', 'Z Bandwidth Query']) {
+      combobox(label);
+    }
+    const a = combobox('Metric 1 A Side Query');
+    const z = combobox('Metric 1 Z Side Query');
+    expect(a).not.toBe(z);
+  });
+
+  test('each metric names its own picker, whole-link Query included', async () => {
+    await open({ label: 'Latency', queryA: 'lat' }, { label: 'Loss', queryA: 'loss', scope: 'link' });
+    const ids = ['Metric 1 A Side Query', 'Metric 1 Z Side Query', 'Metric 2 Query'].map((l) => combobox(l).id);
+    expect(new Set(ids).size).toBe(3);
   });
 });

@@ -13,7 +13,7 @@ import { WeathermapPanel } from './WeathermapPanel';
 import * as labelGrowthModule from './labelGrowth';
 import { SimpleOptions, Weathermap } from './types';
 import { getData, theme } from './testData';
-import { handleVersionedStateUpdates } from './utils';
+import { handleVersionedStateUpdates, polygonAreaInBox } from './utils';
 import { drawnLabels, measureTextLikeABrowser } from './test/labelGeometry';
 
 // Text measured as a browser does, so a grown label is wider, as on screen.
@@ -189,4 +189,69 @@ describe('(c) a type change works the growth out again (#268, #545)', () => {
     rerender(<WeathermapPanel {...panelProps(shown, 400, 240)} />);
     expect(count(grownKinds(), 'value')).toBe(2);
   });
+});
+
+describe('(d) a type marker keeps clear of a one-way arrowhead moved off its grown node (#268, #545, #722)', () => {
+  // A Power link, one-way by its type, into a node with a long label: grown,
+  // the node would cover the arrowhead at its edge, so the arrowhead moves
+  // back along the link. The A label near the Z end and the link short
+  // enough that the marker's nearest clear spot is just short of the
+  // arrowhead as laid out, which is where the moved arrowhead is drawn. No
+  // port labels, which would take that spot first.
+  const LABEL = 'Node B, a core switch';
+  const map = (gap: number, offset: number, minOnScreen?: number) =>
+    roomyMap(setLink({ type: 'power' }), (wm) => {
+      (wm.settings.fontSizing as Record<string, unknown>).minOnScreen = minOnScreen;
+      wm.nodes[1].label = LABEL;
+      wm.nodes[0].position = [300, 300];
+      wm.nodes[1].position = [450 + gap, 300];
+      wm.links[0].nodes[0].position = [300, 300];
+      wm.links[0].nodes[1].position = [450 + gap, 300];
+      wm.links[0].sides.A.labelOffset = offset;
+      wm.links[0].sides.A.portLabel = '';
+      wm.links[0].sides.Z.portLabel = '';
+    });
+  const geometry = (svg: SVGSVGElement) => {
+    const text = Array.from(svg.querySelectorAll('text')).find((t) => t.textContent === LABEL)!;
+    const g = text.closest('g')!;
+    const m = /translate\(\s*([-0-9.e]+)\s*,?\s*([-0-9.e]+)/.exec(g.getAttribute('transform') ?? '')!;
+    const r = g.querySelector(':scope > rect')!;
+    const [x, y] = [parseFloat(m[1]) + Number(r.getAttribute('x')), parseFloat(m[2]) + Number(r.getAttribute('y'))];
+    const node: Box = {
+      x1: x,
+      y1: y,
+      x2: x + Number(r.getAttribute('width')),
+      y2: y + Number(r.getAttribute('height')),
+    };
+    const v = (svg.querySelector('[data-testid="link"] polygon')?.getAttribute('points') ?? '')
+      .trim()
+      .split(/\s+/)
+      .map(Number);
+    const arrow = [0, 2, 4].map((k) => ({ x: v[k], y: v[k + 1] }));
+    return { node, arrow };
+  };
+
+  test.each([
+    [220, 90],
+    [220, 92],
+    [230, 94],
+    [240, 98],
+  ])(
+    'link %i apart, A label at offset %i: the arrowhead is out from under the node, the marker clear of it',
+    (gap, offset) => {
+      const off = renderPanel(map(gap, offset));
+      const laidOut = geometry(off.svg);
+      off.unmount();
+      const { svg } = renderPanel(map(gap, offset, 9));
+      const drawn = geometry(svg);
+      expect(polygonAreaInBox(drawn.arrow, drawn.node)).toBeLessThanOrEqual(
+        polygonAreaInBox(laidOut.arrow, laidOut.node) + 1e-6
+      );
+      // The guard: the arrowhead moved, and the marker found a spot.
+      expect(drawn.arrow[0].x).toBeLessThan(laidOut.arrow[0].x - 1);
+      const marker = markerBox(svg);
+      expect(marker).not.toBeNull();
+      expect(polygonAreaInBox(drawn.arrow, marker!)).toBe(0);
+    }
+  );
 });

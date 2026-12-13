@@ -78,6 +78,7 @@ import {
   pointAtPathPercent,
   directionAtPathLength,
   subPath,
+  polygonAreaInBox,
   pathToSvg,
   pathToPoints,
   sanitizeWaypoints,
@@ -2189,9 +2190,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // chain at full opacity and fades every other link and value label.
   const hoverChain =
     wm?.settings?.link?.hoverHighlight && hoveredLink ? resolveLinkChain(wm.links, hoveredLink.link.id) : null;
+  const hoverFade = (d: DrawnLink) => (hoverChain && !hoverChain.has(d.id) ? 0.12 : 1);
   // An idle backup link (#557) is muted, on top of any hover fade.
-  const linkOpacity = (d: DrawnLink) =>
-    (hoverChain && !hoverChain.has(d.id) ? 0.12 : 1) * (d.backupActive === false ? IDLE_BACKUP_OPACITY : 1);
+  const linkOpacity = (d: DrawnLink) => hoverFade(d) * (d.backupActive === false ? IDLE_BACKUP_OPACITY : 1);
+  // Value pills only take the hover fade: an idle backup's line, arrows and
+  // dots say it is idle, and its readings stay at full contrast to be read.
+  const valueLabelOpacity = hoverFade;
 
   // Zoom-dependent labels (#179): hide value labels once zoomed out past the
   // configured number of wheel steps.
@@ -3528,6 +3532,77 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // A value label's font and centre as drawn.
   const drawnValueLabel = (d: DrawnLink, i: number, side: 'A' | 'Z') =>
     labelGrowth()?.values.get(`${i}:${side}`) ?? { fs: wm.settings.fontSizing.link, at: valueLabelPoint(d, side) };
+  // A one-way link's line and arrowhead as drawn (#179, #722). The link is
+  // laid out from its nodes at their own size, its one arrowhead at the Z
+  // node's edge. Nodes are drawn over the links, so a Z node grown by Minimum
+  // Label Size (#545) would cover the arrowhead and hide which way the link
+  // runs. The arrowhead, and the end of the line under it, move back along
+  // the link instead, as little as takes the grown node to cover no more of
+  // it than the node at its own size covers where it is laid out. The growth
+  // itself, two-way links and one-way links into a node that did not grow
+  // are drawn as they are.
+  const arrowAt = (d: DrawnLink, path: Position[], tipAt: number) => {
+    const base = pointAtPathLength(path, Math.max(0, tipAt - d.arrows.height));
+    const tip = pointAtPathLength(path, tipAt);
+    return { base, tip, polygon: getArrowPolygon(base, tip, d.arrows.height, d.arrows.width) };
+  };
+  const arrowTipCache = new Map<DrawnLink, number>();
+  // Where along its path the arrowhead's tip is drawn: its length, at the
+  // end, unless its Z node grew over it.
+  const oneWayTipAt = (d: DrawnLink, path: Position[]): number => {
+    const length = pathTotalLength(path);
+    const target = tempNodes[d.target.index];
+    if (
+      !d.singleDirection ||
+      !target ||
+      target.isConnection ||
+      labelGrowth()?.nodes.get(d.target.index) === undefined
+    ) {
+      return length;
+    }
+    let tipAt = arrowTipCache.get(d);
+    if (tipAt === undefined) {
+      const cover = (boxes: Box[], at: number) => {
+        const { tip, polygon } = arrowAt(d, path, at);
+        return boxes.reduce((sum, b) => sum + polygonAreaInBox([tip, polygon.p1, polygon.p2], b), 0);
+      };
+      const grown = drawnBoxesOf(target);
+      const own = cover(boxesOf(target), length);
+      const fits = (at: number) => cover(grown, at) <= own + 1e-9;
+      // Never back past the arrowhead's own length from the A end.
+      const least = Math.min(length, d.arrows.height);
+      if (fits(length)) {
+        tipAt = length;
+      } else if (!fits(least)) {
+        tipAt = least;
+      } else {
+        // The nearest spot to the node that fits, to well under a pixel.
+        let [lo, hi] = [least, length];
+        for (let k = 0; k < 40; k++) {
+          const mid = (lo + hi) / 2;
+          [lo, hi] = fits(mid) ? [mid, hi] : [lo, mid];
+        }
+        tipAt = lo;
+      }
+      arrowTipCache.set(d, tipAt);
+    }
+    return tipAt;
+  };
+  const withDrawnArrow = (d: DrawnLink): DrawnLink => {
+    const path = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
+    const tipAt = oneWayTipAt(d, path);
+    if (!(tipAt < pathTotalLength(path))) {
+      return d;
+    }
+    const { base, tip, polygon } = arrowAt(d, path, tipAt);
+    return {
+      ...d,
+      lineEndA: base,
+      pathPointsA: subPath(path, 0, Math.max(0, tipAt - d.arrows.height)),
+      arrowCenterA: tip,
+      arrowPolygonA: polygon,
+    };
+  };
   // Link type markers (#268): a small disc with the type's letter on each
   // link that has a type, styled like the value labels. One per link, on a
   // VIA chain's first segment, where it covers no value label, node, port
@@ -3573,13 +3648,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       if (!(length > 4 * r)) {
         continue;
       }
-      // The arrowheads: where they meet, or a one-way link's at its Z end.
-      // A segment that ends at a VIA point draws none.
+      // The arrowheads: where they meet, or a one-way link's at its Z end,
+      // where its grown Z node moved it to (#722). A segment that ends at a
+      // VIA point draws none.
       const endsAtNode = !tempNodes[d.target.index]?.isConnection;
       const arrowReach = d.arrows.offset + d.arrows.height + r;
       const meet = (Math.min(95, Math.max(5, d.arrowMeetPercent ?? 50)) / 100) * length;
+      const tipAt = d.singleDirection && endsAtNode ? oneWayTipAt(d, path) : length;
       const onArrow = (dist: number) =>
-        endsAtNode && (d.singleDirection ? dist > length - arrowReach : Math.abs(dist - meet) < arrowReach);
+        endsAtNode && (d.singleDirection ? dist > tipAt - arrowReach : Math.abs(dist - meet) < arrowReach);
       const xs = path.map((p) => p.x);
       const ys = path.map((p) => p.y);
       const [minX, maxX] = [Math.min(...xs) - half.hw, Math.max(...xs) + half.hw];
@@ -5119,6 +5196,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 if (d.nodes[0].id === d.nodes[1].id) {
                   return;
                 }
+                // The A half's line and arrowhead as drawn: a one-way
+                // arrowhead clear of its grown Z node (#722).
+                const drawnA = withDrawnArrow(d);
                 // Incoming link at a VIA junction: only needed for the
                 // junction circle radius; the side data is already resolved.
                 let prevLinks: DrawnLink[] = [];
@@ -5157,7 +5237,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       strokeLinecap={d.isDown || halfUnknown(d, 'A') ? undefined : lineStyleOf(d).strokeLinecap}
                       fill="none"
                       strokeLinejoin="round"
-                      points={pathToPoints(d.pathPointsA ?? [d.lineStartA, d.lineEndA])}
+                      points={pathToPoints(drawnA.pathPointsA ?? [drawnA.lineStartA, drawnA.lineEndA])}
                       onMouseMove={(e) => {
                         handleLinkHover(d, 'A', e);
                       }}
@@ -5202,12 +5282,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       <React.Fragment>
                         <polygon
                           points={`
-                                        ${d.arrowCenterA.x}
-                                        ${d.arrowCenterA.y}
-                                        ${d.arrowPolygonA.p1.x}
-                                        ${d.arrowPolygonA.p1.y}
-                                        ${d.arrowPolygonA.p2.x}
-                                        ${d.arrowPolygonA.p2.y}
+                                        ${drawnA.arrowCenterA.x}
+                                        ${drawnA.arrowCenterA.y}
+                                        ${drawnA.arrowPolygonA.p1.x}
+                                        ${drawnA.arrowPolygonA.p1.y}
+                                        ${drawnA.arrowPolygonA.p2.x}
+                                        ${drawnA.arrowPolygonA.p2.y}
                                     `}
                           fill={
                             d.isDown
@@ -5479,7 +5559,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   <g
                     data-testid="link-value-label"
                     fontStyle={'italic'}
-                    opacity={linkOpacity(d)}
+                    opacity={valueLabelOpacity(d)}
                     transform={`translate(${transform.x},${transform.y})`}
                     onMouseMove={(e) => {
                       handleLinkHover(d, 'A', e);
@@ -5533,7 +5613,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   <g
                     data-testid="link-value-label"
                     fontStyle={'italic'}
-                    opacity={linkOpacity(d)}
+                    opacity={valueLabelOpacity(d)}
                     transform={`translate(${transform.x},${transform.y})`}
                     onMouseMove={(e) => {
                       handleLinkHover(d, 'Z', e);

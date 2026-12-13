@@ -148,7 +148,69 @@ const valuesKeptWhole = (baseline: unknown, actual: unknown) => {
   const spans = (a.bytes - b.bytes) / NOWRAP_SPAN;
   expect(Number.isInteger(spans) && spans >= 2).toBe(true);
 };
+// A render whose node labels on a status fill (Color Target = Background or
+// Both) changed colour (1.8.4): the same elements, counts, text and markup
+// length (a 7-character hex colour for another), only the digest different.
+// In the rack and layer demos (Background) the port labels, white (#ffffff)
+// or the theme's text (#e6e9ef) on green (#73BF69, 2.2:1) and red (#F2495C,
+// 3.2:1), are black. In the other demos (Both) a down node's white label on
+// its red (#F2495C) fill is black.
+const labelsRecolored = (baseline: unknown, actual: unknown) => {
+  // editMode holds its render beside the writes, which stay as they were.
+  const editMode = (v: unknown) => typeof v === 'object' && v !== null && 'writes' in v;
+  if (editMode(baseline)) {
+    const [b, a] = [baseline, actual] as Array<{ render: Digest }>;
+    expect({ ...a, render: undefined }).toEqual({ ...b, render: undefined });
+    labelsRecolored(b.render, a.render);
+    return;
+  }
+  const [b, a] = [baseline, actual] as Digest[];
+  expect({ ...a, sha: undefined }).toEqual({ ...b, sha: undefined });
+  expect(a.sha).not.toBe(b.sha);
+};
 const CHANGES: Change[] = [
+  {
+    maps: [
+      'v1.5.11-rack-ports',
+      'v1.5.12-rack-cabling',
+      'v1.5.12-rack-interactive',
+      'v1.7.0-layer-visibility',
+      'v1.7.0-rack-cabling',
+      'v1.7.0-rack-interactive',
+    ],
+    parts: ['render.view', 'render.light', 'render.noData', 'editMode'],
+    why: 'A node label on its status fill (Color Target = Background) takes a colour that reads on it (#557)',
+    verify: labelsRecolored,
+  },
+  {
+    // Color Target = Both: a node that is down in these renders.
+    maps: [
+      'v1.5.11-capacity-planning',
+      'v1.5.11-device-health',
+      'v1.5.11-floorplan',
+      'v1.5.11-global-backbone',
+      'v1.5.11-incident-replay',
+      'v1.5.11-multihop',
+      'v1.5.11-parallel-lag',
+      'v1.5.11-wan-utilization',
+      'v1.6.30-wan-elastic',
+      'v1.6.4-port-label-offset',
+      'v1.6.8-drag-arrange',
+      'v1.6.9-polyline-links',
+      'v1.6.9-polyline-offset',
+      'v1.7.0-global-backbone',
+    ],
+    parts: ['render.view', 'render.light', 'render.noData', 'editMode'],
+    why: 'A node label on its status fill (Color Target = Both) takes a colour that reads on it (#557)',
+    verify: labelsRecolored,
+  },
+  {
+    // Color Target = Both: its nodes are down only with no data.
+    maps: ['v1.6.30-fttx-pon', 'v1.7.0-optical-levels'],
+    parts: ['render.noData'],
+    why: 'A node label on its status fill (Color Target = Both) takes a colour that reads on it (#557)',
+    verify: labelsRecolored,
+  },
   {
     maps: '*',
     parts: ['render.linkTooltip'],

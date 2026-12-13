@@ -1045,6 +1045,7 @@
               },
               "stroke": 6,
               "showThroughputPercentage": false,
+              "linkOffset": 11,
               "tooltipMetrics": [
                 {
                   "label": "Errors",
@@ -1056,8 +1057,7 @@
                   "queryA": "DISC core-a<->core-b/2",
                   "units": "pps"
                 }
-              ],
-              "linkOffset": 11
+              ]
             },
             {
               "id": "link-core-a<->edge-1",
