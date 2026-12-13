@@ -828,3 +828,172 @@ describe('value labels placed by Label Collision Avoidance (#179) keep their spo
     }
   });
 });
+
+// A one-way link (#179) is laid out from its nodes at their own size, its one
+// arrowhead at the Z node's edge. The nodes are drawn over the links, so a Z
+// node grown by the minimum would cover that arrowhead and hide which way the
+// link runs (#722). The arrowhead moves back along the link, out from under
+// the grown node; the growth itself is as for a two-way link.
+describe('a one-way arrowhead stays clear of its grown Z node (#545, #722)', () => {
+  type Point = { x: number; y: number };
+  type Box = { x1: number; y1: number; x2: number; y2: number };
+  const LABEL = 'Node B, a core switch';
+  // Node B's label long enough that its grown box, round its centre, would
+  // reach back over the arrowhead at its edge.
+  const oneWayMap = (
+    minOnScreen: number | undefined,
+    link: Record<string, unknown>,
+    layout?: (wm: Weathermap) => void
+  ) =>
+    roomyMap(minOnScreen, (wm) => {
+      wm.nodes[1].label = LABEL;
+      Object.assign(wm.links[0], link);
+      layout?.(wm);
+    });
+  // Node B's box, the arrowheads (polygons of three points) and the A half's
+  // line, in map units.
+  const geometry = (svg: SVGSVGElement) => {
+    const text = Array.from(svg.querySelectorAll('text')).find((t) => t.textContent === LABEL)!;
+    const g = text.closest('g')!;
+    const m = /translate\(\s*([-0-9.e]+)\s*,?\s*([-0-9.e]+)/.exec(g.getAttribute('transform') ?? '')!;
+    const r = g.querySelector(':scope > rect')!;
+    const [x, y] = [parseFloat(m[1]) + num(r, 'x'), parseFloat(m[2]) + num(r, 'y')];
+    const nodeB: Box = { x1: x, y1: y, x2: x + num(r, 'width'), y2: y + num(r, 'height') };
+    const arrows: Point[][] = Array.from(svg.querySelectorAll('[data-testid="link"] polygon'))
+      .map((p) => (p.getAttribute('points') ?? '').trim().split(/\s+/).map(Number))
+      .filter((v) => v.length === 6 && v.every(Number.isFinite))
+      .map((v) => [0, 2, 4].map((k) => ({ x: v[k], y: v[k + 1] })));
+    const line = (svg.querySelector('[data-testid="link"] polyline')?.getAttribute('points') ?? '')
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
+    const lineEnd = { x: line[line.length - 2], y: line[line.length - 1] };
+    return { nodeB, arrows, lineEnd, font: fontOf(text) };
+  };
+  const area = (poly: Point[]) =>
+    Math.abs(
+      poly.reduce((s, p, k) => s + p.x * poly[(k + 1) % poly.length].y - poly[(k + 1) % poly.length].x * p.y, 0)
+    ) / 2;
+  // How much of an arrowhead a node box covers: the triangle clipped to the
+  // box (Sutherland-Hodgman), so a link at an angle is measured exactly.
+  const covered = (box: Box, triangle: Point[]) => {
+    const edges: Array<[(p: Point) => number, (a: Point, b: Point) => Point]> = (
+      [
+        ['x', box.x1, 1],
+        ['x', box.x2, -1],
+        ['y', box.y1, 1],
+        ['y', box.y2, -1],
+      ] as Array<['x' | 'y', number, number]>
+    ).map(([axis, at, sign]) => [
+      (p: Point) => sign * (p[axis] - at),
+      (a: Point, b: Point) => {
+        const t = (at - a[axis]) / (b[axis] - a[axis]);
+        return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      },
+    ]);
+    let poly = triangle;
+    for (const [inside, cut] of edges) {
+      const next: Point[] = [];
+      poly.forEach((p, k) => {
+        const q = poly[(k + 1) % poly.length];
+        if (inside(p) >= 0) {
+          next.push(p);
+        }
+        if (inside(p) >= 0 !== inside(q) >= 0) {
+          next.push(cut(p, q));
+        }
+      });
+      poly = next;
+    }
+    return poly.length < 3 ? 0 : area(poly);
+  };
+
+  // The ways a link reaches node B: straight into its side, at an angle,
+  // down onto its top, round a bend, and into its centre.
+  const toTop = (wm: Weathermap) => {
+    wm.nodes[0].position = [300, 100];
+    wm.nodes[1].position = [700, 450];
+    wm.links[0].nodes[0].position = [300, 100];
+    wm.links[0].nodes[1].position = [700, 450];
+    wm.nodes[0].anchors[Anchor.Right].numLinks = 0;
+    wm.nodes[0].anchors[Anchor.Bottom].numLinks = 1;
+    wm.nodes[1].anchors[Anchor.Left].numLinks = 0;
+    wm.nodes[1].anchors[Anchor.Top].numLinks = 1;
+    wm.links[0].sides.A.anchor = Anchor.Bottom;
+    wm.links[0].sides.Z.anchor = Anchor.Top;
+  };
+  const shapes: Array<[string, Record<string, unknown>, ((wm: Weathermap) => void) | undefined]> = [
+    ['saved Single Direction, into its side', { singleDirection: true }, undefined],
+    ['the Power type, one-way by its type', { type: 'power' }, undefined],
+    [
+      'at an angle',
+      { singleDirection: true },
+      (wm) => {
+        wm.nodes[1].position = [800, 480];
+        wm.links[0].nodes[1].position = [800, 480];
+      },
+    ],
+    ['down onto its top', { singleDirection: true }, toTop],
+    ['round a bend', { singleDirection: true, waypoints: [{ x: 500, y: 120 }] }, undefined],
+  ];
+
+  test.each(shapes)('%s: the grown node covers no more of the arrowhead than at its own size', (_, link, layout) => {
+    const off = renderPanel(oneWayMap(undefined, link, layout), 400, 240);
+    const before = geometry(off.svg());
+    off.unmount();
+    // Guards: one arrowhead, part of it under node B as laid out (its tip
+    // half a link width in from the edge), the rest out in the open.
+    expect(before.arrows).toHaveLength(1);
+    const ownCover = covered(before.nodeB, before.arrows[0]);
+    expect(ownCover).toBeGreaterThan(0);
+    expect(ownCover).toBeLessThan(area(before.arrows[0]) / 2);
+
+    const on = renderPanel(oneWayMap(9, link, layout), 400, 240);
+    const after = geometry(on.svg());
+    on.unmount();
+    // Node B grew, and its box would cover the arrowhead where it was laid out.
+    expect(after.font).toBeGreaterThan(before.font);
+    expect(covered(after.nodeB, before.arrows[0])).toBeGreaterThan(ownCover + 1);
+    expect(after.arrows).toHaveLength(1);
+    const [tip, p1, p2] = after.arrows[0];
+    expect(covered(after.nodeB, after.arrows[0])).toBeLessThanOrEqual(ownCover + 1e-6);
+    // The same arrowhead, moved: its size is as laid out, and the line ends
+    // at its base, so no line shows past it.
+    expect(area(after.arrows[0])).toBeCloseTo(area(before.arrows[0]), 6);
+    expect(after.lineEnd.x).toBeCloseTo((p1.x + p2.x) / 2, 6);
+    expect(after.lineEnd.y).toBeCloseTo((p1.y + p2.y) / 2, 6);
+    expect(tip).not.toEqual(before.arrows[0][0]);
+
+    // The growth is as on the same link drawn both ways: the arrowhead moves
+    // for the node, never the node for the arrowhead.
+    const twoWay = renderPanel(oneWayMap(9, { ...link, singleDirection: false, type: undefined }, layout), 400, 240);
+    expect(geometry(twoWay.svg()).nodeB).toEqual(after.nodeB);
+    twoWay.unmount();
+  });
+
+  test('control: an arrowhead into the node centre, under it as laid out, stays as covered as it was', () => {
+    const centre = (wm: Weathermap) => {
+      wm.nodes[1].anchors[Anchor.Left].numLinks = 0;
+      wm.nodes[1].anchors[Anchor.Center].numLinks = 1;
+      wm.links[0].sides.Z.anchor = Anchor.Center;
+    };
+    const off = renderPanel(oneWayMap(undefined, { singleDirection: true }, centre), 400, 240);
+    const before = geometry(off.svg());
+    off.unmount();
+    const { svg } = renderPanel(oneWayMap(9, { singleDirection: true }, centre), 400, 240);
+    const after = geometry(svg());
+    expect(after.font).toBeGreaterThan(before.font);
+    expect(covered(after.nodeB, after.arrows[0])).toBeCloseTo(covered(before.nodeB, before.arrows[0]), 6);
+  });
+
+  test('control: two-way arrowheads, meeting mid-link, are drawn where they are laid out', () => {
+    const off = renderPanel(oneWayMap(undefined, {}), 400, 240);
+    const before = geometry(off.svg());
+    off.unmount();
+    const { svg } = renderPanel(oneWayMap(9, {}), 400, 240);
+    const after = geometry(svg());
+    expect(before.arrows).toHaveLength(2);
+    expect(after.font).toBeGreaterThan(before.font);
+    expect(after.arrows).toEqual(before.arrows);
+  });
+});

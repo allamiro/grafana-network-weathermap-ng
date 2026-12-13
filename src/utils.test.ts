@@ -69,6 +69,7 @@ import {
   rebindLegacyQueryNames,
   pathTotalLength,
   pointAtPathLength,
+  polygonAreaInBox,
   pointAtPathPercent,
   directionAtPathLength,
   subPath,
@@ -91,6 +92,39 @@ test('getSolidFromAlphaColor', () => {
 // Doesn't work as expected in test env
 test('measureText', () => {
   expect(measureText('test', 12)).toHaveProperty('width', 4);
+});
+
+// The cache keyed a measurement by its text and font run together, so "1"
+// at 19.25 px and "11" at 9.25 px were one entry, and the second took the
+// first's width: what a label measured depended on what was measured before
+// it, on its map or another (#722). The test canvas measures 1 px a
+// character at any size, so the widths tell the texts apart.
+test.each([
+  ['1', 19.25, '11', 9.25],
+  ['12', 8.5, '1', 28.5],
+  ['', 110, '1', 10],
+])('measureText: %p at %p px and %p at %p px are measured apart', (first, firstSize, second, secondSize) => {
+  expect(measureText(first, firstSize).width).toBe(first.length);
+  expect(measureText(second, secondSize).width).toBe(second.length);
+  expect(measureText(first, firstSize).width).toBe(first.length);
+});
+
+describe('polygonAreaInBox: how much of an arrowhead a node box covers (#722)', () => {
+  const triangle = [
+    { x: 0, y: 0 },
+    { x: 4, y: 0 },
+    { x: 0, y: 4 },
+  ];
+  test.each([
+    ['wholly inside', { x1: -1, y1: -1, x2: 5, y2: 5 }, 8],
+    ['clear of it', { x1: 5, y1: 5, x2: 9, y2: 9 }, 0],
+    ['only touching an edge', { x1: 4, y1: -2, x2: 6, y2: 2 }, 0],
+    ['half of it, cut across', { x1: -1, y1: -1, x2: 2, y2: 5 }, 6],
+    ['a square in its corner', { x1: 0, y1: 0, x2: 1, y2: 1 }, 1],
+    ['a box with an edge that is not a number', { x1: NaN, y1: 0, x2: 5, y2: 5 }, 0],
+  ])('%s', (_, box, area) => {
+    expect(polygonAreaInBox(triangle, box)).toBeCloseTo(area, 9);
+  });
 });
 
 test('nearestMultiple', () => {

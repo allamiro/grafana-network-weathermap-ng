@@ -77,7 +77,10 @@ const DEVICES = {
 // via: position of a connection node that curves the link.
 const LINKS = [
   { id: 'core-a<->core-b/1', a: 'CORE-A', z: 'CORE-B', iface: 'Eth-Trunk1', cap: 10e9, aAnchor: A.Right, zAnchor: A.Left },
-  { id: 'core-a<->core-b/2', a: 'CORE-A', z: 'CORE-B', iface: 'Eth-Trunk2', cap: 10e9, aAnchor: A.Right, zAnchor: A.Left },
+  // The trunks leave the same anchors 11 px apart, which put their value
+  // pills 7 px over each other: the second is drawn further out (#722). Only
+  // this one: the other demos take the first link as their link template.
+  { id: 'core-a<->core-b/2', a: 'CORE-A', z: 'CORE-B', iface: 'Eth-Trunk2', cap: 10e9, aAnchor: A.Right, zAnchor: A.Left, offset: 8 },
   { id: 'core-a<->edge-1', a: 'CORE-A', z: 'EDGE-1', iface: 'HundredGigE0/0/1', cap: 10e9, aAnchor: A.Bottom, zAnchor: A.Top },
   { id: 'core-b<->edge-2', a: 'CORE-B', z: 'EDGE-2', iface: 'HundredGigE0/0/2', cap: 10e9, aAnchor: A.Bottom, zAnchor: A.Top },
   { id: 'edge-1<->site-atl', a: 'EDGE-1', z: 'SITE-ATL', iface: 'GigabitEthernet0/1', cap: 1e9, aAnchor: A.Bottom, zAnchor: A.Top },
@@ -244,6 +247,7 @@ function buildTopology({
     };
     const linkOpts = {
       showThroughputPercentage: showPercent,
+      ...(l.offset !== undefined ? { linkOffset: l.offset } : {}),
       ...(withTooltipMetrics
         ? {
             tooltipMetrics: [
@@ -982,7 +986,12 @@ const dashboards = [
       link: { hoverHighlight: true, labelCollision: true, labelHideZoom: 2 },
       statusLegend: {
         enabled: true,
-        position: { x: 1, y: 40 },
+        // Top left, in the band above the rack on a narrow panel (900 px:
+        // the rack is drawn to the panel's width, so it leaves room above
+        // and below it) and in the gutter left of the rack on a wide one.
+        // Halfway down the left edge it covered the cable run and the U
+        // numbers on a narrow panel.
+        position: { x: 1, y: 1 },
         items: [
           { color: '#73BF69', label: 'up / powered', id: 'leg-up' },
           { color: '#F2495C', label: 'down / off', id: 'leg-down' },
@@ -991,11 +1000,15 @@ const dashboards = [
         linkTypes: true,
       },
       fontSizing: { node: 8, link: 7 },
-      scale: { title: 'Load %', position: { x: 1, y: 58 }, size: { width: 38, height: 150 }, fontSizing: { title: 12, threshold: 10 } },
+      // Bottom left, in the band below the rack on a narrow panel and the
+      // gutter on a wide one, as the status legend is at the top.
+      scale: { title: 'Load %', position: { x: 1, y: 84 }, size: { width: 38, height: 130 }, fontSizing: { title: 12, threshold: 10 } },
     }),
     extraTargets: [RACK_CABLING_TARGET, POWER_TARGET],
     refresh: '10s',
-    height: 28,
+    // Three rows taller than the rack-cabling demo, so the bands above and
+    // below the rack on a narrow panel are deep enough for the two legends.
+    height: 31,
   }),
 ];
 

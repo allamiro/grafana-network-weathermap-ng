@@ -7500,227 +7500,6 @@
               ]
             },
             {
-              "id": "link-border-2<->fw-2",
-              "nodes": [
-                {
-                  "id": "node-border-2",
-                  "position": [
-                    1340,
-                    540
-                  ],
-                  "label": "BORDER-2",
-                  "showLabel": true,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 4,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 2,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 1,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/layer-3-switch.svg",
-                    "name": "cisco/layer-3-switch",
-                    "size": {
-                      "width": 40,
-                      "height": 30
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": false,
-                  "tooltipMetrics": [
-                    {
-                      "label": "ECMP uplinks (BGP)",
-                      "query": "BGP BORDER-2",
-                      "units": "none"
-                    }
-                  ],
-                  "statusQuery": "STATUS BORDER-2",
-                  "nodeStatusColorTarget": "both"
-                },
-                {
-                  "id": "node-fw-2",
-                  "position": [
-                    1420,
-                    720
-                  ],
-                  "label": "FW-2",
-                  "showLabel": true,
-                  "anchors": {
-                    "0": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "1": {
-                      "numLinks": 1,
-                      "numFilledLinks": 0
-                    },
-                    "2": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "3": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    },
-                    "4": {
-                      "numLinks": 0,
-                      "numFilledLinks": 0
-                    }
-                  },
-                  "useConstantSpacing": false,
-                  "compactVerticalLinks": false,
-                  "padding": {
-                    "vertical": 6,
-                    "horizontal": 12
-                  },
-                  "colors": {
-                    "font": "#ffffff",
-                    "background": "#22252b",
-                    "border": "#5794F2",
-                    "statusDown": "#F2495C"
-                  },
-                  "nodeIcon": {
-                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/vendors/paloalto-firewall.svg",
-                    "name": "vendors/paloalto-firewall",
-                    "size": {
-                      "width": 40,
-                      "height": 30
-                    },
-                    "padding": {
-                      "vertical": 0,
-                      "horizontal": 0
-                    },
-                    "drawInside": false
-                  },
-                  "isConnection": false,
-                  "tooltipMetrics": [],
-                  "statusQuery": "STATUS FW-2",
-                  "nodeStatusColorTarget": "both"
-                }
-              ],
-              "sides": {
-                "A": {
-                  "bandwidth": 400000000000,
-                  "query": "border-2<->fw-2 tx",
-                  "labelOffset": 55,
-                  "anchor": 2,
-                  "dashboardLink": "",
-                  "directionLabel": "To FW-2",
-                  "portLabel": "Po10",
-                  "bandwidthQuery": "CAP border-2<->fw-2"
-                },
-                "Z": {
-                  "bandwidth": 400000000000,
-                  "query": "border-2<->fw-2 rx",
-                  "labelOffset": 55,
-                  "anchor": 1,
-                  "dashboardLink": "",
-                  "directionLabel": "From FW-2",
-                  "portLabel": "ae1",
-                  "bandwidthQuery": "CAP border-2<->fw-2"
-                }
-              },
-              "units": "bps",
-              "arrows": {
-                "width": 8,
-                "height": 10,
-                "offset": 2
-              },
-              "stroke": 6,
-              "showThroughputPercentage": false,
-              "tooltipMetrics": [
-                {
-                  "label": "LACP members up (of 4)",
-                  "queryA": "MEMBERS border-2<->fw-2",
-                  "units": "none",
-                  "scope": "link"
-                },
-                {
-                  "label": "Bundle capacity",
-                  "queryA": "CAP border-2<->fw-2",
-                  "units": "bps",
-                  "scope": "link"
-                },
-                {
-                  "label": "Member Ethernet1/41",
-                  "queryA": "MEMBER border-2<->fw-2 Ethernet1/41 tx",
-                  "queryZ": "MEMBER border-2<->fw-2 Ethernet1/41 rx",
-                  "units": "bps"
-                },
-                {
-                  "label": "Member Ethernet1/42",
-                  "queryA": "MEMBER border-2<->fw-2 Ethernet1/42 tx",
-                  "queryZ": "MEMBER border-2<->fw-2 Ethernet1/42 rx",
-                  "units": "bps"
-                },
-                {
-                  "label": "Member Ethernet1/43",
-                  "queryA": "MEMBER border-2<->fw-2 Ethernet1/43 tx",
-                  "queryZ": "MEMBER border-2<->fw-2 Ethernet1/43 rx",
-                  "units": "bps"
-                },
-                {
-                  "label": "Member Ethernet1/44",
-                  "queryA": "MEMBER border-2<->fw-2 Ethernet1/44 tx",
-                  "queryZ": "MEMBER border-2<->fw-2 Ethernet1/44 rx",
-                  "units": "bps"
-                },
-                {
-                  "label": "CRC errors",
-                  "queryA": "ERR border-2<->fw-2",
-                  "units": "pps"
-                }
-              ],
-              "statusQuery": "BUNDLE border-2<->fw-2",
-              "statusDownColor": "#8F3BB8",
-              "statusBlink": true,
-              "statusMappings": [
-                {
-                  "value": 0,
-                  "state": "down"
-                },
-                {
-                  "value": 0.5,
-                  "state": "degraded"
-                },
-                {
-                  "value": 1,
-                  "state": "up"
-                }
-              ]
-            },
-            {
               "id": "link-border-1<->internet",
               "nodes": [
                 {
@@ -8036,7 +7815,8 @@
                   "anchor": 1,
                   "dashboardLink": "",
                   "directionLabel": "Ingress from ISP-B",
-                  "portLabel": "ISP-B"
+                  "portLabel": "ISP-B",
+                  "portLabelDistance": 8
                 }
               },
               "units": "bps",
@@ -8063,6 +7843,227 @@
               "statusQuery": "LINK border-2<->internet",
               "statusDownColor": "#8F3BB8",
               "statusBlink": true
+            },
+            {
+              "id": "link-border-2<->fw-2",
+              "nodes": [
+                {
+                  "id": "node-border-2",
+                  "position": [
+                    1340,
+                    540
+                  ],
+                  "label": "BORDER-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 4,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/cisco/layer-3-switch.svg",
+                    "name": "cisco/layer-3-switch",
+                    "size": {
+                      "width": 40,
+                      "height": 30
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [
+                    {
+                      "label": "ECMP uplinks (BGP)",
+                      "query": "BGP BORDER-2",
+                      "units": "none"
+                    }
+                  ],
+                  "statusQuery": "STATUS BORDER-2",
+                  "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "node-fw-2",
+                  "position": [
+                    1420,
+                    720
+                  ],
+                  "label": "FW-2",
+                  "showLabel": true,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 1,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "public/plugins/tamirsuliman-weathermap-panel/icons/vendors/paloalto-firewall.svg",
+                    "name": "vendors/paloalto-firewall",
+                    "size": {
+                      "width": 40,
+                      "height": 30
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": false,
+                  "tooltipMetrics": [],
+                  "statusQuery": "STATUS FW-2",
+                  "nodeStatusColorTarget": "both"
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 400000000000,
+                  "query": "border-2<->fw-2 tx",
+                  "labelOffset": 55,
+                  "anchor": 2,
+                  "dashboardLink": "",
+                  "directionLabel": "To FW-2",
+                  "portLabel": "Po10",
+                  "bandwidthQuery": "CAP border-2<->fw-2"
+                },
+                "Z": {
+                  "bandwidth": 400000000000,
+                  "query": "border-2<->fw-2 rx",
+                  "labelOffset": 55,
+                  "anchor": 1,
+                  "dashboardLink": "",
+                  "directionLabel": "From FW-2",
+                  "portLabel": "ae1",
+                  "bandwidthQuery": "CAP border-2<->fw-2"
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 6,
+              "showThroughputPercentage": false,
+              "tooltipMetrics": [
+                {
+                  "label": "LACP members up (of 4)",
+                  "queryA": "MEMBERS border-2<->fw-2",
+                  "units": "none",
+                  "scope": "link"
+                },
+                {
+                  "label": "Bundle capacity",
+                  "queryA": "CAP border-2<->fw-2",
+                  "units": "bps",
+                  "scope": "link"
+                },
+                {
+                  "label": "Member Ethernet1/41",
+                  "queryA": "MEMBER border-2<->fw-2 Ethernet1/41 tx",
+                  "queryZ": "MEMBER border-2<->fw-2 Ethernet1/41 rx",
+                  "units": "bps"
+                },
+                {
+                  "label": "Member Ethernet1/42",
+                  "queryA": "MEMBER border-2<->fw-2 Ethernet1/42 tx",
+                  "queryZ": "MEMBER border-2<->fw-2 Ethernet1/42 rx",
+                  "units": "bps"
+                },
+                {
+                  "label": "Member Ethernet1/43",
+                  "queryA": "MEMBER border-2<->fw-2 Ethernet1/43 tx",
+                  "queryZ": "MEMBER border-2<->fw-2 Ethernet1/43 rx",
+                  "units": "bps"
+                },
+                {
+                  "label": "Member Ethernet1/44",
+                  "queryA": "MEMBER border-2<->fw-2 Ethernet1/44 tx",
+                  "queryZ": "MEMBER border-2<->fw-2 Ethernet1/44 rx",
+                  "units": "bps"
+                },
+                {
+                  "label": "CRC errors",
+                  "queryA": "ERR border-2<->fw-2",
+                  "units": "pps"
+                }
+              ],
+              "statusQuery": "BUNDLE border-2<->fw-2",
+              "statusDownColor": "#8F3BB8",
+              "statusBlink": true,
+              "statusMappings": [
+                {
+                  "value": 0,
+                  "state": "down"
+                },
+                {
+                  "value": 0.5,
+                  "state": "degraded"
+                },
+                {
+                  "value": 1,
+                  "state": "up"
+                }
+              ]
             }
           ],
           "scale": [
@@ -8153,7 +8154,7 @@
             "scale": {
               "position": {
                 "x": 1,
-                "y": 22
+                "y": 1
               },
               "size": {
                 "width": 40,

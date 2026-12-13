@@ -2,6 +2,8 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { colorManipulator, createTheme, StandardEditorProps, ThemeContext } from '@grafana/data';
 import { WeathermapBuilder } from './WeathermapBuilder';
+import { NodeForm } from './NodeForm';
+import { LinkForm } from './LinkForm';
 import { Link, Node, Weathermap } from 'types';
 import { CURRENT_VERSION, getSolidFromAlphaColor, handleVersionedStateUpdates } from 'utils';
 import { getData, legacyWeathermap, theme } from 'testData';
@@ -251,17 +253,19 @@ describe('Viewbox: a new map starts landscape, a saved map keeps its own (#720)'
       (name) => document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value
     );
 
-  test('a new map starts 450 x 220, with Node A and Node B on its middle line, a third of the way in from each side', () => {
+  // 230 apart, so the starter link's line shows between its two pills
+  // (WeathermapPanel.newMap.test.tsx).
+  test('a new map starts 450 x 220, with Node A and Node B on its middle line, 230 apart', () => {
     const wm: Weathermap = renderBuilder(undefined).mock.calls[0][0];
     expect(wm.settings.panel.panelSize).toEqual({ width: 450, height: 220 });
     expect(wm.nodes.map((n) => [n.label, n.position])).toEqual([
-      ['Node A', [150, 110]],
-      ['Node B', [300, 110]],
+      ['Node A', [130, 110]],
+      ['Node B', [360, 110]],
     ]);
     // The link's own copies of its ends are where the nodes are.
     expect(wm.links[0].nodes.map((n) => n.position)).toEqual([
-      [150, 110],
-      [300, 110],
+      [130, 110],
+      [360, 110],
     ]);
     expect(viewboxFields()).toEqual(['450', '220']);
   });
@@ -273,7 +277,7 @@ describe('Viewbox: a new map starts landscape, a saved map keeps its own (#720)'
 
     const next: Weathermap = renderBuilder(undefined).mock.calls[0][0];
     expect(next.settings.panel.panelSize).toEqual({ width: 450, height: 220 });
-    expect(next.nodes[0].position).toEqual([150, 110]);
+    expect(next.nodes[0].position).toEqual([130, 110]);
   });
 
   // Controls: the shapes a saved map comes in, the old new-map square first.
@@ -598,6 +602,10 @@ describe('default tooltip colors for a new map (T1)', () => {
 
 // UX review: after Clear All under Nodes, the link picker kept showing the
 // deleted "Node A <> Node B", which read as if the delete had not happened.
+// Only the two forms involved, sharing one map as the builder passes it to
+// them: the whole builder (zones, colors, scale profiles, panel options) made
+// this test hit Jest's 5 s timeout on a loaded machine, and none of those
+// forms takes part.
 test('clearing every node also empties the link picker', async () => {
   const Stateful = () => {
     const [wm, setWm] = React.useState<Weathermap>(handleVersionedStateUpdates(getData(theme), theme));
@@ -607,7 +615,12 @@ test('clearing every node also empties the link picker', async () => {
       context: { data: [] },
       item: { settings: { placeholder: '' } },
     } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
-    return <WeathermapBuilder {...props} />;
+    return (
+      <>
+        <NodeForm {...props} />
+        <LinkForm {...props} />
+      </>
+    );
   };
   render(<Stateful />);
 

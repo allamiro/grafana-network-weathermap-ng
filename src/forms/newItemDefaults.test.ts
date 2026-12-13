@@ -1,6 +1,14 @@
 import { addViaToLink, finitePosition, generateBasicLink, generateBasicNode } from 'utils';
 import { Node } from 'types';
-import { DEFAULT_SCALE, lastPlacedNode, newLinkEnds, newNodePosition, nextNodeLabel } from './newItemDefaults';
+import {
+  DEFAULT_SCALE,
+  lastPlacedNode,
+  NEW_MAP_VIEWBOX,
+  newLinkEnds,
+  newNodePosition,
+  nextNodeLabel,
+  STARTER_NODE_POSITIONS,
+} from './newItemDefaults';
 import { getData, theme } from '../testData';
 
 const node = (label: string, position: [number, number]) => generateBasicNode(label, position, theme);
@@ -115,12 +123,16 @@ describe('newNodePosition', () => {
   // the right fitted: from the fourth node on, every new node went to the
   // middle of the view, onto the starter link and onto the one before it.
   describe('in a view too short for a full step', () => {
-    // A new map's layout: Node A and Node B a third of the way in from each
-    // side, on the middle line.
+    // Node A and Node B on the middle line: a third of the way in from each
+    // side, or where a new map puts them (STARTER_NODE_POSITIONS).
     const W = 450;
+    const THIRDS: Array<[number, number]> = [
+      [W / 3, 0],
+      [(W * 2) / 3, 0],
+    ];
     const short = (height: number) => ({ ...panel(), panelSize: { width: W, height } });
-    const fanOut = (height: number, count: number) => {
-      const [a, b] = [node('Node A', [W / 3, height / 2]), node('Node B', [(W * 2) / 3, height / 2])];
+    const fanOut = (height: number, count: number, ends: Array<[number, number]> = THIRDS) => {
+      const [a, b] = [node('Node A', [ends[0][0], height / 2]), node('Node B', [ends[1][0], height / 2])];
       const nodes = [a, b];
       for (let k = 0; k < count; k++) {
         nodes.push(node(`Node ${k + 3}`, newNodePosition(nodes, b, short(height))));
@@ -142,7 +154,8 @@ describe('newNodePosition', () => {
     };
 
     test("on a new map's view, a step up, down or diagonally stops at its edge, and successive nodes still spread round the source", () => {
-      const placed = fanOut(220, 3);
+      expect(NEW_MAP_VIEWBOX).toEqual({ width: W, height: 220 });
+      const placed = fanOut(220, 3, STARTER_NODE_POSITIONS);
       expectPlacedWell(220, placed);
       // Not on the starter link: further from it than half a node gap (a
       // node box is about 20 high).

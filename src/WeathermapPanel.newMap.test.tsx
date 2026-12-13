@@ -18,6 +18,11 @@ import { WeathermapBuilder } from 'forms/WeathermapBuilder';
 import { SimpleOptions, Weathermap } from 'types';
 import { getData, theme } from 'testData';
 import { handleVersionedStateUpdates } from 'utils';
+import { drawnLabels, measureTextLikeABrowser } from './test/labelGeometry';
+
+// Text measured as a browser does, so node boxes and pills are as wide as on
+// screen.
+measureTextLikeABrowser();
 
 // The map area of a new panel (its content box, which Grafana passes as the
 // panel's width and height), measured in Chromium. Grafana docks its
@@ -148,5 +153,44 @@ describe('a new map is readable in a panel of the default size (#720)', () => {
     const svg = draw(saved, width, height);
     expect(svg.getAttribute('viewBox')).toBe('0 0 600 600');
     expect(fitOf(svg).scale).toBeCloseTo(Math.min(width, height) / 600, 6);
+  });
+});
+
+// At the default panel sizes the starter link's two n/a pills, drawn at the
+// 9 px minimum label size, covered most of the link and overlapped its
+// arrowheads, so hardly any line showed. The rule: along the starter link,
+// node box, pill, arrowheads, pill, node box follow each other with the line
+// showing in every gap, at least a label's height (#557). Also on a narrow
+// screen: a 900 px wide window, whose new panel is narrower
+// than the Viewbox, so labels grow to the minimum size relative to the map.
+const STARTER_PANELS: Array<[string, number, number]> = [
+  ...DEFAULT_PANEL,
+  ['a Grafana 12.4 dashboard at 900 x 900, menu closed', 412, 238],
+];
+
+describe('the starter link shows its line between its pills (1.8.4)', () => {
+  test.each(STARTER_PANELS)('in %s (%i x %i px)', (_where, width, height) => {
+    const svg = draw(newMap(), width, height);
+    const labels = drawnLabels(svg);
+    const span = (s: { cx: number; hw: number }) => [s.cx - s.hw, s.cx + s.hw];
+    const [boxA, boxB] = labels.filter((l) => l.key.startsWith('node:')).map((l) => span(l.shapes[0]));
+    const pills = labels.filter((l) => l.key.startsWith('value:'));
+    expect(pills).toHaveLength(2);
+    const [pillA, pillZ] = pills.map((l) => span(l.shapes[0])).sort((a, b) => a[0] - b[0]);
+    // The two arrowheads, meeting in the middle of the link.
+    const heads = Array.from(svg.querySelectorAll('[data-testid="link"] polygon'));
+    expect(heads).toHaveLength(2);
+    const arrowXs = heads.flatMap((p) =>
+      p
+        .getAttribute('points')!
+        .trim()
+        .split(/\s+/)
+        .filter((_, i) => i % 2 === 0)
+        .map(Number)
+    );
+    const arrows = [Math.min(...arrowXs), Math.max(...arrowXs)];
+    const gaps = [pillA[0] - boxA[1], arrows[0] - pillA[1], pillZ[0] - arrows[1], boxB[0] - pillZ[1]];
+    const minGap = pills[0].fs;
+    gaps.forEach((g) => expect(g).toBeGreaterThanOrEqual(minGap));
   });
 });

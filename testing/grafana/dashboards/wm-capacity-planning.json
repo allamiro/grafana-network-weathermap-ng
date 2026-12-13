@@ -1087,6 +1087,7 @@
               },
               "stroke": 6,
               "showThroughputPercentage": true,
+              "linkOffset": 8,
               "tooltipMetrics": [
                 {
                   "label": "Errors",

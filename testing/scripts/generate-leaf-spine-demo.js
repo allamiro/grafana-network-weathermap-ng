@@ -109,6 +109,9 @@ function makeLink(a, z, opts) {
     if (o.port) {
       out.portLabel = o.port;
     }
+    if (o.portLabelDistance) {
+      out.portLabelDistance = o.portLabelDistance;
+    }
     if (o.bandwidthQuery) {
       out.bandwidthQuery = o.bandwidthQuery;
     }
@@ -185,10 +188,7 @@ for (const [a, z] of [
 // The firewall bundles: 4 x 100G LACP, bandwidth from the live members. The
 // firewalls hang off the border leaves ("on a stick"): inside and outside
 // VLANs share the bundle.
-for (const [a, z] of [
-  ['BORDER-1', 'FW-1'],
-  ['BORDER-2', 'FW-2'],
-]) {
+function firewallBundle(a, z) {
   const link = `${id(a)}<->${id(z)}`;
   const members = ['Ethernet1/41', 'Ethernet1/42', 'Ethernet1/43', 'Ethernet1/44'];
   links.push(
@@ -227,15 +227,12 @@ for (const [a, z] of [
 }
 
 // Transit: 100G to two ISPs.
-for (const [a, isp] of [
-  ['BORDER-1', 'ISP-A'],
-  ['BORDER-2', 'ISP-B'],
-]) {
+function transit(a, isp, zSide = {}) {
   const link = `${id(a)}<->internet`;
   links.push(
     makeLink(a, 'INTERNET', {
       A: { anchor: BOTTOM, bandwidth: 100 * G, direction: `Egress to ${isp}`, port: 'Ethernet1/45' },
-      Z: { anchor: TOP, bandwidth: 100 * G, direction: `Ingress from ${isp}`, port: isp },
+      Z: { anchor: TOP, bandwidth: 100 * G, direction: `Ingress from ${isp}`, port: isp, ...zSide },
       stroke: 5,
       tooltip: [
         { label: 'Output discards', queryA: `DISC ${link} tx`, queryZ: `DISC ${link} rx`, units: 'pps' },
@@ -244,6 +241,17 @@ for (const [a, isp] of [
     })
   );
 }
+
+// A border leaf's two links leave its bottom edge side by side, in the order
+// they are listed: the one heading left first, so they don't cross under it
+// and over each other's port label (#722). BORDER-1's firewall is to its
+// left, BORDER-2's to its right.
+firewallBundle('BORDER-1', 'FW-1');
+transit('BORDER-1', 'ISP-A');
+// ISP-B's port label sits on the inside of its link at INTERNET, where the
+// link runs into the cloud: moved out, clear of the line.
+transit('BORDER-2', 'ISP-B', { portLabelDistance: 8 });
+firewallBundle('BORDER-2', 'FW-2');
 
 // Embed the final node objects (anchor counts included) in each link.
 for (const l of links) {
@@ -304,7 +312,10 @@ function dashboard(animated) {
   wm.settings.scale = {
     ...wm.settings.scale,
     title: 'Utilization',
-    position: { x: 1, y: 22 },
+    // Top left: above the spines on a narrow panel (the map is drawn to the
+    // panel's width there, with room above it) and left of SPINE-1 on a wide
+    // one. Lower down it ran into the SPINE-1 to LEAF-1 arrowheads (#722).
+    position: { x: 1, y: 1 },
     size: { width: 40, height: 150 },
   };
 

@@ -70,9 +70,11 @@ const PORTS = [
   ['ix-sw-2', 'anycast-dns', 10 * G, '10G'],
   ['ix-sw-2', 'cloudnine', 100 * G, '100G'],
 ];
+// Far enough below the map's top edge that the upper PNI's value labels
+// stay inside the map when they grow (Minimum Label Size, #722).
 const OVER_THE_TOP = [
-  { x: 390, y: 22 },
-  { x: 1060, y: 22 },
+  { x: 390, y: 30 },
+  { x: 1060, y: 30 },
 ];
 const ALONG_THE_BOTTOM = [
   { x: 480, y: 790 },
@@ -268,7 +270,11 @@ function dashboard(animated) {
   wm.settings.scale = {
     ...wm.settings.scale,
     title: 'Utilization',
-    position: { x: 40, y: 8 },
+    // Bottom left, right of TRANSIT-B and above the timeline: below the map
+    // on a narrow panel (drawn to the panel's width, with room under it) and
+    // in the empty corner left of the PNI-3 run on a wide one. At the top it
+    // sat on the two PNIs to STREAMCO on a narrow panel (#722).
+    position: { x: 18, y: 78 },
     size: { width: 30, height: 130 },
   };
   const dash = {

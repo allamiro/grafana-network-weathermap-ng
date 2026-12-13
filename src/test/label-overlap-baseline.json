@@ -1422,19 +1422,8 @@
     "node \"Test Label\" #2 clipped": 27,
     "node \"Test Label\" clipped": 26.9
   },
-  "demo/wm-animated-traffic.json": {
-    "value \"56.0  Mb/s\" × value \"DOWN\"": 7,
-    "value \"693.0  Mb/s\" × value \"DOWN\" #6": 7
-  },
   "demo/wm-bgp-neighbors.json": {
-    "icon \"PEER-X\" clipped": 4,
-    "icon \"TRANSIT-A\" clipped": 4,
-    "icon \"TRANSIT-B\" clipped": 4,
     "port \"AS64501\" #2 × value \"408.0  Mil\"": 8
-  },
-  "demo/wm-capacity-planning.json": {
-    "value \"0.8%\" × value \"4.0%\"": 7,
-    "value \"5.3%\" × value \"6.9%\"": 7
   },
   "demo/wm-cloud-hybrid-elastic.json": {
     "value \"108.0  Mb/s\" × value \"DOWN\" #2": 0.8,
@@ -1468,10 +1457,6 @@
     "value \"108.0  Mb/s\" × value \"DOWN\" #2": 0.8,
     "value \"225.0  Mb/s\" × value \"DOWN\" #6": 0.8
   },
-  "demo/wm-device-health.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
   "demo/wm-drag-arrange.json": {
     "icon \"CORE-B\" × value \"740.0  Mb/s\"": 9.8,
     "icon \"CORE-B\" × value \"857.0  Mb/s\"": 18,
@@ -1481,8 +1466,6 @@
     "port \"GigabitEthernet0/2\" × value \"749.0  Mb/s\"": 8,
     "port \"GigabitEthernet0/2\" × value \"841.0  Mb/s\"": 8,
     "port \"HundredGigE0/0/1\" × value \"633.0  Mb/s\"": 8,
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7,
     "value \"740.0  Mb/s\" × value \"857.0  Mb/s\"": 7.1,
     "value \"749.0  Mb/s\" × value \"841.0  Mb/s\"": 1.5
   },
@@ -1530,94 +1513,10 @@
     "value \"234.0  Mb/s\" × value \"548.0  Mb/s\"": 17.8,
     "value \"670.0  Mb/s\" × value \"876.0  Mb/s\"": 9.9
   },
-  "demo/wm-incident-replay.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-leaf-spine-elastic.json": {
-    "value \"9%\" × value \"DOWN\" #9": 3.6
-  },
-  "demo/wm-leaf-spine-graphite.json": {
-    "value \"9%\" × value \"DOWN\" #9": 3.6
-  },
-  "demo/wm-leaf-spine-influx.json": {
-    "value \"9%\" × value \"DOWN\" #9": 3.6
-  },
-  "demo/wm-leaf-spine-mysql.json": {
-    "value \"9%\" × value \"DOWN\" #9": 3.6
-  },
-  "demo/wm-leaf-spine-postgres.json": {
-    "value \"9%\" × value \"DOWN\" #9": 3.6
-  },
-  "demo/wm-leaf-spine-static.json": {
-    "value \"9%\" × value \"DOWN\" #9": 3.6
-  },
-  "demo/wm-leaf-spine-zabbix.json": {
-    "value \"9%\" × value \"DOWN\" #9": 3.6
-  },
-  "demo/wm-leaf-spine.json": {
-    "value \"9%\" × value \"DOWN\" #9": 3.6
-  },
   "demo/wm-polyline-offset.json": {
     "value \"0.9%\" × value \"1.4%\"": 4,
     "value \"1.4%\" × value \"4.7%\"": 4,
     "value \"4.1%\" × value \"8.0%\"": 4,
     "value \"5.9%\" × value \"8.0%\"": 4
-  },
-  "demo/wm-port-label-offset.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-elastic.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-graphite.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-infinity-csv.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-infinity.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-influx.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-influxdb3.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-loki.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-mimir.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-mysql.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-postgres.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-utilization.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-victoriametrics.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
-  },
-  "demo/wm-wan-zabbix.json": {
-    "value \"395.0  Mb/s\" × value \"56.0  Mb/s\"": 7,
-    "value \"535.0  Mb/s\" × value \"693.0  Mb/s\"": 7
   }
 }

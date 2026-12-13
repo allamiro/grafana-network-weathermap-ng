@@ -234,3 +234,13 @@ describe('the Status picker offers every series node status resolves', () => {
     expect(await optionsOf('Query')).toEqual(offered);
   });
 });
+
+// The Status Query and tooltip metric Query labels name their Select (inputId
+// = the InlineField's htmlFor), so screen readers announce which query each
+// picker binds and tests find it by its label.
+test('node query pickers are named by their labels', async () => {
+  render(<Harness initial={mapBoundTo('STATUS ONT-H', 'RX ONT-H')} onChangeSpy={jest.fn()} data={[infinityFrame()]} />);
+  await openNodeA('Status', 'Tooltip');
+  expect(screen.getByLabelText('Query')).toHaveAttribute('role', 'combobox');
+  expect(screen.getByLabelText('Metric 1 Query')).toHaveAttribute('role', 'combobox');
+});

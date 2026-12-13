@@ -116,10 +116,12 @@ describe('a primary link', () => {
 });
 
 describe('an idle backup', () => {
-  test('is muted, lines and value labels, with no halo', () => {
+  // Its line says it is idle; its value pills stay at full contrast so the
+  // readings on it can be read (at 0.4 the pill text was low contrast).
+  test('is muted, with no halo, but its value pills are at full contrast', () => {
     renderMap({ link: { role: 'backup' } });
     expect(linkGroup()).toHaveAttribute('opacity', '0.4');
-    expect(labelOpacities()).toEqual(['0.4', '0.4']);
+    expect(labelOpacities()).toEqual(['1', '1']);
     expect(halo()).toBeNull();
     expect(linkName()).toMatch(/^Node A to Node B, backup, idle, /);
     expect(roleRow()).toBe('Role: Backup, idle');
@@ -151,6 +153,20 @@ describe('an idle backup', () => {
   test('its link type marker is muted too (#268)', () => {
     renderMap({ link: { role: 'backup', type: 'fiber' } });
     expect(screen.getByTestId('link-type-marker')).toHaveAttribute('opacity', '0.4');
+  });
+
+  // Hover highlight (#179) still fades its pills with every other link's
+  // while another link is hovered; only the idle muting leaves them.
+  test('hovering another link with Hover Highlight fades its pills as any link', () => {
+    const wm = mapWith({ link: { role: 'backup' } });
+    wm.settings.link.hoverHighlight = true;
+    wm.links.push({ ...structuredClone(wm.links[0]), id: 'other-link', role: undefined });
+    render(<WeathermapPanel {...props(wm)} />);
+    expect(labelOpacities()).toEqual(['1', '1', '1', '1']);
+    const other = screen.getAllByTestId('link')[1].querySelector('polyline')!;
+    fireEvent.mouseMove(other, { clientX: 100, clientY: 150 });
+    expect(labelOpacities()).toEqual(['0.12', '1', '0.12', '1']);
+    expect(Number(linkGroup().getAttribute('opacity'))).toBeCloseTo(0.12 * 0.4);
   });
 });
 
@@ -265,6 +281,7 @@ describe('a backup through a VIA node', () => {
   test('idle: every segment muted, no halo, and it says idle', () => {
     renderVia({ a: 'quiet', z: 'quiet', link: { role: 'backup', backupActiveAbove: 10 } });
     segments().forEach((s) => expect(s).toHaveAttribute('opacity', '0.4'));
+    labelOpacities().forEach((o) => expect(o).toBe('1'));
     expect(halos()).toHaveLength(0);
     expect(linkName()).toMatch(/^Node A to Node B, backup, idle, /);
     expect(outgoingRoleRow()).toBe('Role: Backup, idle');

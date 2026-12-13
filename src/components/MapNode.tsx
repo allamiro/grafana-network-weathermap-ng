@@ -13,6 +13,7 @@ import {
   isLayerVisible,
   nodeStatus,
   contrastTextOn,
+  readableTextOnFill,
   timeAxisMemo,
 } from '../utils';
 import { css } from '@emotion/css';
@@ -88,6 +89,17 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
     nodeStatusColor !== null && (colorTarget === 'background' || colorTarget === 'both') ? nodeStatusColor : null;
   const statusStroke =
     nodeStatusColor !== null && (colorTarget === 'border' || colorTarget === 'both') ? nodeStatusColor : null;
+  const boxFill = node.isConnection
+    ? 'transparent'
+    : getSolidFromAlphaColor(
+        statusFill !== null ? statusFill : node.colors.background,
+        wm.settings.panel.backgroundColor
+      );
+  // Color Target = Background or Both fills the box with the status colour,
+  // which the saved font colour may not read on: the label then takes black
+  // or white, whichever reads (WCAG AA). Border keeps the font colour.
+  const labelFill =
+    statusFill !== null && !node.isConnection ? readableTextOnFill(node.colors.font, boxFill) : node.colors.font;
 
   // Check if this node is selected for dragging
   const nodeIsSelected = selectedNodeIds.includes(node.id);
@@ -238,14 +250,7 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
             y={rectY}
             width={rectWidth}
             height={rectHeight}
-            fill={
-              node.isConnection
-                ? 'transparent'
-                : getSolidFromAlphaColor(
-                    statusFill !== null ? statusFill : node.colors.background,
-                    wm.settings.panel.backgroundColor
-                  )
-            }
+            fill={boxFill}
             stroke={boxStroke}
             {...(boxStroke !== viewerBoxStroke ? { [VIEW_STROKE]: viewerBoxStroke } : {})}
             strokeDasharray={unknown ? UNKNOWN_DASH : undefined}
@@ -263,7 +268,7 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
               textAnchor={'middle'}
               alignmentBaseline={'central'}
               dominantBaseline={'central'}
-              fill={node.colors.font}
+              fill={labelFill}
               className={styles.nodeText}
               fontSize={node.isConnection ? '6px' : `${node.fontSize ?? wm.settings.fontSizing.node}px`}
               fontWeight={node.fontBold ? 'bold' : undefined}
