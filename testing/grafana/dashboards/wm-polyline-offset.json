@@ -851,8 +851,8 @@
                 "y": 0
               },
               "size": {
-                "width": 60,
-                "height": 220
+                "width": 30,
+                "height": 100
               },
               "title": "Member Load",
               "fontSizing": {

@@ -202,7 +202,9 @@ function dashboard(animated) {
     ...wm.settings.scale,
     title: 'Utilization',
     position: { x: 2, y: 2 },
-    size: { width: 30, height: 130 },
+    // Short enough to end above ACME-HQ on a wide panel, where the map is
+    // drawn the panel's full height (#722).
+    size: { width: 30, height: 110 },
   };
   const dash = {
     ...tmpl,

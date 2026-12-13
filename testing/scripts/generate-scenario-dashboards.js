@@ -885,7 +885,11 @@ const dashboards = [
         panel: {
           backgroundImage: bgImage('floorplan.svg'),
         },
-        scale: { title: 'Link Load' },
+        // A short legend in the top-left corner: above the building on a
+        // 900 px browser (the plan is drawn the panel's full width, with a
+        // band above it) and left of it on a wide one. Full height, it ran
+        // down over the MDF / Entrance room on a narrow panel (#722).
+        scale: { title: 'Link Load', size: { width: 30, height: 80 } },
       }
     ),
   }),
@@ -967,11 +971,16 @@ const dashboards = [
         panelSize: { width: 1100, height: 1010 },
       },
       fontSizing: { node: 8, link: 7 },
-      scale: { title: 'Load %', position: { x: 1, y: 58 }, size: { width: 38, height: 150 }, fontSizing: { title: 12, threshold: 10 } },
+      // Bottom left, as on the interactive rack: in the band below the rack
+      // on a 900 px browser and the gutter left of it on a wide one. Halfway
+      // down the left edge it covered the U numbers on a narrow panel (#722).
+      scale: { title: 'Load %', position: { x: 1, y: 90 }, size: { width: 38, height: 110 }, fontSizing: { title: 12, threshold: 10 } },
     }),
     extraTargets: [RACK_CABLING_TARGET, POWER_TARGET],
     refresh: '10s',
-    height: 28,
+    // Tall enough for a band below the rack on a narrow panel that the
+    // legend fits in, as the interactive rack is.
+    height: 31,
   }),
   makeDashboard({
     uid: 'wm-rack-interactive',
@@ -1001,8 +1010,10 @@ const dashboards = [
       },
       fontSizing: { node: 8, link: 7 },
       // Bottom left, in the band below the rack on a narrow panel and the
-      // gutter on a wide one, as the status legend is at the top.
-      scale: { title: 'Load %', position: { x: 1, y: 84 }, size: { width: 38, height: 130 }, fontSizing: { title: 12, threshold: 10 } },
+      // gutter on a wide one, as the status legend is at the top. Short
+      // enough to end above the rack's own key line (up, down / off...) on a
+      // 900 px browser (#722).
+      scale: { title: 'Load %', position: { x: 1, y: 90 }, size: { width: 38, height: 110 }, fontSizing: { title: 12, threshold: 10 } },
     }),
     extraTargets: [RACK_CABLING_TARGET, POWER_TARGET],
     refresh: '10s',

@@ -96,6 +96,12 @@ for link in wm["links"]:
     for side in ("A", "Z"):
         link["sides"][side]["labelOffset"] = 82
 
+# A short legend: the full-height one (220 px of bands) reached past AGG-A in
+# the top-left corner and over its port labels and the bundle's first bend on
+# a 900 px browser, where the shallow map is drawn the panel's full width
+# (#722). Kept in the corner, it now ends above AGG-A.
+wm["settings"]["scale"]["size"] = {"width": 30, "height": 100}
+
 # Traffic animation on: the demo GIF shows dots travelling around the bends on
 # all three offset members at once.
 wm["settings"]["link"]["flowAnimation"] = {"enabled": True, "speed": 2}

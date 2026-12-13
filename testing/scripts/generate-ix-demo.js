@@ -273,9 +273,11 @@ function dashboard(animated) {
     // Bottom left, right of TRANSIT-B and above the timeline: below the map
     // on a narrow panel (drawn to the panel's width, with room under it) and
     // in the empty corner left of the PNI-3 run on a wide one. At the top it
-    // sat on the two PNIs to STREAMCO on a narrow panel (#722).
-    position: { x: 18, y: 78 },
-    size: { width: 30, height: 130 },
+    // sat on the two PNIs to STREAMCO on a narrow panel (#722). Short, and
+    // far enough right to clear the TRANSIT-B to NW-BR2 link rising beside
+    // it on a wide panel.
+    position: { x: 21, y: 80 },
+    size: { width: 30, height: 110 },
   };
   const dash = {
     ...tmpl,
