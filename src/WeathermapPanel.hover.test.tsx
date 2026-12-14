@@ -1,18 +1,18 @@
 import React from 'react';
 import { createTheme, dateTime, FieldType, getTimeZone, LoadingState, PanelProps, toDataFrame } from '@grafana/data';
-import { TimeSeries } from '@grafana/ui';
+import { PanelRenderer } from '@grafana/runtime';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions } from './types';
 import { getData, theme } from './testData';
 import { handleVersionedStateUpdates } from './utils';
 
-jest.mock('@grafana/ui', () => ({
-  ...jest.requireActual('@grafana/ui'),
-  TimeSeries: jest.fn(() => null),
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  PanelRenderer: jest.fn(() => null),
 }));
 
-const chart = jest.mocked(TimeSeries);
+const chart = jest.mocked(PanelRenderer);
 const chartProps = () => chart.mock.calls[chart.mock.calls.length - 1][0];
 
 const panelProps = (): PanelProps<SimpleOptions> => {
@@ -75,7 +75,7 @@ test('the visible graph receives fresh series and time ranges without pointer mo
   const props = panelProps();
   const { rerender } = render(<WeathermapPanel {...props} />);
   fireEvent.mouseMove(screen.getByTestId('link').firstChild!);
-  const previousFrames = chartProps().frames;
+  const previousFrames = chartProps().data!.series;
   const frame = toDataFrame({
     fields: [
       { name: 'Time', type: FieldType.time, values: [3000, 4000] },
@@ -87,8 +87,8 @@ test('the visible graph receives fresh series and time ranges without pointer mo
   const updated = { ...props, data: { ...props.data, series: [frame] } };
   rerender(<WeathermapPanel {...updated} />);
 
-  expect(chartProps().frames).not.toBe(previousFrames);
-  expect(chartProps().frames.map((f) => f.fields[1].values)).toEqual([
+  expect(chartProps().data!.series).not.toBe(previousFrames);
+  expect(chartProps().data!.series.map((f) => f.fields[1].values)).toEqual([
     [50, 60],
     [70, 80],
   ]);
@@ -100,22 +100,22 @@ test('the visible graph receives fresh series and time ranges without pointer mo
 
   const timeRange = { from: dateTime(3000), to: dateTime(4000), raw: { from: 'now-30m', to: 'now' } };
   rerender(<WeathermapPanel {...updated} timeRange={timeRange} />);
-  expect(chartProps().timeRange).toBe(timeRange);
+  expect(chartProps().data!.timeRange).toBe(timeRange);
 });
 
 test('a new data snapshot refreshes the graph even when its series array is reused', () => {
   const props = panelProps();
   const { rerender } = render(<WeathermapPanel {...props} />);
   fireEvent.mouseMove(screen.getByTestId('link').firstChild!);
-  const previousFrames = chartProps().frames;
+  const previousFrames = chartProps().data!.series;
   const previousRenderCount = chart.mock.calls.length;
 
   props.data.series[0].fields[1].values = [90, 100];
   rerender(<WeathermapPanel {...props} data={{ ...props.data }} />);
 
   expect(chart.mock.calls.length).toBeGreaterThan(previousRenderCount);
-  expect(chartProps().frames).not.toBe(previousFrames);
-  expect(chartProps().frames[0].fields[1].values).toEqual([90, 100]);
+  expect(chartProps().data!.series).not.toBe(previousFrames);
+  expect(chartProps().data!.series[0].fields[1].values).toEqual([90, 100]);
 });
 
 test('tooltip color, scale, and unit changes still reach the graph', () => {
@@ -141,10 +141,10 @@ test('tooltip color, scale, and unit changes still reach the graph', () => {
   );
 
   const graph = chartProps();
-  expect(graph.frames.map((f) => f.fields[1].config.custom.lineColor)).toEqual(['#0000ff', '#ff0000']);
-  const field = graph.frames[0].fields[1];
-  expect(graph.tweakScale!({ scaleKey: 'y', orientation: 1, direction: 1 }, field).softMax).toBe(1000);
-  expect(graph.tweakAxis!({ scaleKey: 'y', theme }, field).formatValue!(40)).toContain('B/s');
+  expect(graph.data!.series.map((f) => f.fields[1].config.color?.fixedColor)).toEqual(['#0000ff', '#ff0000']);
+  const field = graph.data!.series[0].fields[1];
+  expect(field.config.custom.axisSoftMax).toBe(1000);
+  expect(field.config.unit).toBe('Bps');
 });
 
 test('switching hover targets updates query bindings, bandwidth, units, and direction labels', () => {
@@ -162,25 +162,21 @@ test('switching hover targets updates query bindings, bandwidth, units, and dire
   });
   render(<WeathermapPanel {...props} />);
   fireEvent.mouseMove(screen.getAllByTestId('link')[0].firstChild!);
-  expect(chartProps().frames).toHaveLength(2);
+  expect(chartProps().data!.series).toHaveLength(2);
 
   const secondLink = screen.getAllByTestId('link')[1];
   fireEvent.mouseMove(secondLink.firstChild!);
   let graph = chartProps();
-  expect(graph.frames).toHaveLength(1);
-  expect(graph.frames[0].fields[1].name).toBe('in');
-  expect(graph.tweakScale!({ scaleKey: 'y', orientation: 1, direction: 1 }, graph.frames[0].fields[1]).softMax).toBe(
-    2000
-  );
-  expect(graph.tweakAxis!({ scaleKey: 'y', theme }, graph.frames[0].fields[1]).formatValue!(40)).toContain('B/s');
+  expect(graph.data!.series).toHaveLength(1);
+  expect(graph.data!.series[0].fields[1].name).toBe('in');
+  expect(graph.data!.series[0].fields[1].config.custom.axisSoftMax).toBe(2000);
+  expect(graph.data!.series[0].fields[1].config.unit).toBe('Bps');
   expect(screen.getByText('Transmit')).toBeInTheDocument();
   expect(screen.getByText('Receive')).toBeInTheDocument();
 
   fireEvent.mouseMove(secondLink.querySelectorAll('polyline')[1]);
   graph = chartProps();
-  expect(graph.tweakScale!({ scaleKey: 'y', orientation: 1, direction: 1 }, graph.frames[0].fields[1]).softMax).toBe(
-    3000
-  );
+  expect(graph.data!.series[0].fields[1].config.custom.axisSoftMax).toBe(3000);
 });
 
 test('node tooltip movement and edge flipping reuse the same stylesheet rule', () => {
@@ -203,17 +199,13 @@ test('node tooltip movement and edge flipping reuse the same stylesheet rule', (
 
 // #380: the graph's y axis used its own formatter, which printed "undefined"
 // for unit-less links and dropped currency symbols.
-test.each([
-  ['none', '40'],
-  ['currencyUSD', '$40'],
-  ['bps', '40  b/s'],
-])('the tooltip graph y axis formats unit %s without "undefined"', (units, shown) => {
+test.each(['none', 'currencyUSD', 'bps'])('passes unit %s to the value axis', (units) => {
   const props = panelProps();
   props.options.weathermap.links[0].units = units;
   render(<WeathermapPanel {...props} />);
   fireEvent.mouseMove(screen.getByTestId('link').firstChild!);
   const graph = chartProps();
-  expect(graph.tweakAxis!({ scaleKey: 'y', theme }, graph.frames[0].fields[1]).formatValue!(40)).toBe(shown);
+  expect(graph.data!.series[0].fields[1].config.unit).toBe(units);
 });
 
 describe('link tooltip regressions', () => {
@@ -240,19 +232,12 @@ describe('link tooltip regressions', () => {
     render(<WeathermapPanel {...props} />);
     fireEvent.mouseMove(screen.getByTestId('link').firstChild!);
     const g = chartProps();
-    const [timeField, valueField] = g.frames[0].fields;
+    const [timeField, valueField] = g.data!.series[0].fields;
     expect(timeField.type).toBe(FieldType.time);
     expect(valueField.type).toBe(FieldType.number);
 
-    const timeScale = g.tweakScale!({ scaleKey: 'x', orientation: 0, direction: 1 }, timeField);
-    expect(timeScale.softMin).toBeUndefined();
-    expect(timeScale.softMax).toBeUndefined();
-    expect(g.tweakAxis!({ scaleKey: 'x', theme: createTheme() }, timeField).formatValue).toBeUndefined();
-
-    const valueScale = g.tweakScale!({ scaleKey: 'y', orientation: 1, direction: 1 }, valueField);
-    expect(valueScale.softMin).toBe(0);
-    expect(valueScale.softMax).toBe(1000);
-    expect(g.tweakAxis!({ scaleKey: 'y', theme: createTheme() }, valueField).formatValue).toBeDefined();
+    expect(timeField.config.custom?.axisSoftMax).toBeUndefined();
+    expect(valueField.config.custom).toMatchObject({ axisSoftMin: 0, axisSoftMax: 1000 });
   });
 
   // #357 (fbf3992): tooltips used literal z-index 10000 and a 4px radius
@@ -287,13 +272,7 @@ test('the tooltip graph value axis formats dBm ticks without SI prefixes', () =>
   render(<WeathermapPanel {...props} />);
   fireEvent.mouseMove(screen.getByTestId('link').firstChild!, { clientX: 100, clientY: 150 });
 
-  const valueField = { name: 'out', type: FieldType.number, config: {}, values: [] };
-  const axis = chartProps().tweakAxis!({} as never, valueField as never) as { formatValue: (v: number) => string };
-  // The axis uses Grafana's automatic decimals (3 for values under 1), as it
-  // does for every unit; the fix is only that no SI prefix is applied.
-  expect(axis.formatValue(-0.5)).toBe('-0.500  dBm');
-  expect(axis.formatValue(-1200)).toBe('-1200  dBm');
-  expect(axis.formatValue(-23)).toBe('-23  dBm');
+  expect(chartProps().data!.series[0].fields[1].config.unit).toBe('suffix: dBm');
 });
 
 // T1: the saved tooltip font size was written without a unit

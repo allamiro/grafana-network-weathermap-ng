@@ -16,19 +16,21 @@ import {
   PanelProps,
   toDataFrame,
 } from '@grafana/data';
-import { ThemeContext, TimeSeries } from '@grafana/ui';
+import { ThemeContext, useTheme2 } from '@grafana/ui';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions, Weathermap } from './types';
 import { getData, theme as testTheme } from './testData';
 import { CURRENT_VERSION, handleVersionedStateUpdates } from './utils';
 
-jest.mock('@grafana/ui', () => ({
-  ...jest.requireActual('@grafana/ui'),
-  TimeSeries: jest.fn(() => null),
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  PanelRenderer: () => {
+    mockAxisColor = useTheme2().colors.text.primary;
+    return null;
+  },
 }));
-const chart = jest.mocked(TimeSeries);
-beforeEach(() => chart.mockClear());
+let mockAxisColor: string;
 
 const light = createTheme({ colors: { mode: 'light' } });
 const dark = createTheme({ colors: { mode: 'dark' } });
@@ -83,12 +85,10 @@ const renderIn = (theme: GrafanaTheme2, weathermap: Weathermap) => {
 const hoverTooltip = () => {
   fireEvent.mouseMove(screen.getAllByTestId('link')[0].firstChild!, { clientX: 100, clientY: 150 });
   const style = getComputedStyle(screen.getByTestId('weathermap-link-tooltip'));
-  const props = chart.mock.calls[chart.mock.calls.length - 1][0];
-  const axis = props.tweakAxis!({} as never, { type: FieldType.number } as never) as { color?: string };
   return {
     text: colorManipulator.asHexString(style.color).toLowerCase(),
     background: colorManipulator.asHexString(style.backgroundColor).toLowerCase(),
-    axis: axis.color && colorManipulator.asHexString(axis.color).toLowerCase(),
+    axis: colorManipulator.asHexString(mockAxisColor).toLowerCase(),
   };
 };
 

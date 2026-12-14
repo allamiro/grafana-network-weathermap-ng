@@ -50,6 +50,40 @@ test.describe('Tooltips', () => {
     }
   });
 
+  test('the first chart opens without a loading message and stays open while inspecting both series', async ({
+    page,
+  }) => {
+    const link = firstLink(page);
+    await expect(link).toBeAttached();
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        if (
+          document
+            .querySelector('[data-testid="weathermap-link-tooltip"]')
+            ?.textContent?.includes('Loading plugin panel')
+        ) {
+          document.body.dataset.tooltipShowedLoading = 'true';
+        }
+      });
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    await link.hover({ force: true });
+    const plot = linkTooltip(page).locator('.u-over');
+    await expect(plot).toBeVisible();
+    await expect(page.locator('body')).not.toHaveAttribute('data-tooltip-showed-loading', 'true');
+    const range = dashboard.time;
+    const panelZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+    for (const endpoint of [range.from, range.to]) {
+      const label = new Date(endpoint).toLocaleTimeString('en-GB', { timeZone: panelZone });
+      await expect(linkTooltip(page).getByText(label, { exact: true })).toBeVisible();
+    }
+    await plot.hover({ position: { x: 2, y: 10 } });
+    await expect(page.getByText(/router-a: 10104/).last()).toBeVisible();
+    await expect(page.getByText(/router-a: 10105/).last()).toBeVisible();
+    await hoverAway(page);
+    await expect(linkTooltip(page)).toHaveCount(0);
+  });
+
   test('node status keeps resolving after a link hover (#377)', async ({ page }) => {
     // Node B's status is bound to "Traffic value router-a: 10105" (value 10,
     // so up). An unresolved status query falls back to statusDown (#ff0000),

@@ -2126,6 +2126,19 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return { ...link, sides: { ...link.sides, [side]: merged as unknown as LinkSide } };
   };
 
+  // Whether the hovered link's tooltip draws a graph, known before the
+  // tooltip is first measured. Keyed on the link's queries, not on the
+  // hovered object, which is new on every pointer move.
+  const hoveredQueryA = hoveredLink?.link.sides.A.query;
+  const hoveredQueryZ = hoveredLink?.link.sides.Z.query;
+  const linkTooltipHasGraph = useMemo(
+    () => getLinkGraphSeries(data.series, hoveredQueryA, hoveredQueryZ).length > 0,
+    [data, hoveredQueryA, hoveredQueryZ]
+  );
+  const linkDismissTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelLinkDismiss = () => clearTimeout(linkDismissTimer.current);
+  useEffect(() => () => clearTimeout(linkDismissTimer.current), []);
+
   const handleLinkHover = (d: DrawnLink, side: 'A' | 'Z', e: React.MouseEvent<SVGElement>) => {
     if (e.shiftKey) {
       return;
@@ -2176,11 +2189,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       mouseX = (clientX - rect.left) / scaled.x;
       mouseY = (clientY - rect.top) / scaled.y;
     }
+    cancelLinkDismiss();
     setHoveredLink({ link: d, side, mouseX, mouseY, ends });
   };
 
   const handleLinkHoverLoss = (e: React.MouseEvent<SVGElement>) => {
     if (e.shiftKey) {
+      return;
+    }
+    const tooltip = linkTooltipRef.current;
+    if (tooltip && e.relatedTarget instanceof window.Node && tooltip.contains(e.relatedTarget)) {
+      return;
+    }
+    // Give the pointer time to cross the gap between the link and its chart.
+    if (tooltip && linkTooltipHasGraph && e.relatedTarget instanceof Element) {
+      cancelLinkDismiss();
+      linkDismissTimer.current = setTimeout(() => setHoveredLink(null as unknown as HoveredLink), 250);
       return;
     }
     setHoveredLink(null as unknown as HoveredLink);
@@ -4078,15 +4102,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     measure(linkTooltipRef.current, linkTooltipSize, setLinkTooltipSize);
     measure(nodeTooltipRef.current, nodeTooltipSize, setNodeTooltipSize);
   }, [hoveredLink, hoveredNode, data, wm?.settings?.tooltip, linkTooltipSize, nodeTooltipSize]);
-  // Whether the hovered link's tooltip draws a graph, known before the
-  // tooltip is first measured. Keyed on the link's queries, not on the
-  // hovered object, which is new on every pointer move.
-  const hoveredQueryA = hoveredLink?.link.sides.A.query;
-  const hoveredQueryZ = hoveredLink?.link.sides.Z.query;
-  const linkTooltipHasGraph = useMemo(
-    () => getLinkGraphSeries(data.series, hoveredQueryA, hoveredQueryZ).length > 0,
-    [data, hoveredQueryA, hoveredQueryZ]
-  );
   // Sized by its content, never wider than the panel (#631). Left to itself,
   // an absolutely positioned box is only as wide as the room between `left`
   // and the panel's right edge, and the flip is a transform, which doesn't
@@ -4399,13 +4414,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         {hoveredLink ? (
           <div
             data-testid="weathermap-link-tooltip"
+            onMouseEnter={cancelLinkDismiss}
+            onMouseLeave={() => setHoveredLink(null as unknown as HoveredLink)}
             id={linkTooltipId}
             ref={linkTooltipRef}
             role="tooltip"
             style={tooltipStyle(hoveredLink.mouseX, hoveredLink.mouseY, linkTooltipSize, linkTooltipHasGraph)}
             className={css`
               position: absolute;
-              pointer-events: none;
+              pointer-events: ${linkTooltipHasGraph ? 'auto' : 'none'};
               background-color: ${tooltipBackground};
               color: ${tooltipTextColor} !important;
               font-size: ${tooltipFontSize}px !important;

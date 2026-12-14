@@ -175,7 +175,7 @@ test('link hover survives a frame whose time column is a plain number field (#36
   // epoch-ms field satisfies <TimeSeries>' time-field matcher, so uPlot mounts.
   fireEvent.mouseMove(screen.getByTestId('link').firstChild!);
   expect(document.body.textContent).toContain('Usage -');
-  expect(document.querySelector('canvas')).not.toBeNull();
+  expect(document.querySelector('[data-testid="tooltip-graph-outbound-key"]')).not.toBeNull();
   fireEvent.mouseLeave(screen.getByTestId('link').firstChild!);
 });
 
@@ -204,7 +204,7 @@ test('link hover skips the tooltip graph when no time axis exists at all (#364)'
   // The text tooltip opens, but no frame reaches <TimeSeries> — no uPlot canvas.
   fireEvent.mouseMove(screen.getByTestId('link').firstChild!);
   expect(document.body.textContent).toContain('Usage -');
-  expect(document.querySelector('canvas')).toBeNull();
+  expect(document.querySelector('[data-testid="tooltip-graph-outbound-key"]')).toBeNull();
   fireEvent.mouseLeave(screen.getByTestId('link').firstChild!);
 });
 
@@ -238,7 +238,7 @@ test('link hover skips the tooltip graph when the first column is a string (#364
   // The text tooltip opens, but no frame reaches <TimeSeries> — no uPlot canvas.
   fireEvent.mouseMove(screen.getByTestId('link').firstChild!);
   expect(document.body.textContent).toContain('Usage -');
-  expect(document.querySelector('canvas')).toBeNull();
+  expect(document.querySelector('[data-testid="tooltip-graph-outbound-key"]')).toBeNull();
   fireEvent.mouseLeave(screen.getByTestId('link').firstChild!);
 });
 
@@ -280,7 +280,7 @@ describe('link hover graphs against a number first column only when it holds tim
 
     fireEvent.mouseMove(screen.getByTestId('link').firstChild!);
     expect(document.body.textContent).toContain('Usage -');
-    const graphed = document.querySelector('canvas') !== null;
+    const graphed = document.querySelector('[data-testid="tooltip-graph-outbound-key"]') !== null;
     fireEvent.mouseLeave(screen.getByTestId('link').firstChild!);
     return graphed;
   };
