@@ -1865,7 +1865,7 @@ exports[`panels the compact legend does not apply to render exactly as before (#
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -1920,7 +1920,7 @@ exports[`panels the compact legend does not apply to render exactly as before (#
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"

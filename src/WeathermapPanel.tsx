@@ -172,6 +172,22 @@ import CompactColorScale from 'components/CompactColorScale';
 import { mapBoxToPanel, showsCompactLegend } from 'compactLegend';
 import { flooredFont, labelFloor, mapScale, minLabelSize } from 'labelFloor';
 import { boxIndex, BoxIndex, boxShape, growLabels, GrowItem, nearestClearAlong, Shape, shapeBounds } from 'labelGrowth';
+import {
+  arrowObstacle,
+  clearLabels,
+  GAP as CLEAR_GAP,
+  Label as ClearLabel,
+  clearMemo,
+  ClearMemo,
+  memoFrom,
+  workBudget,
+  labelTrouble,
+  lineObstacles,
+  Obstacle,
+  PlacedLabel,
+  Trouble,
+  worseOff,
+} from 'labelClearance';
 import { LinkTooltipGraph } from './components/LinkTooltipGraph';
 import { useTouchZoomPan } from './components/useTouchZoomPan';
 import { getLinkGraphSeries } from './components/linkGraphSeries';
@@ -354,6 +370,32 @@ function pathFractionOf(path: Position[], p: Position): number {
 // array it was worked out for: a panel's nodes are a new array whenever they
 // change, and an old one is dropped with its entry.
 const labelGrowthCache = new WeakMap<DrawnNode[], { key: unknown[]; growth: LabelGrowth }>();
+
+// How many times the link labels are cleared again round labels that must
+// stay, before nothing is moved at all (labelLayout, #722), and how near a
+// label left worse off, in map units, the labels that moved are looked for:
+// further out each time none is found.
+const LABEL_PASSES = 8;
+const LABEL_REACH = [2, 40, 160, Infinity];
+
+// What clearing the value labels, and the port labels, found for each label
+// the first time round (labelClearance.ts), kept for the next layout.
+interface LayoutMemos {
+  pills: ClearMemo;
+  ports: ClearMemo;
+}
+// The label layout last worked out (labelLayout in the panel, #722), with
+// what it was worked out from, by panel: a panel's nodes and links are new
+// arrays on every data refresh, and the layout outlives them when nothing it
+// is worked out from has changed.
+const labelLayoutCache = new WeakMap<
+  object,
+  {
+    key: unknown[];
+    pass: unknown;
+    worked: { signature: number[]; links: number[][]; pass: unknown; memos: LayoutMemos };
+  }
+>();
 
 // What the legends keep clear of (legendContent in the panel, #557), kept the
 // same way: the last worked out, by the drawn-nodes array it was worked out
@@ -2644,7 +2686,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // on a polyline #625).
   // `grown` (#545): where it is drawn at another font size, kept clear of
   // other boxes for its node.
-  const valueLabelPoint = (d: DrawnLink, side: 'A' | 'Z', grown?: GrownValueLabel): Position => {
+  const valueLabelHome = (d: DrawnLink, side: 'A' | 'Z', grown?: GrownValueLabel): Position => {
     const bent = d.pathPoints && d.pathPoints.length > 2;
     if (side === 'A') {
       const solved = collisionOffsets?.get(`${d.id}:A`);
@@ -2718,6 +2760,229 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     d.presentation?.valueLabels !== false &&
     d.nodes[0].id !== d.nodes[1].id &&
     (side === 'A' || (!tempNodes[d.target.index].isConnection && !d.singleDirection));
+
+  // What link labels keep clear of (labelClearance.ts, #722): every node's
+  // box and icon, and every link's lines and arrowheads as laid out. The
+  // segments of a VIA chain are one link: a label is never in the way of its
+  // own. Built on first use, once per render.
+  type PortSpots = Array<{ A?: PortLabelSpot; Z?: PortLabelSpot } | null>;
+  // This panel's own entry in labelLayoutCache: the same object for as long as the panel is mounted.
+  const [labelLayoutOwner] = useState(() => ({}));
+  // A value label for the clearance step: where it is laid out, the
+  // direction of its link there, and its pill's half size as drawn.
+  interface PillOwner {
+    // its link's place in resolvedLinks
+    i: number;
+    side: 'A' | 'Z';
+    home: Position;
+    dir: Position;
+    hw: number;
+    hh: number;
+  }
+  // One go at the link labels (labelPass): the value labels that moved, by
+  // link index; every pill as drawn, and whether it moved, in pillLabels'
+  // order; the port labels by link index, and the ones the step moved.
+  // Nothing in it belongs to one render, so it can be kept for the next.
+  interface LabelPass {
+    values: Map<number, { A?: Position; Z?: Position }>;
+    pills: Box[];
+    movedPills: boolean[];
+    ports: PortSpots;
+    movedPorts: Set<string>;
+    // where each value label that moved is, in pillLabels' order
+    spots: Array<Position | null>;
+  }
+  const clearanceCache: {
+    chains: number[] | null;
+    obstacles: Obstacle[] | null;
+    stepObstacles: Obstacle[] | null;
+    pills: { labels: ClearLabel[]; owners: PillOwner[] } | null;
+    layout: LabelPass | null;
+  } = { chains: null, obstacles: null, stepObstacles: null, pills: null, layout: null };
+  const linkChains = (): number[] => {
+    if (!clearanceCache.chains) {
+      const chain = resolvedLinks.map((_, i) => i);
+      const top = (i: number): number => (chain[i] === i ? i : (chain[i] = top(chain[i])));
+      const atVia = new Map<number, number>();
+      resolvedLinks.forEach((d, i) =>
+        [d.source.index, d.target.index].forEach((n) => {
+          if (tempNodes[n]?.isConnection) {
+            const first = atVia.get(n);
+            if (first === undefined) {
+              atVia.set(n, i);
+            } else {
+              chain[top(i)] = top(first);
+            }
+          }
+        })
+      );
+      // Links drawn on one and the same line are one line to a label: on its
+      // own link it is on the others too, and no spot along it is clear of them.
+      const onLine = new Map<string, number>();
+      resolvedLinks.forEach((d, i) => {
+        if (d.nodes[0].id === d.nodes[1].id) {
+          return;
+        }
+        const points = (d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : [d.lineStartA, d.lineStartZ]).map(
+          (p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`
+        );
+        const key = (points[0] < points[points.length - 1] ? points : [...points].reverse()).join(' ');
+        const first = onLine.get(key);
+        if (first === undefined) {
+          onLine.set(key, i);
+        } else {
+          chain[top(i)] = top(first);
+        }
+      });
+      clearanceCache.chains = chain.map((_, i) => top(i));
+    }
+    return clearanceCache.chains;
+  };
+  const clearanceObstacles = (): Obstacle[] => {
+    if (!clearanceCache.obstacles) {
+      const chains = linkChains();
+      const out: Obstacle[] = tempNodes.flatMap((n) =>
+        boxesOf(n).map((b): Obstacle => ({ kind: 'node', shape: boxShape(b) }))
+      );
+      resolvedLinks.forEach((d, i) => {
+        if (d.nodes[0].id === d.nodes[1].id) {
+          return;
+        }
+        const push = (o: Obstacle | null) => o && out.push(o);
+        lineObstacles(
+          d.pathPointsA ?? [d.lineStartA, d.lineEndA],
+          getLinkStroke(d.sides.A.currentValue, d.sides.A.bandwidth, d.stroke),
+          chains[i]
+        ).forEach(push);
+        if (tempNodes[d.target.index]?.isConnection) {
+          return;
+        }
+        push(arrowObstacle(d.arrowCenterA, d.arrowPolygonA.p1, d.arrowPolygonA.p2, chains[i]));
+        if (!d.singleDirection) {
+          lineObstacles(
+            d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ],
+            getLinkStroke(d.sides.Z.currentValue, d.sides.Z.bandwidth, d.stroke),
+            chains[i]
+          ).forEach(push);
+          push(arrowObstacle(d.arrowCenterZ, d.arrowPolygonZ.p1, d.arrowPolygonZ.p2, chains[i]));
+        }
+      });
+      clearanceCache.obstacles = out;
+    }
+    return clearanceCache.obstacles;
+  };
+  // The part of the map the panel shows at its saved zoom and pan, in map
+  // units: a label that moves stays inside it. Not the view's own pan or
+  // zoom, so looking around a map never moves its labels.
+  const clearanceRegion = (): Box => {
+    const zoom = Math.pow(1.2, savedZoomScale);
+    const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+    const shift = mapShiftOf(
+      { width: mapUnitsWide, height: mapUnitsHigh },
+      zoom,
+      finite(wm.settings.panel.offset?.x) && finite(wm.settings.panel.offset?.y)
+        ? wm.settings.panel.offset
+        : { x: 0, y: 0 }
+    );
+    return { x1: -shift.x, y1: -shift.y, x2: mapUnitsWide * zoom - shift.x, y2: mapUnitsHigh * zoom - shift.y };
+  };
+  // A pill's width for keeping clear: of its text with every digit as wide
+  // as a 0, so a refresh that changes the digits, not how many there are,
+  // moves nothing; never narrower than it is drawn.
+  const steadyPillWidth = (text: string, fs: number) =>
+    Math.max(measureText(text, fs).width, measureText(text.replace(/[0-9]/g, '0'), fs).width) + fs * 1.5;
+  // How far a pill slides from where it is laid out: further and it would no
+  // longer be read where its side of the link is looked for.
+  const MAX_PILL_SLIDE = 120;
+  // The value labels as the clearance step takes them (labelClearance.ts,
+  // #722): one under a node, on another pill, on another link's arrowhead or
+  // on a parallel neighbour's line slides along its own link, or steps
+  // sideways no further than beside its own line, to the nearest clear spot.
+  // Every other label keeps the spot it is laid out at. Pills go first, in
+  // link order, A before Z; they take a spot clear of the port labels where
+  // those start, when there is one, and the port labels then keep clear of
+  // them (#480). Built on first use, once per render.
+  const pillLabels = (): { labels: ClearLabel[]; owners: PillOwner[] } => {
+    if (clearanceCache.pills) {
+      return clearanceCache.pills;
+    }
+    const none = { labels: [], owners: [] };
+    const fs = wm.settings.fontSizing.link;
+    if (hideValueLabels || !Number.isFinite(fs) || !(fs > 0)) {
+      return (clearanceCache.pills = none);
+    }
+    const chains = linkChains();
+    const labels: ClearLabel[] = [];
+    const owners: PillOwner[] = [];
+    resolvedLinks.forEach((d, i) =>
+      (['A', 'Z'] as const)
+        .filter((side) => showsValueLabel(d, side))
+        .forEach((side) => {
+          const path = d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : [d.lineStartA, d.lineStartZ];
+          const length = pathTotalLength(path);
+          const home = valueLabelHome(d, side);
+          if (!(length > 0) || !Number.isFinite(home.x) || !Number.isFinite(home.y)) {
+            return;
+          }
+          const at = pathFractionOf(path, home) * length;
+          const dir = directionAtPathLength(path, at);
+          const hw = steadyPillWidth(`${d.sides[side].currentText}`, fs) / 2 + 1;
+          const hh = fs + 1;
+          // Its own half of the link, short of its own arrowhead when there is room.
+          const alongLink = hw * Math.abs(dir.x) + hh * Math.abs(dir.y);
+          const acrossLink = hw * Math.abs(dir.y) + hh * Math.abs(dir.x);
+          const halfLength = pathTotalLength(
+            side === 'A' ? (d.pathPointsA ?? [d.lineStartA, d.lineEndA]) : (d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ])
+          );
+          const drawnTo = tempNodes[d.target.index]?.isConnection ? halfLength : Math.max(0, halfLength - alongLink);
+          const [lo, hi] = side === 'A' ? [0, drawnTo] : [length - drawnTo, length];
+          const [farLo, farHi] = side === 'A' ? [0, halfLength] : [length - halfLength, length];
+          const stroke = getLinkStroke(d.sides[side].currentValue, d.sides[side].bandwidth, d.stroke);
+          const beside = Math.ceil(acrossLink + (Number.isFinite(stroke) ? stroke : 0) / 2 + CLEAR_GAP);
+          // A link too short to hold the pill is under its own nodes: with no
+          // clear spot nearer, the pill may sit beside the node it ends at.
+          const short = drawnTo < 2 * alongLink;
+          const nodeAcross = short
+            ? Math.max(
+                0,
+                ...boxesOf(
+                  side === 'A' ? (tempNodes[d.source.index] ?? d.source) : (tempNodes[d.target.index] ?? d.target)
+                ).map((b) => ((b.x2 - b.x1) * Math.abs(dir.y) + (b.y2 - b.y1) * Math.abs(dir.x)) / 2)
+              )
+            : 0;
+          labels.push({
+            kind: 'value',
+            link: chains[i],
+            hw,
+            hh,
+            ux: 1,
+            uy: 0,
+            path,
+            at,
+            lo: Math.max(lo, at - MAX_PILL_SLIDE),
+            hi: Math.min(hi, at + MAX_PILL_SLIDE),
+            far: [Math.max(farLo, at - MAX_PILL_SLIDE), Math.min(farHi, at + MAX_PILL_SLIDE)],
+            ...(short ? { farRanges: [[-beside - nodeAcross, beside + nodeAcross]] as Array<[number, number]> } : {}),
+            across: 0,
+            ranges: [[-beside, beside]],
+          });
+          const drawnHw = (measureText(`${d.sides[side].currentText}`, fs).width + fs * 1.5) / 2 + 1;
+          owners.push({ i, side, home, dir, hw: drawnHw, hh });
+        })
+    );
+    return (clearanceCache.pills = { labels, owners });
+  };
+  // Where each value label is drawn: where it is laid out, unless it has to
+  // move to be clear (#722).
+  const linkIndexCache: { of: Map<DrawnLink, number> | null } = { of: null };
+  const valueLabelPoint = (d: DrawnLink, side: 'A' | 'Z'): Position => {
+    const moved = labelLayout().values;
+    if (moved.size === 0) {
+      return valueLabelHome(d, side);
+    }
+    const i = (linkIndexCache.of ??= new Map(resolvedLinks.map((link, k) => [link, k]))).get(d);
+    return (i === undefined ? undefined : moved.get(i)?.[side]) ?? valueLabelHome(d, side);
+  };
 
   // Every value label's pill as drawn, border included, for port labels to
   // keep clear of (#480). Built on first use, once per render.
@@ -3036,7 +3301,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         bends.push(acc);
       }
       const zAt = Math.max(0, fullLen - zDist);
-      aRoom = (bends.find((b) => b > aDist) ?? fullLen) - aDist;
+      aRoom = (bends.find((b) => b >= aDist) ?? fullLen) - aDist;
       zRoom = zAt - ([...bends].reverse().find((b) => b < zAt) ?? 0);
     } else {
       const dx = d.lineEndA.x - d.lineStartA.x;
@@ -3161,7 +3426,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // the line. With no move, it stays where it was: touching a pill is better
   // than hidden under a node or another label.
   // `labels` are every port label's bounds, `self` this label's index in it.
-  const portLabelClearOfValues = (spot: PortLabelSpot, labels: Box[], self: number): PortLabelSpot => {
+  const portLabelClearOfValues = (
+    spot: PortLabelSpot,
+    labels: Box[],
+    self: number,
+    pillsNear: (query: Box) => Box[]
+  ): PortLabelSpot => {
     const fs = wm.settings.fontSizing.link;
     const { cos, sin, half, across, center } = portLabelShape(spot);
     const maxLift = 4 * fs;
@@ -3171,7 +3441,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const isNear = (b: Box) =>
       b.x1 - reach < center.x && center.x < b.x2 + reach && b.y1 - reach < center.y && center.y < b.y2 + reach;
     const around = { x1: center.x - reach, y1: center.y - reach, x2: center.x + reach, y2: center.y + reach };
-    const pills = valueLabelPillsNear(around).filter(isNear);
+    const pills = pillsNear(around).filter(isNear);
     if (!labelHitsBoxes(center, half, pills)) {
       return spot;
     }
@@ -3191,13 +3461,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       const at = { x: center.x + dir.x * t, y: center.y + dir.y * t };
       if (!labelHitsBoxes(at, half, blocking)) {
         // Back to the label's frame: the part across the line moves the
-        // baseline, the part along it moves the point.
+        // baseline, the part along it moves the point, and uses up that much
+        // of the room its point has: a label slid here is not slid on by
+        // what it had before (#722).
         const lift = dir.x * -sin + dir.y * cos;
         const slide = dir.x * cos + dir.y * sin;
         return {
           ...spot,
           pos: { x: spot.pos.x + cos * slide * t, y: spot.pos.y + sin * slide * t },
           textY: spot.textY + lift * t,
+          room: spot.room - (dir.x * spot.along.x + dir.y * spot.along.y) * t,
         };
       }
     }
@@ -3209,36 +3482,652 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // labels not placed yet, where it starts. A label left on a pill is tried
   // again once the others have moved, since one that moved later may have
   // freed its way; until no label moves. Built on first use, once per render.
-  const portLabelCache: { layout: Array<{ A?: PortLabelSpot; Z?: PortLabelSpot } | null> | null } = { layout: null };
-  const portLabelLayout = () => {
-    if (!portLabelCache.layout) {
-      const placed = resolvedLinks.map((d) => (d.nodes[0].id === d.nodes[1].id ? null : portLabelSpots(d)));
-      const all = placed.flatMap((p, i) =>
-        (['A', 'Z'] as const).filter((side) => p?.[side]).map((side) => ({ i, side }))
+  const portLabelCache: { homes: PortSpots | null; laidOut: PortSpots | null } = { homes: null, laidOut: null };
+  // Where every port label starts, by link index: beside its line, off its node.
+  const portLabelHomes = () =>
+    (portLabelCache.homes ??= resolvedLinks.map((d) => (d.nodes[0].id === d.nodes[1].id ? null : portLabelSpots(d))));
+  // A port label that still has a problem where #480 leaves it (#722): on a
+  // node, on a pill or another port label, or with another link's line or
+  // arrowhead through its text. It slides along its link away from its node,
+  // beside its line on either side; with no clear spot there it is lifted
+  // off the line, the least that is clear. Never across another link's line,
+  // never as near another link's line as its own, never over a value label
+  // (staysOnItsSide in labelClearance.ts): with no such spot it stays where
+  // it is laid out. One with no problem stays exactly where it is. `pills`
+  // are the value labels as drawn, in the order of pillLabels().owners; a
+  // label in `kept` is not moved. Gives the labels it moved, as `link:side`.
+  const clearPortLabels = (
+    placed: PortSpots,
+    pills: Box[],
+    kept: Map<string, PortLabelSpot>,
+    memo: ClearMemo | null = null
+  ): Set<string> => {
+    const movedHere = new Set<string>();
+    const fs = wm.settings.fontSizing.link;
+    if (!Number.isFinite(fs) || !(fs > 0)) {
+      return movedHere;
+    }
+    const chains = linkChains();
+    const homes = portLabelHomes();
+    const labels: ClearLabel[] = [];
+    const owners: Array<{ i: number; side: 'A' | 'Z'; spot: PortLabelSpot; turn: number }> = [];
+    placed.forEach((p, i) =>
+      (['A', 'Z'] as const).forEach((side) => {
+        const spot = p?.[side];
+        if (!spot) {
+          return;
+        }
+        const { half, across, cos, sin } = portLabelShape(spot);
+        // The text's own "across" runs to the right of its direction; it is
+        // drawn along the link or, turned to stay upright, against it.
+        const turn = cos * spot.along.x + sin * spot.along.y >= 0 ? -1 : 1;
+        const own = across * turn;
+        // Beside its line: as far off it as it starts, on either side.
+        const start = homes[i]?.[side];
+        const beside = start ? portLabelShape(start).across * turn : own;
+        const away = beside < 0 ? -1 : 1;
+        const maxLift = 4 * fs;
+        const maxSlide = Math.max(0, Math.min(2 * half.hw + 4 * fs, spot.room - half.hw));
+        labels.push({
+          kind: 'port',
+          link: chains[i],
+          hw: half.hw,
+          hh: half.hh,
+          ux: cos,
+          uy: sin,
+          path: [
+            spot.pos,
+            { x: spot.pos.x + spot.along.x * (maxSlide + 1), y: spot.pos.y + spot.along.y * (maxSlide + 1) },
+          ],
+          at: 0,
+          lo: 0,
+          hi: maxSlide,
+          across: own,
+          ranges: (
+            [
+              [beside, beside + away * maxLift],
+              [-beside - away * maxLift, -beside],
+            ] as Array<[number, number]>
+          ).map(([a, b]) => [Math.min(a, b), Math.max(a, b)]),
+          staysOnItsSide: true,
+          ...(kept.has(`${i}:${side}`) ? { fixed: true } : {}),
+        });
+        owners.push({ i, side, spot, turn });
+      })
+    );
+    if (labels.length === 0) {
+      return movedHere;
+    }
+    // Each value label with its link: one of a port label's own link may lie between it and its line.
+    const pillOwners = pillLabels().owners;
+    const onPills: Obstacle[] = pills.map((b, k) => ({
+      kind: 'label',
+      shape: boxShape(b),
+      link: chains[pillOwners[k].i],
+    }));
+    clearLabels(labels, [...clearanceObstacles(), ...onPills], clearanceRegion(), undefined, memo).forEach(
+      (moved, k) => {
+        if (moved) {
+          const { i, side, spot, turn } = owners[k];
+          placed[i]![side] = {
+            ...spot,
+            pos: { x: spot.pos.x + spot.along.x * moved.at, y: spot.pos.y + spot.along.y * moved.at },
+            textY: moved.across * turn + 0.3 * fs,
+            room: spot.room - moved.at,
+          };
+          movedHere.add(`${i}:${side}`);
+        }
+      }
+    );
+    return movedHere;
+  };
+  // The port labels placed clear of the value labels (#480), by link index.
+  // Placed in link order; `pills` are the value labels as drawn.
+  const portLabelsClearOfValues = (pills: Box[]): PortSpots => {
+    const placed = portLabelHomes().map((p) => (p ? { ...p } : null));
+    if (pills.length === 0) {
+      return placed;
+    }
+    const index = boxIndex(pills);
+    const pillsNear = (query: Box) => index.near(query).map((k) => pills[k]);
+    const all = placed.flatMap((p, i) =>
+      (['A', 'Z'] as const).filter((side) => p?.[side]).map((side) => ({ i, side }))
+    );
+    const start = all.map(({ i, side }) => placed[i]![side]!);
+    const bounds = start.map(boundsOf);
+    // Each pass only retries labels still where they started (a label
+    // clear of every pill returns at once), and a label that moves stays
+    // moved, so this ends: at most one pass per label.
+    for (let pass = 0, moved = true; moved && pass <= all.length; pass++) {
+      moved = false;
+      all.forEach(({ i, side }, k) => {
+        if (placed[i]![side] !== start[k]) {
+          return;
+        }
+        const spot = portLabelClearOfValues(start[k], bounds, k, pillsNear);
+        if (spot !== start[k]) {
+          placed[i]![side] = spot;
+          bounds[k] = boundsOf(spot);
+          moved = true;
+        }
+      });
+    }
+    return placed;
+  };
+  // What the value labels keep clear of: everything drawn, and, when there
+  // is a spot clear of them too, the port labels where those start. The same
+  // list for every pass of one render, so it is looked through once.
+  const stepObstacles = (): Obstacle[] => {
+    if (!clearanceCache.stepObstacles) {
+      const portHomes: Obstacle[] = showPortLabels
+        ? portLabelHomes().flatMap((p) =>
+            [p?.A, p?.Z].flatMap((spot): Obstacle[] => {
+              if (!spot) {
+                return [];
+              }
+              const { half, center, cos, sin } = portLabelShape(spot);
+              return [
+                {
+                  kind: 'label',
+                  soft: true,
+                  shape: { cx: center.x, cy: center.y, hw: half.hw, hh: half.hh, ux: cos, uy: sin },
+                },
+              ];
+            })
+          )
+        : [];
+      clearanceCache.stepObstacles = [...clearanceObstacles(), ...portHomes];
+    }
+    return clearanceCache.stepObstacles;
+  };
+  // One go at the link labels: the value labels cleared (but for `keptPills`,
+  // by their place in pillLabels, which stay where they are laid out), the
+  // port labels placed clear of them (#480) and then cleared themselves (but
+  // for `keptPorts`, which are put at the spot given for each and left
+  // there). The value labels keep clear of `guarded`, port labels that are
+  // to keep their spot. With `step` false, as laid out: no label cleared.
+  const labelPass = (
+    keptPills: Set<number> | null,
+    keptPorts: Map<string, PortLabelSpot>,
+    guarded: Shape[],
+    step: boolean,
+    memos: LayoutMemos | null = null
+  ): LabelPass => {
+    const { labels } = pillLabels();
+    let spots: Array<{ centre: Position } | null> = labels.map(() => null);
+    if (step && labels.length > 0) {
+      spots = clearLabels(
+        keptPills && keptPills.size > 0 ? labels.map((l, k) => (keptPills.has(k) ? { ...l, fixed: true } : l)) : labels,
+        guarded.length > 0
+          ? [...stepObstacles(), ...guarded.map((shape): Obstacle => ({ kind: 'label', shape }))]
+          : stepObstacles(),
+        clearanceRegion(),
+        undefined,
+        memos?.pills
       );
-      const start = all.map(({ i, side }) => placed[i]![side]!);
-      const bounds = start.map(boundsOf);
-      // Each pass only retries labels still where they started (a label
-      // clear of every pill returns at once), and a label that moves stays
-      // moved, so this ends: at most one pass per label.
-      for (let pass = 0, moved = true; moved && pass <= all.length; pass++) {
-        moved = false;
-        all.forEach(({ i, side }, k) => {
-          if (placed[i]![side] !== start[k]) {
+    }
+    return passOf(
+      spots.map((spot) => spot?.centre ?? null),
+      keptPorts,
+      step,
+      memos?.ports
+    );
+  };
+  // The port labels as laid out, by link index: clear of the value labels
+  // where those are laid out (#480). Built on first use, once per render.
+  const laidOutPorts = (): PortSpots =>
+    (portLabelCache.laidOut ??= showPortLabels
+      ? portLabelsClearOfValues(
+          pillLabels().owners.map(({ home, hw, hh }) => ({
+            x1: home.x - hw,
+            y1: home.y - hh,
+            x2: home.x + hw,
+            y2: home.y + hh,
+          }))
+        )
+      : resolvedLinks.map(() => null));
+  // The link labels with the value labels at `spots` (null: where laid out):
+  // the port labels as laid out, then cleared themselves (but for
+  // `keptPorts`, and not at all with `step` false).
+  const passOf = (
+    spots: Array<Position | null>,
+    keptPorts: Map<string, PortLabelSpot>,
+    step: boolean,
+    memo: ClearMemo | null = null
+  ): LabelPass => {
+    const { owners } = pillLabels();
+    const values = new Map<number, { A?: Position; Z?: Position }>();
+    const pills = owners.map(({ i, side, home, hw, hh }, k) => {
+      const at = spots[k] ?? home;
+      if (spots[k]) {
+        values.set(i, { ...values.get(i), [side]: at });
+      }
+      return { x1: at.x - hw, y1: at.y - hh, x2: at.x + hw, y2: at.y + hh };
+    });
+    // The port labels start where they are laid out, clear of the value
+    // labels as laid out (#480). Where a value label has moved in on one,
+    // the step moves it, by its own rule, or it stays and the value label
+    // makes way (clearedLabelLayout): #480 would lift it off its line.
+    // Each pass has spots of its own: nothing in it is the laid-out one's.
+    const ports: PortSpots = laidOutPorts().map(
+      (p) => p && { ...(p.A && { A: { ...p.A } }), ...(p.Z && { Z: { ...p.Z } }) }
+    );
+    keptPorts.forEach((spot, key) => {
+      const [i, side] = key.split(':') as [string, 'A' | 'Z'];
+      ports[+i]![side] = spot;
+    });
+    const movedPorts = step && showPortLabels ? clearPortLabels(ports, pills, keptPorts, memo) : new Set<string>();
+    return { values, pills, movedPills: spots.map((spot) => spot !== null), ports, movedPorts, spots };
+  };
+  // The labels of a pass where they are, for labelTrouble: the value labels
+  // in pillLabels' order, then the port labels by link, A before Z (`ports`:
+  // which each of those is), with each one's shape and the box round it.
+  const placedLabels = (
+    pass: LabelPass
+  ): { placed: PlacedLabel[]; shapes: Shape[]; bounds: Box[]; ports: string[] } => {
+    const { owners } = pillLabels();
+    const chains = linkChains();
+    const placed: PlacedLabel[] = pass.pills.map((b, k) => ({
+      kind: 'value',
+      link: chains[owners[k].i],
+      shape: boxShape(b),
+      along: owners[k].dir,
+    }));
+    const ports: string[] = [];
+    pass.ports.forEach((p, i) =>
+      (['A', 'Z'] as const).forEach((side) => {
+        const spot = p?.[side];
+        if (spot) {
+          const { half, center, cos, sin } = portLabelShape(spot);
+          placed.push({
+            kind: 'port',
+            link: chains[i],
+            shape: { cx: center.x, cy: center.y, hw: half.hw, hh: half.hh, ux: cos, uy: sin },
+            along: spot.along,
+          });
+          ports.push(`${i}:${side}`);
+        }
+      })
+    );
+    const shapes = placed.map((l) => l.shape);
+    return { placed, shapes, bounds: shapes.map(shapeBounds), ports };
+  };
+  // Where every link label is drawn (#722): see clearedLabelLayout. Worked
+  // out on first use, once per render, and kept from render to render.
+  //
+  // A render that changes nothing the map draws (a hover, a tooltip, a pan)
+  // takes the layout kept for the same map, nodes, links and panel, without
+  // a look at the labels. One that brings new data, or moves nothing that
+  // counts, takes it too when everything the layout is worked out from is
+  // the same, number for number (layoutSignature): then only a change in
+  // what is drawn where, or in how wide a label is with its digits all as
+  // wide as a 0, works it out again.
+  //
+  // While a node or a waypoint is dragged the labels are not cleared on
+  // every move (heldLabelLayout): they are once it is dropped.
+  const labelLayout = (): LabelPass => {
+    if (clearanceCache.layout) {
+      return clearanceCache.layout;
+    }
+    const key = [
+      wm,
+      nodes,
+      links,
+      width2,
+      mapHeight,
+      hideValueLabels,
+      showPortLabels,
+      isEditMode,
+      draggedNode,
+      selectedNodeIds,
+      wpDrag,
+    ];
+    const kept = labelLayoutCache.get(labelLayoutOwner) as
+      | {
+          key: unknown[];
+          pass: LabelPass;
+          worked: { signature: number[]; links: number[][]; pass: LabelPass; memos: LayoutMemos };
+        }
+      | undefined;
+    if (kept && kept.key.length === key.length && kept.key.every((v, k) => v === key[k])) {
+      return (clearanceCache.layout = kept.pass);
+    }
+    // A node that is gone from the map (removed while it was held) is not being dragged.
+    const dragging = wpDrag !== null || (Boolean(draggedNode) && nodes.some((n) => n.id === draggedNode.id));
+    const held = kept && dragging ? heldLabelLayout(kept.worked) : null;
+    if (kept && held) {
+      labelLayoutCache.set(labelLayoutOwner, { key, pass: held, worked: kept.worked });
+      return (clearanceCache.layout = held);
+    }
+    const signature = layoutSignature();
+    if (
+      kept &&
+      kept.worked.signature.length === signature.length &&
+      kept.worked.signature.every((v, k) => Object.is(v, signature[k]))
+    ) {
+      labelLayoutCache.set(labelLayoutOwner, { key, pass: kept.worked.pass, worked: kept.worked });
+      return (clearanceCache.layout = kept.worked.pass);
+    }
+    // What clearing the labels found is kept with the layout: when the map
+    // changes, only the labels that meet something new are looked at again.
+    const memos = kept?.worked.memos ?? { pills: clearMemo(), ports: clearMemo() };
+    const pass = clearedLabelLayout(memos);
+    labelLayoutCache.set(labelLayoutOwner, {
+      key,
+      pass,
+      worked: { signature, links: resolvedLinks.map(linkCourse), pass, memos },
+    });
+    return (clearanceCache.layout = pass);
+  };
+  // The line a link is drawn on, as numbers: its labels keep their spots
+  // for as long as it is the same.
+  const linkCourse = (d: DrawnLink): number[] =>
+    (d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : [d.lineStartA, d.lineStartZ]).flatMap((p) => [p.x, p.y]);
+  // The labels while a node or a waypoint is dragged, from the layout last
+  // worked out: the labels of every link that has not moved keep the spots
+  // they have there, and the labels of the links that move with it are drawn
+  // where they are laid out (the port labels clear of the value labels,
+  // #480), as all were before the labels were cleared. So a move costs no
+  // more than it did, and no label jumps about under the pointer; the labels
+  // are cleared again when it is dropped. Null when the links are not the
+  // ones that layout was worked out for.
+  const heldLabelLayout = (worked: { links: number[][]; pass: LabelPass }): LabelPass | null => {
+    if (worked.links.length !== resolvedLinks.length) {
+      return null;
+    }
+    const still = resolvedLinks.map((d, i) => {
+      const course = linkCourse(d);
+      return course.length === worked.links[i].length && course.every((v, k) => Object.is(v, worked.links[i][k]));
+    });
+    const values = new Map<number, { A?: Position; Z?: Position }>();
+    worked.pass.values.forEach((spots, i) => still[i] && values.set(i, spots));
+    const fs = wm.settings.fontSizing.link;
+    const pills: Box[] = [];
+    if (showPortLabels && !hideValueLabels && Number.isFinite(fs) && fs > 0) {
+      resolvedLinks.forEach((d, i) =>
+        (['A', 'Z'] as const).forEach((side) => {
+          if (!showsValueLabel(d, side)) {
             return;
           }
-          const spot = portLabelClearOfValues(start[k], bounds, k);
-          if (spot !== start[k]) {
-            placed[i]![side] = spot;
-            bounds[k] = boundsOf(spot);
-            moved = true;
+          const at = values.get(i)?.[side] ?? valueLabelHome(d, side);
+          if (Number.isFinite(at.x) && Number.isFinite(at.y)) {
+            const hw = (measureText(`${d.sides[side].currentText}`, fs).width + fs * 1.5) / 2 + 1;
+            pills.push({ x1: at.x - hw, y1: at.y - fs - 1, x2: at.x + hw, y2: at.y + fs + 1 });
+          }
+        })
+      );
+    }
+    const ports: PortSpots = showPortLabels ? portLabelsClearOfValues(pills) : resolvedLinks.map(() => null);
+    if (showPortLabels) {
+      worked.pass.ports.forEach((spots, i) => {
+        if (still[i] && spots && ports[i]) {
+          ports[i] = spots;
+        }
+      });
+    }
+    return { values, pills, movedPills: [], ports, movedPorts: new Set(), spots: [] };
+  };
+  // Everything the label layout is worked out from, as numbers: what the
+  // labels keep clear of, every value label as the step takes it and as it
+  // is drawn, where every port label starts and its size, and the part of
+  // the map that is shown.
+  const layoutSignature = (): number[] => {
+    const out: number[] = [];
+    const fs = wm.settings.fontSizing.link;
+    const region = clearanceRegion();
+    out.push(fs, showPortLabels ? 1 : 0, region.x1, region.y1, region.x2, region.y2);
+    const kinds = { node: 0, line: 1, arrow: 2, label: 3 };
+    for (const o of clearanceObstacles()) {
+      const s = o.shape;
+      out.push(kinds[o.kind], o.link ?? -1, s.cx, s.cy, s.hw, s.hh, s.ux, s.uy);
+      if (o.outline) {
+        for (const p of o.outline) {
+          out.push(p.x, p.y);
+        }
+      }
+    }
+    const { labels, owners } = pillLabels();
+    labels.forEach((l, k) => {
+      const o = owners[k];
+      out.push(l.link, l.hw, l.hh, l.at, l.lo, l.hi, l.far?.[0] ?? NaN, l.far?.[1] ?? NaN, l.path.length);
+      for (const p of l.path) {
+        out.push(p.x, p.y);
+      }
+      for (const [from, to] of [...l.ranges, ...(l.farRanges ?? [])]) {
+        out.push(from, to);
+      }
+      out.push(o.i, o.side === 'A' ? 0 : 1, o.home.x, o.home.y, o.hw, o.hh);
+    });
+    if (showPortLabels) {
+      portLabelHomes().forEach((p, i) =>
+        (['A', 'Z'] as const).forEach((side) => {
+          const spot = p?.[side];
+          if (spot) {
+            const { half } = portLabelShape(spot);
+            out.push(
+              i,
+              side === 'A' ? 0 : 1,
+              spot.pos.x,
+              spot.pos.y,
+              spot.angle,
+              spot.textY,
+              spot.along.x,
+              spot.along.y
+            );
+            out.push(spot.room, half.hw, half.hh);
+          }
+        })
+      );
+    }
+    return out;
+  };
+  // The labels cleared, and the result kept only if no label is the worse
+  // for it (worseOff): none has a problem it did not have where it was laid
+  // out, and none is further under a node or another label. Where a move
+  // leaves a label worse off (a pill takes the spot a port label had, and
+  // the port label has nowhere clear to go), the labels are cleared again
+  // with that label's spot kept for it, so the pill takes its next spot or
+  // stays; if that is not enough the label is put back where it was laid
+  // out, and then the labels that moved there stay where they are laid out.
+  // The labels are cleared again only while that is cheap: after
+  // LABEL_PASSES, or once the looking done comes to what one pass may do
+  // (workBudget), the moves that still leave a label worse off are undone
+  // instead (settled), with no more looking. `first`: what the first pass of
+  // the layout before found, and of this one after; the passes after it go
+  // on from a copy, so each looks only at the labels that meet something new.
+  // The looking is counted as a layout with nothing kept does it, so the
+  // same map has the same layout whatever was drawn before.
+  const clearedLabelLayout = (first: LayoutMemos): LabelPass => {
+    let pass = labelPass(null, new Map(), [], true, first);
+    if (!pass.movedPills.some(Boolean) && pass.movedPorts.size === 0) {
+      return pass;
+    }
+    const asLaidOut = labelPass(null, new Map(), [], false);
+    const before = placedLabels(asLaidOut);
+    const was: Array<Trouble | undefined> = [];
+    const pillCount = pass.pills.length;
+    // Each port label by its place after the value labels: its link and side, and back.
+    const portOwners = before.ports.map((key) => {
+      const [i, side] = key.split(':') as [string, 'A' | 'Z'];
+      return { i: +i, side, key };
+    });
+    const placeOf = new Map(before.ports.map((key, n) => [key, pillCount + n]));
+    const portAt = (p: LabelPass, k: number) => {
+      const { i, side } = portOwners[k - pillCount];
+      return p.ports[i]?.[side];
+    };
+    // Whether a port label is where it was laid out: by its numbers, since every pass makes its spots anew.
+    const displaced = (p: LabelPass, k: number) => {
+      const [now, then] = [portAt(p, k), portAt(asLaidOut, k)];
+      return (
+        now !== then &&
+        !(
+          now &&
+          then &&
+          now.pos.x === then.pos.x &&
+          now.pos.y === then.pos.y &&
+          now.textY === then.textY &&
+          now.angle === then.angle
+        )
+      );
+    };
+    // The labels of a pass that are worse off than as laid out. Only a
+    // label that is somewhere else now, or that one of those has come to,
+    // can be: the rest have what they had, or less.
+    const judged = (p: LabelPass) => {
+      const now = placedLabels(p);
+      const elsewhere: number[] = [];
+      p.movedPills.forEach((moved, k) => moved && elsewhere.push(k));
+      const off: boolean[] = [];
+      for (let k = pillCount; k < now.bounds.length; k++) {
+        if ((off[k] = displaced(p, k))) {
+          elsewhere.push(k);
+        }
+      }
+      const index = boxIndex(now.bounds);
+      const seen = new Set(elsewhere);
+      elsewhere.forEach((k) => index.near(now.bounds[k]).forEach((j) => seen.add(j)));
+      const only = [...seen].sort((a, b) => a - b);
+      const trouble = labelTrouble(now.placed, stepObstacles(), only);
+      const unknown = only.filter((k) => !was[k]);
+      if (unknown.length > 0) {
+        const laidOut = labelTrouble(before.placed, stepObstacles(), unknown);
+        unknown.forEach((k) => (was[k] = laidOut[k]));
+      }
+      return { ...now, off, worse: only.filter((k) => worseOff(trouble[k], was[k]!)) };
+    };
+    let after = judged(pass);
+    const keptPills = new Set<number>();
+    const keptPorts = new Map<string, PortLabelSpot>();
+    const guarded = new Set<number>();
+    const homes = showPortLabels ? portLabelHomes() : [];
+    const again: LayoutMemos = { pills: memoFrom(first.pills), ports: memoFrom(first.ports) };
+    const looked = () => first.pills.pass + first.ports.pass + again.pills.work + again.ports.work;
+    const allowance = workBudget(before.placed.length);
+    for (let round = 0, reach = 0; after.worse.length > 0; round++) {
+      if (round === LABEL_PASSES || reach === LABEL_REACH.length || looked() >= allowance) {
+        break;
+      }
+      const within = LABEL_REACH[reach];
+      const near = (a: Box, b: Box) =>
+        a.x1 - within < b.x2 && b.x1 - within < a.x2 && a.y1 - within < b.y2 && b.y1 - within < a.y2;
+      const held = keptPills.size + keptPorts.size + guarded.size;
+      for (const k of after.worse) {
+        // The label itself, and the port labels by it that are not where they were.
+        const touched = [k];
+        for (let m = pillCount; m < after.bounds.length; m++) {
+          if (m !== k && after.off[m] && near(after.bounds[m], after.bounds[k])) {
+            touched.push(m);
+          }
+        }
+        for (const m of touched) {
+          if (m < pillCount && pass.movedPills[m]) {
+            keptPills.add(m);
+            continue;
+          }
+          // A port label first has its spot kept for it; then it is put
+          // back there itself; the labels that moved there stay only if
+          // both fail.
+          if (m >= pillCount && !guarded.has(m)) {
+            guarded.add(m);
+            continue;
+          }
+          const where = [after.bounds[m], before.bounds[m]];
+          if (m >= pillCount) {
+            const { i, side, key } = portOwners[m - pillCount];
+            const laidOut = portAt(asLaidOut, m);
+            if (!keptPorts.has(key) && laidOut && after.off[m]) {
+              keptPorts.set(key, laidOut);
+              continue;
+            }
+            const home = homes[i]?.[side];
+            if (home) {
+              where.push(boundsOf(home));
+            }
+          }
+          // Every label that moved to, or from, where this one is, was, or starts.
+          pass.movedPills.forEach((moved, j) => {
+            if (moved && j !== m && where.some((b) => near(pass.pills[j], b) || near(asLaidOut.pills[j], b))) {
+              keptPills.add(j);
+            }
+          });
+          pass.movedPorts.forEach((key) => {
+            const j = placeOf.get(key)!;
+            const laidOut = portAt(asLaidOut, j);
+            if (j !== m && laidOut && where.some((b) => near(after.bounds[j], b) || near(before.bounds[j], b))) {
+              keptPorts.set(key, laidOut);
+            }
+          });
+        }
+      }
+      if (keptPills.size + keptPorts.size + guarded.size === held) {
+        // Nothing more to keep this near: look further out, on the same pass.
+        reach++;
+        round--;
+        continue;
+      }
+      pass = labelPass(
+        keptPills,
+        keptPorts,
+        [...guarded].map((m) => before.shapes[m]),
+        true,
+        again
+      );
+      after = judged(pass);
+    }
+    if (after.worse.length === 0) {
+      return pass;
+    }
+    // Settled: every label that is worse off goes back where it was laid
+    // out, and with it every label that moved to or from there; then the
+    // same for what that leaves worse off, each time from further around,
+    // until nothing is. No label is looked for a new spot.
+    const spots = pass.spots.slice();
+    for (let reach = 0; after.worse.length > 0;) {
+      if (reach === LABEL_REACH.length) {
+        return asLaidOut;
+      }
+      const within = LABEL_REACH[reach];
+      const near = (a: Box, b: Box) =>
+        a.x1 - within < b.x2 && b.x1 - within < a.x2 && a.y1 - within < b.y2 && b.y1 - within < a.y2;
+      let undone = 0;
+      const putBack = (m: number) => {
+        const { key } = portOwners[m - pillCount];
+        const laidOut = portAt(asLaidOut, m);
+        if (laidOut && after.off[m] && !keptPorts.has(key)) {
+          keptPorts.set(key, laidOut);
+          undone++;
+        }
+      };
+      for (const k of after.worse) {
+        const where = [after.bounds[k], before.bounds[k]];
+        spots.forEach((spot, j) => {
+          if (spot && (j === k || where.some((b) => near(pass.pills[j], b) || near(asLaidOut.pills[j], b)))) {
+            spots[j] = null;
+            undone++;
           }
         });
+        for (let m = pillCount; m < after.bounds.length; m++) {
+          if (m === k || where.some((b) => near(after.bounds[m], b) || near(before.bounds[m], b))) {
+            putBack(m);
+          }
+        }
       }
-      portLabelCache.layout = placed;
+      if (undone === 0) {
+        reach++;
+        continue;
+      }
+      pass = passOf(spots, keptPorts, true, again.ports);
+      after = judged(pass);
     }
-    return portLabelCache.layout;
+    return pass;
   };
+  const portLabelLayout = (): PortSpots => labelLayout().ports;
+  // A render that lays no link label out keeps no layout: the one kept would
+  // hold on to the map, nodes and links it was worked out for.
+  if (hideValueLabels && !showPortLabels) {
+    labelLayoutCache.delete(labelLayoutOwner);
+  }
 
   // The viewer's own reduced-motion setting always applies. A map saved
   // with Respect Reduced Motion off used to animate for viewers who had
@@ -3432,11 +4321,23 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             const path = d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : [d.lineStartA, d.lineStartZ];
             const length = pathTotalLength(path);
             const home = pathFractionOf(path, own) * length;
+            const onPath = length > 0 ? pointAtPathLength(path, home) : own;
+            const offItsLine = Math.hypot(own.x - onPath.x, own.y - onPath.y) > 1e-6;
             const [lo, hi] = side === 'A' ? [0, length / 2] : [length / 2, length];
             const place = (size: number, around: (b: Box) => Shape[]) => {
               const ownShape = shapeAt(own, size);
               if (solved || !(length > 0)) {
                 return { shapes: [ownShape], spot: { pos: own, textY: 0 } };
+              }
+              // One moved off its line to be clear (#722) grows away from the
+              // line: the edge it turns to what it moved clear of stays.
+              if (offItsLine) {
+                const dir = directionAtPathLength(path, home);
+                const reachAcross = (s: Shape) => s.hw * Math.abs(dir.y) + s.hh * Math.abs(dir.x);
+                const off = Math.hypot(own.x - onPath.x, own.y - onPath.y);
+                const more = (reachAcross(ownShape) - reachAcross(shapeAt(own, linkFont))) / off;
+                const at = { x: own.x + (own.x - onPath.x) * more, y: own.y + (own.y - onPath.y) * more };
+                return { shapes: [shapeAt(at, size)], spot: { pos: at, textY: 0 } };
               }
               const reach = {
                 x1: Math.min(...path.map((p) => p.x)) - ownShape.hw,

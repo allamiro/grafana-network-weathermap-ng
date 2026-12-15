@@ -70,6 +70,10 @@ jest.mock('legendPlacement', () => {
 });
 const useLegendSpotsMock = useLegendSpots as jest.Mock;
 
+// Every saved map is drawn here, the 400-node generated one among them: with
+// the label clearance step (#722) that one takes over a second on a fast
+// machine and ran past the 5 s default of Jest on a loaded CI runner.
+jest.setTimeout(120000);
 measureTextLikeABrowser();
 
 type Json = any;
@@ -154,13 +158,17 @@ const problemsOf = async (panel: Json): Promise<{ problems: LegendProblem[]; mov
 // units-unusual is fourteen level links, the legend over five of them, with
 // room only past their right ends; scale-unsorted-duplicates and multihop
 // have a link running up and right from under the legend's bottom corner.
+// On malformed-positions and the three BGP maps the distances are the ones
+// since #722: the value labels of their parallel links are drawn beside each
+// other there, not on top of each other, and the legend keeps clear of the
+// labels where they are drawn.
 const MOVED: Record<string, Record<string, number>> = {
-  'corpus/malformed-positions': { '900px: color scale': 122.6, '1440px: color scale': 114.3 },
+  'corpus/malformed-positions': { '900px: color scale': 174.4, '1440px: color scale': 67.4 },
   'corpus/units-unusual': { '900px: color scale': 706.2 },
   'corpus/v1.5.12-rack-interactive': { '900px: status legend': 20.2 },
-  'corpus/v1.6.0-bgp-neighbor-map.example': { '900px: color scale': 185.7 },
-  'corpus/v1.6.0-bgp-neighbors': { '900px: color scale': 185.7 },
-  'corpus/v1.7.0-bgp-neighbors': { '900px: color scale': 197.5 },
+  'corpus/v1.6.0-bgp-neighbor-map.example': { '900px: color scale': 236.4 },
+  'corpus/v1.6.0-bgp-neighbors': { '900px: color scale': 236.4 },
+  'corpus/v1.7.0-bgp-neighbors': { '900px: color scale': 264.6 },
 };
 
 // map -> problem key -> px, as recorded

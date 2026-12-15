@@ -100,16 +100,39 @@ interface Change {
 // The write's hash, left out: what a write changes, without its digest.
 const withoutShas = (v: unknown): unknown =>
   JSON.parse(JSON.stringify(v), (k, x) => (k === 'sha' && typeof x === 'string' ? '<sha>' : x));
-// A render whose ✕ badges moved (#722): the same elements, counts and text,
-// only where the badges are drawn (so the digest, and the markup's length
-// with the new coordinates, differ).
-const badgesMoved = (baseline: unknown, actual: unknown) => {
+// A render whose link labels moved clear of what hid them (labelClearance.ts,
+// #722): a value label under a node, on another label, or on a parallel
+// link's line or arrowhead, and a port label on a node, on a label, or with
+// another link's line through it, each go to the nearest clear spot. The same
+// elements, counts and text; only where those labels are drawn, and the ✕
+// badges that are placed clear of them, so the digest and the markup's length
+// differ. A digest cannot say which labels moved:
+// src/upgradeCorpus.labelClearance.test.tsx draws every corpus map with the
+// step and without, and checks that each label that moved had a problem (or
+// made way for one that did), and that no other element changed. Where the
+// map also changed in another way that keeps its elements (a recolored node
+// label, #557; a ✕ badge moved off a port label, #722), this covers both: the
+// same elements, drawn differently.
+const labelsCleared = (baseline: unknown, actual: unknown) => {
   const withoutDigest = (v: unknown): unknown =>
     JSON.parse(JSON.stringify(v), (k, x) =>
       (k === 'sha' && typeof x === 'string') || (k === 'bytes' && typeof x === 'number') ? '<digest>' : x
     );
   expect(withoutDigest(actual)).toEqual(withoutDigest(baseline));
   expect(actual).not.toEqual(baseline);
+};
+// v1.7.0-bgp-neighbors with no data: every link is down, and each draws up to
+// three ✕ badges, one in each third of the link that has a spot clear of the
+// value labels. The value labels of the parallel TRANSIT links, which covered
+// each other, are now apart along the links, and one third of one link has no
+// clear spot left: one badge fewer (its <g>, <circle> and <text>), the link
+// keeping two. Nothing else is added or removed.
+const labelsClearedOneBadgeFewer = (baseline: unknown, actual: unknown) => {
+  const [b, a] = [baseline, actual] as Array<Digest & { counts: Record<string, number> }>;
+  const badge = ['<circle>', '<g>', '<text>', 'link-down-marker'];
+  expect(a.counts).toEqual({ ...b.counts, ...Object.fromEntries(badge.map((k) => [k, b.counts[k] - 1])) });
+  expect(Object.keys(a).sort()).toEqual(Object.keys(b).sort());
+  expect(a.sha).not.toBe(b.sha);
 };
 // #722: icon paths into the original knightss27 plugin's folder are drawn
 // from this plugin's copy of the icon, and the panel editor saves them so.
@@ -229,6 +252,13 @@ const emptyScaleGone = (textColor: string) => {
   return gone;
 };
 const CHANGES: Change[] = [
+  // Link labels keep clear of nodes, of each other and of other links' lines
+  // and arrowheads (#722). These come first: a map listed again below for a
+  // recolored node label (#557) changed in both ways. So did the renders in
+  // which a down link's ✕ badge moved off a port label (#722, 1.8.3): one
+  // badge on bgp-core1-core2-ipv4 (7 px) in the three bgp maps with no data,
+  // and one on link-edge-2<->site-nyc/a (6 px) in every render of
+  // v1.6.0-animated-traffic.
   {
     // The corpus map saved as Color Scale -> Clear All leaves one, with no
     // Scale Title. No other corpus map has a scale with nothing to show.
@@ -245,42 +275,78 @@ const CHANGES: Change[] = [
   },
   {
     maps: [
-      'v1.5.11-rack-ports',
-      'v1.5.12-rack-cabling',
-      'v1.5.12-rack-interactive',
-      'v1.7.0-layer-visibility',
-      'v1.7.0-rack-cabling',
-      'v1.7.0-rack-interactive',
-    ],
-    parts: ['render.view', 'render.light', 'render.noData', 'editMode'],
-    why: 'A node label on its status fill (Color Target = Background) takes a colour that reads on it (#557)',
-    verify: labelsRecolored,
-  },
-  {
-    // Color Target = Both: a node that is down in these renders.
-    maps: [
+      'all-options-non-default',
+      'huge-generated-400x600',
+      'malformed-positions',
       'v1.5.11-capacity-planning',
       'v1.5.11-device-health',
       'v1.5.11-floorplan',
       'v1.5.11-global-backbone',
       'v1.5.11-incident-replay',
-      'v1.5.11-multihop',
-      'v1.5.11-parallel-lag',
       'v1.5.11-wan-utilization',
+      'v1.5.12-rack-cabling',
+      'v1.5.12-rack-interactive',
+      'v1.6.0-animated-traffic',
+      'v1.6.0-bgp-neighbor-map.example',
+      'v1.6.0-bgp-neighbors',
+      'v1.6.30-fttx-pon',
       'v1.6.30-wan-elastic',
       'v1.6.4-port-label-offset',
       'v1.6.8-drag-arrange',
-      'v1.6.9-polyline-links',
       'v1.6.9-polyline-offset',
       'v1.7.0-global-backbone',
+      'v1.7.0-layer-visibility',
+      'v1.7.0-rack-cabling',
+      'v1.7.0-rack-interactive',
     ],
+    parts: ['render.view', 'render.light', 'render.noData', 'editMode'],
+    why: 'Link labels with a problem move to the nearest clear spot (#722)',
+    verify: labelsCleared,
+  },
+  {
+    maps: ['v1.7.0-bgp-neighbors'],
+    parts: ['render.view', 'render.light', 'editMode'],
+    why: 'Link labels with a problem move to the nearest clear spot (#722)',
+    verify: labelsCleared,
+  },
+  {
+    maps: ['v1.7.0-bgp-neighbors'],
+    parts: ['render.noData'],
+    why: 'Link labels with a problem move to the nearest clear spot (#722); one ✕ badge has no clear spot left',
+    verify: labelsClearedOneBadgeFewer,
+  },
+  {
+    // The renders these maps have besides: scrubbed on the timeline, or with null samples dropped.
+    maps: ['all-options-non-default', 'v1.5.11-incident-replay'],
+    parts: ['render.scrubbed'],
+    why: 'Link labels with a problem move to the nearest clear spot (#722)',
+    verify: labelsCleared,
+  },
+  {
+    maps: ['malformed-positions', 'v1.6.0-bgp-neighbor-map.example', 'v1.6.0-bgp-neighbors', 'v1.7.0-bgp-neighbors'],
+    parts: ['render.nullsDropped'],
+    why: 'Link labels with a problem move to the nearest clear spot (#722)',
+    verify: labelsCleared,
+  },
+  {
+    // The other rack and layer demos are recolored too, and listed above: their link labels also move (#722).
+    maps: ['v1.5.11-rack-ports'],
+    parts: ['render.view', 'render.light', 'render.noData', 'editMode'],
+    why: 'A node label on its status fill (Color Target = Background) takes a colour that reads on it (#557)',
+    verify: labelsRecolored,
+  },
+  {
+    // Color Target = Both: a node that is down in these renders. So it is
+    // in eleven more demos, listed above: their link labels also move (#722).
+    maps: ['v1.5.11-multihop', 'v1.5.11-parallel-lag', 'v1.6.9-polyline-links'],
     parts: ['render.view', 'render.light', 'render.noData', 'editMode'],
     why: 'A node label on its status fill (Color Target = Both) takes a colour that reads on it (#557)',
     verify: labelsRecolored,
   },
   {
-    // Color Target = Both: its nodes are down only with no data.
-    maps: ['v1.6.30-fttx-pon', 'v1.7.0-optical-levels'],
+    // Color Target = Both: its nodes are down only with no data. So are
+    // v1.6.30-fttx-pon's, listed above: its link labels also move (#722).
+    maps: ['v1.7.0-optical-levels'],
     parts: ['render.noData'],
     why: 'A node label on its status fill (Color Target = Both) takes a colour that reads on it (#557)',
     verify: labelsRecolored,
@@ -290,22 +356,6 @@ const CHANGES: Change[] = [
     parts: ['render.linkTooltip'],
     why: "Each tooltip value stays on one line (#722); the chart is Grafana's time series panel, with the tooltip's own time axis under it (#450)",
     verify: chartIsGrafanas,
-  },
-  {
-    // A down link's ✕ badges keep off port labels (#722). In each of these
-    // renders one badge covered a port label and moves along its link, clear
-    // of it: on bgp-core1-core2-ipv4 (7 px) in the bgp maps, and on
-    // link-edge-2<->site-nyc/a (6 px) in animated-traffic.
-    maps: ['v1.6.0-bgp-neighbors', 'v1.6.0-bgp-neighbor-map.example', 'v1.7.0-bgp-neighbors'],
-    parts: ['render.noData'],
-    why: 'Down-link ✕ badges keep off port labels (#722)',
-    verify: badgesMoved,
-  },
-  {
-    maps: ['v1.6.0-animated-traffic'],
-    parts: ['render.view', 'render.light', 'render.noData', 'editMode'],
-    why: 'Down-link ✕ badges keep off port labels (#722)',
-    verify: badgesMoved,
   },
   {
     // The editor opened on a panel with no map writes a new map, and a new
