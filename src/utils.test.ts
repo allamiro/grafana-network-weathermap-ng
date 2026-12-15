@@ -53,6 +53,7 @@ import {
   sampleAtTime,
   seriesTimes,
   timeAxisMemo,
+  inTimeOrder,
   timeRangeEndsNow,
   sanitizeUrl,
   sanitizeImageSource,
@@ -840,6 +841,75 @@ describe('the time-axis memo belongs to one data snapshot (#707)', () => {
     expect(timeAxisMemo(data)).toBe(timeAxisMemo(data));
     expect(timeAxisMemo({ ...data })).not.toBe(timeAxisMemo(data));
     expect(timeAxisMemo({ series: data.series })).not.toBe(timeAxisMemo(data));
+  });
+});
+
+// #722: a live read takes a series' last sample. In a frame whose time axis
+// runs newest first the last row is the oldest sample, so the live value was
+// the oldest reading in the window. A series is read in time order.
+describe('inTimeOrder gives a series oldest first for a live read (#722)', () => {
+  const T = 1_784_835_810_000;
+  const table = (times: number[], timeType: FieldType, up: Array<number | null>) =>
+    toDataFrame({
+      refId: 'A',
+      fields: [
+        { name: 'Time', type: timeType, values: times },
+        { name: 'up', type: FieldType.number, values: up },
+      ],
+    });
+
+  test.each([
+    ['time-typed', FieldType.time],
+    ['an epoch-ms number (#364)', FieldType.number],
+  ])('a %s column sorted newest first: the series is read last row first', (_, timeType) => {
+    const frame = table([T + 3000, T + 2000, T + 1000], timeType, [3, 2, 1]);
+    expect(inTimeOrder(frame, frame.fields[1])).toEqual([1, 2, 3]);
+    // The frame's own array is left as it came.
+    expect(frame.fields[1].values).toEqual([3, 2, 1]);
+  });
+
+  test.each([
+    ['time-typed', FieldType.time],
+    ['an epoch-ms number (#364)', FieldType.number],
+  ])('a %s column in time order: the series is returned as it is', (_, timeType) => {
+    const frame = table([T + 1000, T + 2000, T + 3000], timeType, [1, 2, 3]);
+    expect(inTimeOrder(frame, frame.fields[1])).toBe(frame.fields[1].values);
+  });
+
+  test('a table with no time axis is returned as it is, whatever its first column holds', () => {
+    // ifIndex 3, 2, 1 is not a time axis (#707): the rows are not samples
+    // over time, and the last row stays the last.
+    const ids = table([3, 2, 1], FieldType.number, [5, 0, 7]);
+    expect(inTimeOrder(ids, ids.fields[1])).toBe(ids.fields[1].values);
+    const single = toDataFrame({ fields: [{ name: 'up', type: FieldType.number, values: [T + 2000, T + 1000] }] });
+    expect(inTimeOrder(single, single.fields[0])).toBe(single.fields[0].values);
+  });
+
+  test('empty buckets keep their place in time', () => {
+    const frame = table([T + 3000, T + 2000, T + 1000], FieldType.time, [null, 2, 1]);
+    expect(inTimeOrder(frame, frame.fields[1])).toEqual([1, 2, null]);
+    expect(aggregateFieldValues(inTimeOrder(frame, frame.fields[1]), 'last')).toBe(2);
+  });
+
+  test('with a memo the series is put in order once, in the copy the timeline reads', () => {
+    const frame = table([T + 3000, T + 2000, T + 1000], FieldType.number, [3, 2, 1]);
+    const memo = timeAxisMemo({ series: [frame] });
+    const first = inTimeOrder(frame, frame.fields[1], memo);
+    expect(inTimeOrder(frame, frame.fields[1], memo)).toBe(first);
+    expect(memo.inTimeOrder.get(frame.fields[1].values)).toBe(first);
+    // Without one, each read works the series out as it is now.
+    expect(inTimeOrder(frame, frame.fields[1])).not.toBe(first);
+  });
+
+  test('node status reads the latest sample, live, however missing data shows', () => {
+    const node = { statusQuery: 'up', colors: getData(theme).nodes[0].colors };
+    // Down, then up: newest first, the up sample is the first row.
+    const frame = table([T + 2000, T + 1000], FieldType.time, [1, 0]);
+    for (const missingData of ['down', 'unknown', 'lowestThreshold'] as const) {
+      expect(nodeStatus(node, [frame], null, { missingData }).state).toBe('up');
+      expect(nodeStatus({ ...node, statusValueMappingMode: 'last' }, [frame], null, { missingData }).state).toBe('up');
+    }
+    expect(nodeStatus(node, [frame]).state).toBe('up');
   });
 });
 

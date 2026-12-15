@@ -1137,14 +1137,15 @@ export function nodeStatus(
   scrubTimeMs?: number | null,
   // How missing data shows (#568; without it, Down, as before the option),
   // and `memo`: the time-axis memo of the data snapshot `series` comes from
-  // (timeAxisMemo), so scrubbing works each time axis out once (#707).
+  // (timeAxisMemo), so each time axis is worked out once per snapshot (#707),
+  // scrubbed or live (#722).
   options?: Partial<StatusOptions> & { memo?: TimeAxisMemo }
 ): NodeStatus {
   if (!node.statusQuery) {
     return { state: 'none', color: null };
   }
   const scrubAt = scrubTimeMs ?? null;
-  const memo = scrubAt === null ? undefined : options?.memo;
+  const memo = options?.memo;
   // Missing data shows as (#568): the node's own choice, else the panel's.
   // Without options (no panel) the default is Down, as before the option.
   const missingData = resolveMissingData(node.missingData, options?.missingData ?? 'down');
@@ -1162,9 +1163,8 @@ export function nodeStatus(
   for (const { frame, fields } of framesWithSeries(series, node.statusQuery)) {
     const failed = failedRefIds !== undefined && isFailedFrame(frame, failedRefIds);
     try {
-      // The frame's time axis while scrubbing, found once for all its series
-      // (#707).
-      const time = scrubAt === null ? undefined : getTimeField(frame, memo);
+      // The frame's time axis, found once for all its series (#707).
+      const time = getTimeField(frame, memo);
       for (const field of fields) {
         if (failed) {
           // No reading, in this series' place: the first series of the name
@@ -1191,14 +1191,19 @@ export function nodeStatus(
               memo,
             })
           );
-        } else if (isValueMappingMode(node.statusValueMappingMode)) {
+          continue;
+        }
+        // Live, the series is read in time order: the last sample is the
+        // latest, whichever way the rows run (#722).
+        const live = inTimeOrder(frame, field, memo, time);
+        if (isValueMappingMode(node.statusValueMappingMode)) {
           // A per-node Value Display Mode override.
-          matches.push(aggregateFieldValues(field.values, node.statusValueMappingMode, { preserveNegative: true }));
+          matches.push(aggregateFieldValues(live, node.statusValueMappingMode, { preserveNegative: true }));
         } else if (missingData === 'down') {
           // Live mode: the last sample in the window that is not an empty
           // bucket, as it is, except that a status word reads as toReading
           // reads it (#669): a node on "down" read up, as all text did.
-          const sample = lastStatusSample(field.values);
+          const sample = lastStatusSample(live);
           const word = typeof sample === 'string' ? statusWordReading(sample) : undefined;
           matches.push((word ?? sample) as number | null | undefined);
         } else {
@@ -1206,7 +1211,7 @@ export function nodeStatus(
           // reading, as link values and the timeline read it. A status word
           // reads as 1 or 0 (#669); a NaN, Infinity or other text sample is
           // no reading here, never an up.
-          matches.push(aggregateFieldValues(field.values, 'last', { preserveNegative: true }));
+          matches.push(aggregateFieldValues(live, 'last', { preserveNegative: true }));
         }
       }
     } catch (e) {
@@ -1860,6 +1865,31 @@ export function seriesTimes(
   time: Field | undefined = getTimeField(frame)
 ): Array<number | null | undefined> | undefined {
   return time && time !== field ? (time.values as Array<number | null | undefined>) : undefined;
+}
+
+/**
+ * A series' samples in time order, to read its live value from (#722). "Last"
+ * is the last of these. In a frame whose time axis runs newest first (ORDER
+ * BY time DESC, an API that lists the latest sample first) the last row is
+ * the oldest sample, so the series is read last row first, as the timeline
+ * reads it while scrubbed (#707). A series in time order already, or with no
+ * time axis (seriesTimes), is returned as it is. With the panel's memo a
+ * newest-first series is put in order once per data update, in the copy the
+ * timeline reads too.
+ */
+export function inTimeOrder(
+  frame: DataFrame,
+  field: Field,
+  memo?: TimeAxisMemo,
+  // The frame's time axis, when the caller has found it already.
+  time: Field | undefined = getTimeField(frame, memo)
+): Array<number | null | undefined> {
+  const values = field.values as Array<number | null | undefined>;
+  const times = seriesTimes(frame, field, time);
+  if (!times || !isNewestFirst(times)) {
+    return values;
+  }
+  return remembered(memo?.inTimeOrder, values, () => reversed(values));
 }
 
 /**
