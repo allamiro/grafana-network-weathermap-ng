@@ -1,9 +1,13 @@
 name: Dependabot auto-merge
 
 # Patch and minor dependency updates (including security fixes) merge on their
-# own once every check the `main` ruleset requires has passed: Test, the
-# Grafana API checks and E2E result. Nothing merges on a red or missing check,
-# and the merge is a squash authored by Dependabot.
+# own once every check on the pull request has passed, not only the ones the
+# `main` ruleset requires (Test, the Grafana API checks and E2E result). GitHub's
+# auto-merge waits for the required checks alone, and an update once merged
+# with the plugin validator red: its lockfile was one newer npm rejects (#722).
+# So this job first waits for every other check and stops if one failed.
+# Nothing merges on a red or missing check, and the merge is a squash authored
+# by Dependabot.
 #
 # Major updates of development tools (lint, test, build, types) auto-merge too:
 # lint, typecheck, the unit tests, the production build and E2E exercise them
@@ -14,15 +18,25 @@ on: pull_request
 permissions:
   contents: read
 
+# A new push to the pull request replaces the run that was waiting on the old
+# commit's checks.
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   auto-merge:
     name: Enable auto-merge
     # Only Dependabot's own PRs in this repository; fork PRs never qualify.
     if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'allamiro/grafana-network-weathermap-ng'
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: write
       pull-requests: write
+      checks: read
+      statuses: read
+      actions: read
     steps:
       - name: Read the update's metadata
         id: meta
@@ -37,8 +51,47 @@ jobs:
            steps.meta.outputs.dependency-type == 'direct:development')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto --squash "$PR_URL"
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # This job's own check, which is still running while it waits.
+          SELF: Enable auto-merge
+        run: |
+          # Auto-merge left on by a run for an earlier commit must not merge
+          # this one before its checks are read.
+          gh pr merge --disable-auto "$PR_URL" || true
+          # The workflows this push started take a moment to register.
+          sleep "${SETTLE_SECONDS:-90}"
+          deadline=$(( $(date +%s) + 45 * 60 ))
+          while :; do
+            checks=$(gh pr checks "$PR_URL" --json name,bucket || true)
+            others=$(jq --arg self "$SELF" '[.[] | select(.name != $self)]' <<<"${checks:-[]}")
+            failed=$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' <<<"$others")
+            pending=$(jq '[.[] | select(.bucket == "pending")] | length' <<<"$others")
+            total=$(jq 'length' <<<"$others")
+            # A job that waits on another one has no check until it starts, so
+            # also ask whether any other workflow is still running this commit.
+            # A list that cannot be read counts as still running.
+            runs=$(gh run list --commit "$HEAD_SHA" --limit 100 --json workflowName,status || true)
+            [ -n "$runs" ] || runs='[{"status":"unknown"}]'
+            running=$(jq --arg wf "$GITHUB_WORKFLOW" '[.[] | select(.workflowName != $wf and .status != "completed")] | length' <<<"$runs")
+            if [ -n "$failed" ]; then
+              gh pr comment "$PR_URL" --body "Not merged automatically: these checks did not pass: $failed. Fix the update (for a lockfile, regenerate it) or merge by hand once they are green."
+              echo "::error::Checks did not pass: $failed"
+              exit 1
+            fi
+            if [ "$total" -gt 0 ] && [ "$pending" -eq 0 ] && [ "$running" -eq 0 ]; then
+              break
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::Checks were still running after 45 minutes; not merging."
+              exit 1
+            fi
+            sleep 30
+          done
+          echo "All $total other checks passed or were skipped."
+          # Only the commit whose checks were read: a later push starts over.
+          gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
 
       - name: Leave other major updates for review
         if: >-

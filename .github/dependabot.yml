@@ -1,6 +1,6 @@
 # Dependency updates. Patch and minor updates (and security fixes) are merged
 # automatically by .github/workflows/dependabot-auto-merge.yml once every
-# required check passes; major updates wait for a maintainer.
+# check on the pull request passes; major updates wait for a maintainer.
 version: 2
 updates:
   - package-ecosystem: npm
