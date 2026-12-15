@@ -2,10 +2,12 @@
 // (#722). The legends are HTML laid over the map's svg (ColorScale,
 // CompactColorScale, the status and animation legends in WeathermapPanel),
 // placed at a saved position, a percentage of the panel, at their own pixel
-// size, so on a smaller panel a legend covers more of the map. Nothing in the
-// panel keeps them off nodes, links or labels (legendPlacement.ts keeps them
-// in the panel and off each other; compactLegend.ts docks the narrow-panel
-// legend off nodes only), so this does.
+// size, so on a smaller panel a legend covers more of the map. The panel
+// keeps the color scale, the status legend and the animation legend off its
+// nodes, links, value pills and port labels where it finds a clear spot
+// (#557, legendContent.ts), and docks the narrow-panel legend off nodes only
+// (compactLegend.ts); this checks what every legend covers, whatever placed
+// it, and what the panel doesn't know of: the text of a background picture.
 //
 // jsdom has no layout, so each legend's box is worked out the way the
 // browser lays it out, from the rendered markup and the styles jsdom resolves
@@ -14,8 +16,10 @@
 // (0.55 em a character). Then it is placed as the panel places it: at its
 // saved percentage of the panel, moved by legendPlacement.placeLegends as the
 // panel moves it (into the panel, above the timeline bar, off the timestamp
-// and the other legends). The compact legend docks itself in its own inline
-// style, so its box is read as it is.
+// and the other legends, and off what the map draws, #557: `content`, the
+// content the panel itself gives its legend placement, see panelContent).
+// The compact legend docks itself in its own inline style, so its box is
+// read as it is.
 //
 // The map's content comes from the markup: value pills, port labels, node
 // boxes (where node labels are drawn) and icons from labelBoxes, each
@@ -28,6 +32,7 @@
 // show on screen. Overlaps are in screen px.
 import { createTheme } from '@grafana/data';
 import { Box, placeLegends } from 'legendPlacement';
+import { MapContent as PanelContent } from 'legendContent';
 import {
   apply,
   LabelBox,
@@ -50,8 +55,12 @@ const THEME = createTheme({ colors: { mode: 'dark' } });
 const REM = THEME.typography.htmlFontSize ?? 14;
 // Grafana's body text, which the panel inherits.
 const BODY = { fontSize: THEME.typography.fontSize, lineHeight: Number(THEME.typography.body.lineHeight) };
-// The gap the panel keeps between legends (LEGEND_GAP in WeathermapPanel.tsx).
+// The gap the panel keeps around the stack of legend blocks (LEGEND_GAP in
+// WeathermapPanel.tsx).
 const LEGEND_GAP = 8;
+// The gap it places the legends with (useLegendSpots in WeathermapPanel.tsx):
+// between them, and from what the map draws.
+const PLACING_GAP = THEME.spacing.gridSize / 2;
 // The timeline bar's height before it is measured, as the panel takes it
 // (theme.spacing.gridSize * 6), and about what it measures.
 const TIMELINE_HEIGHT = THEME.spacing.gridSize * 6;
@@ -252,9 +261,11 @@ const DATE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
 /**
  * Every legend the panel draws over the map, where it shows on a panel
- * `panel.width` × `panel.height` px. `wrapper` is the panel's root element.
+ * `panel.width` × `panel.height` px. `wrapper` is the panel's root element;
+ * `content` is what the map draws there, as the panel gives it to its
+ * legend placement (panelContent): the legends keep clear of it (#557).
  */
-export const legendBoxes = (wrapper: Element, panel: Size): LegendBox[] => {
+export const legendBoxes = (wrapper: Element, panel: Size, content?: PanelContent): LegendBox[] => {
   const { width: W, height: H } = panel;
   const child = (testId: string) => wrapper.querySelector<HTMLElement>(`:scope > [data-testid="${testId}"]`);
   const timeline = wrapper.querySelector('[data-testid="weathermap-timeline"]') !== null;
@@ -271,6 +282,7 @@ export const legendBoxes = (wrapper: Element, panel: Size): LegendBox[] => {
   // The compact legend (#545) docks itself: its inline style is its box.
   const compactEl = [scaleEl, stackEl].find((el) => el?.style.width && el.style.height && el.style.top);
   let colorScale: Box | undefined;
+  let colorScalePadding = 0;
   let scaleStack: Box | undefined;
   if (compactEl) {
     scaleStack = {
@@ -298,6 +310,12 @@ export const legendBoxes = (wrapper: Element, panel: Size): LegendBox[] => {
       top: percent(scaleEl, 'top', H),
       ...layoutSize(scaleEl, ROOT, W),
     };
+    // With no background (it then has a border, too) its padding is not
+    // painted: the panel moves it only for content under what is (#557).
+    const cs = getComputedStyle(scaleEl);
+    const bare =
+      !(parseFloat(cs.borderTopWidth) > 0) && ['', 'transparent', 'rgba(0, 0, 0, 0)'].includes(cs.backgroundColor);
+    colorScalePadding = bare ? parseFloat(cs.paddingTop) || 0 : 0;
   }
 
   const statusEl = child('status-legend');
@@ -333,19 +351,23 @@ export const legendBoxes = (wrapper: Element, panel: Size): LegendBox[] => {
     };
   }
 
-  // The data notice, centred at the top: only the animation legend keeps off it.
+  // The data notice, centred at the top: the animation legend keeps off it,
+  // and so does a legend moved off the map's content.
   const noticeEl = child('weathermap-data-notice');
   let notice: Box | undefined;
-  if (noticeEl && animationLegend) {
+  let noticeHome: Box | undefined;
+  if (noticeEl) {
     const size = layoutSize(noticeEl, ROOT, W * 0.9);
-    notice = { left: (W - size.width) / 2, top: 8, ...size };
+    noticeHome = { left: (W - size.width) / 2, top: 8, ...size };
+    notice = animationLegend ? noticeHome : undefined;
   }
 
   const spots = placeLegends(
     room,
-    { colorScale, statusLegend, animationLegend, timestamp, notice },
-    LEGEND_GAP,
-    scaleStack
+    { colorScale, colorScalePadding, statusLegend, animationLegend, timestamp, notice, noticeHome },
+    PLACING_GAP,
+    scaleStack,
+    content
   );
   if (colorScale) {
     out.push({ name: 'color scale', box: { ...colorScale, ...spots.colorScale } });
@@ -382,6 +404,24 @@ export const mapFit = (svg: Element, panel: Size, timeline: boolean): MapFit => 
   const height = panel.height - (timeline ? TIMELINE_HEIGHT : 0);
   const fit = Math.min(panel.width / view.width, height / view.height);
   return { fit, marginX: (panel.width - view.width * fit) / 2, marginY: (height - view.height * fit) / 2 };
+};
+
+/**
+ * What the map draws, as the panel gives it to its legend placement
+ * (legendContent in WeathermapPanel.tsx), where it shows on the panel.
+ * `drawn` is what the panel worked out under jsdom, which measures no
+ * timeline bar: the map fitted into the panel's whole height (`from`). In a
+ * browser the map is fitted above the bar (`to`), so each box and line is
+ * moved from the one fit to the other. Without a bar the two are the same.
+ */
+export const panelContent = (drawn: PanelContent, from: MapFit, to: MapFit): PanelContent => {
+  const k = to.fit / from.fit;
+  const x = (v: number) => (v - from.marginX) * k + to.marginX;
+  const y = (v: number) => (v - from.marginY) * k + to.marginY;
+  return {
+    boxes: drawn.boxes.map((b) => ({ left: x(b.left), top: y(b.top), width: b.width * k, height: b.height * k })),
+    lines: drawn.lines.map((l) => ({ x1: x(l.x1), y1: y(l.y1), x2: x(l.x2), y2: y(l.y2), half: l.half * k })),
+  };
 };
 
 /** A box in panel px as viewBox corners. */

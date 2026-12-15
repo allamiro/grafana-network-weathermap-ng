@@ -1021,7 +1021,9 @@ describe('zone labels never cover each other or a node', () => {
       reads = 0;
       hoverTenTimes();
       expect(commits.count()).toBe(10);
-      expect(reads).toBe(10);
+      // Read twice a render: for the zone labels, and by the legend
+      // placement, which keeps it clear of the map's content (#557).
+      expect(reads).toBe(20);
     });
 
     test('the timeline bar appears with a new time range, and the animation legend rises above it', () => {
@@ -1147,9 +1149,11 @@ describe('zone labels never cover each other or a node', () => {
     test('on the first draw, the labels keep clear of the color scale where it was moved, not where it was saved', () => {
       render(<WeathermapPanel {...props(map())} />);
       const legend = screen.getByTestId('color-scale');
-      // Moved, so the panel shows it at its corner.
+      // Moved, so the panel shows it at its right edge: into the corner, at
+      // y 250, and from there up off the Remote node, which is under that
+      // corner (its box from y 294), to end the gap above it (#557).
       expect(legend.style.left).toBe('400px');
-      expect(legend.style.top).toBe('250px');
+      expect(legend.style.top).toBe('140px');
       const shown = legend.getBoundingClientRect();
       expect(obstacles()).toContainEqual(box(shown));
       // Not where it was saved, off the panel's corner.
@@ -1173,11 +1177,12 @@ describe('zone labels never cover each other or a node', () => {
         </React.Profiler>
       );
       const { rerender } = render(tree(W));
-      expect(obstacles()).toContainEqual({ x1: 400, y1: 250, x2: 600, y2: 400 });
+      // Where it is moved to: the right edge, above the Remote node (#557).
+      expect(obstacles()).toContainEqual({ x1: 400, y1: 140, x2: 600, y2: 290 });
       commits = 0;
       rerender(tree(W - 1));
       expect(commits).toBe(1);
-      expect(obstacles()).toContainEqual({ x1: 400, y1: 250, x2: 600, y2: 400 });
+      expect(obstacles()).toContainEqual({ x1: 400, y1: 140, x2: 600, y2: 290 });
     });
 
     test('a color scale that grows and is moved again, with nothing else changed, is measured again', () => {

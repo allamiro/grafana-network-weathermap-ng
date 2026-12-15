@@ -96,55 +96,14 @@
     "900px: color scale × value \"964  Mb/s\"": 6.5,
     "900px: color scale × value \"965  Mb/s\" #2": 6.5
   },
-  "corpus/malformed-positions": {
-    "900px: color scale × link \"core-1–edge-2\"": 153.8,
-    "900px: color scale × link \"core-1–edge-2\" #2": 148.3,
-    "900px: color scale × node \"edge-2\"": 19.1,
-    "900px: color scale × node \"edge-3\"": 19.1,
-    "900px: color scale × value \"222  Mb/s\"": 17,
-    "900px: color scale × value \"595  Mb/s\"": 17,
-    "1440px: color scale × link \"core-1–edge-2\"": 62.7,
-    "1440px: color scale × link \"core-1–edge-2\" #2": 64.8,
-    "1440px: color scale × node \"edge-2\"": 12.6,
-    "1440px: color scale × node \"edge-3\"": 12.6
-  },
   "corpus/scale-unsorted-duplicates": {
     "900px: color scale × node \"core-1\"": 9.8
-  },
-  "corpus/units-unusual": {
-    "900px: color scale × link \"a-0–z-0\"": 50.8,
-    "900px: color scale × link \"a-1–z-1\"": 50.8,
-    "900px: color scale × link \"a-2–z-2\"": 50.8,
-    "900px: color scale × link \"a-3–z-3\"": 50.8,
-    "900px: color scale × link \"a-4–z-4\"": 50.8,
-    "900px: color scale × node \"a-0\"": 21.9,
-    "900px: color scale × node \"a-1\"": 21.9,
-    "900px: color scale × node \"a-2\"": 21.9,
-    "900px: color scale × node \"a-3\"": 21.9,
-    "900px: color scale × node \"a-4\"": 21.9
   },
   "corpus/v1.5.11-floorplan": {
     "900px: color scale × background \"MDF / Entrance\"": 17
   },
   "corpus/v1.5.11-multihop": {
     "900px: color scale × port \"HundredGigE0/1/0\"": 4.1
-  },
-  "corpus/v1.5.12-rack-interactive": {
-    "900px: status legend × value \"878.0  Mb/s\" #2": 13.6
-  },
-  "corpus/v1.6.0-bgp-neighbor-map.example": {
-    "900px: color scale × node \"TRANSIT-A\"": 19.7
-  },
-  "corpus/v1.6.0-bgp-neighbors": {
-    "900px: color scale × node \"TRANSIT-A\"": 19.7
-  },
-  "corpus/v1.7.0-bgp-neighbors": {
-    "900px: color scale × icon \"TRANSIT-A\"": 30.2,
-    "900px: color scale × link \"EDGE1–TRANSIT-A\"": 106.7,
-    "900px: color scale × link \"EDGE1–TRANSIT-A\" #2": 92,
-    "900px: color scale × node \"TRANSIT-A\"": 20.8,
-    "900px: color scale × value \"78.0  Mil\"": 17,
-    "900px: color scale × value \"955.0  Mil\"": 17
   },
   "corpus/v1.7.0-layer-visibility": {
     "900px: color scale × background \"10\"": 6.3,

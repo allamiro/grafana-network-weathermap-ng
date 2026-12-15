@@ -21,12 +21,23 @@
 //   only the side that has to move is given a pixel position.
 import React from 'react';
 import { dateTime, getTimeZone, LoadingState, PanelProps } from '@grafana/data';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions, Weathermap } from './types';
 import { getData, theme } from './testData';
 import { handleVersionedStateUpdates } from './utils';
 import { normalizeRender } from './test/renderSnapshot';
+import { mapSvg } from './test/labelBoxes';
+import { legendProblems, mapContent, mapFit } from './test/legendBoxes';
+import { clearOfContent } from 'legendContent';
+
+// The real clearOfContent, with its calls kept: what the panel gives the
+// legend placement to keep clear of, and what comes back (#557).
+jest.mock('legendContent', () => {
+  const actual = jest.requireActual('legendContent');
+  return { ...actual, clearOfContent: jest.fn(actual.clearOfContent) };
+});
+const clearOfContentMock = clearOfContent as jest.Mock;
 
 const timeRange = { from: dateTime(1000), to: dateTime(2000), raw: { from: 'now-1h', to: 'now' } };
 
@@ -847,7 +858,10 @@ describe('the legend stack and the legends around it settle (#711)', () => {
     // animation legend keep clear of it instead.
     expect(stackEl(container).style.transform).toBe('translate(-22px, 0px)');
     expect(statusEl(container).style.top).toBe(`${360 + 140 + 4}px`);
-    expect(animationEl(container).style.transform).toBe(`translate(0px, ${360 - 4 - 50 - 544}px)`);
+    // The animation legend goes up above the stack, to y 306: there it lies
+    // over the map's two nodes (their boxes from y 291 to 309), so it goes
+    // on up above them too (#557).
+    expect(animationEl(container).style.transform).toBe(`translate(0px, ${291 - 4 - 50 - 544}px)`);
   });
 
   test('control: the stack still ends above where the animation legend is moved to, as before', () => {
@@ -1223,5 +1237,345 @@ describe('the overlays along the bottom keep off each other (#544)', () => {
     });
     expect(legendEl(container).style.top).not.toBe('');
     expect(timestampEl(container)!.getAttribute('style')).toBeNull();
+  });
+});
+
+// The legends keep clear of what the map draws (#557): its nodes, links,
+// value pills and port labels. A legend is placed at a saved percentage of
+// the panel at its own pixel size, so one saved beside the map on a wide
+// panel lay over it on a smaller one, and nothing moved it. Now one that
+// covers some of the map moves the least distance to a spot clear of it; one
+// that covers none stays exactly where it was (the snapshots above, recorded
+// on main, still hold).
+//
+// The testData map on a 600 x 600 panel is drawn at its own size, so panel
+// pixels are map units: Node A's box is x 187 to 213, y 291 to 309, Node B's
+// x 387 to 413; the link between them runs along y 300, 8 px wide, with its
+// arrowheads meeting at x 300; its value pills are x 251.3 to 266.8 and
+// x 333.2 to 348.7, y 292 to 308. What a legend covers is read from the
+// markup, by the same boxes the saved-map check uses (test/legendBoxes.ts),
+// not from what the panel worked out.
+describe('the legends keep clear of the map content (#557)', () => {
+  const PANEL = { width: 600, height: 600 };
+  const withAnimation = (wm: Weathermap) => {
+    wm.settings.animation = { enabled: true, respectReducedMotion: false, pauseInEditMode: true, showLegend: true };
+  };
+  const animationEl = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('[data-testid="animation-legend"]')!;
+  // A legend saved with its top-left corner at this pixel of the 600 x 600 panel.
+  const legendAtPx = (left: number, top: number) => legendAt((left / 600) * 100, (top / 600) * 100);
+  const statusLegendAtPx = (left: number, top: number) => statusLegendAt((left / 600) * 100, (top / 600) * 100);
+  // What the legends cover of the map as drawn, by the markup: `name × what`.
+  const covered = (container: HTMLElement, mapArea = PANEL) => {
+    const svg = mapSvg(container)!;
+    const legends = [
+      { name: 'color scale', el: legendEl(container) },
+      { name: 'status legend', el: statusEl(container) },
+      { name: 'animation legend', el: animationEl(container) },
+    ].flatMap(({ name, el }) => (el ? [{ name, box: boxOf(el) }] : []));
+    return legendProblems(mapContent(svg), legends, mapFit(svg, mapArea, false)).map((p) => p.key);
+  };
+  beforeEach(() => clearOfContentMock.mockClear());
+
+  test('a color scale saved clear of the map has no style at all, and covers nothing', () => {
+    // From y 12 to 282: 9 px above the nodes.
+    const { container, rerenderAt } = renderPanel(baseMap(legendAtPx(150, 12)), { panel: PANEL });
+    expect(legendEl(container).getAttribute('style')).toBeNull();
+    expect(covered(container)).toEqual([]);
+    rerenderAt(PANEL);
+    expect(legendEl(container).getAttribute('style')).toBeNull();
+  });
+
+  test.each([
+    ['', 1],
+    [', under a scaled ancestor, in CSS pixels', 0.8],
+  ])('a color scale saved over a node moves the least distance clear of it: only its top, down%s', (_, scale) => {
+    // 130 x 100 at (150, 260): over Node A, the link and a value pill. Down
+    // to the gap under Node A is 53 px; up is 73, left 97.
+    const { container } = renderPanel(baseMap(legendAtPx(150, 260)), {
+      panel: PANEL,
+      legend: { width: 130, height: 100 },
+      ancestorScale: scale,
+    });
+    expect(legendEl(container).style.top).toBe(`${309 + 4}px`);
+    expect(legendEl(container).style.left).toBe('');
+    // Under the scaled ancestor the fake layout reports boxes on screen.
+    const box = boxOf(legendEl(container));
+    expect(box.top / scale).toBeCloseTo(313, 6);
+    expect(box.left / scale).toBeCloseTo(150, 6);
+  });
+
+  test('before it moved it covered the node, the link and the pill; after, nothing', () => {
+    const { container } = renderPanel(baseMap(legendAtPx(150, 260)), {
+      panel: PANEL,
+      legend: { width: 130, height: 100 },
+    });
+    expect(covered(container)).toEqual([]);
+    // Where it was saved, by the same check: what the move is for.
+    const svg = mapSvg(container)!;
+    const saved = [{ name: 'color scale', box: { left: 150, top: 260, width: 130, height: 100 } }];
+    expect(legendProblems(mapContent(svg), saved, mapFit(svg, PANEL, false)).map((p) => p.key)).toEqual([
+      'color scale × link "Node A–Node B"',
+      'color scale × node "Node A"',
+      'color scale × value "n/a"',
+    ]);
+  });
+
+  test('over a link alone, between its pills: it moves off the line, the gap from its edge', () => {
+    // 60 x 60 at (270, 270): over the link's line and its arrowheads (y 296
+    // to 304), and 3 px from each pill (y 292 to 308), nearer than the gap,
+    // which it keeps from them too once it moves. Up to the gap above the
+    // pills is 42 px, as far as down: a tie goes up.
+    const { container } = renderPanel(baseMap(legendAtPx(270, 270)), {
+      panel: PANEL,
+      legend: { width: 60, height: 60 },
+    });
+    const box = boxOf(legendEl(container));
+    expect(legendEl(container).style.top).not.toBe('');
+    expect(covered(container)).toEqual([]);
+    // Above the line or below it, at least the gap from its edge.
+    expect(box.top + 60 <= 296 - 4 || box.top >= 304 + 4).toBe(true);
+    expect(box).toEqual({ left: 270, top: 292 - 4 - 60, width: 60, height: 60 });
+    expect(legendEl(container).style.left).toBe('');
+  });
+
+  test('over an arrowhead alone, wider than its line: it moves off the arrowhead', () => {
+    // Arrowheads 24 px wide on the 8 px line: y 288 to 312, where they meet
+    // at x 288 to 312. 40 x 40 at (274, 262): what it paints ends at y 292,
+    // 4 px over the top of A's arrowhead and above the line (from y 296),
+    // 7 px from the nearer pill. Up, to the gap above the arrowhead.
+    const wideArrows = (wm: Weathermap) => {
+      wm.links.forEach((link) => {
+        link.arrows = { ...link.arrows, width: 24 };
+      });
+    };
+    const { container } = renderPanel(baseMap(legendAtPx(274, 262), wideArrows), {
+      panel: PANEL,
+      legend: { width: 40, height: 40 },
+    });
+    expect(legendEl(container).style.top).toBe(`${288 - 4 - 40}px`);
+    expect(legendEl(container).style.left).toBe('');
+    expect(covered(container)).toEqual([]);
+    restoreLayout?.();
+    // The line alone, with the arrowheads as wide as it is, does not move it.
+    const narrow = renderPanel(baseMap(legendAtPx(274, 262)), { panel: PANEL, legend: { width: 40, height: 40 } });
+    expect(legendEl(narrow.container).getAttribute('style')).toBeNull();
+  });
+
+  test('over a value pill alone: it moves off the pill', () => {
+    // 40 x 40 at (240, 266): what it paints, inside its 10 px of padding,
+    // ends at y 296, 4 px over the top of the pill (from y 292) and not over
+    // the link's line (from y 296). Up, to the gap above the pill.
+    const { container } = renderPanel(baseMap(legendAtPx(240, 266)), {
+      panel: PANEL,
+      legend: { width: 40, height: 40 },
+    });
+    expect(legendEl(container).style.top).toBe(`${292 - 4 - 40}px`);
+    expect(legendEl(container).style.left).toBe('');
+    expect(covered(container)).toEqual([]);
+  });
+
+  test('content under its unpainted padding alone does not move it; with a background, the padding is painted, and it does', () => {
+    // 40 x 40 at (240, 254): its last 2 px over the top of the pill (from
+    // y 292). The color scale has 10 px of padding and no background: what
+    // it paints ends at y 284, and hides none of the pill.
+    const bare = renderPanel(baseMap(legendAtPx(240, 254)), { panel: PANEL, legend: { width: 40, height: 40 } });
+    expect(legendEl(bare.container).getAttribute('style')).toBeNull();
+    restoreLayout?.();
+    // With a background color its whole box is painted: 2 px of the pill
+    // are under it. Up, to the gap above the pill.
+    const withBackground = (wm: Weathermap) => {
+      wm.settings.scale.backgroundColor = '#222222';
+    };
+    const filled = renderPanel(baseMap(legendAtPx(240, 254), withBackground), {
+      panel: PANEL,
+      legend: { width: 40, height: 40 },
+    });
+    expect(legendEl(filled.container).style.top).toBe(`${292 - 4 - 40}px`);
+    expect(legendEl(filled.container).style.left).toBe('');
+    expect(covered(filled.container)).toEqual([]);
+  });
+
+  test('over a port label alone: it moves off the label', () => {
+    const withPortLabels = (wm: Weathermap) => {
+      wm.links[0].sides.A.portLabel = 'xe-0/0/1';
+      wm.links[0].sides.Z.portLabel = 'xe-0/0/2';
+    };
+    // Where the A side's port label is drawn, from a first render.
+    const first = renderPanel(baseMap(withPortLabels, legendAtPx(20, 20)), {
+      panel: PANEL,
+      legend: { width: 40, height: 40 },
+    });
+    const port = mapContent(mapSvg(first.container)!).boxes.find((b) => b.kind === 'port')!;
+    const [x1, x2] = [Math.min(...port.corners.map((c) => c.x)), Math.max(...port.corners.map((c) => c.x))];
+    const [y1, y2] = [Math.min(...port.corners.map((c) => c.y)), Math.max(...port.corners.map((c) => c.y))];
+    first.unmount();
+    restoreLayout?.();
+    // A 10 x 10 legend with its last 2 px over the label's top edge, in the
+    // middle of the label: over nothing else.
+    const left = (x1 + x2) / 2 - 5;
+    const { container } = renderPanel(baseMap(withPortLabels, legendAtPx(left, y1 - 8)), {
+      panel: PANEL,
+      legend: { width: 10, height: 10 },
+    });
+    const svg = mapSvg(container)!;
+    const saved = [{ name: 'color scale', box: { left, top: y1 - 8, width: 10, height: 10 } }];
+    expect(legendProblems(mapContent(svg), saved, mapFit(svg, PANEL, false)).map((p) => p.key)).toEqual([
+      'color scale × port "xe-0/0/1"',
+    ]);
+    expect(covered(container)).toEqual([]);
+    // Up, to the gap above the label.
+    const box = boxOf(legendEl(container));
+    expect(y2).toBeGreaterThan(y1);
+    expect(box.left).toBeCloseTo(left, 6);
+    expect(box.top).toBeCloseTo(y1 - 4 - 10, 6);
+  });
+
+  test('the status legend over a node moves the least clear of it', () => {
+    // 120 x 60 at (150, 260): up to the gap above Node A is 33 px.
+    const { container } = renderPanel(baseMap(legendAtPx(450, 12), statusLegendAtPx(150, 260)), { panel: PANEL });
+    expect(statusEl(container).style.top).toBe(`${291 - 4 - 60}px`);
+    expect(statusEl(container).style.left).toBe('');
+    expect(legendEl(container).getAttribute('style')).toBeNull();
+    expect(covered(container)).toEqual([]);
+  });
+
+  test('the status legend keeps clear of the color scale as it moves off a node', () => {
+    // The color scale, 130 x 100, just above where the status legend would
+    // go: so the status legend goes down, under the node, instead.
+    const { container } = renderPanel(baseMap(legendAtPx(150, 150), statusLegendAtPx(150, 260)), {
+      panel: PANEL,
+      legend: { width: 130, height: 100 },
+    });
+    expect(legendEl(container).getAttribute('style')).toBeNull();
+    expect(statusEl(container).style.top).toBe(`${309 + 4}px`);
+    expect(overlap(boxOf(legendEl(container)), boxOf(statusEl(container)))).toBe(false);
+    expect(covered(container)).toEqual([]);
+  });
+
+  test('the animation legend over the nodes moves up off them, by a shift', () => {
+    // Both nodes low on the map, at y 570: under the animation legend,
+    // which is 400 x 50 from (6, 544). Up, to the gap above the nodes.
+    const low = (wm: Weathermap) => wm.nodes.forEach((node) => (node.position = [node.position[0], 570]));
+    const { container } = renderPanel(baseMap(low, withAnimation, legendAtPx(450, 12)), {
+      panel: PANEL,
+      animationLegend: { width: 400, height: 50 },
+    });
+    expect(animationEl(container).style.transform).toBe(`translate(0px, ${561 - 4 - 50 - 544}px)`);
+    expect(covered(container)).toEqual([]);
+    // Control: with the nodes where they were, it has no shift.
+    restoreLayout?.();
+    const control = renderPanel(baseMap(withAnimation, legendAtPx(450, 12)), {
+      panel: PANEL,
+      animationLegend: { width: 400, height: 50 },
+    });
+    expect(animationEl(control.container).style.transform).toBe('');
+  });
+
+  test('a legend with no clear spot in the panel stays where it was saved, with no style', () => {
+    // 400 x 400: anywhere it fits in the panel it lies over the link.
+    const { container } = renderPanel(baseMap(legendAtPx(100, 100)), {
+      panel: PANEL,
+      legend: { width: 400, height: 400 },
+    });
+    expect(legendEl(container).getAttribute('style')).toBeNull();
+    expect(covered(container)).not.toEqual([]);
+  });
+
+  test('it never moves under the timeline bar', () => {
+    // The bar takes the panel's last 46 px, so the map is drawn in the
+    // 600 x 600 above it. 130 x 290 at (150, 290): what it paints, from
+    // y 300, is 9 px over Node A's bottom. Down would end at y 603, under
+    // the bar: so left of Node A.
+    const tall = { width: 600, height: 646 };
+    const saved = legendAt((150 / tall.width) * 100, (290 / tall.height) * 100);
+    const { container } = renderPanel(baseMap(withTimeline, saved), {
+      panel: tall,
+      legend: { width: 130, height: 290 },
+    });
+    const box = boxOf(legendEl(container));
+    expect(box.top + box.height).toBeLessThanOrEqual(600);
+    expect(legendEl(container).style.left).toBe(`${187 - 4 - 130}px`);
+    expect(legendEl(container).style.top).toBe('');
+    expect(covered(container)).toEqual([]);
+    // Control: 280 tall it fits above the bar, and goes down.
+    restoreLayout?.();
+    const control = renderPanel(baseMap(withTimeline, saved), {
+      panel: tall,
+      legend: { width: 130, height: 280 },
+    });
+    expect(legendEl(control.container).style.top).toBe(`${309 + 4}px`);
+    expect(legendEl(control.container).style.left).toBe('');
+  });
+
+  test('it goes back to where it was saved when the node moves out from under it', () => {
+    const wm = baseMap(legendAtPx(150, 260));
+    const layout = { panel: PANEL, legend: { width: 130, height: 100 } };
+    const { container, rerender } = renderPanel(wm, layout);
+    expect(legendEl(container).style.top).toBe('313px');
+    // The same map with both nodes 200 px lower.
+    const moved = baseMap(legendAtPx(150, 260), (m) =>
+      m.nodes.forEach((node) => (node.position = [node.position[0], 500]))
+    );
+    rerender(<WeathermapPanel {...panelProps(moved, 600, 600)} />);
+    expect(legendEl(container).style.top).toBe('');
+    expect(legendEl(container).style.left).toBe('');
+    expect(boxOf(legendEl(container))).toEqual({ left: 150, top: 260, width: 130, height: 100 });
+    expect(covered(container)).toEqual([]);
+  });
+
+  test('hovering renders the panel again without working anything out again: the same content, the same spot', () => {
+    const { container } = renderPanel(baseMap(legendAtPx(150, 260)), {
+      panel: PANEL,
+      legend: { width: 130, height: 100 },
+    });
+    expect(legendEl(container).style.top).toBe('313px');
+    const contents = () => clearOfContentMock.mock.calls.map((call) => call[4]);
+    const spots = () => clearOfContentMock.mock.results.map((result) => result.value);
+    const [content, spot] = [contents().at(-1), spots().at(-1)];
+    expect(content.boxes.length).toBeGreaterThan(0);
+    clearOfContentMock.mockClear();
+    const link = container.querySelector('[data-testid="link"] polyline')!;
+    for (let i = 0; i < 10; i++) {
+      fireEvent.mouseMove(link, { clientX: 250 + i, clientY: 300 });
+    }
+    // Asked on every render, and handed the content and the spot it had.
+    expect(contents().length).toBeGreaterThanOrEqual(10);
+    expect(contents().every((c) => c === content)).toBe(true);
+    expect(spots().every((s) => s === spot)).toBe(true);
+    expect(legendEl(container).style.top).toBe('313px');
+  });
+
+  test('the content is what the map draws in the panel: each node, each pill, each arrowhead and each segment of each link', () => {
+    renderPanel(baseMap(legendAtPx(150, 260)), { panel: PANEL, legend: { width: 130, height: 100 } });
+    const content = clearOfContentMock.mock.calls.at(-1)![4];
+    const has = (box: Box) =>
+      content.boxes.some((b: Box) =>
+        (['left', 'top', 'width', 'height'] as const).every((side) => Math.abs(b[side] - box[side]) < 0.06)
+      );
+    // The two nodes, and the two pills (with their 1 px border).
+    expect(has({ left: 187, top: 291, width: 26, height: 18 })).toBe(true);
+    expect(has({ left: 387, top: 291, width: 26, height: 18 })).toBe(true);
+    expect(has({ left: 251.25, top: 292, width: 15.5, height: 16 })).toBe(true);
+    expect(has({ left: 333.25, top: 292, width: 15.5, height: 16 })).toBe(true);
+    // The two arrowheads, either side of where they meet.
+    expect(has({ left: 288, top: 296, width: 10, height: 8 })).toBe(true);
+    expect(has({ left: 302, top: 296, width: 10, height: 8 })).toBe(true);
+    expect(content.boxes).toHaveLength(6);
+    // The link, node to node, half its 8 px either side.
+    expect(content.lines).toEqual([{ x1: 209, y1: 300, x2: 391, y2: 300, half: 4 }]);
+  });
+
+  test('on a panel of another shape the content is where the map is drawn, fitted and centred', () => {
+    // 1000 x 500: the 600 x 600 map is drawn 500 px square, 250 px in.
+    renderPanel(baseMap(legendAtPx(150, 260)), { panel: { width: 1000, height: 500 } });
+    const content = clearOfContentMock.mock.calls.at(-1)![4];
+    const k = 500 / 600;
+    expect(content.lines).toHaveLength(1);
+    const [line] = content.lines;
+    expect(line.x1).toBeCloseTo(250 + 209 * k, 6);
+    expect(line.y1).toBeCloseTo(300 * k, 6);
+    expect(line.x2).toBeCloseTo(250 + 391 * k, 6);
+    expect(line.half).toBeCloseTo(4 * k, 6);
   });
 });

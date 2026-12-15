@@ -1,6 +1,7 @@
 import { RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { WeathermapSettings } from 'types';
 import { safeCssNumber } from 'utils';
+import { clearOfContent, MapContent } from './legendContent';
 
 // The legends a user places (#620): the color scale and the status legend.
 // Each is placed at a saved position, a percentage of the panel, at its own
@@ -30,6 +31,18 @@ import { safeCssNumber } from 'utils';
 // laid out sees where they are. A legend that fits gets no style at all, so
 // it renders exactly as before. The animation legend and the timestamp are
 // moved by a translate instead: CSS pins them to the panel's bottom corners.
+//
+// Each of these legends keeps clear of what the map draws too (#557): its
+// nodes, links, value pills and labels. Placed as above, a legend that covers
+// none of them stays where it is. One that covers some moves the least
+// distance to a spot that is clear of them, still inside the panel and above
+// the timeline bar, and never onto an overlay it was clear of: the
+// timestamp, another legend or the stack, and for the animation legend the
+// notice (legendContent.ts has how). With no such spot it stays where it is.
+// A color scale with no background paints nothing in its padding: only
+// content under what it paints moves it, and once it moves its whole box
+// keeps clear. The stack and the compact legend place themselves and aren't
+// moved here.
 //
 // The stack of scale profile blocks (#469) fits itself into the panel and
 // ends above the animation legend when it is under it; the other legends
@@ -146,6 +159,28 @@ const moved = (saved: Box, placed: Box): Spot | undefined => {
 };
 
 /**
+ * The overlays as measured, each in the panel's CSS pixels. `colorScalePadding`
+ * is the unpainted padding around a color scale with no background: content
+ * under that alone, which the legend hides none of, doesn't move it (#557).
+ * `noticeHome` is the notice where it is centered, before it moves beside the
+ * color scale's title (#668): a legend moved off the map's content never
+ * moves under it. It is that and not `notice`, where the notice shows, for
+ * the color scale, because where the notice shows follows the scale. Given
+ * as a function, it is asked only when a legend does have content to move
+ * off: reading it takes the notice's inline style off for a moment, which is
+ * not worth doing on each render of a map whose legends are clear.
+ */
+export interface Legends {
+  colorScale?: Box;
+  colorScalePadding?: number;
+  statusLegend?: Box;
+  animationLegend?: Box;
+  timestamp?: Box;
+  notice?: Box;
+  noticeHome?: Box | (() => Box | undefined);
+}
+
+/**
  * Where the legends go. `room` is the panel above the timeline bar (the whole
  * panel without it); each legend is its box at its saved position, the
  * animation legend's where its CSS puts it, and `timestamp` is the box of the
@@ -162,17 +197,60 @@ const moved = (saved: Box, placed: Box): Spot | undefined => {
  * are in use (#469), where it is laid out: it keeps itself inside the panel
  * and clear of the timestamp and isn't moved here, but the other legends keep
  * clear of it as they do of the color scale.
+ * `content` is what the map draws (#557), in the same pixels: given, each
+ * legend placed as above that still covers some of it moves the least
+ * distance clear of it, and of the overlays it was clear of (clearOfContent).
+ * Without it, or where a legend covers none of it, nothing changes.
  */
 export const placeLegends = (
   room: Size,
-  legends: { colorScale?: Box; statusLegend?: Box; animationLegend?: Box; timestamp?: Box; notice?: Box },
+  legends: Legends,
   gap: number,
-  scaleStack?: Box
+  scaleStack?: Box,
+  content?: MapContent
 ): LegendSpots => {
   const spots: LegendSpots = {};
-  const { timestamp } = legends;
+  const { timestamp, notice } = legends;
   const clearOfTimestamp = (box: Box) => (timestamp ? clearOf(box, timestamp, room, gap) : box);
-  const colorScale = legends.colorScale ? clearOfTimestamp(clampInto(legends.colorScale, room)) : scaleStack;
+  // The notice is drawn above the legends: one moved under it would be hidden.
+  let home: Box | undefined | null = null;
+  const noticeHome = () => {
+    if (home === null) {
+      home = (typeof legends.noticeHome === 'function' ? legends.noticeHome() : legends.noticeHome) ?? notice;
+    }
+    return home;
+  };
+  // Off the map's content, and never onto an overlay it was clear of. The
+  // overlays are asked for only when there is content to move off.
+  const offContent = (box: Box, overlays: () => Array<Box | undefined>, padding = 0) => {
+    if (!content || !inside(box, room)) {
+      return box;
+    }
+    const ink =
+      padding > 0 && box.width > 2 * padding && box.height > 2 * padding
+        ? {
+            left: box.left + padding,
+            top: box.top + padding,
+            width: box.width - 2 * padding,
+            height: box.height - 2 * padding,
+          }
+        : box;
+    return clearOfContent(
+      box,
+      () => overlays().filter((other): other is Box => other !== undefined && !overlaps(box, other)),
+      room,
+      gap,
+      content,
+      ink
+    );
+  };
+  const colorScale = legends.colorScale
+    ? offContent(
+        clearOfTimestamp(clampInto(legends.colorScale, room)),
+        () => [timestamp, noticeHome()],
+        legends.colorScalePadding
+      )
+    : scaleStack;
   if (legends.colorScale && colorScale) {
     spots.colorScale = moved(legends.colorScale, colorScale);
   }
@@ -187,22 +265,28 @@ export const placeLegends = (
     } else {
       statusLegend = clearOfTimestamp(statusLegend);
     }
+    statusLegend = offContent(statusLegend, () => [colorScale, timestamp, noticeHome(), notice]);
     spots.statusLegend = moved(legends.statusLegend, statusLegend);
   }
   const shiftOf = (from: Box, to: Box): Shift | undefined =>
     moved(from, to) ? { x: to.left - from.left, y: to.top - from.top } : undefined;
-  const { animationLegend, notice } = legends;
+  const { animationLegend } = legends;
   let animationPlaced = animationLegend;
   if (animationLegend) {
     const others = [timestamp, colorScale, statusLegend, notice].filter((box): box is Box => box !== undefined);
-    if (others.some((other) => overlaps(animationLegend, other))) {
+    const covers = others.some((other) => overlaps(animationLegend, other));
+    let placed = animationLegend;
+    if (covers) {
       // With no room clear of all of them, clear of the timestamp alone, but
       // never onto the notice.
       const mustClear = [timestamp, notice].filter((box): box is Box => box !== undefined);
-      animationPlaced =
+      placed =
         clearOfAll(animationLegend, others, room, gap) ??
         clearOfAll(animationLegend, mustClear, room, gap) ??
         animationLegend;
+    }
+    animationPlaced = offContent(placed, () => others);
+    if (covers || animationPlaced !== placed) {
       spots.animationLegend = shiftOf(animationLegend, animationPlaced);
     }
   }
@@ -398,6 +482,12 @@ const MAX_PASSES = 6;
  * other legends keep clear of where it is, as of the stack, and it is given
  * the overlays it docks among (compactAround), measured where nothing placed
  * here has moved them, so where it docks never depends on where they go.
+ *
+ * `content` gives what the map draws (#557), in the panel's CSS pixels: the
+ * legends placed here keep clear of it (placeLegends). It is asked for only
+ * when there is such a legend, and is expected to hand back the same content
+ * until the map changes, so nothing is worked out again for a render that
+ * changes nothing.
  */
 export const measureLegends = (
   panelEl: HTMLElement,
@@ -406,7 +496,8 @@ export const measureLegends = (
   gap: number,
   timestampEl?: HTMLElement | null,
   fitStack?: FitStack,
-  compact = false
+  compact = false,
+  content?: () => MapContent | undefined
 ): LegendSpots => {
   const panelBox = panelEl.getBoundingClientRect();
   if (!panelBox.width || !panelBox.height) {
@@ -421,12 +512,15 @@ export const measureLegends = (
   };
   const savedAt = (x: number, y: number) => ({ left: (x / 100) * panel.width, top: (y / 100) * panel.height });
 
-  const legends: { colorScale?: Box; statusLegend?: Box; animationLegend?: Box; timestamp?: Box; notice?: Box } = {};
+  const legends: Legends = {};
   const colorScaleEl = panelEl.querySelector(':scope > [data-testid="color-scale"]');
   if (colorScaleEl instanceof HTMLElement && settings.scale?.position && !compact) {
     const at = savedAt(safeCssNumber(settings.scale.position.x, 0), safeCssNumber(settings.scale.position.y, 0));
     // Its width is its content's, wherever it is placed.
     legends.colorScale = { ...at, ...sizeOf(colorScaleEl, scale) };
+    // With no background its padding is not painted, and hides nothing.
+    const padding = settings.scale.backgroundColor ? 0 : parseFloat(getComputedStyle(colorScaleEl).paddingTop);
+    legends.colorScalePadding = Number.isFinite(padding) && padding > 0 ? padding : 0;
   }
   const statusEl = panelEl.querySelector(':scope > [data-testid="status-legend"]');
   // Scale profiles in use (#469): the blocks are in a stack that fits itself
@@ -466,12 +560,25 @@ export const measureLegends = (
   }
   // The animation legend where its CSS puts it: moved off any other overlay
   // it covers (#711, #544), and kept clear of by the stack. Read only when
-  // there is one: with nothing to cover it stays where it is, unread.
+  // there is one: with nothing to cover it stays where it is, unread. And
+  // off the map's content (#557), when that is given.
   const covers =
+    content !== undefined ||
     stackEl instanceof HTMLElement ||
     [legends.timestamp, legends.colorScale, legends.statusLegend, legends.notice].some(shows);
   if (animationEl instanceof HTMLElement && covers) {
     legends.animationLegend = inPanel(homeBoxOf(animationEl), panelBox, scale);
+  }
+  // What the map draws: asked for only with a legend to keep clear of it.
+  const mapContent = legends.colorScale || legends.statusLegend || legends.animationLegend ? content?.() : undefined;
+  // And the notice where it is centered, which a legend moved off that
+  // content must not move under: read only when one has content to move
+  // off, not on each render (each hover renders the panel).
+  if (mapContent && noticeEl instanceof HTMLElement && (legends.colorScale || legends.statusLegend)) {
+    legends.noticeHome = () => {
+      const home = inPanel(noticeHomeOf(noticeEl), panelBox, scale);
+      return shows(home) ? home : undefined;
+    };
   }
   // The timestamp's whole box where its CSS puts it: the stack ends above it.
   const timestampHome = stack && timestampEl ? inPanel(homeBoxOf(timestampEl), panelBox, scale) : undefined;
@@ -504,7 +611,7 @@ export const measureLegends = (
     } else if (stackEl instanceof HTMLElement) {
       scaleStack = inPanel(stackEl.getBoundingClientRect(), panelBox, scale);
     }
-    return { shifts, scaleStack, spots: placeLegends(room, legends, gap, scaleStack) };
+    return { shifts, scaleStack, spots: placeLegends(room, legends, gap, scaleStack, mapContent) };
   };
   const settled = ({ shifts, spots }: ReturnType<typeof placeWith>) =>
     sameShift(spots.animationLegend, shifts.animationLegend) && sameShift(spots.timestamp, shifts.timestamp);
@@ -571,7 +678,8 @@ const MAX_RENDERS_SETTING = 10;
  * again for this, and one with a moved legend renders once more. With scale
  * profiles in use, `fitStack` fits their stack as the legends are placed.
  * While the compact legend shows (`compact`, #545), the spots carry what it
- * docks clear of.
+ * docks clear of. `content` gives what the map draws, for the legends to keep
+ * clear of (#557): see measureLegends.
  */
 export const useLegendSpots = (
   panelRef: RefObject<HTMLElement | null>,
@@ -579,7 +687,8 @@ export const useLegendSpots = (
   gap: number,
   timestampRef?: RefObject<HTMLElement | null>,
   fitStack?: FitStack,
-  compact = false
+  compact = false,
+  content?: () => MapContent | undefined
 ): LegendSpots => {
   const [spots, setSpots] = useState<LegendSpots>({});
   const renders = useRef(0);
@@ -591,7 +700,7 @@ export const useLegendSpots = (
     const panelEl = panelRef.current;
     const next =
       panelEl && settings
-        ? measureLegends(panelEl, settings, spots, gap, timestampRef?.current, fitStack, compact)
+        ? measureLegends(panelEl, settings, spots, gap, timestampRef?.current, fitStack, compact, content)
         : {};
     if (
       sameSpot(spots.colorScale, next.colorScale) &&

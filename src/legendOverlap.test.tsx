@@ -4,9 +4,13 @@
 // (the floor plan's room names, the racks' U numbers). The legends (the color scale, its
 // stack of scale profile blocks or the compact bar, the status legend with
 // its link types, and the animation legend) are laid over the map at a saved
-// position, a percentage of the panel, at their own pixel size, and nothing
-// in the panel keeps them off the map's content: one saved over a room box
-// or a link was only ever caught by looking at screenshots.
+// position, a percentage of the panel, at their own pixel size: one saved
+// over a room box or a link was only ever caught by looking at screenshots.
+// The panel now moves the color scale, the status legend and the animation
+// legend off its nodes, links, value pills and port labels where there is a
+// clear spot (#557, legendContent.ts), and this checks that it does, on
+// every saved map; the stack, the compact bar and the text of a background
+// picture it doesn't know of.
 //
 // The maps: the upgrade corpus and every weathermap panel of the demo
 // dashboards (src/test/savedMaps.ts), each drawn as a viewer sees it at the
@@ -20,9 +24,13 @@
 // px (for a link, how much of its line) and where, in map units.
 //
 // The corpus maps are users' saved maps, with legends their users placed:
-// src/test/legend-overlap-baseline.json lists what theirs cover today, and
-// is a ratchet, as label-overlap-baseline.json is: a new overlap fails, and
-// so does a listed one that is gone. The demo dashboards are ours, and have
+// src/test/legend-overlap-baseline.json lists what theirs still cover (a
+// picture's text; the legend of the generated 400-node map, which has no
+// clear spot at 900 px and so stays where it was saved; and two color scales
+// with only their unpainted padding over a node or a port label, which hide
+// nothing and are not moved for it), and is a ratchet,
+// as label-overlap-baseline.json is: a new overlap fails, and so does a
+// listed one that is gone. The demo dashboards are ours, and have
 // none listed: a demo legend over its map is fixed in the demo's generator
 // (testing/scripts), never recorded. To re-record after a change that moves
 // legends on purpose (with the reason in the PR):
@@ -37,7 +45,30 @@ import { WeathermapPanel } from './WeathermapPanel';
 import { corpusOptions } from './test/upgradeCorpusData';
 import { savedMapProps, savedMaps } from './test/savedMaps';
 import { mapSvg, measureTextLikeABrowser } from './test/labelBoxes';
-import { LegendProblem, legendBoxes, legendProblems, mapContent, mapFit, panelSizeAt } from './test/legendBoxes';
+import {
+  LegendProblem,
+  legendBoxes,
+  legendProblems,
+  mapContent,
+  mapFit,
+  panelContent,
+  panelSizeAt,
+} from './test/legendBoxes';
+import { useLegendSpots } from 'legendPlacement';
+import { MapContent } from 'legendContent';
+
+// The legends keep clear of what the map draws (#557): the panel gives its
+// legend placement (useLegendSpots) the map's content, and the placement
+// moves a legend that covers some of it. jsdom lays nothing out, so the
+// panel's own placement measures nothing and moves nothing here: the test
+// places the legends instead (legendBoxes), with the content the panel gave,
+// read from the call. So what is checked is the panel's own idea of its
+// content against what it drew: the boxes below are read from the markup.
+jest.mock('legendPlacement', () => {
+  const actual = jest.requireActual('legendPlacement');
+  return { ...actual, useLegendSpots: jest.fn(actual.useLegendSpots) };
+});
+const useLegendSpotsMock = useLegendSpots as jest.Mock;
 
 measureTextLikeABrowser();
 
@@ -50,9 +81,19 @@ const BROWSER_WIDTHS = [900, 1440];
 
 const DARK = createTheme({ colors: { mode: 'dark' } });
 
-// What the map's legends cover at each browser width, keyed `<width>px: <legend> × <what>`.
-const problemsOf = async (panel: Json): Promise<LegendProblem[]> => {
+// A legend the panel moves off the map's content: `<width>px: <legend>`, how
+// far in px, and whether the markup says it covered any of the map before.
+interface LegendMove {
+  key: string;
+  by: number;
+  covered: boolean;
+}
+
+// What the map's legends cover at each browser width, keyed `<width>px:
+// <legend> × <what>`, and the legends the map's content moved.
+const problemsOf = async (panel: Json): Promise<{ problems: LegendProblem[]; moves: LegendMove[] }> => {
   const out: LegendProblem[] = [];
+  const moves: LegendMove[] = [];
   for (const browser of BROWSER_WIDTHS) {
     const size = panelSizeAt(browser, panel.gridPos, Boolean(panel.title));
     // Many saved maps make the panel warn; that is the corpus suite's business.
@@ -70,16 +111,56 @@ const problemsOf = async (panel: Json): Promise<LegendProblem[]> => {
       const wrapper = svg?.parentElement;
       if (svg && wrapper) {
         const timeline = wrapper.querySelector('[data-testid="weathermap-timeline"]') !== null;
-        legendProblems(mapContent(svg), legendBoxes(wrapper, size), mapFit(svg, size, timeline)).forEach((p) =>
-          out.push({ ...p, key: `${browser}px: ${p.key}` })
-        );
+        const fit = mapFit(svg, size, timeline);
+        // What the last render gave its legend placement to keep clear of.
+        const given: (() => MapContent | undefined) | undefined = useLegendSpotsMock.mock.calls.at(-1)?.[6];
+        const drawn = given?.();
+        const content = drawn && panelContent(drawn, mapFit(svg, size, false), fit);
+        const shown = mapContent(svg);
+        const legends = legendBoxes(wrapper, size, content);
+        legendProblems(shown, legends, fit).forEach((p) => out.push({ ...p, key: `${browser}px: ${p.key}` }));
+        // Against where each legend goes with no content to keep clear of.
+        legendBoxes(wrapper, size).forEach((before, i) => {
+          const by = Math.hypot(legends[i].box.left - before.box.left, legends[i].box.top - before.box.top);
+          if (by > 0.01) {
+            const covered = legendProblems(shown, [before], fit).length > 0;
+            moves.push({ key: `${browser}px: ${before.name}`, by, covered });
+          }
+        });
       }
     } finally {
+      // The calls hold each render's content, and with it the render.
+      useLegendSpotsMock.mockClear();
       cleanup();
       quiet.forEach((s) => s.mockRestore());
     }
   }
-  return out;
+  return { problems: out, moves };
+};
+
+// The saved maps on which this build moves a legend off the map's content
+// (#557), and how far, in px. The upgrade corpus (upgradeCorpusSuite.tsx)
+// can't list them among its CHANGES: it draws under jsdom, where the panel
+// lays nothing out and so places no legend. They are declared here instead,
+// and checked the same way: a legend that moves on a saved map not listed,
+// by another distance, or not at all where it is listed, fails; and so does
+// one that moves where the markup shows it covered none of the map, on any
+// saved map: a legend that is clear stays exactly where it was saved.
+//
+// Each of these legends is the color scale at its default spot, the panel's
+// top-left corner (the status legend on rack-interactive), over the map's
+// first nodes on a 850 px wide panel. What each covered is what this change
+// took out of legend-overlap-baseline.json. The far ones have nothing nearer:
+// units-unusual is fourteen level links, the legend over five of them, with
+// room only past their right ends; scale-unsorted-duplicates and multihop
+// have a link running up and right from under the legend's bottom corner.
+const MOVED: Record<string, Record<string, number>> = {
+  'corpus/malformed-positions': { '900px: color scale': 122.6, '1440px: color scale': 114.3 },
+  'corpus/units-unusual': { '900px: color scale': 706.2 },
+  'corpus/v1.5.12-rack-interactive': { '900px: status legend': 20.2 },
+  'corpus/v1.6.0-bgp-neighbor-map.example': { '900px: color scale': 185.7 },
+  'corpus/v1.6.0-bgp-neighbors': { '900px: color scale': 185.7 },
+  'corpus/v1.7.0-bgp-neighbors': { '900px: color scale': 197.5 },
 };
 
 // map -> problem key -> px, as recorded
@@ -105,6 +186,7 @@ test('the baseline names only corpus maps that exist', () => {
   const names = new Set(all.map((m) => m.name));
   expect(all.length).toBeGreaterThan(94);
   expect(Object.keys(baseline).filter((k) => !names.has(k))).toEqual([]);
+  expect(Object.keys(MOVED).filter((k) => !names.has(k))).toEqual([]);
   // Demo legends are fixed in their generators, never recorded.
   expect(Object.keys(baseline).filter((k) => !k.startsWith('corpus/'))).toEqual([]);
 });
@@ -112,7 +194,28 @@ test('the baseline names only corpus maps that exist', () => {
 const px = (n: number) => `${n.toFixed(1)} px`;
 
 test.each(all.map((m) => [m.name, m.panel] as const))('%s: no legend over the map', async (name, panel) => {
-  const found = await problemsOf(panel);
+  const { problems: found, moves } = await problemsOf(panel);
+  // A legend moves only off content it covered, and only where declared.
+  const declared = MOVED[name] ?? {};
+  const moved = [
+    ...moves
+      .filter((m) => !m.covered)
+      .map((m) => `MOVED ${name}: ${m.key} moved ${px(m.by)}, and covered none of the map where it was`),
+    ...moves
+      .filter((m) => !(Math.abs((declared[m.key] ?? Infinity) - m.by) <= 0.5))
+      .map(
+        (m) =>
+          `MOVED ${name}: ${m.key} moved ${px(m.by)}` +
+          (m.key in declared ? `, not the ${px(declared[m.key])} declared` : ', which MOVED does not declare') +
+          ' (see MOVED in src/legendOverlap.test.tsx)'
+      ),
+    ...Object.keys(declared)
+      .filter((k) => !moves.some((m) => m.key === k))
+      .map((k) => `STAYED ${name}: ${k} no longer moves: remove it from MOVED in src/legendOverlap.test.tsx`),
+  ];
+  if (moved.length > 0) {
+    throw new Error(moved.join('\n'));
+  }
   if (RECORD) {
     if (name.startsWith('corpus/')) {
       recorded[name] = Object.fromEntries(found.map((p) => [p.key, Math.round(p.px * 10) / 10]));
