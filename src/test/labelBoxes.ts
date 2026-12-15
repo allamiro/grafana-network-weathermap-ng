@@ -590,6 +590,8 @@ export interface PortLabelLine {
   between: number;
   // and one of its own link
   betweenOwn: number;
+  // that gap: from the edge of its text nearest its line, straight to the line
+  gap: Point[];
 }
 
 /**
@@ -659,7 +661,7 @@ export const portLabelLines = (svg: Element): PortLabelLine[] => {
           .filter((v) => (v.ink >= 0 && same(v.ink, ownInk)) === ofOwnLink)
           .map((v) => overlapDepth(gap, v.corners))
       );
-    out.push({ key: b.key, corners: b.corners, own, other, between: deepest(false), betweenOwn: deepest(true) });
+    out.push({ key: b.key, corners: b.corners, own, other, between: deepest(false), betweenOwn: deepest(true), gap });
   });
   return out;
 };

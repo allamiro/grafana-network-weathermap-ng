@@ -3127,6 +3127,40 @@ export function pathTotalLength(pts: Position[]): number {
   return total;
 }
 
+/**
+ * A polyline as the line it draws: its two ends and, between them, only the
+ * points where it turns. A point on the straight line between its neighbours
+ * is no bend, and nothing drawn changes there (a waypoint dropped on a
+ * straight link, #722); a point that repeats the one before it is none
+ * either. A piece that turns straight back on itself keeps its point. Each
+ * piece is told by the direction it sets out in, so a long run of points
+ * cannot drift round a curve unseen.
+ */
+export function pathBends(pts: Position[]): Position[] {
+  if (pts.length < 3) {
+    return pts;
+  }
+  const out: Position[] = [pts[0]];
+  // The direction of the piece being walked, from the point it starts at.
+  let dir: Position | null = null;
+  let last = pts[0];
+  for (let i = 1; i < pts.length; i++) {
+    const len = Math.hypot(pts[i].x - last.x, pts[i].y - last.y);
+    if (!(len > 0)) {
+      continue;
+    }
+    const next = { x: (pts[i].x - last.x) / len, y: (pts[i].y - last.y) / len };
+    if (dir && !(dir.x * next.x + dir.y * next.y > 1 - 1e-12)) {
+      out.push(last);
+      dir = next;
+    }
+    dir ??= next;
+    last = pts[i];
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
 /** Point at arc distance `dist` along the polyline, clamped to [0, length]. */
 export function pointAtPathLength(pts: Position[], dist: number): Position {
   if (pts.length === 0) {
