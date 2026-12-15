@@ -59,9 +59,79 @@ describe('timeTicks', () => {
     expect(labels(START, START + 2 * DAY, 'America/New_York')).toEqual(['01/01', '01/02']);
   });
 
+  // The panel's clock changes its offset when daylight saving starts or ends.
+  // Ticks more than an hour apart are counted on that clock, not in fixed
+  // hours from the range's start: a day's tick is its midnight on both sides
+  // of the change. In fixed 24-hour steps the days after the change were
+  // ticked at 23:00 the evening before, and labelled with that date.
+  describe('across a daylight saving change', () => {
+    const NY = 'America/New_York';
+    const at = (iso: string) => new Date(iso).getTime();
+    const ticks = (from: string, to: string) => timeTicks(at(from), at(to), NY).map((t) => [t.label, t.time]);
+
+    test('clocks back (25-hour day): each day is ticked at its midnight', () => {
+      // 1 November 2026 00:00 EDT to 3 November 00:00 EST.
+      expect(ticks('2026-11-01T04:00:00Z', '2026-11-03T05:00:00Z')).toEqual([
+        ['11/01', at('2026-11-01T04:00:00Z')],
+        ['11/02', at('2026-11-02T05:00:00Z')],
+        ['11/03', at('2026-11-03T05:00:00Z')],
+      ]);
+    });
+
+    test('clocks forward (23-hour day): each day is ticked at its midnight', () => {
+      // 7 March 2026 00:00 EST to 9 March 00:00 EDT.
+      expect(ticks('2026-03-07T05:00:00Z', '2026-03-09T04:00:00Z')).toEqual([
+        ['03/07', at('2026-03-07T05:00:00Z')],
+        ['03/08', at('2026-03-08T05:00:00Z')],
+        ['03/09', at('2026-03-09T04:00:00Z')],
+      ]);
+    });
+
+    test('ticks hours apart stay on round hours after the change', () => {
+      // 1 November 00:00 EDT to 18:00 EST: 19 hours.
+      expect(ticks('2026-11-01T04:00:00Z', '2026-11-01T23:00:00Z')).toEqual([
+        ['00:00', at('2026-11-01T04:00:00Z')],
+        ['12:00', at('2026-11-01T17:00:00Z')],
+      ]);
+    });
+
+    test('over a year that starts in summer, every tick is a midnight', () => {
+      // Counted from a summer start in fixed days, the winter ticks fell at
+      // 23:00 on the day before.
+      const yearTicks = timeTicks(at('2026-07-01T04:00:00Z'), at('2027-07-01T04:00:00Z'), NY, 5);
+      expect(yearTicks.length).toBeGreaterThan(1);
+      yearTicks.forEach((t) =>
+        expect(new Date(t.time).toLocaleTimeString('en-GB', { timeZone: NY, hour: '2-digit', minute: '2-digit' })).toBe(
+          '00:00'
+        )
+      );
+      // Both sides of a change are ticked.
+      const offsets = new Set(yearTicks.map((t) => new Date(t.time).getUTCHours()));
+      expect(offsets).toEqual(new Set([4, 5]));
+    });
+
+    test('ticks an hour or less apart are evenly spaced through the change', () => {
+      // 01:00 EDT to 02:00 EST on 1 November: two hours, 01:00 twice.
+      const hourly = timeTicks(at('2026-11-01T05:00:00Z'), at('2026-11-01T07:00:00Z'), NY);
+      expect(hourly.map((t) => t.label)).toEqual(['01:00', '01:00', '02:00']);
+      expect(hourly.map((t) => t.time - hourly[0].time)).toEqual([0, HOUR, 2 * HOUR]);
+    });
+  });
+
   test('a range with no length, or backwards, has no ticks', () => {
     expect(timeTicks(START, START, 'utc')).toEqual([]);
     expect(timeTicks(START + 1, START, 'utc')).toEqual([]);
     expect(timeTicks(NaN, START, 'utc')).toEqual([]);
+  });
+
+  test('a time zone Grafana does not know still gives ticks, and ends', () => {
+    // Moment logs that it has no data for the zone, and reads it as UTC.
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(labels(START, START + HOUR, 'Not/AZone')).toEqual(['00:00', '00:30', '01:00']);
+      expect(labels(START, START + 2 * DAY, 'Not/AZone')).toEqual(['01/01', '01/02', '01/03']);
+    } finally {
+      logged.mockRestore();
+    }
   });
 });

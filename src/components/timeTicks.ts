@@ -15,6 +15,18 @@ const STEPS = [
   ...[1, 2, 4, 7, 14, 28].map((n) => n * DAY),
 ];
 
+// How far the panel's clock is ahead of UTC at an instant, in ms.
+const offsetAt = (timeZone: string | undefined, time: number) => {
+  const minutes = dateTimeForTimeZone(timeZone, time).utcOffset();
+  return Number.isFinite(minutes) ? minutes * MINUTE : 0;
+};
+
+// The instant the panel's clock shows `wall` (a time written as if it were
+// UTC). The clock's offset is looked up at the instant itself: daylight
+// saving may have changed it since `guess`, the offset somewhere nearby.
+const instantOf = (wall: number, timeZone: string | undefined, guess: number) =>
+  wall - offsetAt(timeZone, wall - offsetAt(timeZone, wall - guess));
+
 export interface TimeTick {
   time: number;
   label: string;
@@ -26,7 +38,8 @@ export interface TimeTick {
  * gives no more. An hour ending on the hour gets 00:00, 00:30 and 01:00, as
  * Grafana's own axis would. Each label says as much as its step needs:
  * milliseconds under a second, seconds under a minute, the date once the
- * range is a day or longer. A range with no length has no ticks.
+ * range is a day or longer. A range with no length has no ticks. Across a
+ * daylight saving change a day's tick is still its midnight.
  */
 export function timeTicks(from: number, to: number, timeZone: string | undefined, max = 3): TimeTick[] {
   const span = to - from;
@@ -34,7 +47,7 @@ export function timeTicks(from: number, to: number, timeZone: string | undefined
     return [];
   }
   // Round times are round on the panel's clock, not in UTC: 05:30 zones too.
-  const offset = dateTimeForTimeZone(timeZone, from).utcOffset() * MINUTE;
+  const offset = offsetAt(timeZone, from);
   let step = 0;
   let times: number[] = [];
   for (let i = 0; ; i++) {
@@ -44,8 +57,20 @@ export function timeTicks(from: number, to: number, timeZone: string | undefined
       continue;
     }
     times = [];
-    for (let t = Math.ceil((from + offset) / step) * step - offset; t <= to; t += step) {
-      times.push(t);
+    // Ticks more than an hour apart are counted on the panel's clock, so
+    // each stays on its round hour or its midnight when daylight saving
+    // changes the clock inside the range. Closer ticks are evenly spaced:
+    // the clock moves by an hour, so they stay round as well.
+    const onTheClock = step > HOUR;
+    for (let wall = Math.ceil((from + offset) / step) * step; ; wall += step) {
+      const t = onTheClock ? instantOf(wall, timeZone, offset) : wall - offset;
+      // Also ends on a time that is not a number.
+      if (!(t <= to)) {
+        break;
+      }
+      if (t >= from && (times.length === 0 || t > times[times.length - 1])) {
+        times.push(t);
+      }
     }
     if (times.length <= max) {
       break;
