@@ -1,4 +1,5 @@
 import { Box, measureLegends, placeLegends } from './legendPlacement';
+import { coversContent, MapContent } from './legendContent';
 import { WeathermapSettings } from './types';
 
 // placeLegends decides where the user-placed legends go (#620). The panel
@@ -603,5 +604,456 @@ describe('placeLegends: the overlays along the bottom keep off each other (#544)
     const colorScale = { left: 10, top: 250, width: 100, height: 100 };
     const animationLegend = { left: 6, top: 350, width: 200, height: 44 };
     expect(placeLegends(room, { colorScale, animationLegend, timestamp }, GAP)).toEqual({ colorScale: undefined });
+  });
+});
+
+// The legends keep clear of what the map draws (#557): placed as above, a
+// legend that covers a node, a link, a value pill or a label moves the least
+// distance clear of it, and never onto an overlay it was clear of. One that
+// covers none of them is placed exactly as without the content.
+describe('placeLegends: the legends keep clear of the map content (#557)', () => {
+  const room = { width: 800, height: 600 };
+  const content = (boxes: Box[], lines: MapContent['lines'] = []): MapContent => ({ boxes, lines });
+  const shifted = (home: Box, shift?: { x: number; y: number }): Box =>
+    shift ? { ...home, left: home.left + shift.x, top: home.top + shift.y } : home;
+  const gapBetween = (a: Box, b: Box) =>
+    Math.max(a.left - b.left - b.width, b.left - a.left - a.width, a.top - b.top - b.height, b.top - a.top - a.height);
+
+  // x 100 to 230, y 100 to 370.
+  const colorScale = { left: 100, top: 100, width: 130, height: 270 };
+  const statusLegend = { left: 600, top: 16, width: 140, height: 60 };
+  // x 8 to 478, y 544 to 594.
+  const animationLegend = { left: 8, top: 544, width: 470, height: 50 };
+  const timestamp = { left: 677, top: 579, width: 113, height: 16 };
+
+  test('legends that cover none of it are placed exactly as without it: no spot at all', () => {
+    const map = content(
+      [
+        { left: 300, top: 300, width: 80, height: 24 },
+        { left: 500, top: 400, width: 80, height: 24 },
+        // Touching the color scale's right side.
+        { left: 230, top: 150, width: 40, height: 20 },
+      ],
+      [{ x1: 340, y1: 312, x2: 540, y2: 412, half: 2 }]
+    );
+    const legends = { colorScale, statusLegend, animationLegend, timestamp };
+    expect(placeLegends(room, legends, GAP, undefined, map)).toEqual(placeLegends(room, legends, GAP));
+    expect(placeLegends(room, legends, GAP, undefined, map)).toEqual({
+      colorScale: undefined,
+      statusLegend: undefined,
+    });
+  });
+
+  // The notice is centred at the top and drawn above the legends: a legend
+  // moved off the content must not end up under it.
+  describe('a legend moved off the content never moves under the data notice it was clear of', () => {
+    const narrow = { width: 800, height: 500 };
+    // x 300 to 430, y 80 to 180: over a node at its bottom edge. Up 44 px
+    // is the nearest way off, and under the notice (y 8 to 68).
+    const legend = { left: 300, top: 80, width: 130, height: 100 };
+    const node = { left: 300, top: 140, width: 130, height: 40 };
+    const notice = { left: 250, top: 8, width: 300, height: 60 };
+    const overlap = (a: Box, b: Box) => gapBetween(a, b) < 0;
+
+    (['colorScale', 'statusLegend'] as const).forEach((which) => {
+      test(`${which}: where the notice is centred, and where it shows`, () => {
+        const map = content([node]);
+        // Without a notice it goes straight up.
+        const free = placeLegends(narrow, { [which]: legend }, GAP, undefined, map);
+        expect(free[which]).toEqual({ top: 140 - GAP - 100 });
+        expect(overlap({ ...legend, ...free[which] }, notice)).toBe(true);
+        [{ noticeHome: notice }, { notice }].forEach((shown) => {
+          const spots = placeLegends(narrow, { [which]: legend, ...shown }, GAP, undefined, map);
+          const placed = { ...legend, ...spots[which] };
+          expect(spots[which]).toBeDefined();
+          expect(gapBetween(placed, notice)).toBeGreaterThanOrEqual(GAP);
+          expect(gapBetween(placed, node)).toBeGreaterThanOrEqual(GAP);
+        });
+      });
+    });
+
+    test('a legend saved under the notice is not moved for the notice alone, as before', () => {
+      const under = { left: 300, top: 20, width: 130, height: 100 };
+      const legends = { colorScale: under, noticeHome: notice };
+      expect(
+        placeLegends(narrow, legends, GAP, undefined, content([{ left: 600, top: 300, width: 80, height: 24 }]))
+      ).toEqual({
+        colorScale: undefined,
+      });
+    });
+  });
+
+  test('a legend the other rules move, which then covers none of it, is placed as before', () => {
+    // Saved past the right edge: moved in, as without the content.
+    const saved = { ...colorScale, left: 740 };
+    const map = content([{ left: 300, top: 300, width: 80, height: 24 }]);
+    expect(placeLegends(room, { colorScale: saved }, GAP, undefined, map)).toEqual({ colorScale: { left: 670 } });
+  });
+
+  test('the color scale over a node moves the least off it: one side, by the gap', () => {
+    // 20 px of a node under its right side: left by 20 + the gap.
+    const node = { left: 210, top: 200, width: 80, height: 24 };
+    expect(placeLegends(room, { colorScale }, GAP, undefined, content([node]))).toEqual({
+      colorScale: { left: 210 - GAP - 130 },
+    });
+    // 20 px of one under its bottom: up.
+    const low = { left: 120, top: 350, width: 80, height: 24 };
+    expect(placeLegends(room, { colorScale }, GAP, undefined, content([low]))).toEqual({
+      colorScale: { top: 350 - GAP - 270 },
+    });
+  });
+
+  test('a color scale with unpainted padding moves only for content under what it paints, then clears it with its whole box', () => {
+    // A node 6 px into its right side: inside 10 px of padding, under nothing
+    // it paints. It hides none of the node, and stays.
+    const inPadding = content([{ left: 224, top: 200, width: 60, height: 20 }]);
+    expect(placeLegends(room, { colorScale, colorScalePadding: 10 }, GAP, undefined, inPadding)).toEqual({});
+    // With no padding given (a background color paints it all), it moves.
+    expect(placeLegends(room, { colorScale }, GAP, undefined, inPadding).colorScale).toEqual({
+      left: 224 - GAP - 130,
+    });
+    expect(placeLegends(room, { colorScale, colorScalePadding: 0 }, GAP, undefined, inPadding).colorScale).toEqual({
+      left: 224 - GAP - 130,
+    });
+    // 12 px in: 2 px under what it paints. It moves until its whole box,
+    // padding and all, is the gap from the node.
+    const underInk = content([{ left: 218, top: 200, width: 60, height: 20 }]);
+    expect(placeLegends(room, { colorScale, colorScalePadding: 10 }, GAP, undefined, underInk).colorScale).toEqual({
+      left: 218 - GAP - 130,
+    });
+    // The other legends have a background: all of their box counts.
+    const underStatus = content([{ left: 734, top: 30, width: 40, height: 20 }]);
+    expect(
+      placeLegends(room, { statusLegend, colorScalePadding: 10 }, GAP, undefined, underStatus).statusLegend
+    ).toBeDefined();
+  });
+
+  test('a link, a value pill and a label are content alike', () => {
+    // A level link, 6 px wide, through the legend 50 px from its top: no
+    // room above it, so below it, the gap from its edge.
+    const link = { x1: 0, y1: 150, x2: 800, y2: 150, half: 3 };
+    expect(placeLegends(room, { colorScale }, GAP, undefined, content([], [link]))).toEqual({
+      colorScale: { top: 153 + GAP },
+    });
+    // A pill, 10 px under its right side: left of it.
+    const pill = { left: 220, top: 136, width: 50, height: 28 };
+    expect(placeLegends(room, { colorScale }, GAP, undefined, content([pill]))).toEqual({
+      colorScale: { left: 220 - GAP - 130 },
+    });
+    // Both: off both, which is nearer than below the pill.
+    expect(placeLegends(room, { colorScale }, GAP, undefined, content([pill], [link]))).toEqual({
+      colorScale: { left: 220 - GAP - 130, top: 153 + GAP },
+    });
+  });
+
+  test('a legend moved into the room and onto a node moves on from there', () => {
+    // Saved past the bottom-right corner: moved in to (670, 330), where a
+    // node is under its left side. Left of the node, from there.
+    const saved = { ...colorScale, left: 780, top: 500 };
+    const node = { left: 660, top: 340, width: 20, height: 20 };
+    expect(placeLegends(room, { colorScale: saved }, GAP)).toEqual({ colorScale: { left: 670, top: 330 } });
+    expect(placeLegends(room, { colorScale: saved }, GAP, undefined, content([node]))).toEqual({
+      colorScale: { left: 660 - GAP - 130, top: 330 },
+    });
+  });
+
+  test('it never moves onto the timestamp it was clear of', () => {
+    // Low on the right, 7 px left of the timestamp's text, a node under its
+    // left side. Right of the node is 24 px, onto the timestamp: so right
+    // and up, to end the gap above the timestamp's text.
+    const low = { left: 540, top: 320, width: 130, height: 270 };
+    const node = { left: 520, top: 400, width: 40, height: 20 };
+    expect(placeLegends(room, { colorScale: low }, GAP, undefined, content([node]))).toEqual({
+      colorScale: { left: 560 + GAP },
+    });
+    const spots = placeLegends(room, { colorScale: low, timestamp }, GAP, undefined, content([node]));
+    expect(spots.colorScale).toEqual({ left: 560 + GAP, top: 579 - GAP - 270 });
+    expect(spots.timestamp).toBeUndefined();
+  });
+
+  test('the status legend moves off a node, and keeps clear of the color scale where that was placed', () => {
+    // Right of the color scale, a node under its right side. Left of the
+    // node is 24 px, onto the color scale: below the node, 34 px.
+    const scale = { left: 16, top: 16, width: 130, height: 270 };
+    const status = { left: 160, top: 100, width: 140, height: 60 };
+    const node = { left: 280, top: 110, width: 60, height: 20 };
+    expect(placeLegends(room, { statusLegend: status }, GAP, undefined, content([node])).statusLegend).toEqual({
+      left: 280 - GAP - 140,
+    });
+    const spots = placeLegends(room, { colorScale: scale, statusLegend: status }, GAP, undefined, content([node]));
+    expect(spots).toEqual({ colorScale: undefined, statusLegend: { top: 130 + GAP } });
+    // The color scale itself moved off a node: the status legend keeps
+    // clear of where it went, not of where it was saved.
+    const under = { left: 0, top: 200, width: 60, height: 20 };
+    const both = placeLegends(room, { colorScale: scale, statusLegend: status }, GAP, undefined, content([under]));
+    expect(both.colorScale).toEqual({ left: 60 + GAP });
+    const scaleAt = { ...scale, ...both.colorScale };
+    const statusAt = { ...status, ...both.statusLegend };
+    expect(both.statusLegend).toEqual({ left: scaleAt.left + 130 + GAP });
+    expect(gapBetween(statusAt, scaleAt)).toBeGreaterThanOrEqual(GAP);
+  });
+
+  test('the status legend keeps clear of the stack of profile blocks too, and the stack is not moved', () => {
+    const stack = { left: 16, top: 16, width: 130, height: 270 };
+    const status = { left: 160, top: 100, width: 140, height: 60 };
+    // Under the stack and the status legend both.
+    const node = { left: 100, top: 110, width: 240, height: 20 };
+    expect(placeLegends(room, { statusLegend: status }, GAP, stack, content([node]))).toEqual({
+      statusLegend: { top: 130 + GAP },
+    });
+  });
+
+  test('the animation legend moves off a node, by a shift, and keeps clear of the other overlays', () => {
+    // A node under its top edge: up, to end the gap above the node.
+    const node = { left: 200, top: 530, width: 80, height: 24 };
+    expect(placeLegends(room, { animationLegend }, GAP, undefined, content([node]))).toEqual({
+      animationLegend: { x: 0, y: 530 - GAP - 50 - 544 },
+    });
+    // A status legend just above it, in the way up: above that too.
+    const status = { left: 8, top: 470, width: 140, height: 60 };
+    const spots = placeLegends(
+      room,
+      { animationLegend, statusLegend: status, timestamp },
+      GAP,
+      undefined,
+      content([node])
+    );
+    expect(spots.statusLegend).toBeUndefined();
+    expect(spots.animationLegend).toEqual({ x: 0, y: 470 - GAP - 50 - 544 });
+    // And it never moves onto the notice.
+    const notice = { left: 0, top: 380, width: 800, height: 60 };
+    const withNotice = placeLegends(room, { animationLegend, notice }, GAP, undefined, content([node]));
+    expect(gapBetween(shifted(animationLegend, withNotice.animationLegend), notice)).toBeGreaterThanOrEqual(GAP);
+    expect(withNotice.animationLegend).toEqual({ x: 0, y: 530 - GAP - 50 - 544 });
+  });
+
+  test('an animation legend moved off the timestamp and onto a node moves on from there', () => {
+    // On a narrow room it runs under the timestamp and moves up off it
+    // (#711), to y 329: onto a node. Up again, above the node.
+    const narrow = { width: 600, height: 400 };
+    const ts = { left: 477, top: 379, width: 113, height: 16 };
+    const home = { left: 6, top: 350, width: 480, height: 44 };
+    expect(placeLegends(narrow, { animationLegend: home, timestamp: ts }, GAP)).toEqual({
+      animationLegend: { x: 0, y: 379 - GAP - 44 - 350 },
+    });
+    const node = { left: 100, top: 320, width: 80, height: 24 };
+    expect(placeLegends(narrow, { animationLegend: home, timestamp: ts }, GAP, undefined, content([node]))).toEqual({
+      animationLegend: { x: 0, y: 320 - GAP - 44 - 350 },
+    });
+  });
+
+  test('with no clear spot a legend stays where the other rules put it', () => {
+    // A node every 60 px: nowhere for a 130 x 270 legend.
+    const grid: Box[] = [];
+    for (let x = 10; x < 800; x += 60) {
+      for (let y = 10; y < 600; y += 60) {
+        grid.push({ left: x, top: y, width: 20, height: 10 });
+      }
+    }
+    const legends = { colorScale, statusLegend: { ...statusLegend, width: 200, height: 200 }, timestamp };
+    expect(placeLegends(room, legends, GAP, undefined, content(grid))).toEqual(placeLegends(room, legends, GAP));
+    // Saved off the panel: still moved in.
+    expect(placeLegends(room, { colorScale: { ...colorScale, left: 780 } }, GAP, undefined, content(grid))).toEqual({
+      colorScale: { left: 670 },
+    });
+  });
+
+  test('the room ends above the timeline bar: a legend never moves under it', () => {
+    // The room is the panel above the bar. A node under the legend's top,
+    // 24 px to go down, but only 20 px of room: so right of the node, 34 px.
+    const above = { width: 800, height: 400 };
+    const low = { left: 100, top: 110, width: 130, height: 270 };
+    const node = { left: 60, top: 100, width: 70, height: 30 };
+    const spots = placeLegends(above, { colorScale: low }, GAP, undefined, content([node]));
+    expect(spots.colorScale).toEqual({ left: 130 + GAP });
+    // Control: a taller room, and it goes down.
+    expect(placeLegends({ width: 800, height: 410 }, { colorScale: low }, GAP, undefined, content([node]))).toEqual({
+      colorScale: { top: 130 + GAP },
+    });
+  });
+
+  // The rules, on random layouts: each legend where the rules above put it
+  // if it covers no content there; else inside the room, off the content,
+  // and off every overlay it was clear of, or left where it was.
+  test('on 300 random layouts: placed as before when clear, else clear of the content and of what it was clear of', () => {
+    const next = random(557);
+    const int = (max: number) => Math.floor(next() * max);
+    const seen = { scaleStayed: 0, scaleMoved: 0, scaleNowhere: 0, statusMoved: 0, animationMoved: 0 };
+    const overlap = (a: Box, b: Box) => gapBetween(a, b) < -0.5;
+    for (let i = 0; i < 300; i++) {
+      const size = { width: 200 + int(300), height: 160 + int(200) };
+      const legends = {
+        colorScale: { left: int(size.width), top: int(size.height), width: 20 + int(60), height: 30 + int(90) },
+        statusLegend: { left: int(size.width), top: int(size.height), width: 30 + int(60), height: 20 + int(30) },
+        animationLegend: { left: 4, top: size.height - 34, width: 60 + int(120), height: 30 },
+        timestamp: { left: size.width - 70, top: size.height - 16, width: 60, height: 12 },
+      };
+      // Every fifth layout is a crowded map, with no room for some legends.
+      const map: MapContent = {
+        boxes: Array.from({ length: i % 5 === 0 ? 60 : 2 + int(8) }, () => ({
+          left: int(size.width - 20),
+          top: int(size.height - 20),
+          width: 10 + int(50),
+          height: 8 + int(20),
+        })),
+        lines: Array.from({ length: int(4) }, () => ({
+          x1: int(size.width),
+          y1: int(size.height),
+          x2: int(size.width),
+          y2: int(size.height),
+          half: 1 + int(3),
+        })),
+      };
+      const layout = JSON.stringify({ i, size, legends, map });
+      const spots = placeLegends(size, legends, GAP, undefined, map);
+      const scaleAt = placedAt(legends.colorScale, spots.colorScale);
+      const statusAt = placedAt(legends.statusLegend, spots.statusLegend);
+      const animationAt = shifted(legends.animationLegend, spots.animationLegend);
+
+      // The color scale: from where the rules without content put it.
+      const scaleBase = placedAt(legends.colorScale, placeLegends(size, legends, GAP).colorScale);
+      // The others: from where those rules put them round the color scale
+      // as it is placed now.
+      const round = placeLegends(size, { ...legends, colorScale: scaleAt }, GAP);
+      const statusBase = placedAt(legends.statusLegend, round.statusLegend);
+      const check = (name: string, base: Box, at: Box, others: Box[]) => {
+        if (!fits(base, size) || !coversContent(base, map)) {
+          expect([layout, name, at]).toEqual([layout, name, base]);
+          return 'stayed';
+        }
+        if (at.left === base.left && at.top === base.top) {
+          return 'nowhere';
+        }
+        expect([layout, name, inside(at, size)]).toEqual([layout, name, true]);
+        expect([layout, name, coversContent(at, map)]).toEqual([layout, name, false]);
+        others
+          .filter((other) => !overlap(base, other))
+          .forEach((other) => expect([layout, name, overlap(at, other)]).toEqual([layout, name, false]));
+        return 'moved';
+      };
+      const scale = check('colorScale', scaleBase, scaleAt, [legends.timestamp]);
+      seen.scaleStayed += scale === 'stayed' ? 1 : 0;
+      seen.scaleMoved += scale === 'moved' ? 1 : 0;
+      seen.scaleNowhere += scale === 'nowhere' ? 1 : 0;
+      seen.statusMoved += check('statusLegend', statusBase, statusAt, [scaleAt, legends.timestamp]) === 'moved' ? 1 : 0;
+      // The animation legend: from where the rules put it round the other
+      // two as they are placed now.
+      const last = placeLegends(size, { ...legends, colorScale: scaleAt, statusLegend: statusAt }, GAP);
+      if (last.colorScale === undefined && last.statusLegend === undefined) {
+        const animationBase = shifted(legends.animationLegend, last.animationLegend);
+        seen.animationMoved +=
+          check('animationLegend', animationBase, animationAt, [scaleAt, statusAt, legends.timestamp]) === 'moved'
+            ? 1
+            : 0;
+      }
+    }
+    expect(seen.scaleStayed).toBeGreaterThan(40);
+    expect(seen.scaleMoved).toBeGreaterThan(100);
+    expect(seen.scaleNowhere).toBeGreaterThan(30);
+    expect(seen.statusMoved).toBeGreaterThan(40);
+    expect(seen.animationMoved).toBeGreaterThan(40);
+  });
+});
+
+describe('measureLegends asks for the map content only when a legend is there to keep clear of it (#557)', () => {
+  const onScreen = (el: HTMLElement, box: Box) => {
+    el.getBoundingClientRect = () =>
+      ({ ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height }) as DOMRect;
+  };
+  const settings = { scale: { position: { x: 12.5, y: 20 } } } as unknown as WeathermapSettings;
+  // An 800 x 500 panel at (10, 20) on the page, and a 130 x 270 color scale
+  // saved at 12.5 % / 20 %: at (100, 100) in the panel.
+  const panelWith = (testId?: string) => {
+    const panel = document.createElement('div');
+    onScreen(panel, { left: 10, top: 20, width: 800, height: 500 });
+    if (testId) {
+      const legend = document.createElement('div');
+      legend.dataset.testid = testId;
+      onScreen(legend, { left: 110, top: 120, width: 130, height: 270 });
+      panel.append(legend);
+    }
+    return panel;
+  };
+  // A node 20 px under the color scale's right side, in panel pixels.
+  const map: MapContent = { boxes: [{ left: 210, top: 200, width: 80, height: 24 }], lines: [] };
+
+  test('with a color scale: asked once a measurement, and the legend moves off what it gives, in panel pixels', () => {
+    const content = jest.fn(() => map);
+    expect(measureLegends(panelWith('color-scale'), settings, {}, GAP, null, undefined, false, content)).toEqual({
+      colorScale: { left: 210 - GAP - 130 },
+    });
+    expect(content).toHaveBeenCalledTimes(1);
+    // Without it, and when it has none to give, the legend stays.
+    expect(measureLegends(panelWith('color-scale'), settings, {}, GAP)).toEqual({});
+    expect(
+      measureLegends(panelWith('color-scale'), settings, {}, GAP, null, undefined, false, () => undefined)
+    ).toEqual({});
+  });
+
+  test('the notice is read where it is centred, and the color scale moved off the content keeps off it', () => {
+    const withNotice = () => {
+      const panel = panelWith('color-scale');
+      const notice = document.createElement('div');
+      notice.dataset.testid = 'weathermap-data-notice';
+      // x 0 to 90, y 100 to 160 in the panel: 10 px left of the scale, where
+      // the nearest way off the node (left, to 76) would put the scale.
+      onScreen(notice, { left: 10, top: 120, width: 90, height: 60 });
+      panel.append(notice);
+      return panel;
+    };
+    const spot = measureLegends(withNotice(), settings, {}, GAP, null, undefined, false, () => map).colorScale!;
+    expect(spot).toBeDefined();
+    const placed = { left: 100, top: 100, width: 130, height: 270, ...spot };
+    const apart = (a: Box, b: Box) =>
+      Math.max(
+        a.left - b.left - b.width,
+        b.left - a.left - a.width,
+        a.top - b.top - b.height,
+        b.top - a.top - a.height
+      );
+    expect(apart(placed, { left: 0, top: 100, width: 90, height: 60 })).toBeGreaterThanOrEqual(GAP);
+    expect(apart(placed, map.boxes[0])).toBeGreaterThanOrEqual(GAP);
+    // With no content to move off, the notice is not read and nothing moves.
+    expect(measureLegends(withNotice(), settings, {}, GAP)).toEqual({});
+  });
+
+  test('the notice is not read for a legend that is clear of the content: each hover renders the panel', () => {
+    const panel = panelWith('color-scale');
+    const notice = document.createElement('div');
+    notice.dataset.testid = 'weathermap-data-notice';
+    let reads = 0;
+    notice.getBoundingClientRect = () => {
+      reads++;
+      return { left: 10, top: 120, width: 90, height: 60, x: 10, y: 120, right: 100, bottom: 180 } as DOMRect;
+    };
+    panel.append(notice);
+    const clear: MapContent = { boxes: [{ left: 500, top: 300, width: 80, height: 24 }], lines: [] };
+    expect(measureLegends(panel, settings, {}, GAP, null, undefined, false, () => clear)).toEqual({});
+    expect(reads).toBe(0);
+    // Over a node it is read, once.
+    expect(measureLegends(panel, settings, {}, GAP, null, undefined, false, () => map).colorScale).toBeDefined();
+    expect(reads).toBe(1);
+  });
+
+  test('with no legend placed here it is never asked: none drawn, or the compact legend, which docks itself', () => {
+    const content = jest.fn(() => map);
+    expect(measureLegends(panelWith(), settings, {}, GAP, null, undefined, false, content)).toEqual({});
+    const compact = measureLegends(panelWith('color-scale'), settings, {}, GAP, null, undefined, true, content);
+    expect(compact.colorScale).toBeUndefined();
+    expect(content).not.toHaveBeenCalled();
+  });
+
+  test('the animation legend is read, and kept clear of the content, with nothing else for it to cover', () => {
+    const panel = panelWith();
+    const legend = document.createElement('div');
+    legend.dataset.testid = 'animation-legend';
+    // At (8, 440) in the panel, 400 x 50: over a node at its top edge.
+    onScreen(legend, { left: 18, top: 460, width: 400, height: 50 });
+    panel.append(legend);
+    const under: MapContent = { boxes: [{ left: 100, top: 430, width: 80, height: 24 }], lines: [] };
+    expect(measureLegends(panel, settings, {}, GAP, null, undefined, false, () => under)).toEqual({
+      animationLegend: { x: 0, y: 430 - GAP - 50 - 440 },
+    });
+    expect(measureLegends(panel, settings, {}, GAP)).toEqual({});
   });
 });

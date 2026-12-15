@@ -160,6 +160,7 @@ import {
   shiftTransform,
   useLegendSpots,
 } from 'legendPlacement';
+import { MapContent } from 'legendContent';
 import { mapOnScreen, mapShiftOf } from 'mapOnScreen';
 import CompactColorScale from 'components/CompactColorScale';
 import { mapBoxToPanel, showsCompactLegend } from 'compactLegend';
@@ -347,6 +348,11 @@ function pathFractionOf(path: Position[], p: Position): number {
 // array it was worked out for: a panel's nodes are a new array whenever they
 // change, and an old one is dropped with its entry.
 const labelGrowthCache = new WeakMap<DrawnNode[], { key: unknown[]; growth: LabelGrowth }>();
+
+// What the legends keep clear of (legendContent in the panel, #557), kept the
+// same way: the last worked out, by the drawn-nodes array it was worked out
+// for.
+const legendContentCache = new WeakMap<DrawnNode[], { key: unknown[]; content: MapContent }>();
 
 // A node drawn in another font size (#545): its label, and so its box, grow.
 function grownNode(n: DrawnNode, size: number): DrawnNode {
@@ -2344,32 +2350,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       );
     }
   };
-  // The user-placed legends, kept inside the panel and above the timeline bar
-  // when they don't fit where they were put (#620), and every legend kept off
-  // the corner timestamp (#711) and each other (#544). The legend stack is
-  // fitted as they are placed, so the other legends keep clear of where the
-  // stack ends up, and the stack ends above where the animation legend and
-  // the timestamp end up.
-  // On a narrow panel drawing the map shrunk, the legend turns compact
-  // (#545): see compactLegend.ts for when, and why only then. It docks
-  // itself, so its stack is not fitted here: it docks where it leaves the
-  // other overlays room, worked out from where they are before they are
-  // moved (compactAround, overlaysAround), its stack cut short above them
-  // where it must be, and they keep clear of where it docks.
-  const compactLegend = wm ? showsCompactLegend(width2, wm.settings.panel.panelSize.width) : false;
-  const legendSpots = useLegendSpots(
-    wrapperRef,
-    wm?.settings,
-    theme.spacing.gridSize / 2,
-    timestampRef,
-    compactLegend ? undefined : fitStack,
-    compactLegend
-  );
-  const compactAround = legendSpots.compactAround;
-  useLayoutEffect(() => {
-    markLegendFade();
-  });
-
   // How far a label's second reading is dimmed (#470), from the map's own
   // label colors: as far as it keeps 4.5:1 against the pill.
   const secondOpacity = secondReadingOpacity(
@@ -3797,6 +3777,120 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       return { x1: at.x - h, y1: at.y - h, x2: at.x + h, y2: at.y + h };
     }),
   ];
+
+  // What the legends keep clear of (#557): the nodes, value labels, port
+  // labels and ✕ badges as drawn, every link's line at its drawn width, and
+  // its arrowheads. In the panel's pixels, where the map draws them in its
+  // saved view: a legend stays put while a viewer pans or zooms, as the
+  // compact legend does (#545). Worked out while rendering, from what this
+  // render placed (the labels' growth, the port labels, the ✕ badges and the
+  // arrowheads are each placed once per render, and not after it), and again
+  // only when what the map draws changes (the map, its data, a dragged node,
+  // the panel's size, the labels' growth): a hover, a tooltip or a pan reads
+  // the one kept, the same object, and the placement keeps what it worked
+  // out for it.
+  const legendContent = (): MapContent | undefined => {
+    if (!wm) {
+      return undefined;
+    }
+    const key = [
+      wm,
+      nodes,
+      links,
+      width2,
+      mapHeight,
+      labelFloorUnits,
+      labelScale,
+      hideValueLabels,
+      showPortLabels,
+      animationActive,
+      isEditMode,
+      draggedNode,
+      selectedNodeIds,
+    ];
+    const cached = legendContentCache.get(nodes);
+    if (cached && cached.key.length === key.length && cached.key.every((v, k) => v === key[k])) {
+      return cached.content;
+    }
+    const onPanel = (b: Box) =>
+      mapBoxToPanel(
+        b,
+        { panelSize: wm.settings.panel.panelSize, zoomScale: savedZoomScale, offset: wm.settings.panel.offset },
+        { width: width2, height: mapHeight }
+      );
+    // A map unit in the panel: where the map's origin is, and its size.
+    const unit = onPanel({ x1: 0, y1: 0, x2: 1, y2: 1 });
+    const content: MapContent = { boxes: [], lines: [] };
+    if (unit.width > 0 && unit.height > 0) {
+      const boundsOf = (points: Position[]): Box => ({
+        x1: Math.min(...points.map((p) => p.x)),
+        y1: Math.min(...points.map((p) => p.y)),
+        x2: Math.max(...points.map((p) => p.x)),
+        y2: Math.max(...points.map((p) => p.y)),
+      });
+      const drawn = resolvedLinks.filter((d) => d.nodes[0].id !== d.nodes[1].id);
+      // The arrowheads: A's where it is drawn (withDrawnArrow), and Z's on a
+      // two-way link. A segment that ends at a VIA point draws none.
+      const arrows = drawn
+        .filter((d) => !tempNodes[d.target.index]?.isConnection)
+        .flatMap((d) => {
+          const a = withDrawnArrow(d);
+          return [
+            boundsOf([a.arrowCenterA, a.arrowPolygonA.p1, a.arrowPolygonA.p2]),
+            ...(d.singleDirection ? [] : [boundsOf([d.arrowCenterZ, d.arrowPolygonZ.p1, d.arrowPolygonZ.p2])]),
+          ];
+        });
+      content.boxes = [...drawnLabelObstacles(), ...arrows]
+        .map(onPanel)
+        .filter((b) => b.width > 0 && b.height > 0 && [b.left, b.top, b.width, b.height].every(Number.isFinite));
+      content.lines = drawn.flatMap((d) => {
+        const path = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
+        const half = (linkLineWidth(d) * unit.width) / 2;
+        return path.slice(1).flatMap((to, k) => {
+          const line = {
+            x1: unit.left + path[k].x * unit.width,
+            y1: unit.top + path[k].y * unit.height,
+            x2: unit.left + to.x * unit.width,
+            y2: unit.top + to.y * unit.height,
+            half: Number.isFinite(half) && half > 0 ? half : 0,
+          };
+          return [line.x1, line.y1, line.x2, line.y2].every(Number.isFinite) ? [line] : [];
+        });
+      });
+    }
+    legendContentCache.set(nodes, { key, content });
+    return content;
+  };
+
+  // The user-placed legends, kept inside the panel and above the timeline bar
+  // when they don't fit where they were put (#620), and every legend kept off
+  // the corner timestamp (#711) and each other (#544). The legend stack is
+  // fitted as they are placed, so the other legends keep clear of where the
+  // stack ends up, and the stack ends above where the animation legend and
+  // the timestamp end up.
+  // On a narrow panel drawing the map shrunk, the legend turns compact
+  // (#545): see compactLegend.ts for when, and why only then. It docks
+  // itself, so its stack is not fitted here: it docks where it leaves the
+  // other overlays room, worked out from where they are before they are
+  // moved (compactAround, overlaysAround), its stack cut short above them
+  // where it must be, and they keep clear of where it docks.
+  // Each legend placed here keeps clear of what the map draws, too (#557):
+  // drawnContent, what legendContent gives for this render.
+  const compactLegend = wm ? showsCompactLegend(width2, wm.settings.panel.panelSize.width) : false;
+  const drawnContent = legendContent();
+  const legendSpots = useLegendSpots(
+    wrapperRef,
+    wm?.settings,
+    theme.spacing.gridSize / 2,
+    timestampRef,
+    compactLegend ? undefined : fitStack,
+    compactLegend,
+    () => drawnContent
+  );
+  const compactAround = legendSpots.compactAround;
+  useLayoutEffect(() => {
+    markLegendFade();
+  });
 
   // Zones (#530) wrap their nodes as drawn, so a fit zone follows a node
   // while it is dragged. Their labels keep clear of the nodes, the value
