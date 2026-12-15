@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.12](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.12) (2026-12-15)
+
+The panel holds less memory after it is removed and while it is shown. Nothing on a map changes: every label is drawn where 1.8.11 drew it. No dashboard migration or new setting is needed.
+
+### Fixed
+
+* **A removed panel no longer leaves its whole map in memory** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #758](https://github.com/allamiro/grafana-network-weathermap-ng/pull/758)). Opening and closing the panel editor, or leaving a dashboard while one of Grafana's own buttons was still animating, could leave a complete detached map in memory each time. Grafana's transition bookkeeping keeps a removed page whose CSS transition was still running, and the map hung on that page. The panel now empties its wrapper when it is really unmounted, as Grafana's Time series panel does, so a page Grafana keeps holds no part of a map. Measured after a forced collection on the incident replay demo: on Grafana 13.4, five editor cycles and five trips away from the dashboard each kept one whole map per round before and no part of a map now; the same for editor cycles on Grafana 11.0, and no part of a map on 12.4. The page elements Grafana's editor keeps by itself (about 2,300 a cycle on 13.4) are not the panel's and remain.
+* **A shown panel lets go of the data it was first drawn with** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #758](https://github.com/allamiro/grafana-network-weathermap-ng/pull/758)). A panel kept the first data update it was drawn with until it was unmounted: one extra copy of the data, which did not grow. Functions the panel keeps for longer than one render (the wheel and legend scroll listeners, the keyboard handlers, touch and drag listeners, some cleanups, and the Timeline Slider's change handler) were made inside a render and so kept that render's data. They now run the latest handler through a reference and hold nothing else, and the "No data since" times no longer keep the update they were read from. On Grafana 13 (React 19) the copy is freed. On Grafana 11 and 12 (React 18) memory use is unchanged, because React 18 itself keeps the first render's values on the page's elements.
+
 ## [1.8.11](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.11) (2026-12-15)
 
 Port labels beside parallel links now read in the order of their lines. No dashboard migration or new setting is needed. A map whose stacked port labels are already in order is drawn as in 1.8.10; on a map with two or more links between the same two nodes, a port label that was out of order moves.
