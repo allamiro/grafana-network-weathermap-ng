@@ -3,7 +3,14 @@ import { css } from '@emotion/css';
 import { DataFrame, GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 import { DrawnLink, DrawnNode, Position, Weathermap } from '../types';
-import { linkDisplayName, nodeDrawnBoxes, nodeStatus, splitSecondReading, TimeAxisMemo } from '../utils';
+import {
+  linkDisplayName,
+  mappedStatusText,
+  nodeDrawnBoxes,
+  nodeStatus,
+  splitSecondReading,
+  TimeAxisMemo,
+} from '../utils';
 import { A11Y_ONLY, linkName, nodeName } from '../a11y';
 import { StatusOptions } from '../missingData';
 import { isLinkRole, linkRoleText } from '../linkStatus';
@@ -137,11 +144,13 @@ const MapA11yLayerInner = ({
         const y1 = Math.min(...boxes.map((b) => b.y1));
         const x2 = Math.max(...boxes.map((b) => b.x2));
         const y2 = Math.max(...boxes.map((b) => b.y2));
+        // A mapped status is named as the node's tooltip names it (#722).
+        const status = nodeStatus(node, series, scrubTimeMs, { ...statusOptions, memo: timeAxis });
         return [
           {
             key: `node:${node.id}`,
             node,
-            name: nodeName(node.label, nodeStatus(node, series, scrubTimeMs, { ...statusOptions, memo: timeAxis })),
+            name: nodeName(node.label, status, mappedStatusText(status, wm.settings?.statusLegend?.items)),
             isLink: Boolean(node.dashboardLink),
             box: { x: x1, y: y1, width: x2 - x1, height: y2 - y1 },
           },

@@ -16,10 +16,13 @@ export const mapLabel = (nodeCount: number, linkCount: number): string =>
 const clean = (text: string | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim();
 
 // A node: its label plus its status when it has a status query, e.g.
-// "SITE-DFW, down". A mapped status has no word of its own (the mapping is
-// only a color), so it reads as the value the mapping was matched against.
+// "SITE-DFW, down". A mapped status reads as its tooltip does (#722): the
+// Status Legend's label for its color, "CORE-A, status loss < 1%", or with no
+// such label the value the mapping was matched against, a number to a
+// sensible number of decimals. `mappedText` is that reading
+// (mappedStatusText); without one the value is read as it is.
 // A status with no reading, shown as Unknown (#568), reads "unknown".
-export const nodeName = (label: string | undefined, status: NodeStatus): string => {
+export const nodeName = (label: string | undefined, status: NodeStatus, mappedText?: string | null): string => {
   const name = clean(label) || 'Unlabelled node';
   switch (status.state) {
     case 'down':
@@ -29,7 +32,7 @@ export const nodeName = (label: string | undefined, status: NodeStatus): string 
     case 'up':
       return `${name}, up`;
     case 'mapped':
-      return `${name}, status ${status.value}`;
+      return `${name}, status ${mappedText ?? status.value}`;
     default:
       return name;
   }
