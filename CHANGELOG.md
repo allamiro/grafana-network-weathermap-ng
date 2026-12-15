@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.6](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.6) (2026-12-15)
+
+The link tooltip's chart is drawn by Grafana's own time series panel, and you can now move onto it to read each series at a point in time; a link's live value shows the latest sample when a query returns its rows newest first; a new link's arrowheads read as arrows; and the demo legends are kept clear of their maps by a CI check. No dashboard migration or new setting is needed.
+
+### Features
+
+* **The link tooltip's chart is Grafana's time series panel, with a readout over the data** ([#450](https://github.com/allamiro/grafana-network-weathermap-ng/issues/450), [PR #742](https://github.com/allamiro/grafana-network-weathermap-ng/pull/742)). Thanks [@fastfrwrd](https://github.com/fastfrwrd). The chart was built on `TimeSeries` and `TooltipPlugin` from `@grafana/ui`, legacy exports that Grafana may remove in version 14. It is now Grafana's native time series panel, drawn through `PanelRenderer`, on Grafana 11.0.0 and later. A tooltip that has a chart now takes the pointer: move from the link onto the chart to see each side's value at a time. The tooltip stays open while the pointer is on it and for a quarter of a second after the pointer leaves the link, and holding Shift still keeps it open. The line colors, units, bandwidth soft limits, legend and time axis are as before; the time axis is now drawn by the plugin, with round ticks in the panel's time zone. A tooltip without a chart behaves as it did. Known issue: in a time range that crosses a daylight saving change, the chart's day ticks can sit an hour off and repeat a date ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722)); it will be fixed in the next release.
+* **A new link's arrowheads are twice as wide as its line** ([#557](https://github.com/allamiro/grafana-network-weathermap-ng/issues/557), [PR #745](https://github.com/allamiro/grafana-network-weathermap-ng/pull/745)). A link made in the editor (the starter map's link, and **Add Link**) had arrowheads 8 wide on a line 8 wide, so each head looked like a pointed line end and a new map did not show its direction. New links now start with **Arrow Width** 16. Saved links keep the arrows they have.
+
+### Fixed
+
+* **A link shows its latest value when the query returns rows newest first** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #744](https://github.com/allamiro/grafana-network-weathermap-ng/pull/744)). With **Value Display Mode** set to **Last**, a link's value label, a node's status and a tooltip metric took the last row of the series. When rows arrive newest first (SQL `ORDER BY time DESC`, an Infinity or JSON API that lists the latest sample first), the last row is the oldest sample in the window: a label read "10 b/s" while the tooltip chart ended at 70. A live read now takes the series in time order, as the chart and the timeline already did. Series already in time order, tables with no time column, and Min, Max, Average and 95th percentile are unchanged. A map whose data comes newest first will now show its latest reading.
+
+### Documentation
+
+* **Demo legends no longer cover their maps** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #743](https://github.com/allamiro/grafana-network-weathermap-ng/pull/743)). On the floor plan demo the legend covered the MDF room box, and on the polyline offset demo it covered AGG-A. Both are shortened and moved clear, together with the rack cabling, layer visibility, interactive rack, MPLS, IX and SFP DOM legends.
+
+### Tests
+
+* **CI fails when a legend covers nodes, links or labels** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #743](https://github.com/allamiro/grafana-network-weathermap-ng/pull/743)). A new check draws every demo panel and every upgrade-corpus map at laptop and desktop widths. A demo legend may cover nothing. Saved corpus maps keep their legends where they are, and a new overlap fails.
+
 ## [1.8.5](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.5) (2026-12-13)
 
 One-way arrowheads stay visible with Minimum Label Size on; label widths no longer borrow another label's measurement; readable text on filled nodes and on idle backup links; editor query fields named for screen readers; a clearer starter map; and demo dashboards with legends and labels kept clear. No dashboard migration or new setting is needed.
