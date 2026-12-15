@@ -4716,6 +4716,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // the panel's size, the labels' growth): a hover, a tooltip or a pan reads
   // the one kept, the same object, and the placement keeps what it worked
   // out for it.
+  // A waypoint let go of clears the labels again (labelLayout) and may change
+  // nothing else in the key, so the drag is in it, as it is in labelLayout's:
+  // the legends are placed for the labels as they are drawn (#722).
   const legendContent = (): MapContent | undefined => {
     if (!wm) {
       return undefined;
@@ -4734,6 +4737,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       isEditMode,
       draggedNode,
       selectedNodeIds,
+      wpDrag,
     ];
     const cached = legendContentCache.get(nodes);
     if (cached && cached.key.length === key.length && cached.key.every((v, k) => v === key[k])) {

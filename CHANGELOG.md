@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.10](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.10) (2026-12-15)
+
+A small release: one fix to where a full-size legend settles after a waypoint is dragged, and a more exact check of link labels in the tests. No dashboard migration or new setting is needed, and saved maps are drawn as in 1.8.9.
+
+### Fixed
+
+* **A legend is placed for the labels as drawn after a waypoint is released** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #755](https://github.com/allamiro/grafana-network-weathermap-ng/pull/755)). Since 1.8.8 a full-size legend moves clear of nodes, links and labels, and since 1.8.9 link labels hold still while a waypoint is dragged and move to a clear spot when it is released. What a legend keeps clear of was remembered without the drag, so where the host does not hand the saved options back in the same render, the legend stayed placed for the labels as they were held during the drag until the map or its data next changed. The drag is now part of what the legend's placement is remembered by, as it already was for the labels. In Grafana's own panel editor (checked on 12.4) the saved options come back in the render that ends the drag, so nothing wrong was seen there. A legend still follows the map while a node or a waypoint is dragged, and a hover or a tooltip still measures nothing again.
+
+### Tests
+
+* **The label check takes a label's own link as the panel does** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #755](https://github.com/allamiro/grafana-network-weathermap-ng/pull/755)). The check that records every link label lying on another link's line took a value label's own link to be the nearest one, joined the pieces of a link at a VIA point only where their ends met, and so could blame or excuse the wrong link. It now reads a label's own link from the order the panel draws labels in, joins pieces at the VIA point they are drawn to whatever anchors they use, counts two links drawn on one and the same line as one, and uses the panel's own angle for "runs along the same line". Compared with the panel's own count on 10,122 value labels of the saved maps it agrees on every one. The recorded label problems go from 851 to 392: 477 entries were the label's own link or its twin, and 18 are real problems the old check hid (13 on the 400-node generated map, 5 on the rack and BGP saved maps), now recorded. Test code only.
+
 ## [1.8.9](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.9) (2026-12-15)
 
 A link's value label or port label that is hidden under a node, sits on another label, or is crossed by another link's line now moves the least distance to a clear spot, on every map; and a node whose status is mapped to a color is named for screen readers the way its tooltip names it. No dashboard migration or new setting is needed.
