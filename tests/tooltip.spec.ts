@@ -71,10 +71,15 @@ test.describe('Tooltips', () => {
     const plot = linkTooltip(page).locator('.u-over');
     await expect(plot).toBeVisible();
     await expect(page.locator('body')).not.toHaveAttribute('data-tooltip-showed-loading', 'true');
-    const range = dashboard.time;
+    // The hour's ticks under the chart: its start, its half and its end.
     const panelZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-    for (const endpoint of [range.from, range.to]) {
-      const label = new Date(endpoint).toLocaleTimeString('en-GB', { timeZone: panelZone });
+    const from = new Date(dashboard.time.from).getTime();
+    for (const tick of [from, from + 30 * 60_000, new Date(dashboard.time.to).getTime()]) {
+      const label = new Date(tick).toLocaleTimeString('en-GB', {
+        timeZone: panelZone,
+        hour: '2-digit',
+        minute: '2-digit',
+      });
       await expect(linkTooltip(page).getByText(label, { exact: true })).toBeVisible();
     }
     await plot.hover({ position: { x: 2, y: 10 } });
@@ -265,58 +270,120 @@ test.describe('Tooltip width', () => {
     expect(node.inPanel, `node tooltip ${node.box}`).toBe(true);
   });
 
-  // The rightmost canvas column holding label ink, and the canvas width, in
-  // the band below the plot where only the time labels are drawn (12 px font).
-  const lastLabelInk = (page: Page) =>
-    page
-      .getByTestId('weathermap-link-tooltip')
-      .locator('canvas')
-      .first()
-      .evaluate((el) => {
-        const c = el as HTMLCanvasElement;
-        const band = Math.round(12 * (c.height / c.getBoundingClientRect().height));
-        const { data } = c.getContext('2d')!.getImageData(0, c.height - band, c.width, band);
-        let right = -1;
-        for (let y = 0; y < band; y++) {
-          for (let x = 0; x < c.width; x++) {
-            if (data[(y * c.width + x) * 4 + 3] > 0) {
-              right = Math.max(right, x);
-            }
-          }
-        }
-        return { right, width: c.width };
+  // The chart is Grafana's time series panel (#450). Its own time axis cuts
+  // the last label in half when a tick falls on the plot's right edge, as it
+  // does whenever the range ends on the hour ("20:0"), so the tooltip draws
+  // the time axis itself: a grid line over the plot and a label under it for
+  // each tick. Where they are, in page px, with the tooltip's inner box.
+  const timeAxis = (page: Page) =>
+    page.getByTestId('weathermap-link-tooltip').evaluate((el) => {
+      const row = el.querySelector('[data-testid="tooltip-graph-times"]')!;
+      const labels = Array.from(row.children)
+        .filter((label) => getComputedStyle(label).visibility === 'visible')
+        .map((label) => {
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const lines = Array.from(range.getClientRects());
+          return { text: label.textContent, lines: lines.length, left: lines[0].left, right: lines[0].right };
+        });
+      const gridlines = Array.from(el.querySelectorAll('[data-testid="tooltip-graph-gridline"]')).map((line) => {
+        const { left, width } = line.getBoundingClientRect();
+        return left + width / 2;
       });
+      const plot = el.querySelector('.u-over')!.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return {
+        labels,
+        gridlines,
+        plot: { left: plot.left, right: plot.right },
+        inner: {
+          left: box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+          right: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+        },
+      };
+    });
 
-  // This fixture's range ends on the hour, so the last tick is on the graph's
-  // right edge. uPlot centres a label on its tick, and Grafana leaves 8 px:
-  // half the label was cut off ("20:0"). Its ink must end inside the canvas.
+  // The labels the axis shows, each whole: on one line, inside the tooltip,
+  // clear of the next, and centred on its grid line unless it was moved in
+  // from the tooltip's edge to stay whole.
+  const expectTimeAxisWhole = async (page: Page, expected: string[]) => {
+    const tooltip = page.getByTestId('weathermap-link-tooltip');
+    await expect(tooltip.getByTestId('tooltip-graph-gridline')).toHaveCount(expected.length);
+    const axis = await timeAxis(page);
+    expect(axis.labels.map((label) => label.text)).toEqual(expected);
+    axis.labels.forEach((label, i) => {
+      expect(label.lines, label.text!).toBe(1);
+      expect(label.left, label.text!).toBeGreaterThanOrEqual(axis.inner.left - 0.5);
+      expect(label.right, label.text!).toBeLessThanOrEqual(axis.inner.right + 0.5);
+      if (i > 0) {
+        expect(label.left - axis.labels[i - 1].right, label.text!).toBeGreaterThanOrEqual(4);
+      }
+      const line = axis.gridlines[i];
+      expect(line, label.text!).toBeGreaterThanOrEqual(axis.plot.left - 1);
+      expect(line, label.text!).toBeLessThanOrEqual(axis.plot.right + 1.5);
+      const offCentre = Math.abs((label.left + label.right) / 2 - line);
+      const movedIn = Math.abs(label.right - axis.inner.right) <= 1 || Math.abs(label.left - axis.inner.left) <= 1;
+      expect(offCentre <= 1.5 || movedIn, `${label.text} is ${offCentre.toFixed(1)} px off its grid line`).toBe(true);
+    });
+    // The first and last ticks of these ranges are the plot's two edges.
+    expect(Math.abs(axis.gridlines[0] - axis.plot.left)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(axis.gridlines[expected.length - 1] - axis.plot.right)).toBeLessThanOrEqual(1.5);
+    const text = await textOutsideTooltip(tooltip);
+    expect(text.outside, `link tooltip ${text.box}`).toEqual([]);
+    expect(text.inPanel, `link tooltip ${text.box}`).toBe(true);
+  };
+
+  // The hour and minute of an instant in the zone the panel shows times in.
+  const hourAndMinute = (page: Page, instant: number) =>
+    page.evaluate(
+      (ms) =>
+        new Date(ms).toLocaleTimeString('en-GB', {
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      instant
+    );
+  // This fixture's range is an hour ending on the hour: ticks at its start,
+  // its half and its end, the last one on the plot's right edge.
+  const hourTicks = async (page: Page) => {
+    const from = new Date(widthDashboard.time.from).getTime();
+    const to = new Date(widthDashboard.time.to).getTime();
+    return Promise.all([from, from + 30 * 60_000, to].map((tick) => hourAndMinute(page, tick)));
+  };
+
   test("the graph's last time label is whole when the range ends on the hour", async ({ page, gotoDashboardPage }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await gotoDashboardPage({ uid: widthDashboard.uid });
     await tooltipBoxAt(page, 0.5);
-    const ink = await lastLabelInk(page);
-    expect(ink.right).toBeGreaterThan(0);
-    expect(ink.right).toBeLessThan(ink.width - 1);
+    await expectTimeAxisWhole(page, await hourTicks(page));
+  });
+
+  // The same near the panel's right edge, where the tooltip flips to the
+  // cursor's left and has the least room (#631).
+  test("the graph's time labels are whole in a tooltip at the panel's right edge", async ({
+    page,
+    gotoDashboardPage,
+  }) => {
+    await page.setViewportSize({ width: 600, height: 900 });
+    await gotoDashboardPage({ uid: widthDashboard.uid });
+    await tooltipBoxAt(page, 0.95);
+    await expectTimeAxisWhole(page, await hourTicks(page));
   });
 
   test.describe('in UTC', () => {
     test.use({ timezoneId: 'UTC' });
 
-    // Two days ending at midnight: the last label reads "01/01 00:00" on a
-    // wider plot and "01/01" on a narrower one. uPlot sizes the plot in
-    // cycles, and padding fitted to each cycle's label flipped between the
-    // two, so the last cycle drew "01/01 00:00" in the room for "01/01".
-    test("the graph's last time label is whole when its format depends on the room", async ({
-      page,
-      gotoDashboardPage,
-    }) => {
+    // Two days ending at midnight: a tick at each midnight, written as its
+    // date. On Grafana's own axis the last of these was "01/01 00:00" drawn
+    // in the room for "01/01".
+    test("the graph's last time label is whole when the ticks are dates", async ({ page, gotoDashboardPage }) => {
       await page.setViewportSize({ width: 1600, height: 900 });
       const range = { from: String(Date.UTC(2025, 11, 30)), to: String(Date.UTC(2026, 0, 1)) };
       await gotoDashboardPage({ uid: widthDashboard.uid, queryParams: new URLSearchParams(range) });
       await tooltipBoxAt(page, 0.5);
-      const ink = await lastLabelInk(page);
-      expect(ink.right).toBeGreaterThan(0);
-      expect(ink.right).toBeLessThan(ink.width - 1);
+      await expectTimeAxisWhole(page, ['12/30', '12/31', '01/01']);
     });
   });
 });

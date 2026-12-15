@@ -1,7 +1,17 @@
 import React from 'react';
-import { createTheme, dateTime, FieldType, getTimeZone, LoadingState, PanelProps, toDataFrame } from '@grafana/data';
+import {
+  createTheme,
+  dateTime,
+  FieldType,
+  formattedValueToString,
+  getTimeZone,
+  getValueFormat,
+  LoadingState,
+  PanelProps,
+  toDataFrame,
+} from '@grafana/data';
 import { PanelRenderer } from '@grafana/runtime';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions } from './types';
 import { getData, theme } from './testData';
@@ -272,7 +282,134 @@ test('the tooltip graph value axis formats dBm ticks without SI prefixes', () =>
   render(<WeathermapPanel {...props} />);
   fireEvent.mouseMove(screen.getByTestId('link').firstChild!, { clientX: 100, clientY: 150 });
 
-  expect(chartProps().data!.series[0].fields[1].config.unit).toBe('suffix: dBm');
+  const unit = chartProps().data!.series[0].fields[1].config.unit!;
+  expect(formattedValueToString(getValueFormat(unit)(-0.5, 1))).toBe('-0.5 dBm');
+  expect(formattedValueToString(getValueFormat(unit)(-1200, 0))).toBe('-1200 dBm');
+});
+
+// #450: the chart is Grafana's time series panel, which shows a readout of
+// the values under the pointer. To reach it the pointer has to leave the link
+// and enter the tooltip, so a tooltip with a chart takes the pointer and stays
+// open while the pointer is on it. A tooltip without a chart has nothing to
+// point at and is as it was: never in the pointer's way.
+describe('the pointer can move from a link onto its tooltip chart (#450)', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const hover = (props = panelProps()) => {
+    const view = render(<WeathermapPanel {...props} />);
+    const link = screen.getByTestId('link').firstChild as Element;
+    fireEvent.mouseMove(link, { clientX: 100, clientY: 150 });
+    return { ...view, link, tooltip: screen.getByTestId('weathermap-link-tooltip') };
+  };
+  const open = () => screen.queryByTestId('weathermap-link-tooltip') !== null;
+  const wait = (ms: number) => act(() => void jest.advanceTimersByTime(ms));
+  // A link whose queries match no series: its tooltip has rows but no chart.
+  const withoutChart = () => {
+    const props = panelProps();
+    props.options.weathermap.links[0].sides.A.query = 'no such series';
+    props.options.weathermap.links[0].sides.Z.query = 'nor this one';
+    return props;
+  };
+
+  test('a tooltip with a chart takes the pointer', () => {
+    const { tooltip } = hover();
+    expect(chart).toHaveBeenCalled();
+    expect(getComputedStyle(tooltip).pointerEvents).toBe('auto');
+  });
+
+  test('a tooltip without a chart never takes the pointer', () => {
+    const { tooltip } = hover(withoutChart());
+    expect(chart).not.toHaveBeenCalled();
+    expect(getComputedStyle(tooltip).pointerEvents).toBe('none');
+  });
+
+  test('leaving the link for the map keeps the tooltip for 250 ms, then closes it', () => {
+    const { link, container } = hover();
+    fireEvent.mouseOut(link, { relatedTarget: container.querySelector('svg') });
+    expect(open()).toBe(true);
+    wait(249);
+    expect(open()).toBe(true);
+    wait(1);
+    expect(open()).toBe(false);
+  });
+
+  test('reaching the tooltip within that time keeps it open, and leaving it closes it', () => {
+    const { link, tooltip, container } = hover();
+    fireEvent.mouseOut(link, { relatedTarget: container.querySelector('svg') });
+    wait(200);
+    fireEvent.mouseEnter(tooltip);
+    wait(5000);
+    expect(open()).toBe(true);
+    expect(chart).toHaveBeenCalledTimes(1);
+    fireEvent.mouseLeave(tooltip);
+    expect(open()).toBe(false);
+  });
+
+  // Shift freezes a tooltip (it keeps the link's tooltip open when the
+  // pointer leaves the link). A tooltip that takes the pointer must honour it
+  // too, or crossing a frozen tooltip's chart would close it.
+  test('with Shift held, leaving the tooltip keeps it open, as leaving the link does', () => {
+    const { link, tooltip } = hover();
+    fireEvent.mouseOut(link, { relatedTarget: tooltip.firstElementChild, shiftKey: true });
+    fireEvent.mouseLeave(tooltip, { shiftKey: true });
+    wait(5000);
+    expect(open()).toBe(true);
+    // Without Shift it closes, as before.
+    fireEvent.mouseEnter(tooltip);
+    fireEvent.mouseLeave(tooltip);
+    expect(open()).toBe(false);
+  });
+
+  test('moving from the link straight onto the tooltip keeps it open', () => {
+    const { link, tooltip } = hover();
+    fireEvent.mouseOut(link, { relatedTarget: tooltip.firstElementChild });
+    wait(5000);
+    expect(open()).toBe(true);
+  });
+
+  test('coming back to the link within that time keeps the tooltip open', () => {
+    const { link, container } = hover();
+    fireEvent.mouseOut(link, { relatedTarget: container.querySelector('svg') });
+    wait(200);
+    fireEvent.mouseMove(link, { clientX: 110, clientY: 150 });
+    wait(5000);
+    expect(open()).toBe(true);
+  });
+
+  test('leaving the link twice closes the tooltip 250 ms after the second time, not the first', () => {
+    const { link, container } = hover();
+    const map = container.querySelector('svg');
+    fireEvent.mouseOut(link, { relatedTarget: map });
+    wait(200);
+    fireEvent.mouseMove(link, { clientX: 110, clientY: 150 });
+    fireEvent.mouseOut(link, { relatedTarget: map });
+    wait(249);
+    expect(open()).toBe(true);
+    wait(1);
+    expect(open()).toBe(false);
+  });
+
+  test('a tooltip without a chart closes as soon as the pointer leaves the link', () => {
+    const { link, container } = hover(withoutChart());
+    fireEvent.mouseOut(link, { relatedTarget: container.querySelector('svg') });
+    expect(open()).toBe(false);
+  });
+
+  test('the pointer leaving the page closes the tooltip at once', () => {
+    const { link } = hover();
+    fireEvent.mouseOut(link);
+    expect(open()).toBe(false);
+  });
+
+  test('a panel removed while its tooltip waits to close leaves no timer behind', () => {
+    const { link, container, unmount } = hover();
+    fireEvent.mouseOut(link, { relatedTarget: container.querySelector('svg') });
+    expect(jest.getTimerCount()).toBeGreaterThan(0);
+    const waiting = jest.getTimerCount();
+    unmount();
+    expect(jest.getTimerCount()).toBeLessThan(waiting);
+  });
 });
 
 // T1: the saved tooltip font size was written without a unit

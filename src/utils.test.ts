@@ -15,6 +15,7 @@ import {
   labelHitsBoxes,
   nodeDrawnBoxes,
   sortThresholds,
+  getGrafanaUnitId,
   getUnitFormatter,
   addViaToLink,
   buildQueryOptions,
@@ -3517,6 +3518,29 @@ describe('getUnitFormatter never SI-scales dBm (#466)', () => {
       for (const value of [-0.5, 0, 1500, 2.5e9]) {
         expect(getUnitFormatter(unit)(value, 1)).toEqual(getValueFormat(unit)(value, 1));
       }
+    }
+  );
+});
+
+// #450: the tooltip graph is Grafana's time series panel, which formats its
+// own axis and readout from a unit id. The id it is given for a unit must
+// write what the panel writes everywhere else for that unit.
+describe('getGrafanaUnitId names a unit Grafana formats as the panel does', () => {
+  test.each([
+    [-0.5, 1],
+    [-0.04, 2],
+    [-1200, undefined],
+    [1500, 0],
+    [-23.456, 2],
+    [0, undefined],
+  ])('%s dBm (decimals %s) is not SI-scaled, and reads as on a link label', (value, decimals) => {
+    expect(getValueFormat(getGrafanaUnitId('dBm'))(value, decimals)).toEqual(getUnitFormatter('dBm')(value, decimals));
+  });
+
+  test.each(['bps', 'percent', 'dB', 'none', 'short', 'currencyUSD', 'ms', 'constructor'])(
+    "%s is Grafana's own id, unchanged",
+    (unit) => {
+      expect(getGrafanaUnitId(unit)).toBe(unit);
     }
   );
 });

@@ -54,6 +54,16 @@ export interface CorpusEntry {
   notes?: string;
 }
 
+// The link tooltip's chart is Grafana's time series panel, drawn by Grafana's
+// panel renderer (#450), which exists only in a running Grafana: outside one
+// it writes a sentence saying so. The corpus puts an empty element in its
+// place, so a tooltip's digest covers what the plugin writes around the chart
+// and does not change with Grafana's wording.
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  PanelRenderer: () => jest.requireActual('react').createElement('div', { 'data-corpus-chart': '' }),
+}));
+
 export interface RenderDigest {
   error?: string;
   sha: string;

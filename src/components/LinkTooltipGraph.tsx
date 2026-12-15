@@ -1,18 +1,11 @@
-import React, { memo, useMemo } from 'react';
-import {
-  colorManipulator,
-  dateTimeFormat,
-  FieldType,
-  GrafanaTheme2,
-  PanelData,
-  ThemeContext,
-  TimeRange,
-} from '@grafana/data';
+import React, { memo, useMemo, useRef } from 'react';
+import { colorManipulator, FieldType, GrafanaTheme2, PanelData, ThemeContext, TimeRange } from '@grafana/data';
 import { getPluginImportUtils, PanelRenderer } from '@grafana/runtime';
 import { useTheme2 } from '@grafana/ui';
 import { TooltipOptions } from '../types';
-import { getSolidFromAlphaColor, normalizeColor, readByGrafana, safeCssColor } from '../utils';
+import { getGrafanaUnitId, getSolidFromAlphaColor, normalizeColor, readByGrafana, safeCssColor } from '../utils';
 import { getLinkGraphSeries } from './linkGraphSeries';
+import { TooltipTimeAxis } from './TooltipTimeAxis';
 
 // Start loading with the map plugin so the first hover can use Grafana's cache.
 export async function preloadTooltipGraph() {
@@ -36,14 +29,19 @@ interface Props {
   outboundLabel: string;
 }
 
+// Grafana's grid line colours, for the time axis's own lines to match the
+// value axis's (UPlotAxisBuilder).
+const GRID_ON_DARK = 'rgba(240, 250, 255, 0.09)';
+const GRID_ON_LIGHT = 'rgba(0, 10, 23, 0.09)';
+
 // The Outbound line's dash in the tooltip graph (Grafana's lineStyle).
 const OUTBOUND_LINE_STYLE = { fill: 'dash' as const, dash: [6, 3] };
 
 // Grafana draws the axis labels in the theme's text colour, but the graph sits
 // on the tooltip's own background (black by default): in the light theme the
-// labels were dark grey on black and the time axis looked empty (#492). The
-// time axis has no colour option (tweakAxis only reaches value axes), so the
-// chart gets a copy of the theme whose text colour is the tooltip's.
+// labels were dark grey on black and the axis looked empty (#492). The panel
+// has no option for the axis text colour, so the chart gets a copy of the
+// theme whose text colour is the tooltip's.
 const withTooltipColors = (theme: GrafanaTheme2, settings: TooltipOptions): GrafanaTheme2 => {
   // Grafana chooses grid/tick strokes from isDark. Match the tooltip's own
   // background rather than the dashboard theme, keeping its subtle strokes.
@@ -98,7 +96,8 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
   outboundLabel,
 }: Props) {
   const theme = useTheme2();
-  // Memoised: <TimeSeries> rebuilds its plot whenever its theme changes.
+  const chart = useRef<HTMLDivElement>(null);
+  // Memoised: the panel rebuilds its plot whenever its theme changes.
   const chartTheme = useMemo(
     () => withTooltipColors(theme, settings),
     // Only colours change the theme; cursor and other tooltip settings do not.
@@ -119,49 +118,58 @@ export const LinkTooltipGraph = memo(function LinkTooltipGraph({
     return null;
   }
 
-  const duration = timeRange.to.valueOf() - timeRange.from.valueOf();
-  const format = duration < 60000 ? 'HH:mm:ss.SSS' : duration < 86400000 ? 'HH:mm:ss' : 'MMM D HH:mm';
   return (
     // The legend row below uses only inline colours, so it is unaffected.
     <ThemeContext.Provider value={chartTheme}>
-      <PanelRenderer
-        pluginId="timeseries"
-        title=""
-        width={250}
-        height={83}
-        timeZone={timeZone}
-        options={{ legend: { showLegend: false }, tooltip: { mode: 'multi' } }}
-        data={{
-          ...data,
-          timeRange,
-          series: filteredGraphSeries.map(({ frame, isInbound }) => ({
-            ...frame,
-            // The renderer computes display names on its own field state.
-            fields: frame.fields.map((field) => ({
-              ...field,
-              state: undefined,
-              config:
-                field.type !== FieldType.number
-                  ? { ...field.config, custom: { ...field.config.custom, axisPlacement: 'hidden' } }
-                  : {
-                      ...field.config,
-                      unit: units === 'dBm' ? 'suffix: dBm' : units,
-                      color: { mode: 'fixed', fixedColor: isInbound ? inboundColor : outboundColor },
-                      custom: {
-                        ...field.config.custom,
-                        fillOpacity: 10,
-                        axisSoftMin: 0,
-                        axisSoftMax: settings.scaleToBandwidth && bandwidth > 0 ? bandwidth : undefined,
-                        lineStyle: isInbound ? { fill: 'solid' } : OUTBOUND_LINE_STYLE,
+      {/* The chart with its time axis: grid lines over the plot, labels under it. */}
+      <div ref={chart} style={{ position: 'relative', width: 250 }}>
+        <PanelRenderer
+          pluginId="timeseries"
+          title=""
+          width={250}
+          height={83}
+          timeZone={timeZone}
+          options={{ legend: { showLegend: false }, tooltip: { mode: 'multi' } }}
+          data={{
+            ...data,
+            timeRange,
+            series: filteredGraphSeries.map(({ frame, isInbound }) => ({
+              ...frame,
+              // The renderer computes display names on its own field state.
+              fields: frame.fields.map((field) => ({
+                ...field,
+                state: undefined,
+                config:
+                  field.type !== FieldType.number
+                    ? // Grafana's time axis cuts its last label (TooltipTimeAxis).
+                      { ...field.config, custom: { ...field.config.custom, axisPlacement: 'hidden' } }
+                    : {
+                        ...field.config,
+                        // Never SI-scaled: -0.5 dBm must not read "-500 mdBm" (#466).
+                        unit: getGrafanaUnitId(units),
+                        color: { mode: 'fixed', fixedColor: isInbound ? inboundColor : outboundColor },
+                        custom: {
+                          ...field.config.custom,
+                          fillOpacity: 10,
+                          // A line only, as the graph has always been drawn.
+                          // The panel's default marks each sample of a sparse
+                          // series, and cuts the last mark at the plot's edge.
+                          showPoints: 'never',
+                          axisSoftMin: 0,
+                          axisSoftMax: settings.scaleToBandwidth && bandwidth > 0 ? bandwidth : undefined,
+                          lineStyle: isInbound ? { fill: 'solid' } : OUTBOUND_LINE_STYLE,
+                        },
                       },
-                    },
+              })),
             })),
-          })),
-        }}
-      />
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
-        <span>{dateTimeFormat(timeRange.from, { timeZone, format })}</span>
-        <span>{dateTimeFormat(timeRange.to, { timeZone, format })}</span>
+          }}
+        />
+        <TooltipTimeAxis
+          chart={chart}
+          timeRange={timeRange}
+          timeZone={timeZone}
+          gridColor={chartTheme.isDark ? GRID_ON_DARK : GRID_ON_LIGHT}
+        />
       </div>
       {/* A side (outbound colour) first, then Z, like every row above (#571). */}
       <div style={{ display: 'flex', alignItems: 'center', paddingTop: '10px' }}>

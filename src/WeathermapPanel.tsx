@@ -2210,6 +2210,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     setHoveredLink(null as unknown as HoveredLink);
   };
 
+  // The pointer leaving the tooltip itself, which takes the pointer when it
+  // has a chart (#450). Shift keeps a tooltip open here as it does on the
+  // link, so a frozen tooltip survives the pointer crossing its chart.
+  const handleLinkTooltipLeave = (e: React.MouseEvent<HTMLElement>) => {
+    if (e.shiftKey) {
+      return;
+    }
+    setHoveredLink(null as unknown as HoveredLink);
+  };
+
   // Hover highlight (#179): when enabled, hovering a link keeps its whole VIA
   // chain at full opacity and fades every other link and value label.
   const hoverChain =
@@ -4415,7 +4425,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           <div
             data-testid="weathermap-link-tooltip"
             onMouseEnter={cancelLinkDismiss}
-            onMouseLeave={() => setHoveredLink(null as unknown as HoveredLink)}
+            onMouseLeave={handleLinkTooltipLeave}
             id={linkTooltipId}
             ref={linkTooltipRef}
             role="tooltip"

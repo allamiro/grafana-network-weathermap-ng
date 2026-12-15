@@ -2164,6 +2164,15 @@ const UNSCALED_UNITS = new Map<string, ValueFormatter>([['dBm', toFixedUnit('dBm
 export const getUnitFormatter = (unit: string): ValueFormatter => UNSCALED_UNITS.get(unit) ?? getValueFormat(unit);
 
 /**
+ * The unit id to hand to a Grafana panel, which formats values itself: the
+ * tooltip graph is Grafana's time series panel (#450) and has no place for a
+ * formatter of ours. An unscaled unit goes as Grafana's custom "suffix:" unit,
+ * which never SI-scales and writes the same text as getUnitFormatter. Any
+ * other id is Grafana's own and goes as it is.
+ */
+export const getGrafanaUnitId = (unit: string): string => (UNSCALED_UNITS.has(unit) ? `suffix:${unit}` : unit);
+
+/**
  * A unit's display symbol, as the panel writes it after a value: '°C' for
  * 'celsius', 'dBm', 'b/s' for 'bps', '%' for 'percent' (#469). Falls back to
  * the unit id when the formatter gives no symbol.
