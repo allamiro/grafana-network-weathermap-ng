@@ -20,7 +20,7 @@
   "timepicker": {},
   "timezone": "",
   "title": "WAN Demo — Device Health",
-  "description": "Node status coloring: SITE-DFW flaps down every ~10 minutes (down = red via the default <1 rule on the utilization map; here all devices are colored by packet-loss threshold mappings: green <1%, orange 1-50%, red above). Hover nodes for latency/packet-loss tooltips.",
+  "description": "Node status coloring: SITE-DFW flaps down every ~10 minutes (down = red via the default <1 rule on the utilization map; here all devices are colored by packet-loss threshold mappings: green <1%, orange 1-50%, red above). The status legend under the Link Load scale names the three colors. Hover nodes for latency/packet-loss tooltips.",
   "uid": "wm-device-health",
   "version": 1,
   "panels": [
@@ -1064,7 +1064,8 @@
                   "queryA": "DISC core-a<->core-b/1",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-a<->core-b/1"
             },
             {
               "id": "link-core-a<->core-b/2",
@@ -1266,7 +1267,6 @@
               "stroke": 6,
               "showThroughputPercentage": false,
               "linkOffset": 8,
-              "statusQuery": "LINK core-a<->core-b/2",
               "tooltipMetrics": [
                 {
                   "label": "Errors",
@@ -1278,7 +1278,8 @@
                   "queryA": "DISC core-a<->core-b/2",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-a<->core-b/2"
             },
             {
               "id": "link-core-a<->edge-1",
@@ -1490,7 +1491,8 @@
                   "queryA": "DISC core-a<->edge-1",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-a<->edge-1"
             },
             {
               "id": "link-core-b<->edge-2",
@@ -1702,7 +1704,8 @@
                   "queryA": "DISC core-b<->edge-2",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-b<->edge-2"
             },
             {
               "id": "link-edge-1<->site-atl",
@@ -1914,7 +1917,8 @@
                   "queryA": "DISC edge-1<->site-atl",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK edge-1<->site-atl"
             },
             {
               "id": "link-edge-1<->site-dfw",
@@ -2126,7 +2130,8 @@
                   "queryA": "DISC edge-1<->site-dfw",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK edge-1<->site-dfw"
             },
             {
               "id": "link-edge-2<->site-nyc/a",
@@ -2309,7 +2314,8 @@
                   "queryA": "DISC edge-2<->site-nyc",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK edge-2<->site-nyc"
             },
             {
               "id": "link-edge-2<->site-nyc/z",
@@ -2491,7 +2497,8 @@
                   "queryA": "DISC edge-2<->site-nyc",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK edge-2<->site-nyc"
             },
             {
               "id": "link-core-b<->inet",
@@ -2703,7 +2710,8 @@
                   "queryA": "DISC core-b<->inet",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-b<->inet"
             }
           ],
           "scale": [
@@ -2802,6 +2810,30 @@
                 "title": 14,
                 "threshold": 11
               }
+            },
+            "statusLegend": {
+              "enabled": true,
+              "position": {
+                "x": 1,
+                "y": 37
+              },
+              "items": [
+                {
+                  "color": "#73BF69",
+                  "label": "loss < 1%",
+                  "id": "leg-loss-low"
+                },
+                {
+                  "color": "#FF9830",
+                  "label": "loss 1–50%",
+                  "id": "leg-loss-some"
+                },
+                {
+                  "color": "#F2495C",
+                  "label": "loss ≥ 50%",
+                  "id": "leg-loss-heavy"
+                }
+              ]
             }
           }
         }

@@ -1458,15 +1458,15 @@
     "value \"225.0  Mb/s\" × value \"DOWN\" #6": 0.8
   },
   "demo/wm-drag-arrange.json": {
-    "icon \"CORE-B\" × value \"740.0  Mb/s\"": 9.8,
-    "icon \"CORE-B\" × value \"857.0  Mb/s\"": 18,
+    "icon \"CORE-B\" × value \"DOWN\" #5": 18,
+    "icon \"CORE-B\" × value \"DOWN\" #9": 9.8,
     "node \"SITE-DFW\" × value \"181.0  Mb/s\"": 13.1,
     "port \"GigabitEthernet0/1\" × value \"749.0  Mb/s\"": 6.2,
     "port \"GigabitEthernet0/1\" × value \"841.0  Mb/s\"": 5.7,
     "port \"GigabitEthernet0/2\" × value \"749.0  Mb/s\"": 8,
     "port \"GigabitEthernet0/2\" × value \"841.0  Mb/s\"": 8,
-    "value \"740.0  Mb/s\" × value \"857.0  Mb/s\"": 7.1,
-    "value \"749.0  Mb/s\" × value \"841.0  Mb/s\"": 1.5
+    "value \"749.0  Mb/s\" × value \"841.0  Mb/s\"": 1.5,
+    "value \"DOWN\" #5 × value \"DOWN\" #9": 7.1
   },
   "demo/wm-floorplan.json": {
     "icon \"RACK1-TOR\" × value \"355.0  Mb/s\"": 11.4,

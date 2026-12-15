@@ -112,6 +112,36 @@ export const legendFontColor = (settings: WeathermapSettings, theme: GrafanaThem
   return settings.scale.fontColor ? safeCssColor(settings.scale.fontColor, contrastColor) : contrastColor;
 };
 
+/**
+ * Whether a legend block has something to show (#722): a band to draw, or a
+ * title. A title of nothing but space is no title: it draws nothing. A block
+ * with neither is not drawn at all, in the full legend, the stack of blocks
+ * or the compact bar: it was an empty box that the other legends kept clear
+ * of. That is the state the editor's Clear All leaves on a map with no Scale
+ * Title, so that is how a map hides its color scale. A background color
+ * alone is nothing to show either.
+ */
+export const legendBlockShows = (title: unknown, bands: unknown): boolean =>
+  (Array.isArray(bands) && bands.length > 0) ||
+  !(title === undefined || title === null || (typeof title === 'string' && title.trim() === ''));
+
+/**
+ * The title and the bands a block of the full legend draws, from what the
+ * panel gives it: a scale profile's own (#469), else the default scale's.
+ * Signed-value maps (#461) list the bands low to high, the order the link
+ * colors are resolved in, even when the saved scale is not sorted. Other
+ * maps keep the saved order, exactly as before. A profile's thresholds come
+ * sorted already.
+ */
+export const legendBlockOf = ({
+  thresholds,
+  settings,
+  scale,
+}: Pick<ColorScaleProps, 'thresholds' | 'settings' | 'scale'>): { title: unknown; bands: Threshold[] } => ({
+  title: scale ? scale.title : settings.scale?.title,
+  bands: scale ? scale.thresholds : settings.link?.signedValues === true ? sortThresholds(thresholds) : thresholds,
+});
+
 interface ColorScaleProps {
   thresholds: Threshold[];
   settings: WeathermapSettings;
@@ -131,12 +161,8 @@ interface ColorScaleProps {
 // TODO: Fix auto-updating to scale that happens before we've had onBlur called on the ColorForm.
 const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
   const { settings, scale } = props;
-  // Signed-value maps (#461) list the bands low to high, the order the link
-  // colors are resolved in, even when the saved scale is not sorted. Other
-  // maps keep the saved order, exactly as before. A profile's thresholds come
-  // sorted already.
   const signedValues = scale ? scale.signed : settings.link?.signedValues === true;
-  const thresholds = scale ? scale.thresholds : signedValues ? sortThresholds(props.thresholds) : props.thresholds;
+  const { title, bands: thresholds } = legendBlockOf(props);
   const isValueMode = scale ? scale.mode === 'value' : settings.colorScaleMode === 'value';
   const unit = scale ? scale.unit : settings.scale?.scaleUnit;
   const styles = useStyles2(getStyles);
@@ -171,6 +197,12 @@ const ColorScale: React.FC<ColorScaleProps> = (props: ColorScaleProps) => {
         scaleHeights[i] = height.toString() + 'px';
       });
     }
+  }
+
+  // Nothing to show (#722): no element at all, so nothing measures an empty
+  // box or keeps clear of it.
+  if (!legendBlockShows(title, thresholds)) {
+    return <React.Fragment />;
   }
 
   if (settings.scale && settings.scale.fontSizing) {

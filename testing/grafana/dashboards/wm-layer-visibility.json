@@ -8582,6 +8582,30 @@
                 "title": 12,
                 "threshold": 10
               }
+            },
+            "statusLegend": {
+              "enabled": true,
+              "position": {
+                "x": 1,
+                "y": 1
+              },
+              "items": [
+                {
+                  "color": "#73BF69",
+                  "label": "up / powered",
+                  "id": "leg-up"
+                },
+                {
+                  "color": "#F2495C",
+                  "label": "down / off",
+                  "id": "leg-down"
+                },
+                {
+                  "color": "#55575c",
+                  "label": "admin-disabled",
+                  "id": "leg-disabled"
+                }
+              ]
             }
           }
         }

@@ -97,14 +97,17 @@ const byId = Object.fromEntries(nodes.map((n) => [n.id.slice(5), n]));
 
 // The internet node is colored by the loss on the path to AWS: under 1 %
 // green, 1 to 2.5 % orange (VoIP and interactive traffic suffer), 2.5 % and
-// above red (TCP throughput collapses).
+// above red (TCP throughput collapses). Its Threshold Mappings and the rows
+// of the status legend that names the colors (#722) are both made from this
+// list; a row's label is also what the node's tooltip reads as its Status.
+const INTERNET_LOSS = [
+  { value: 0, color: '#73BF69', label: 'internet loss < 1%', id: 'leg-loss-low' },
+  { value: 1, color: '#FF9830', label: 'internet loss 1\u20132.5%', id: 'leg-loss-some' },
+  { value: 2.5, color: '#F2495C', label: 'internet loss \u2265 2.5%', id: 'leg-loss-heavy' },
+];
 Object.assign(byId.internet, {
   statusQuery: 'LOSS internet',
-  statusValueMappings: [
-    { value: 0, color: '#73BF69' },
-    { value: 1, color: '#FF9830' },
-    { value: 2.5, color: '#F2495C' },
-  ],
+  statusValueMappings: INTERNET_LOSS.map(({ value, color }) => ({ value, color })),
   nodeStatusColorTarget: 'border',
 });
 
@@ -339,13 +342,22 @@ function dashboard(animated) {
     position: { x: 1, y: 62 },
     size: { width: 40, height: 150 },
   };
+  // The internet node's border is its loss, which the Utilization scale says
+  // nothing of: the status legend names its three colors (#722). It also
+  // gains a Degraded row while a tunnel is drawn degraded. Top left, the
+  // corner no node or link comes near at any width.
+  wm.settings.statusLegend = {
+    enabled: true,
+    position: { x: 1, y: 1 },
+    items: INTERNET_LOSS.map(({ color, label, id }) => ({ color, label, id })),
+  };
 
   const dash = {
     ...tmpl,
     uid: wm.id,
     title: `Cloud Demo — Hybrid cloud, Direct Connect, VPN and VPCs${animated ? '' : ' (static)'}`,
     description:
-      "An on-prem data centre connected to an AWS transit gateway over a 10G Direct Connect and a two-tunnel site-to-site VPN, with four VPCs and an egress VPC (NAT gateway, internet gateway, SaaS). Links show throughput, colored by utilization; the internet node is colored by the loss on the path to AWS. Every hour: minutes 5-13 VPN tunnel 1 is down and BGP fails over to tunnel 2 (the backup, drawn muted while idle, lights up blue), 20-32 the internet path browns out (loss up to 4.5 %, latency up to about 105 ms) and the tunnels are drawn degraded while their loss is 1 % or more, and 40-46 the data VPC's attachment is down." +
+      "An on-prem data centre connected to an AWS transit gateway over a 10G Direct Connect and a two-tunnel site-to-site VPN, with four VPCs and an egress VPC (NAT gateway, internet gateway, SaaS). Links show throughput, colored by utilization; the internet node is colored by the loss on the path to AWS, and the status legend names its three colors. Every hour: minutes 5-13 VPN tunnel 1 is down and BGP fails over to tunnel 2 (the backup, drawn muted while idle, lights up blue), 20-32 the internet path browns out (loss up to 4.5 %, latency up to about 105 ms) and the tunnels are drawn degraded while their loss is 1 % or more, and 40-46 the data VPC's attachment is down." +
       (animated ? '' : ' The same map with traffic animation off.'),
     tags: ['weathermap', 'demo', 'scenario', 'cloud', 'vpn', 'aws', animated ? 'animation' : 'static'],
     time: { from: 'now-30m', to: 'now' },

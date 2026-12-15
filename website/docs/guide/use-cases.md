@@ -31,7 +31,7 @@ End-to-end recipes that combine the options into real dashboards. Each assumes y
 
 Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
 
-**Demo:** *WAN Demo — Utilization* — 8 devices, parallel core links (one of them down, read from its **Status Query**), a VIA-curved long-haul, and click-through from the SITE nodes to the floor-plan dashboard.
+**Demo:** *WAN Demo — Utilization* — 8 devices, parallel core links, a VIA-curved long-haul, and click-through from the SITE nodes to the floor-plan dashboard. Every link has a **Status Query**: one core link is down for good and reads **DOWN**, and so does the link to `SITE-DFW` while that site is down.
 
 ---
 
@@ -63,7 +63,7 @@ Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
 3. In view mode, **drag the slider** to the moment the incident began and step forward — link colors and values update to that time.
 4. Use the timestamp label to correlate with alerts/logs. Press **Live** to return to now; for a time range that ended in the past, the button reads **Latest** and returns to the latest values in the range.
 
-**Demo:** *WAN Demo — Incident Replay (timeline)* — `SITE-DFW` goes down for ~2 minutes every 10; scrub back to watch its link collapse and recover.
+**Demo:** *WAN Demo — Incident Replay (timeline)* — `SITE-DFW` goes down for ~2 minutes every 10; scrub back to watch the site turn red and its link read **DOWN** (from its **Status Query**: a down link carries no traffic, and without one it would read a healthy `0.0 b/s`), then both recover.
 
 ---
 
@@ -108,9 +108,10 @@ Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
 
 1. For each node, open **Status** and set a **Query** (e.g. `up`, CPU %, temperature).
 2. Add **Threshold Mappings** (`value ≥ threshold → color`) and pick a **Color Target** (Border / Background / Both). With *Background* or *Both*, set the node's **Colors → Font Color** so the label stays readable on the status color. To give another node the same query and mappings, open the node you configured and press **Duplicate**: the copy keeps its query and mappings, so only its label, position and series change.
-3. Optionally add **node Tooltip** metrics (latency, packet loss, CPU) so hovering shows the detail behind the color. The tooltip already lists the status reading as **Status**.
+3. Say what the colors mean: **Panel Options → Status Legend** → **Show Status Legend**, with a row per mapped color (`loss < 1%`, `loss 1–50%`, `loss ≥ 50%`). The **Color Scale** legend is about link load and says nothing of the nodes' colors.
+4. Optionally add **node Tooltip** metrics (latency, packet loss, CPU) so hovering shows the detail behind the color. The tooltip already lists the status reading as **Status**: in the words of the legend row of the node's color when there is one, the number otherwise.
 
-**Demo:** *WAN Demo — Device Health* — every device is colored by packet-loss mappings (green &lt;1%, orange 1–50%, red above); hover any node for its latency/loss tooltip.
+**Demo:** *WAN Demo — Device Health* — every device is colored by packet-loss mappings (green &lt;1%, orange 1–50%, red above), which the status legend under the Link Load scale names; hover any node for its latency/loss tooltip.
 
 ---
 
@@ -185,7 +186,7 @@ Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
     **Upload Image** embeds the picture in the dashboard: nothing to host, and it travels with exports. Or link it: any `http://` or `https://` URL works, or drop the file in Grafana's `public/` folder and reference it as `public/img/<name>` (air-gap friendly). The **Image Source** field rejects `data:` URLs; upload the file instead. Details: [Panel Options → Background](panel-options.md#background).
 
 1. Draw the rack elevation (U-numbered rails, device faceplates at their real heights, cable managers, a cable channel, vertical PDU strips) as the **Background** image with **Move With Map** enabled. Blank panels between the network, compute and storage groups keep the drawing readable. Without a drawing, **Generate Rack Elevation** lays the devices out as nodes by U, with their ports and 0U PDU strips beside them ([Port Grids and Racks](generators.md#generate-a-rack-elevation)); this demo's drawing is hand-made.
-2. Add one small node per port/NIC/PSU-inlet/PDU-outlet, placed over the drawn openings, each with a **Status Query** and threshold mappings (`0 → red`, `1 → green`, `2 → gray`).
+2. Add one small node per port/NIC/PSU-inlet/PDU-outlet, placed over the drawn openings, each with a **Status Query** and threshold mappings (`0 → red`, `1 → green`, `2 → gray`). Name the three colors in the **Status Legend** (`up / powered`, `down / off`, `admin-disabled`): the Load % scale is about the cables.
 3. Draw each network cable as a link between the two port nodes it patches and route it with **waypoints**: down into the cable manager under the device, along the channel, and along the server's row into the NIC, so it never crosses another port. Give each cable its live traffic query and its port speed as **Bandwidth #** (a cable without one stays the plain link color), and set each side's label offset so the value pills sit on the cable's last straight run.
 4. Draw power cables from the PDU outlet at each device's height to its PSU inlet, with the PDU outlet as the **A side** and **Single Direction (A → Z)** on, so one arrow leads feed → server; set **Link Units** to `watt` (*Energy → Watt (W)*) and **Bandwidth #** to the PSU's rating (e.g. `1100`) and use each PSU's **per-feed** power-draw series on both sides of its cable (e.g. `power{feed="A"}` on the A-feed cable, `{feed="B"}` on the B-feed cable) — that way a dead outlet shows 0 W on its own cable while the surviving feed carries the full draw.
 5. Mix dual- and single-supply servers as your rack really is — a dual-fed server survives a dead outlet (its full draw shifts to the B feed and the wattage labels show it); a single-supply server visibly does not have that safety net.
@@ -856,7 +857,7 @@ A transit gateway (TGW) is the cloud side's router: on-prem reaches it over Dire
 3. Draw the two VPN tunnels as two links between the firewall and the TGW, with **Link Offset** = `-10` and `10` to put them side by side, and the same two **waypoints** to route both past the internet node: the tunnels run over the internet, and the map shows it. Both tunnels join the same two nodes, so give each a **Link Name** (`VPN tunnel 1 (primary)`, `VPN tunnel 2 (backup)`): the tooltip's header and screen readers then tell them apart, and the sides can keep plain **Direction Label**s (`to AWS`, `from AWS`). Put the tunnel's short name in its **Port Label** (`tun1`, `tun2`), and turn on **Panel Options → Port Labels Outside Parallel Links**: the upper tunnel's label goes above it and the lower one's below, with no Port Label Distance.
 4. Give every link a **Status Query**: a tunnel's IPsec state, the Direct Connect's BGP state, an attachment's state (`1` = up, `0` = down). With **Enable Traffic Animation** on, a tunnel or attachment that goes down reads **DOWN**, dashed, with ✕ badges. The demo has a second dashboard with animation off, which shows the same down state without moving dots or blinking.
 5. Add **Tooltip Extra Metrics** to the tunnels and the Direct Connect: latency (`ms`), packet loss (`percent`), jitter (`ms`) and the BGP prefixes received from AWS (**Decimals** `0`: a count). Give each tunnel **Bandwidth Decimals** `2`, so its tooltip reads `1.25 Gb/s` at the panel's one decimal place. These are measured on the path, not per direction, so set each one's **Scope** to *Whole link*: it gets one **Query** and one row with no side, `Latency: 27 ms`.
-6. Color the internet node by the loss on the path to AWS: its **Status Query** on the loss, with **Threshold Mappings** `0 → green`, `1 → orange` (voice and interactive traffic suffer) and `2.5 → red` (TCP throughput collapses), and **Color Target** = *Border*. Its tooltip shows the loss, latency and jitter. The tunnels' own values don't change color when the path degrades; the node does.
+6. Color the internet node by the loss on the path to AWS: its **Status Query** on the loss, with **Threshold Mappings** `0 → green`, `1 → orange` (voice and interactive traffic suffer) and `2.5 → red` (TCP throughput collapses), and **Color Target** = *Border*. Name the three colors in the **Status Legend** (`internet loss < 1%`, `internet loss 1–2.5%`, `internet loss ≥ 2.5%`): the Utilization scale is about the links. The node's tooltip shows the loss, latency and jitter, and reads its **Status** in the legend row's words. The tunnels' own values don't change color when the path degrades; the node does.
 7. Put each VPC's CIDR in the **Z Port Label** of its attachment (`10.10.0.0/16`), the TGW's no-route drops in its node tooltip, and the NAT gateway's active connections and port allocation errors in its own.
 8. **Value Display Mode** = `Last`, and turn on the **Timeline Slider** to replay a failover.
 

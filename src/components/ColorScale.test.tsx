@@ -86,9 +86,7 @@ test('scale font color override is applied to the title and labels', () => {
 
 test('scale background box renders only when configured', () => {
   const settings = structuredClone(getData(theme).settings);
-  const { rerender } = render(
-    <ColorScale thresholds={[{ color: '#73BF69', percent: 0 }]} settings={settings} />
-  );
+  const { rerender } = render(<ColorScale thresholds={[{ color: '#73BF69', percent: 0 }]} settings={settings} />);
   // Default: transparent, no border — exactly the old behavior. jsdom 20
   // reports an unset background as '', jsdom 26 as transparent black.
   const container = screen.getByTestId('color-scale');
@@ -309,5 +307,101 @@ describe('the color scale never takes the pointer (#710)', () => {
       />
     );
     expectPointerPassesThrough();
+  });
+});
+
+// A scale with no thresholds and no title has nothing to show: the state the
+// editor's Clear All leaves on a map with an empty Scale Title. It was still
+// drawn, an invisible box of padding about 20 x 30 px that the legend
+// placement measured and moved the status legend clear of (#722).
+describe('a color scale with nothing to show draws nothing (#722)', () => {
+  const band = [{ color: '#73BF69', percent: 0 }];
+  const settingsWith = (title: unknown, edit?: (s: ReturnType<typeof getData>['settings']) => void) => {
+    const settings = structuredClone(getData(theme).settings);
+    (settings.scale as unknown as Record<string, unknown>).title = title;
+    edit?.(settings);
+    return settings;
+  };
+  const profile = (title: string, thresholds: typeof band) => ({
+    key: 'rx',
+    thresholds,
+    mode: 'value' as const,
+    signed: true,
+    title,
+    showLegend: true,
+  });
+
+  test.each([
+    ['an empty title', ''],
+    ['a title of spaces', '   '],
+    ['a title of a tab and a line break', '\t\n'],
+    ['no title at all', undefined],
+    ['a null title', null],
+  ])('no thresholds and %s: no element at all', (_, title) => {
+    const { container } = render(<ColorScale thresholds={[]} settings={settingsWith(title)} />);
+    expect(screen.queryByTestId('color-scale')).toBeNull();
+    expect(container.childElementCount).toBe(0);
+  });
+
+  test('a background color alone is nothing to show: no empty colored box', () => {
+    const settings = settingsWith('', (s) => (s.scale.backgroundColor = 'rgb(24, 27, 31)'));
+    const { container } = render(<ColorScale thresholds={[]} settings={settings} />);
+    expect(container.childElementCount).toBe(0);
+  });
+
+  test('moved to fit the panel, or in the stack of blocks: still nothing', () => {
+    const { container, rerender } = render(
+      <ColorScale thresholds={[]} settings={settingsWith('')} spot={{ left: 40, top: 20 }} />
+    );
+    expect(container.childElementCount).toBe(0);
+    rerender(<ColorScale thresholds={[]} settings={settingsWith('')} stacked />);
+    expect(container.childElementCount).toBe(0);
+  });
+
+  test("a scale profile's block with no title and no thresholds: no element", () => {
+    // The default scale's own title and thresholds are not the block's.
+    const { container } = render(
+      <ColorScale thresholds={band} settings={settingsWith('Traffic Load')} scale={profile('', [])} stacked />
+    );
+    expect(container.childElementCount).toBe(0);
+  });
+
+  test('a signed scale whose thresholds are all unreadable draws no band, so nothing', () => {
+    const settings = settingsWith('', (s) => (s.link.signedValues = true));
+    const unreadable = [{ color: '#73BF69', percent: NaN }, null] as unknown as typeof band;
+    const { container } = render(<ColorScale thresholds={unreadable} settings={settings} />);
+    expect(container.childElementCount).toBe(0);
+  });
+
+  test('a title with no thresholds is drawn: the title, and no band', () => {
+    render(<ColorScale thresholds={[]} settings={settingsWith('Traffic Load')} />);
+    const scale = screen.getByTestId('color-scale');
+    expect(scale.childElementCount).toBe(1);
+    expect(scale.firstElementChild!.textContent).toBe('Traffic Load');
+    expect(screen.queryByTestId('scale-item')).toBeNull();
+  });
+
+  test('thresholds with no title are drawn: the empty title line, and every band', () => {
+    render(<ColorScale thresholds={band} settings={settingsWith('')} />);
+    const scale = screen.getByTestId('color-scale');
+    // The title's element stays, empty, above the bands: the layout as before.
+    expect(scale.childElementCount).toBe(2);
+    expect(scale.firstElementChild!.textContent).toBe('');
+    expect(screen.getAllByTestId('scale-item')).toHaveLength(1);
+    expect(screen.getByText('0% - 100%')).not.toBeNull();
+  });
+
+  test("a scale profile's block with a title alone, or thresholds alone, is drawn", () => {
+    const { rerender } = render(
+      <ColorScale thresholds={[]} settings={settingsWith('')} scale={profile('Optical Rx', [])} stacked />
+    );
+    expect(screen.getByTestId('color-scale').textContent).toBe('Optical Rx');
+    rerender(<ColorScale thresholds={[]} settings={settingsWith('')} scale={profile('', band)} stacked />);
+    expect(screen.getAllByTestId('scale-item')).toHaveLength(1);
+  });
+
+  test('a title that is a number, as a hand-edited map can save it, is still drawn', () => {
+    render(<ColorScale thresholds={[]} settings={settingsWith(0)} />);
+    expect(screen.getByTestId('color-scale').textContent).toBe('0');
   });
 });

@@ -878,6 +878,7 @@
                   "units": "pps"
                 }
               ],
+              "statusQuery": "LINK core-a<->core-b/1",
               "linkOffset": -11
             },
             {
@@ -1056,7 +1057,6 @@
               "stroke": 6,
               "showThroughputPercentage": false,
               "linkOffset": 11,
-              "statusQuery": "LINK core-a<->core-b/2",
               "tooltipMetrics": [
                 {
                   "label": "Errors",
@@ -1068,7 +1068,8 @@
                   "queryA": "DISC core-a<->core-b/2",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-a<->core-b/2"
             },
             {
               "id": "link-core-a<->edge-1",
@@ -1256,7 +1257,8 @@
                   "queryA": "DISC core-a<->edge-1",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-a<->edge-1"
             },
             {
               "id": "link-core-b<->edge-2",
@@ -1444,7 +1446,8 @@
                   "queryA": "DISC core-b<->edge-2",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-b<->edge-2"
             },
             {
               "id": "link-edge-1<->site-atl",
@@ -1634,7 +1637,8 @@
                   "queryA": "DISC edge-1<->site-atl",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK edge-1<->site-atl"
             },
             {
               "id": "link-edge-1<->site-dfw",
@@ -1825,6 +1829,7 @@
                   "units": "pps"
                 }
               ],
+              "statusQuery": "LINK edge-1<->site-dfw",
               "waypoints": [
                 {
                   "x": 300,
@@ -2026,6 +2031,7 @@
                   "units": "pps"
                 }
               ],
+              "statusQuery": "LINK edge-2<->site-nyc",
               "waypoints": [
                 {
                   "x": 765,
@@ -2225,6 +2231,7 @@
                   "units": "pps"
                 }
               ],
+              "statusQuery": "LINK core-b<->inet",
               "waypoints": [
                 {
                   "x": 700,

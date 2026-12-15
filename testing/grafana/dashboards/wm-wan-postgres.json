@@ -20,7 +20,7 @@
   "timepicker": {},
   "timezone": "",
   "title": "WAN Demo \u2014 Utilization (PostgreSQL)",
-  "description": "Live WAN utilization: parallel core links (Eth-Trunk2 has failed optics and reads DOWN from its Status Query), VIA-curved long-haul to SITE-NYC, direction and port labels, percent color scale. Click a SITE node to drill down into its building floor plan. Data is simulated by testing/exporter.",
+  "description": "Live WAN utilization: parallel core links (Eth-Trunk2 has failed optics and reads DOWN), VIA-curved long-haul to SITE-NYC, direction and port labels, percent color scale. Every link has a Status Query: EDGE-1 <-> SITE-DFW reads DOWN while its site is down, about 2 minutes of every 10. Click a SITE node to drill down into its building floor plan. Data is simulated by testing/exporter.",
   "uid": "wm-wan-postgres",
   "version": 1,
   "panels": [
@@ -871,7 +871,8 @@
                   "queryA": "DISC core-a<->core-b/1",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-a<->core-b/1"
             },
             {
               "id": "link-core-a<->core-b/2",
@@ -1047,7 +1048,6 @@
               "stroke": 6,
               "showThroughputPercentage": false,
               "linkOffset": 8,
-              "statusQuery": "LINK core-a<->core-b/2",
               "tooltipMetrics": [
                 {
                   "label": "Errors",
@@ -1059,7 +1059,8 @@
                   "queryA": "DISC core-a<->core-b/2",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-a<->core-b/2"
             },
             {
               "id": "link-core-a<->edge-1",
@@ -1245,7 +1246,8 @@
                   "queryA": "DISC core-a<->edge-1",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-a<->edge-1"
             },
             {
               "id": "link-core-b<->edge-2",
@@ -1431,7 +1433,8 @@
                   "queryA": "DISC core-b<->edge-2",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-b<->edge-2"
             },
             {
               "id": "link-edge-1<->site-atl",
@@ -1619,7 +1622,8 @@
                   "queryA": "DISC edge-1<->site-atl",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK edge-1<->site-atl"
             },
             {
               "id": "link-edge-1<->site-dfw",
@@ -1807,7 +1811,8 @@
                   "queryA": "DISC edge-1<->site-dfw",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK edge-1<->site-dfw"
             },
             {
               "id": "link-edge-2<->site-nyc/a",
@@ -1977,7 +1982,8 @@
                   "queryA": "DISC edge-2<->site-nyc",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK edge-2<->site-nyc"
             },
             {
               "id": "link-edge-2<->site-nyc/z",
@@ -2148,7 +2154,8 @@
                   "queryA": "DISC edge-2<->site-nyc",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK edge-2<->site-nyc"
             },
             {
               "id": "link-core-b<->inet",
@@ -2334,7 +2341,8 @@
                   "queryA": "DISC core-b<->inet",
                   "units": "pps"
                 }
-              ]
+              ],
+              "statusQuery": "LINK core-b<->inet"
             }
           ],
           "scale": [

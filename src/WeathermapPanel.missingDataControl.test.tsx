@@ -16,6 +16,12 @@
 // a failure here means a saved map changed: fix the code, don't re-record.
 // The one allowed reason to re-record is the one renderControl allows (a
 // dependency bump that changes markup we don't own), in its own commit.
+//
+// wm-rack-ports.json was re-recorded once on purpose (#722): it has no
+// thresholds and no Scale Title, and its color scale, an empty box, is no
+// longer drawn. Only its nine hashes changed, and only by that element: the
+// render from before, with the element taken out, has the hashes recorded
+// now.
 import React from 'react';
 import fs from 'fs';
 import path from 'path';

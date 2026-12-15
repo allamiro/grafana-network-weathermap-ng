@@ -48,14 +48,17 @@ for panel in dashboard["panels"]:
     # its own operational status (wm_link_status, the simulator's
     # ifOperStatus). When a link is down its counters freeze, so the traffic
     # series drops to zero and the tooltip graph shows the collapse and
-    # flatline — exactly what SNMP would produce.
+    # flatline — exactly what SNMP would produce. The utilization map binds
+    # them already (#722); this map adds its own down styling.
     for link in wm["links"]:
         route = link["id"].removeprefix("link-")
         # VIA-routed pairs (/a, /z segments) are one physical link in the
         # simulator — both segments bind the same operational status.
         if route.endswith("/a") or route.endswith("/z"):
             route = route[:-2]
-        link["statusQuery"] = f"LINK {route}"
+        assert link.get("statusQuery") == f"LINK {route}", (
+            f"{link['id']} no longer binds its status in the base map"
+        )
         # Uniform, data-driven down styling on every link: purple
         # (deliberately off the green->red utilization ramp, so down can
         # never be misread as "95-100% utilized") and blinking — the same
@@ -66,8 +69,8 @@ for panel in dashboard["panels"]:
     # Eth-Trunk2 has failed optics in the simulator (wm_link_status = 0,
     # counters frozen at zero), so the CORE pair always shows one animated
     # trunk beside one DOWN trunk — driven purely by the data above. The
-    # utilization map already queries wm_link_status for that trunk (#722),
-    # with the LINK legend every binding above reads.
+    # utilization map already queries wm_link_status (#722), with the LINK
+    # legend every binding above reads.
     assert any(
         t.get("expr") == "wm_link_status" and t.get("legendFormat") == "LINK {{link}}"
         for t in panel["targets"]
