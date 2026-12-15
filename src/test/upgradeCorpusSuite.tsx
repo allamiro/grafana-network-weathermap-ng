@@ -111,8 +111,9 @@ const withoutShas = (v: unknown): unknown =>
 // step and without, and checks that each label that moved had a problem (or
 // made way for one that did), and that no other element changed. Where the
 // map also changed in another way that keeps its elements (a recolored node
-// label, #557; a ✕ badge moved off a port label, #722), this covers both: the
-// same elements, drawn differently.
+// label, #557; a ✕ badge moved off a port label, #722; a port label kept by
+// its own line beside parallel links, #722), this covers both: the same
+// elements, drawn differently.
 const labelsCleared = (baseline: unknown, actual: unknown) => {
   const withoutDigest = (v: unknown): unknown =>
     JSON.parse(JSON.stringify(v), (k, x) =>
@@ -292,8 +293,6 @@ const CHANGES: Change[] = [
       'v1.5.12-rack-cabling',
       'v1.5.12-rack-interactive',
       'v1.6.0-animated-traffic',
-      'v1.6.0-bgp-neighbor-map.example',
-      'v1.6.0-bgp-neighbors',
       'v1.6.30-fttx-pon',
       'v1.6.30-wan-elastic',
       'v1.6.4-port-label-offset',
@@ -309,15 +308,29 @@ const CHANGES: Change[] = [
     verify: labelsCleared,
   },
   {
+    // The three BGP maps changed twice. EDGE1 has two sessions to TRANSIT-A,
+    // two lines side by side with the port label "AS64500" on each. With the
+    // corpus's text (1 px a character) one of the two was lifted off a value
+    // label past the other session's line, and read as that session's. Port
+    // labels beside parallel links stay by their own lines, in the order of
+    // the lines (#722): it is now beside its own. The same elements, drawn
+    // differently; src/upgradeCorpus.portLabelOrder.test.tsx reads where the
+    // two labels are.
+    maps: ['v1.6.0-bgp-neighbor-map.example', 'v1.6.0-bgp-neighbors'],
+    parts: ['render.view', 'render.light', 'render.noData', 'render.nullsDropped', 'editMode'],
+    why: 'Link labels with a problem move to the nearest clear spot, and a port label beside parallel links stays by its own line (#722)',
+    verify: labelsCleared,
+  },
+  {
     maps: ['v1.7.0-bgp-neighbors'],
-    parts: ['render.view', 'render.light', 'editMode'],
-    why: 'Link labels with a problem move to the nearest clear spot (#722)',
+    parts: ['render.view', 'render.light', 'render.nullsDropped', 'editMode'],
+    why: 'Link labels with a problem move to the nearest clear spot, and a port label beside parallel links stays by its own line (#722)',
     verify: labelsCleared,
   },
   {
     maps: ['v1.7.0-bgp-neighbors'],
     parts: ['render.noData'],
-    why: 'Link labels with a problem move to the nearest clear spot (#722); one ✕ badge has no clear spot left',
+    why: 'Link labels with a problem move to the nearest clear spot, and a port label beside parallel links stays by its own line (#722); one ✕ badge has no clear spot left',
     verify: labelsClearedOneBadgeFewer,
   },
   {
@@ -328,7 +341,7 @@ const CHANGES: Change[] = [
     verify: labelsCleared,
   },
   {
-    maps: ['malformed-positions', 'v1.6.0-bgp-neighbor-map.example', 'v1.6.0-bgp-neighbors', 'v1.7.0-bgp-neighbors'],
+    maps: ['malformed-positions'],
     parts: ['render.nullsDropped'],
     why: 'Link labels with a problem move to the nearest clear spot (#722)',
     verify: labelsCleared,

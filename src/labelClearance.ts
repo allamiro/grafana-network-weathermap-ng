@@ -122,6 +122,16 @@ export const workBudget = (count: number): number => Math.max(WORK_BUDGET, WORK_
  * places) with as much looking allowed, has the spot it had, with no looking.
  * Everything is told apart by its numbers, not by which object it is, so a
  * pass is the one a pass without this gives, whatever was drawn before.
+ * Only what the pass just before found is taken (`when`): what is as it was
+ * is as that pass had it, and a label it did not look at may have met
+ * something else when it was last looked at (#722).
+ *
+ * A pass may be given a second one to look in (`also`, clearLabels): what a
+ * pass of another layout of the same labels found, for the labels that are
+ * and meet there exactly what they do here; again only what its last pass
+ * found. Nothing is written to it, and what it knows is counted as looked
+ * for (`work`), so the count is the one the pass has without it; `spared`
+ * is how much of that was not done.
  */
 export interface ClearMemo {
   region: number[];
@@ -132,8 +142,23 @@ export interface ClearMemo {
   work: number;
   /** The looking the last pass came to, what was known counted as when it was found: what a pass without this does. */
   pass: number;
+  /** Of `work`, the looking that was not done: found in the second memo of a pass (`also`). */
+  spared: number;
+  /** How many passes it has been through, and for each label the pass that found what `found` has. */
+  passes: number;
+  when: number[];
 }
-export const clearMemo = (): ClearMemo => ({ region: [], things: [], labels: [], found: [], work: 0, pass: 0 });
+export const clearMemo = (): ClearMemo => ({
+  region: [],
+  things: [],
+  labels: [],
+  found: [],
+  work: 0,
+  pass: 0,
+  spared: 0,
+  passes: 0,
+  when: [],
+});
 /** What a pass found, to go on from in the passes after it while it is kept as it is. */
 export const memoFrom = (memo: ClearMemo): ClearMemo => ({
   region: memo.region,
@@ -142,6 +167,9 @@ export const memoFrom = (memo: ClearMemo): ClearMemo => ({
   found: memo.found.slice(),
   work: 0,
   pass: memo.pass,
+  spared: 0,
+  passes: memo.passes,
+  when: memo.when.slice(),
 });
 const KINDS = ['node', 'line', 'arrow', 'label'];
 const thingNumbers = (o: Obstacle): number[] => {
@@ -552,14 +580,16 @@ const weightOf = (label: Pick<Label, 'kind' | 'link'>, along: Point, o: Obstacle
  * spot it moves to. `region` is the part of the map that is shown: a label
  * that moves stays inside it, or no further outside than it is at home.
  * `budget` is the most looking the pass may do (workBudget). `memo` is what
- * an earlier pass over these labels, with this region, found (ClearMemo).
+ * an earlier pass over these labels, with this region, found (ClearMemo);
+ * `also`, what a pass of another layout of them found, only looked in.
  */
 export function clearLabels(
   labels: Label[],
   obstacles: Obstacle[],
   region: Box | null = null,
   budget = workBudget(labels.length),
-  memo: ClearMemo | null = null
+  memo: ClearMemo | null = null,
+  also: ClearMemo | null = null
 ): Array<Spot | null> {
   const out: Array<Spot | null> = labels.map(() => null);
   if (labels.length === 0) {
@@ -570,26 +600,44 @@ export function clearLabels(
   // Which things and labels are as the pass before had them.
   const sameThing: boolean[] = [];
   const sameLabel: boolean[] = [];
-  if (memo) {
-    const edge = region ? [region.x1, region.y1, region.x2, region.y2] : [];
-    if (!sameNumbers(memo.region, edge)) {
+  // The same for the second memo, which is only looked in: with another region it knows nothing.
+  const thingThere: boolean[] = [];
+  const labelThere: boolean[] = [];
+  const edge = region ? [region.x1, region.y1, region.x2, region.y2] : [];
+  const other = also && also !== memo && sameNumbers(also.region, edge) ? also : null;
+  if (memo || other) {
+    if (memo && !sameNumbers(memo.region, edge)) {
       memo.region = edge;
       memo.found = [];
     }
     obstacles.forEach((o, k) => {
       const numbers = thingNumbers(o);
-      sameThing[k] = sameNumbers(memo.things[k], numbers);
-      memo.things[k] = numbers;
+      if (other) {
+        thingThere[k] = sameNumbers(other.things[k], numbers);
+      }
+      if (memo) {
+        sameThing[k] = sameNumbers(memo.things[k], numbers);
+        memo.things[k] = numbers;
+      }
     });
-    memo.things.length = obstacles.length;
     labels.forEach((l, i) => {
       const numbers = labelNumbers(l);
-      sameLabel[i] = sameNumbers(memo.labels[i], numbers);
-      memo.labels[i] = numbers;
+      if (other) {
+        labelThere[i] = sameNumbers(other.labels[i], numbers);
+      }
+      if (memo) {
+        sameLabel[i] = sameNumbers(memo.labels[i], numbers);
+        memo.labels[i] = numbers;
+      }
     });
-    memo.labels.length = labels.length;
-    memo.found.length = Math.min(memo.found.length, labels.length);
+    if (memo) {
+      memo.things.length = obstacles.length;
+      memo.labels.length = labels.length;
+      memo.found.length = Math.min(memo.found.length, labels.length);
+      memo.passes++;
+    }
   }
+  const noting = Boolean(memo || other);
   let total = 0;
   const fixed = gridOf(obstacles);
   const paths = labels.map((l) => piecesOf(l.path));
@@ -686,13 +734,15 @@ export function clearLabels(
     // `changed` when one of them is not as it was.
     const met: number[] = [];
     let changed = memo ? !sameLabel[i] : true;
+    let changedThere = other ? !labelThere[i] : true;
     const around = fixed.near(reach);
     spent += around.length / 4;
     for (const k of around) {
       const o = obstacles[k];
-      if (memo) {
+      if (noting) {
         met.push(k);
         changed ||= !sameThing[k];
+        changedThere ||= !thingThere[k];
       }
       const weight = weightOf(label, along, o);
       if (weight === 'hard') {
@@ -714,9 +764,10 @@ export function clearLabels(
     }
     met.push(-2);
     for (const j of homeIndex.near(reach)) {
-      if (memo && j !== i) {
+      if (noting && j !== i) {
         met.push(j, (j < i && out[j] === null) || labels[j].fixed ? 1 : j > i ? 2 : 0);
         changed ||= !sameLabel[j];
+        changedThere ||= !labelThere[j];
       }
       if (j !== i && ((j < i && out[j] === null) || labels[j].fixed)) {
         hard.push(homes[j]);
@@ -731,8 +782,10 @@ export function clearLabels(
     }
     met.push(-3);
     for (const j of moved.near(reach)) {
-      if (memo) {
+      if (noting) {
         met.push(j, drawn[j].cx, drawn[j].cy);
+        changed ||= !sameLabel[j];
+        changedThere ||= !labelThere[j];
       }
       hard.push(drawn[j]);
       hardOutlines.push(null);
@@ -742,16 +795,18 @@ export function clearLabels(
       hardNodes.push(false);
     }
 
-    // What an earlier pass found, when this one meets the same.
-    const before = memo?.found[i];
-    const known =
+    // What an earlier pass found, when this one meets the same: a pass of
+    // this layout, or failing that the pass of another layout (`also`).
+    const knownTo = (before: ClearMemo['found'][number], changedSince: boolean) =>
       before !== undefined &&
-      !changed &&
+      !changedSince &&
       (before.allowed === allowed || (before.spent < before.allowed && before.spent < allowed)) &&
       before.met.length === met.length &&
       before.met.every((v, k) => v === met[k])
         ? before
         : null;
+    const mine = knownTo(memo && memo.when[i] === memo.passes - 1 ? memo.found[i] : undefined, changed);
+    const known = mine ?? knownTo(other && other.when[i] === other.passes ? other.found[i] : undefined, changedThere);
     let found: Spot | null = known ? known.spot : null;
     if (known) {
       spent = known.spent;
@@ -1127,7 +1182,9 @@ export function clearLabels(
     }
     if (memo) {
       memo.found[i] = { met, spot: found, spent, allowed };
-      memo.work += known ? 0 : spent;
+      memo.when[i] = memo.passes;
+      memo.work += mine ? 0 : spent;
+      memo.spared += known && !mine ? spent : 0;
     }
     total += spent;
     if (found) {

@@ -376,7 +376,7 @@ export const nearestOnPath = (c: Point, path: Point[]): { distance: number; dir:
 export { ALONG_DEGREES };
 
 // A line's stroke between two points, as a box.
-const strokeBox = (p: Point, q: Point, width: number): Point[] | null => {
+export const strokeBox = (p: Point, q: Point, width: number): Point[] | null => {
   const len = Math.hypot(q.x - p.x, q.y - p.y);
   if (!(len > 0) || !(width > 0)) {
     return null;

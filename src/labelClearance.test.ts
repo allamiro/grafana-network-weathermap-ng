@@ -791,6 +791,248 @@ describe('what a pass found is kept for the next (ClearMemo)', () => {
   });
 });
 
+// A layout may be worked out a second time with a few labels placed another
+// way (the panel weighs its rule for the port labels of links side by side
+// so, #722). Each pass of the second then looks in what that pass of the
+// first found, and looks for a spot only for the labels the two differ
+// about. What it finds there it counts as looked for, since a layout stops
+// by how much it has looked: the count is the one it has alone.
+describe('a pass may look in what a pass of another layout found (`also`)', () => {
+  const labels = () => [pill(), pill({ link: 1, at: 120 }), port(), port({ link: 1, across: -10 })];
+  const things = (): Obstacle[] => [
+    node(110, 100, 20, 20),
+    node(330, 60, 10, 10),
+    ...lineObstacles(
+      [
+        { x: 0, y: 86 },
+        { x: 400, y: 90 },
+      ],
+      3,
+      7
+    ),
+  ];
+  // What a pass over the labels and things found.
+  const passOver = (some: ReturnType<typeof labels>, among: Obstacle[], region: Parameters<typeof clearLabels>[2]) => {
+    const memo = clearMemo();
+    const spots = clearLabels(some, among, region, undefined, memo);
+    return { memo, spots };
+  };
+
+  test('the same labels and things: the spots and the count of a pass alone, with nothing looked for', () => {
+    const other = passOver(labels(), things(), null);
+    const was = JSON.stringify(other.memo);
+    const alone = passOver(labels(), things(), null);
+    const memo = clearMemo();
+    expect(clearLabels(labels(), things(), null, undefined, memo, other.memo)).toEqual(alone.spots);
+    // Guard: there is something to find, and looking for it is work.
+    expect(alone.spots.some((s) => s !== null)).toBe(true);
+    expect(alone.memo.work).toBeGreaterThan(0);
+    expect(memo.work).toBe(alone.memo.work);
+    expect(memo.pass).toBe(alone.memo.pass);
+    expect(memo.spared).toBe(memo.work);
+    expect(alone.memo.spared).toBe(0);
+    // It has what it found for itself now: the same again needs neither.
+    expect(clearLabels(labels(), things(), null, undefined, memo)).toEqual(alone.spots);
+    expect(memo.work).toBe(alone.memo.work);
+    // Nothing was written to the one looked in.
+    expect(JSON.stringify(other.memo)).toBe(was);
+  });
+
+  test('a thing in another place than there: the labels that meet it are looked for, and only those', () => {
+    // One more pill, under a node of its own far from the rest.
+    const far = (): Label =>
+      pill({
+        link: 7,
+        path: [
+          { x: 2000, y: 100 },
+          { x: 2400, y: 100 },
+        ],
+      });
+    const all = () => [...labels(), far()];
+    const there = [...things(), node(2100, 100, 20, 20)];
+    const other = passOver(all(), there, null);
+    // The node on the first labels is a little further on here.
+    const here = there.slice();
+    here[0] = node(118, 100, 20, 20);
+    const alone = passOver(all(), here, null);
+    const memo = clearMemo();
+    expect(clearLabels(all(), here, null, undefined, memo, other.memo)).toEqual(alone.spots);
+    expect(memo.work).toBe(alone.memo.work);
+    expect(memo.pass).toBe(alone.memo.pass);
+    // The far pill is found there, with what looking for it took; the labels that meet the node are looked for.
+    expect(alone.spots[4]).not.toBeNull();
+    expect(memo.spared).toBe(alone.memo.found[4]!.spent);
+    expect(memo.spared).toBeGreaterThan(0);
+    expect(memo.spared).toBeLessThan(memo.work);
+  });
+
+  test('a label held here and not there, less to spend, another part of the map, another map: what a pass alone gives', () => {
+    const other = passOver(labels(), things(), null);
+    const held = labels().map((l, k) => (k === 1 ? { ...l, fixed: true } : l));
+    const memo = clearMemo();
+    expect(clearLabels(held, things(), null, undefined, memo, other.memo)).toEqual(clearLabels(held, things()));
+    expect(memo.work).toBe(passOver(held, things(), null).memo.work);
+    // With less to spend than a label was found with there, it is looked for.
+    expect(clearLabels(labels(), things(), null, 0, clearMemo(), other.memo)).toEqual(
+      clearLabels(labels(), things(), null, 0)
+    );
+    // Another part of the map shown: nothing there is known here.
+    const region = { x1: 0, y1: 0, x2: 150, y2: 200 };
+    const shown = clearMemo();
+    expect(clearLabels(labels(), things(), region, undefined, shown, other.memo)).toEqual(
+      clearLabels(labels(), things(), region)
+    );
+    expect(shown.spared).toBe(0);
+    const map = [pill({ at: 40 }), port({ link: 3 })];
+    expect(clearLabels(map, [node(50, 100, 22, 20)], null, undefined, clearMemo(), other.memo)).toEqual(
+      clearLabels(map, [node(50, 100, 22, 20)])
+    );
+  });
+
+  // Two pills on two links, the second's home on the first's, and two small
+  // nodes: one by the second pill, one that is on the first pill or far off.
+  // In the other layout's first pass the first pill stays, and the second
+  // moves off it, up: the node by it is below. In its last pass the first
+  // pill is under its node and moves away, so the second is not looked at,
+  // and the node by it is above by then. Here the first pill stays again:
+  // the second meets what it met in that first pass, by the look of it, and
+  // the spot it had then is on the node now.
+  test('what the other found in an earlier pass and not in its last is not taken', () => {
+    const some = () => [pill({ lo: 100, hi: 100, ranges: [[-40, 40]] }), pill({ link: 1, at: 150, lo: 150, hi: 150 })];
+    const [below, above] = [node(170, 118, 4, 4), node(170, 82, 4, 4)];
+    const [away, onFirst] = [node(75, 300, 6, 12), node(75, 100, 6, 12)];
+    const other = clearMemo();
+    const first = clearLabels(some(), [below, away], null, undefined, other);
+    expect(first[0]).toBeNull();
+    expect(first[1]!.centre.y).toBeLessThan(100);
+    const last = clearLabels(some(), [above, onFirst], null, undefined, other);
+    expect(last[0]).not.toBeNull();
+    expect(last[1]).toBeNull();
+    const here = [above, away];
+    const alone = clearLabels(some(), here);
+    expect(alone[0]).toBeNull();
+    expect(alone[1]!.centre.y).toBeGreaterThan(100);
+    expect(clearLabels(some(), here, null, undefined, clearMemo(), other)).toEqual(alone);
+  });
+
+  // What a label meets is noted by which thing or label it is, and for a
+  // label that moved by where it is: not by its size. So each of these looks
+  // the same here as there, and is not.
+  test('a label that is another size here than there is looked for', () => {
+    const under = node(110, 100, 20, 20);
+    const other = passOver([pill()], [under], null);
+    const wider = () => [pill({ hw: 38 })];
+    const alone = passOver(wider(), [under], null);
+    const memo = clearMemo();
+    expect(clearLabels(wider(), [under], null, undefined, memo, other.memo)).toEqual(alone.spots);
+    expect(memo.spared).toBe(0);
+    // Guard: wider, it has to go further.
+    expect(alone.spots[0]!.at).not.toBe(other.spots[0]!.at);
+  });
+
+  test('a label by one that is held where it is, and is another size here than there, is looked for', () => {
+    const some = (hw: number) => [pill(), pill({ link: 1, at: 120, hw, fixed: true })];
+    const other = passOver(some(30), [], null);
+    const alone = passOver(some(38), [], null);
+    const memo = clearMemo();
+    expect(clearLabels(some(38), [], null, undefined, memo, other.memo)).toEqual(alone.spots);
+    expect(memo.spared).toBe(0);
+    // Guard: the first makes way for the second, further for the wider one.
+    expect(other.spots[0]).not.toBeNull();
+    expect(alone.spots[0]!.at).not.toBe(other.spots[0]!.at);
+  });
+
+  // The first pill slides along its link from under a node to above the
+  // second, which is far from where the first started and has a small node
+  // on its lower edge. At the height the first has there, the second has
+  // room between the two, 5 px up; at the height it has here, it has not.
+  test('a label by one that moved there, the same way and another size here than there, is looked for', () => {
+    const things = [node(110, 100, 90, 20), node(250, 135, 10, 5)];
+    const some = (hh: number): Label[] => [
+      pill({ at: 60, hi: 300, hh, ranges: [[0, 0]] }),
+      pill({
+        link: 1,
+        path: [
+          { x: 0, y: 125 },
+          { x: 400, y: 125 },
+        ],
+        at: 250,
+        lo: 250,
+        hi: 250,
+      }),
+    ];
+    const other = passOver(some(9), things, null);
+    const alone = passOver(some(13), things, null);
+    // Guard: the first pill moves to the same spot both times, and the second to that room only there.
+    expect(alone.spots[0]!.centre).toEqual(other.spots[0]!.centre);
+    expect(other.spots[1]!.centre.y).toBeCloseTo(120, 1);
+    expect(alone.spots[1]).not.toEqual(other.spots[1]);
+    expect(clearLabels(some(13), things, null, undefined, clearMemo(), other.memo)).toEqual(alone.spots);
+  });
+
+  // The same three passes on one memo: in the third the second pill meets
+  // what it met in the first, by the look of it, and the pass between did
+  // not look at it. What the first found is not taken for it, nor by a pass
+  // that looks in this memo afterwards; and the looking is counted, also
+  // from a copy made after the second pass (memoFrom), as the panel goes on.
+  test('what the pass itself found two passes ago is not taken either, nor handed on', () => {
+    const some = () => [pill({ lo: 100, hi: 100, ranges: [[-40, 40]] }), pill({ link: 1, at: 150, lo: 150, hi: 150 })];
+    const [below, above] = [node(170, 118, 4, 4), node(170, 82, 4, 4)];
+    const [away, onFirst] = [node(75, 300, 6, 12), node(75, 100, 6, 12)];
+    const here = [above, away];
+    const alone = passOver(some(), here, null);
+    expect(alone.spots[1]!.centre.y).toBeGreaterThan(100);
+    expect(alone.memo.work).toBeGreaterThan(0);
+    const memo = clearMemo();
+    expect(clearLabels(some(), [below, away], null, undefined, memo)[1]!.centre.y).toBeLessThan(100);
+    expect(clearLabels(some(), [above, onFirst], null, undefined, memo)[1]).toBeNull();
+    const copy = memoFrom(memo);
+    expect(clearLabels(some(), here, null, undefined, copy)).toEqual(alone.spots);
+    expect(copy.work).toBe(alone.memo.work);
+    const work = memo.work;
+    expect(clearLabels(some(), here, null, undefined, memo)).toEqual(alone.spots);
+    expect(memo.work - work).toBe(alone.memo.work);
+    expect(memo.pass).toBe(alone.memo.pass);
+    expect(clearLabels(some(), here, null, undefined, clearMemo(), memo)).toEqual(alone.spots);
+  });
+
+  // The own memo of a pass, as the second one above: the first pill moves
+  // to the same spot at another height, and the second has room beside it
+  // at the one height only.
+  test('a label by one that moved the same way and is another size than in the pass before is looked for', () => {
+    const things = [node(110, 100, 90, 20), node(250, 135, 10, 5)];
+    const some = (hh: number): Label[] => [
+      pill({ at: 60, hi: 300, hh, ranges: [[0, 0]] }),
+      pill({
+        link: 1,
+        path: [
+          { x: 0, y: 125 },
+          { x: 400, y: 125 },
+        ],
+        at: 250,
+        lo: 250,
+        hi: 250,
+      }),
+    ];
+    const memo = clearMemo();
+    const before = clearLabels(some(9), things, null, undefined, memo);
+    const alone = clearLabels(some(13), things);
+    // Guard: the first pill moves to the same spot both times, the second to another.
+    expect(alone[0]!.centre).toEqual(before[0]!.centre);
+    expect(alone[1]).not.toEqual(before[1]);
+    expect(clearLabels(some(13), things, null, undefined, memo)).toEqual(alone);
+  });
+
+  test('what the pass knows itself comes first, and is not counted again', () => {
+    const other = passOver(labels(), things(), null);
+    const mine = passOver(labels(), things(), null);
+    const work = mine.memo.work;
+    expect(clearLabels(labels(), things(), null, undefined, mine.memo, other.memo)).toEqual(mine.spots);
+    expect(mine.memo.work).toBe(work);
+    expect(mine.memo.spared).toBe(0);
+  });
+});
+
 describe('a port label is read with its own line', () => {
   // The port label of the helper: its point at x 60 on a level link at y 100,
   // its text above the line (y 86..94), x 40..80. It may slide 100 px along,
