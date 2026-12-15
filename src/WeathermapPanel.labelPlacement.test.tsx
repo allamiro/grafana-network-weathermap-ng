@@ -310,10 +310,12 @@ describe('link labels stay clear of their own node (#476)', () => {
   });
 
   // A port label is moved only to a spot where all of its text is clear of
-  // every node. With no room on the link it keeps its default distance, as
-  // before, rather than run under another node, where it would lose the end
-  // of its name or read as that node's port. (A long name: jsdom measures
-  // 1 px per character.)
+  // every node. With no room on the link it keeps its default distance along
+  // it rather than run under another node, where it would lose the end of
+  // its name or read as that node's port. (A long name: jsdom measures 1 px
+  // per character.) There it lay on its own node, or on the node the link
+  // passes under; since #722 it steps off the line, or to the line's other
+  // side, just far enough for all of its text to be clear of every node.
   test.each([
     // 60 px apart: clearing LOW's icon would take the label into UP itself.
     {
@@ -341,10 +343,16 @@ describe('link labels stay clear of their own node (#476)', () => {
     wm.links[0].sides.A.portLabel = 'TenGigabitEthernet0/0/0/1';
     render(<WeathermapPanel {...panelProps(wm)} />);
     expect(translate(screen.getByText('TenGigabitEthernet0/0/0/1').closest('g'))).toEqual(c.expected);
-    // Nor lifted off the line: it covers no value label (#480).
     const { stroke } = wm.links[0];
     const fs = wm.settings.fontSizing.link;
-    expect(num(screen.getByText('TenGigabitEthernet0/0/0/1'), 'y')).toBe(-(stroke / 2 + fs / 2 + 2));
+    const corners = portLabelCorners('TenGigabitEthernet0/0/0/1', fs);
+    Object.keys(c.positions).forEach((node) =>
+      expect([node, nodeBoxes(node).filter((b) => textHitsBox(corners, b))]).toEqual([node, []])
+    );
+    // Off the line, and no further than it may go: four text sizes.
+    const lifted = Math.abs(num(screen.getByText('TenGigabitEthernet0/0/0/1'), 'y') - 0.3 * fs);
+    expect(lifted).toBeGreaterThan(stroke / 2 + fs / 2 + 2);
+    expect(lifted).toBeLessThanOrEqual(stroke / 2 + fs / 2 + 2 + 4 * fs);
   });
 
   // Control: a port label the user moved off the link with portLabelDistance
@@ -651,15 +659,21 @@ describe('value labels on a polyline stay clear of their own node (#625)', () =>
   });
 
   // As on a straight link, a label never passes the middle of the path: with
-  // FAR this close it stays at the middle, on LOW's icon, rather than run
-  // into FAR's half of the link.
+  // FAR this close it stops at the middle rather than run into FAR's half of
+  // the link. The middle is under LOW's icon, so since #722 it steps
+  // sideways there, off the line, to where it is clear of both nodes.
   test('a label with no room before the middle stops at the middle', () => {
     const wm = bent({ LOW: [300, 300], FAR: [330, 262] }, ['LOW', 'FAR'], [{ x: 300, y: 262 }]);
     render(<WeathermapPanel {...panelProps(wm)} />);
     const [x, y] = translate(screen.getAllByTestId('link-value-label')[0]);
     // 38 px up and 30 px across: the middle is 34 px up.
-    expect(x).toBe(300);
     expect(y).toBeCloseTo(266, 9);
+    expect(x).not.toBe(300);
+    valueLabelBoxes().forEach((label, k) =>
+      ['LOW', 'FAR'].forEach((node) =>
+        expect([k, node, nodeBoxes(node).filter((b) => overlaps(label, b))]).toEqual([k, node, []])
+      )
+    );
   });
 
   // A waypoint on the line makes the link a polyline without changing where
@@ -702,12 +716,26 @@ describe('value labels on a polyline stay clear of their own node (#625)', () =>
       labelCollision: true,
     },
   ])('$name: a waypoint on the line leaves every value label where it was', ({ positions, links, labelCollision }) => {
-    const straight = buildMap(positions, links);
+    // The crowded cases are drawn without port labels. A polyline's port
+    // labels are placed by other code than a straight link's, and not always
+    // at the same spot (here: under the wide node); since #722 a value label
+    // only moves where no port label is the worse for it, so the two maps
+    // would differ in their value labels for their port labels' sake.
+    const withoutPorts = (wm: Weathermap) => {
+      if (labelCollision) {
+        wm.links.forEach((l) => {
+          delete l.sides.A.portLabel;
+          delete l.sides.Z.portLabel;
+        });
+      }
+      return wm;
+    };
+    const straight = withoutPorts(buildMap(positions, links));
     straight.settings.link.labelCollision = labelCollision;
     const { unmount } = render(<WeathermapPanel {...panelProps(straight)} />);
     const want = drawnSpots();
     unmount();
-    const polyline = withMidpoints(buildMap(positions, links));
+    const polyline = withoutPorts(withMidpoints(buildMap(positions, links)));
     polyline.settings.link.labelCollision = labelCollision;
     render(<WeathermapPanel {...panelProps(polyline)} />);
     const got = drawnSpots();
@@ -1129,10 +1157,12 @@ describe('down-link ✕ markers stay clear of value labels', () => {
   // so badges at the same spot on each link touch: the WAN demo's
   // CORE-A ↔ CORE-B pair showed its ✕s fused in pairs. Each link's badges
   // step along their own third to clear the badges already drawn, and no
-  // link gives up a badge to do so.
+  // link gives up a badge to do so. (500 px apart: the links' value labels
+  // are drawn side by side since #722, not on top of each other, and three
+  // links' worth leave room for nine badges only on a link this long.)
   test.each([2, 3])('%i parallel down links: no ✕ overlaps another link’s ✕', (count) => {
     const links = Array.from({ length: count }, (): [string, string] => ['L', 'R']);
-    render(<WeathermapPanel {...downProps(buildMap({ L: [100, 300], R: [520, 300] }, links))} />);
+    render(<WeathermapPanel {...downProps(buildMap({ L: [100, 300], R: [600, 300] }, links))} />);
     const groups = badgesPerLink();
     // Guard: every link is down and draws its own badges, all three of them.
     expect(groups).toHaveLength(count);
@@ -1148,15 +1178,21 @@ describe('down-link ✕ markers stay clear of value labels', () => {
   // badges; the second link then places its badges as if the first link's
   // were not there (clear of labels and nodes only), as it did before
   // parallel links avoided each other, instead of dropping its outer badges.
+  // (200 px apart. Any closer and the four value labels, drawn side by side
+  // since #722, fill the outer thirds: a third with no spot clear of the
+  // labels has no badge, as on any link, and each link keeps its middle one.)
   test('short parallel down links each keep all three badges', () => {
     const links: Array<[string, string]> = [
       ['L', 'R'],
       ['L', 'R'],
     ];
-    render(<WeathermapPanel {...downProps(buildMap({ L: [100, 300], R: [260, 300] }, links))} />);
+    render(<WeathermapPanel {...downProps(buildMap({ L: [100, 300], R: [300, 300] }, links))} />);
     const groups = badgesPerLink();
     expect(groups).toHaveLength(2);
     expect(groups.map((g) => g.length)).toEqual([3, 3]);
+    // Guard: this is the case with no spot clear of the other link's badges.
+    const clashes = groups[1].filter((m) => groups[0].some((t) => overlaps(m, t)));
+    expect(clashes.length).toBeGreaterThan(0);
   });
 
   // Control: badges only step aside for another link's badges that are

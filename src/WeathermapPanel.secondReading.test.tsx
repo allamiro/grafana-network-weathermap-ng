@@ -22,6 +22,22 @@ import {
   secondReadingOpacity,
 } from './utils';
 import { emotionStyle, normalizeRender, scaleFacts } from './test/renderSnapshot';
+
+// The label clearance step (#722) also moves value labels off each other. A
+// test of the collision solver's own work has it stand aside, or it would
+// hide a solver that measures the labels wrongly; everywhere else it runs.
+const clearance = { on: true };
+jest.mock('./labelClearance', () => {
+  const actual = jest.requireActual('./labelClearance');
+  return {
+    ...actual,
+    clearLabels: (labels: unknown[], ...rest: unknown[]) =>
+      clearance.on ? actual.clearLabels(labels, ...rest) : labels.map(() => null),
+  };
+});
+afterEach(() => {
+  clearance.on = true;
+});
 import { linkName } from './a11y';
 
 const timeRange = { from: dateTime(1000), to: dateTime(2000), raw: { from: 'now-1h', to: 'now' } };
@@ -636,6 +652,7 @@ describe('a two-reading label is measured as it is drawn (#470)', () => {
 
   test('the pill fits both readings, and the collision solver keeps two-reading labels apart', () => {
     const fs = stackedLinks(true).settings.fontSizing.link;
+    clearance.on = false;
     // The control: without the solver the labels sit on top of each other.
     const off = render(<WeathermapPanel {...panelProps(stackedLinks(false))} />);
     expect(overlappingPairs(labelBoxes()).length).toBeGreaterThan(0);
@@ -649,6 +666,14 @@ describe('a two-reading label is measured as it is drawn (#470)', () => {
     ]);
     // Each pill is as wide as the whole label it holds.
     boxes.forEach((b) => expect(b.width).toBe(measureText(b.text, fs).width + fs * 1.5));
+    expect(overlappingPairs(boxes)).toEqual([]);
+  });
+
+  // With the solver off, the clearance step keeps them apart by itself (#722).
+  test('two-reading labels on stacked links are drawn apart without the collision solver', () => {
+    render(<WeathermapPanel {...panelProps(stackedLinks(false))} />);
+    const boxes = labelBoxes();
+    expect(boxes).toHaveLength(6);
     expect(overlappingPairs(boxes)).toEqual([]);
   });
 });

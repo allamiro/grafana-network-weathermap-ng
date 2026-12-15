@@ -16,6 +16,18 @@
 //
 // Boxes keep their rotation: two port labels on a diagonal link can pass
 // close by without touching, which an axis-aligned box would call an overlap.
+//
+// A label is also read against the links (#722): the line or an arrowhead of
+// a link that is not the label's own, drawn through a port label or under a
+// value pill, is a problem as an overlap is (`link "A–Z" × value "1.2 Gb/s"`).
+// A port label is bare text: any line through it counts. A pill is opaque
+// and drawn over the lines, so a line that just crosses under it hides
+// nothing of the value, and in a mesh every pill has one: for a pill a line
+// counts only when it runs along the pill's own link (within ALONG_DEGREES of
+// it, a parallel neighbour the pill would seem to sit on), and an arrowhead
+// always. A label's own link is the one drawn nearest its point: a pill sits
+// on its link or beside it, a port label hangs off a point on it. The
+// segments of a VIA chain, joined at a point that is no node, are one link.
 import { measureText } from 'utils';
 
 /** Text measured as a browser does, about 0.55 em a character, so a larger font makes a wider label. */
@@ -63,6 +75,9 @@ export interface LabelBox {
   corners: Point[];
   // a node's box and icon share one: they are one thing, not an overlap
   node?: number;
+  // a value or port label's point: the pill's centre, or the point on its
+  // link a port label is drawn from. The link nearest it is the label's own.
+  at?: Point;
 }
 
 export type Matrix = [number, number, number, number, number, number];
@@ -170,6 +185,7 @@ export const labelBoxes = (svg: Element): LabelBox[] => {
       kind: 'value',
       text: (g.textContent ?? '').trim(),
       corners: corners(m, x - half, y - half, x + w + half, y + h + half),
+      at: apply(m, { x: x + w / 2, y: y + h / 2 }),
     });
   });
 
@@ -184,7 +200,12 @@ export const labelBoxes = (svg: Element): LabelBox[] => {
     const fs = parseFloat(t.getAttribute('font-size') ?? '') || 0;
     const hw = measureText(text, fs).width / 2 + 1;
     const mid = num(t, 'y') - 0.3 * fs;
-    out.push({ kind: 'port', text, corners: corners(m, -hw, mid - fs / 2, hw, mid + fs / 2) });
+    out.push({
+      kind: 'port',
+      text,
+      corners: corners(m, -hw, mid - fs / 2, hw, mid + fs / 2),
+      at: apply(m, { x: 0, y: 0 }),
+    });
   });
 
   // Nodes (MapNode's root <g>, the one that sets display and cursor): the
@@ -276,6 +297,261 @@ export const viewBoxOf = (svg: Element): { width: number; height: number } => {
   return { width, height };
 };
 
+const centre = (pts: Point[]): Point => ({
+  x: pts.reduce((s, p) => s + p.x, 0) / pts.length,
+  y: pts.reduce((s, p) => s + p.y, 0) / pts.length,
+});
+
+/** A drawn link: its lines with their widths, its arrowheads, and its path from A to Z. */
+export interface LinkInk {
+  // `link "A–Z"`: the nodes nearest its two ends
+  name: string;
+  lines: Array<{ points: Point[]; width: number }>;
+  arrows: Point[][];
+  // from where it leaves A to where it leaves Z, across the arrowheads
+  path: Point[];
+  // links joined at a VIA point share one: they are one link
+  chain: number;
+}
+
+const pointsOf = (el: Element): Point[] => {
+  const n = (el.getAttribute('points') ?? '')
+    .trim()
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map(Number);
+  const out: Point[] = [];
+  for (let i = 0; i + 1 < n.length; i += 2) {
+    out.push({ x: n[i], y: n[i + 1] });
+  }
+  return out;
+};
+
+const inPolygon = (p: Point, poly: Point[]): boolean => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [a, b] = [poly[i], poly[j]];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+};
+
+const distanceToSegment = (c: Point, p: Point, q: Point): number => {
+  const l2 = (q.x - p.x) ** 2 + (q.y - p.y) ** 2;
+  const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((c.x - p.x) * (q.x - p.x) + (c.y - p.y) * (q.y - p.y)) / l2));
+  return Math.hypot(c.x - (p.x + t * (q.x - p.x)), c.y - (p.y + t * (q.y - p.y)));
+};
+
+/** How far a point is from a path, and the direction of the path's piece nearest it. */
+export const nearestOnPath = (c: Point, path: Point[]): { distance: number; dir: Point } => {
+  let distance = path.length === 1 ? Math.hypot(c.x - path[0].x, c.y - path[0].y) : Infinity;
+  let dir = { x: 1, y: 0 };
+  for (let i = 1; i < path.length; i++) {
+    const len = Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+    const d = distanceToSegment(c, path[i - 1], path[i]);
+    if (d < distance && len > 0) {
+      distance = d;
+      dir = { x: (path[i].x - path[i - 1].x) / len, y: (path[i].y - path[i - 1].y) / len };
+    }
+  }
+  return { distance, dir };
+};
+
+/** A line within this many degrees of a pill's own link runs along the pill (as labelClearance.ts has it). */
+export const ALONG_DEGREES = 30;
+
+// A line's stroke between two points, as a box.
+const strokeBox = (p: Point, q: Point, width: number): Point[] | null => {
+  const len = Math.hypot(q.x - p.x, q.y - p.y);
+  if (!(len > 0) || !(width > 0)) {
+    return null;
+  }
+  const n = { x: (-(q.y - p.y) / len) * (width / 2), y: ((q.x - p.x) / len) * (width / 2) };
+  return [
+    { x: p.x + n.x, y: p.y + n.y },
+    { x: q.x + n.x, y: q.y + n.y },
+    { x: q.x - n.x, y: q.y - n.y },
+    { x: p.x - n.x, y: p.y - n.y },
+  ];
+};
+
+/** Every drawn link's lines and arrowheads (the halo and outline of a link state left out). */
+export const linkInks = (svg: Element, boxes: LabelBox[] = labelBoxes(svg)): LinkInk[] => {
+  const nodes = new Map<number, { text: string; centre: Point }>();
+  const solid = boxes.filter((b) => b.kind === 'node' || b.kind === 'icon');
+  solid.forEach((b) => {
+    if (b.node !== undefined && !nodes.has(b.node)) {
+      nodes.set(b.node, { text: b.text, centre: centre(b.corners) });
+    }
+  });
+  const nearest = (p: Point) => {
+    let best = '?';
+    let d = Infinity;
+    nodes.forEach((n) => {
+      const dn = Math.hypot(n.centre.x - p.x, n.centre.y - p.y);
+      if (dn < d) {
+        d = dn;
+        best = n.text || '?';
+      }
+    });
+    return best;
+  };
+  const out: LinkInk[] = [];
+  svg.querySelectorAll('g[data-testid="link"]').forEach((g) => {
+    const m = toViewBox(g, svg);
+    if (!m) {
+      return;
+    }
+    const lines = Array.from(g.querySelectorAll(':scope > polyline:not([data-testid])'))
+      .map((pl) => ({
+        points: pointsOf(pl).map((p) => apply(m, p)),
+        width: parseFloat(pl.getAttribute('stroke-width') ?? '') || 0,
+      }))
+      .filter((l) => l.points.length > 1);
+    if (lines.length === 0) {
+      return;
+    }
+    const arrows = Array.from(g.querySelectorAll(':scope > polygon'))
+      .map((pg) => pointsOf(pg).map((p) => apply(m, p)))
+      .filter((a) => a.length > 2);
+    // The A half runs from A; the Z half, when drawn, from Z.
+    const path = lines.length > 1 ? [...lines[0].points, ...[...lines[1].points].reverse()] : lines[0].points;
+    out.push({
+      name: `link "${nearest(path[0])}–${nearest(path[path.length - 1])}"`,
+      lines,
+      arrows,
+      path,
+      chain: out.length,
+    });
+  });
+  // Links that meet at a point that is in no node are the segments of one.
+  const same = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y) < 0.01;
+  const atNode = (p: Point) => solid.some((b) => inPolygon(p, b.corners));
+  const ends = (l: LinkInk) => [l.path[0], l.path[l.path.length - 1]].filter((p) => !atNode(p));
+  for (let pass = 0, joined = true; joined && pass < out.length; pass++) {
+    joined = false;
+    for (let i = 0; i < out.length; i++) {
+      for (let j = i + 1; j < out.length; j++) {
+        if (out[i].chain !== out[j].chain && ends(out[i]).some((p) => ends(out[j]).some((q) => same(p, q)))) {
+          const [keep, drop] = [Math.min(out[i].chain, out[j].chain), Math.max(out[i].chain, out[j].chain)];
+          out.forEach((l) => {
+            if (l.chain === drop) {
+              l.chain = keep;
+            }
+          });
+          joined = true;
+        }
+      }
+    }
+  }
+  const seen = new Map<string, number>();
+  return out.map((l) => {
+    const n = (seen.get(l.name) ?? 0) + 1;
+    seen.set(l.name, n);
+    return n === 1 ? l : { ...l, name: `${l.name} #${n}` };
+  });
+};
+
+/** A port label as it stands to the links: see portLabelLines. */
+export interface PortLabelLine {
+  key: string;
+  corners: Point[];
+  // how far the middle of its text is from the line of its own link
+  own: number;
+  // and from the nearest line of any other link (Infinity when there is none)
+  other: number;
+  // how deep a value label of another link reaches into the gap between its text and its own line (0: none does)
+  between: number;
+  // and one of its own link
+  betweenOwn: number;
+}
+
+/**
+ * Every port label with how it stands to the links (#722): a port label is
+ * read as the label of the line it is nearest, and with whatever lies between
+ * it and its line: a value label there takes it for its own, another link's
+ * the more so. A label's own link is the one its point is on or nearest;
+ * links joined at a VIA point, and links drawn on one and the same line, are
+ * one link.
+ */
+export const portLabelLines = (svg: Element): PortLabelLine[] => {
+  const boxes = labelBoxes(svg);
+  const inks = linkInks(svg, boxes);
+  // Links drawn on one and the same line are one line to a label.
+  const course = (l: LinkInk) => {
+    const points = l.path.map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`);
+    return (points[0] < points[points.length - 1] ? points : [...points].reverse()).join(' ');
+  };
+  const line = new Map<string, number>();
+  const chainOf = inks.map((l) => {
+    const key = course(l);
+    if (!line.has(key)) {
+      line.set(key, l.chain);
+    }
+    return line.get(key)!;
+  });
+  const same = (a: number, b: number) => chainOf[a] === chainOf[b] || inks[a].chain === inks[b].chain;
+  const inkOf = (at: Point) => {
+    let nearest = 0;
+    let least = Infinity;
+    inks.forEach((l, k) => {
+      const { distance } = nearestOnPath(at, l.path);
+      if (distance < least) {
+        least = distance;
+        nearest = k;
+      }
+    });
+    return nearest;
+  };
+  const values = boxes
+    .filter((b) => b.kind === 'value' && inks.length > 0)
+    .map((b) => ({ corners: b.corners, ink: b.at ? inkOf(b.at) : -1 }));
+  const out: PortLabelLine[] = [];
+  boxes.forEach((b) => {
+    if (b.kind !== 'port' || !b.at || inks.length === 0) {
+      return;
+    }
+    const at = b.at;
+    const ownInk = inkOf(at);
+    const middle = centre(b.corners);
+    let own = Infinity;
+    let other = Infinity;
+    let dir = { x: 1, y: 0 };
+    inks.forEach((l, k) => {
+      const near = nearestOnPath(middle, l.path);
+      if (same(k, ownInk)) {
+        if (near.distance < own) {
+          own = near.distance;
+          dir = near.dir;
+        }
+      } else {
+        other = Math.min(other, near.distance);
+      }
+    });
+    // The gap: from the edge of its text nearest the line, straight to the line.
+    const across = { x: -dir.y, y: dir.x };
+    const side = (middle.x - at.x) * across.x + (middle.y - at.y) * across.y < 0 ? -1 : 1;
+    const off = (p: Point) => ((p.x - at.x) * across.x + (p.y - at.y) * across.y) * side;
+    const nearEdge = [...b.corners].sort((p, q) => off(p) - off(q)).slice(0, 2);
+    const onLine = nearEdge.map((p) => ({
+      x: p.x - across.x * side * off(p),
+      y: p.y - across.y * side * off(p),
+    }));
+    const gap = [nearEdge[0], nearEdge[1], onLine[1], onLine[0]];
+    const deepest = (ofOwnLink: boolean) =>
+      Math.max(
+        0,
+        ...values
+          .filter((v) => (v.ink >= 0 && same(v.ink, ownInk)) === ofOwnLink)
+          .map((v) => overlapDepth(gap, v.corners))
+      );
+    out.push({ key: b.key, corners: b.corners, own, other, between: deepest(false), betweenOwn: deepest(true) });
+  });
+  return out;
+};
+
 export interface LabelProblem {
   // `a × b` for an overlap (keys sorted), `a clipped` for a clip
   key: string;
@@ -284,16 +560,14 @@ export interface LabelProblem {
   at: Point;
 }
 
-const centre = (pts: Point[]): Point => ({
-  x: pts.reduce((s, p) => s + p.x, 0) / pts.length,
-  y: pts.reduce((s, p) => s + p.y, 0) / pts.length,
-});
-
 // Less than this is a touch, not an overlap: the panel moves a label until
 // its box only meets the other's edge, and float error does the rest.
 export const TOLERANCE_PX = 0.5;
 
-/** Every overlap between two labels, and every label the viewBox clips. */
+/**
+ * Every overlap between two labels, every label the viewBox clips, and every
+ * value or port label another link's line or arrowhead passes through.
+ */
 export const labelProblems = (svg: Element): LabelProblem[] => {
   const boxes = labelBoxes(svg);
   const view = viewBoxOf(svg);
@@ -326,5 +600,64 @@ export const labelProblems = (svg: Element): LabelProblem[] => {
       out.push({ key: `${boxes[i].key} clipped`, px, at: centre(boxes[i].corners) });
     }
   }
+  // Another link's line or arrowhead through a value or port label.
+  const inks = linkInks(svg, boxes);
+  const inkBounds = inks.map((l) => {
+    const pts = [...l.lines.flatMap((ln) => ln.points), ...l.arrows.flat()];
+    const reach = Math.max(0, ...l.lines.map((ln) => ln.width / 2));
+    return {
+      x1: Math.min(...pts.map((p) => p.x)) - reach,
+      x2: Math.max(...pts.map((p) => p.x)) + reach,
+      y1: Math.min(...pts.map((p) => p.y)) - reach,
+      y2: Math.max(...pts.map((p) => p.y)) + reach,
+    };
+  });
+  boxes.forEach((b, i) => {
+    if ((b.kind !== 'value' && b.kind !== 'port') || !b.at || inks.length === 0) {
+      return;
+    }
+    const at = b.at;
+    let own = 0;
+    let least = Infinity;
+    let along = { x: 1, y: 0 };
+    inks.forEach((l, k) => {
+      const { distance, dir } = nearestOnPath(at, l.path);
+      if (distance < least) {
+        least = distance;
+        own = k;
+        along = dir;
+      }
+    });
+    const runsAlong = (p: Point, q: Point) => {
+      const len = Math.hypot(q.x - p.x, q.y - p.y);
+      return (
+        len > 0 &&
+        Math.abs(((q.x - p.x) * along.x + (q.y - p.y) * along.y) / len) >=
+          Math.cos((ALONG_DEGREES * Math.PI) / 180) - 1e-9
+      );
+    };
+    inks.forEach((l, k) => {
+      const [p, q] = [bounds[i], inkBounds[k]];
+      if (l.chain === inks[own].chain || p.x2 <= q.x1 || q.x2 <= p.x1 || p.y2 <= q.y1 || q.y2 <= p.y1) {
+        return;
+      }
+      let px = 0;
+      l.lines.forEach((ln) => {
+        for (let s = 1; s < ln.points.length; s++) {
+          if (b.kind === 'value' && !runsAlong(ln.points[s - 1], ln.points[s])) {
+            continue;
+          }
+          const stroke = strokeBox(ln.points[s - 1], ln.points[s], ln.width);
+          px = Math.max(px, stroke ? overlapDepth(b.corners, stroke) : 0);
+        }
+      });
+      l.arrows.forEach((arrow) => {
+        px = Math.max(px, overlapDepth(b.corners, arrow));
+      });
+      if (px > TOLERANCE_PX) {
+        out.push({ key: [l.name, b.key].sort().join(' × '), px, at: centre(b.corners) });
+      }
+    });
+  });
   return out.sort((a, b) => a.key.localeCompare(b.key));
 };

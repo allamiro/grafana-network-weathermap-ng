@@ -148,7 +148,7 @@ exports[`a color scale with no thresholds and no title is not drawn (#722) the c
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -203,7 +203,7 @@ exports[`a color scale with no thresholds and no title is not drawn (#722) the c
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -446,7 +446,7 @@ exports[`a color scale with no thresholds and no title is not drawn (#722) the f
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -501,7 +501,7 @@ exports[`a color scale with no thresholds and no title is not drawn (#722) the f
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -755,7 +755,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) in the 
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -809,7 +809,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) in the 
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -1100,7 +1100,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) in the 
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -1154,7 +1154,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) in the 
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -1593,7 +1593,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -1648,7 +1648,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -2008,7 +2008,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -2063,7 +2063,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -2417,7 +2417,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -2472,7 +2472,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -2727,7 +2727,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -2782,7 +2782,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -3110,7 +3110,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -3165,7 +3165,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -3493,7 +3493,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -3548,7 +3548,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -3904,7 +3904,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -3959,7 +3959,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -4275,7 +4275,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -4330,7 +4330,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -4644,7 +4644,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -4699,7 +4699,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -4952,7 +4952,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -5007,7 +5007,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -5297,7 +5297,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -5352,7 +5352,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -5642,7 +5642,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -5697,7 +5697,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -5940,7 +5940,7 @@ exports[`with scale profiles, a block with nothing to show takes no row of the s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -5995,7 +5995,7 @@ exports[`with scale profiles, a block with nothing to show takes no row of the s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -6238,7 +6238,7 @@ exports[`with scale profiles, a block with nothing to show takes no row of the s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -6293,7 +6293,7 @@ exports[`with scale profiles, a block with nothing to show takes no row of the s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"

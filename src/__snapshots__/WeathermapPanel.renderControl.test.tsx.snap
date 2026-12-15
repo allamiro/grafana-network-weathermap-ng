@@ -1035,7 +1035,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -1090,7 +1090,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -1393,7 +1393,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -1448,7 +1448,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -1937,7 +1937,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -2248,7 +2248,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) per
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -2303,7 +2303,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) per
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -3403,7 +3403,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -3458,7 +3458,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -3727,7 +3727,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -3782,7 +3782,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"
@@ -4305,7 +4305,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(259.05,306.5)"
+          transform="translate(259.05,310.501)"
         >
           <rect
             fill="#000000"
@@ -4360,7 +4360,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) the
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(340.95,306.5)"
+          transform="translate(340.95,310.501)"
         >
           <rect
             fill="#000000"

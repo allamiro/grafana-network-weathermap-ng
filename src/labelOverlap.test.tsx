@@ -32,6 +32,10 @@ import { corpusOptions } from './test/upgradeCorpusData';
 import { savedMapProps, savedMaps } from './test/savedMaps';
 import { LabelProblem, labelProblems, mapSvg, measureTextLikeABrowser } from './test/labelBoxes';
 
+// Every saved map is drawn here, the 400-node generated one among them: with
+// the label clearance step (#722) that one takes over a second on a fast
+// machine and ran past the 5 s default of Jest on a loaded CI runner.
+jest.setTimeout(120000);
 measureTextLikeABrowser();
 
 type Json = any;
