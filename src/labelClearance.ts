@@ -41,6 +41,19 @@
 // does, or that is further under a node. Never worse than before, never off
 // the map or across another link.
 //
+// A second look (#722, clearLabelsAgain). The panel clears the port labels
+// once more where they ended up, for the ones that still have a problem
+// there, and those take a clear spot or none (`clearOnly`): no spot that
+// only overlaps less, and none on the home of a label still to come. Such a
+// label looks further than it did the first time, as far as it is given to
+// go (`far`, `farRanges`: the panel says how far, see clearPortLabels), and
+// may then be drawn beyond its own link's value label, where the first look
+// stops at it; always by its own line, as above. And a label that was
+// lifted off its line for something that is no longer there comes straight
+// back toward the line (`back`), as far as is clear. This look is given a
+// tenth of the looking a pass is (againBudget), and a label it has nothing
+// left for stays where it is.
+//
 // Who moves: labels are taken in the order given (the panel gives every pill
 // in link order, A before Z, then every port label the same way). A label
 // keeps clear of the labels before it where they ended up, and prefers a
@@ -113,6 +126,15 @@ export const WORK_PER_LABEL = 1000;
  * of the first are.
  */
 export const workBudget = (count: number): number => Math.max(WORK_BUDGET, WORK_PER_LABEL * count);
+/**
+ * The second look (clearLabelsAgain) is given less: this much looking for one
+ * label, and a tenth of what a pass may do for each label there is. Its
+ * labels have been looked for once, and most of those with no spot then have
+ * none now. One it has nothing left for is not looked for: it stays.
+ */
+export const AGAIN_WORK = 1000;
+export const AGAIN_PER_LABEL = 100;
+export const againBudget = (count: number): number => Math.max(WORK_BUDGET, AGAIN_PER_LABEL * count);
 
 /**
  * What a pass found for each label, kept for the next pass: the panel clears
@@ -198,6 +220,8 @@ const labelNumbers = (l: Label): number[] => {
     l.far?.[1] ?? NaN,
     l.path.length,
     l.ranges.length,
+    l.clearOnly ? 1 : 0,
+    l.back ?? NaN,
   ];
   for (const p of l.path) {
     out.push(p.x, p.y);
@@ -266,9 +290,27 @@ export interface Label {
    * of a stretch of `ranges` nearest it, on either side and anywhere along,
    * before it is lifted further off it. Lifted, it has no label of another
    * link between it and its line, and none of its own link's once it is
-   * further off the line than it is laid out (`across`).
+   * further off the line than it is laid out (`across`). Looking further
+   * (`far`, `farRanges`) it may have its own link's labels between at any
+   * distance, and is tried along its line at each distance it is tried at
+   * beside it: the nearest end of each stretch of `ranges` and `farRanges`,
+   * and its own.
    */
   staysOnItsSide?: boolean;
+  /**
+   * It takes a spot that is clear of everything, of what it would only
+   * avoid too, or stays where it is laid out: never the spot it overlaps
+   * least.
+   */
+  clearOnly?: boolean;
+  /**
+   * The distance across it starts at, when it is laid out further off its
+   * line than that. With no problem where it is, it comes straight back
+   * toward its line, to the spot nearest `back` that is clear of everything,
+   * when that is more than its own height nearer; with one, it is looked
+   * for as any label is.
+   */
+  back?: number;
 }
 
 /** Where a label that moved is drawn: its point along its path, its distance across, its centre. */
@@ -661,7 +703,12 @@ export function clearLabels(
     if (!homePiece || label.fixed) {
       return;
     }
-    const allowed = budget === Infinity ? Infinity : Math.max(0, Math.min(LABEL_WORK, budget - total));
+    const allowed =
+      budget === Infinity ? Infinity : Math.max(0, Math.min(label.clearOnly ? AGAIN_WORK : LABEL_WORK, budget - total));
+    // A second look that has looked all it may looks for no more labels: they stay.
+    if (label.clearOnly && !(allowed > 0)) {
+      return;
+    }
     let spent = 0;
     const along = homePiece.dir;
     const home = homes[i];
@@ -691,7 +738,10 @@ export function clearLabels(
       }
       return false;
     };
-    if (!inTheWay()) {
+    const troubled = inTheWay();
+    const comesBack =
+      !troubled && label.back !== undefined && Math.abs(label.across - label.back) > 2 * label.hh + 1e-9;
+    if (!troubled && !comesBack) {
       return;
     }
 
@@ -834,6 +884,8 @@ export function clearLabels(
       // label, not with the line. Another link's label is never between; its
       // own link's may be while it is no further off the line than it is laid
       // out, since that is how it was laid out, and no worse.
+      // Looking as far as it may go at all (`far`, `farRanges`), not only within its own stretch.
+      let wide = false;
       const labelsInTheWay = label.staysOnItsSide ? hard.filter((_, k) => hardLabels[k]) : [];
       const othersInTheWay = label.staysOnItsSide ? hard.filter((_, k) => hardOthers[k]) : [];
       const nearLine = label.staysOnItsSide
@@ -865,7 +917,7 @@ export function clearLabels(
               ux: -ny,
               uy: nx,
             };
-            const among = len > Math.abs(label.across) + 1e-6 ? labelsInTheWay : othersInTheWay;
+            const among = len > Math.abs(label.across) + 1e-6 && !wide ? labelsInTheWay : othersInTheWay;
             if (among.some((l) => shapeDepth(between, l) > TOUCH)) {
               return false;
             }
@@ -1061,28 +1113,51 @@ export function clearLabels(
           .sort((x, y) => Math.abs(x - label.across) - Math.abs(y - label.across) || x - y);
       let acrossSteps = stepsAcross();
 
-      const tiers = soft.length > 0 ? [true, false] : [false];
+      const tiers = label.clearOnly ? [true] : soft.length > 0 ? [true, false] : [false];
       // A port label keeps beside its line, on either side of it and anywhere
       // along its stretch, before it is lifted off the line at all.
       // Beside it: at the end of each of its stretches nearest the line.
-      const beside = label.staysOnItsSide
-        ? label.ranges
-            .map(([from, to]) => (from <= 0 && to >= 0 ? 0 : from > 0 ? from : to))
-            .map((a, k, all) => (all.indexOf(a) === k ? a : NaN))
-            .filter((a) => !Number.isNaN(a))
-        : null;
-      // Within its own stretch first; then, with no clear spot there, as far as it may go at all.
-      let wide = false;
+      const nearEnds = (stretches: Array<[number, number]>) =>
+        stretches.map(([from, to]) => (from <= 0 && to >= 0 ? 0 : from > 0 ? from : to));
+      const each = (distances: number[]) => distances.filter((a, k, all) => all.indexOf(a) === k);
+      let beside = label.staysOnItsSide ? each(nearEnds(label.ranges)) : null;
       const further = farLo < lo || farHi > hi || label.farRanges !== undefined;
-      for (const [softToo, far] of (further ? [false, true] : [false]).flatMap((f) =>
-        tiers.map((t) => [t, f] as const)
-      )) {
+      if (comesBack) {
+        // Clear where it is: straight back toward its line, as near where it starts as is clear.
+        const back = label.back!;
+        const a = nearestFree(
+          'across',
+          onPath,
+          left,
+          [-widest, widest],
+          Math.min(back, label.across),
+          Math.max(back, label.across),
+          back,
+          true,
+          (across) => {
+            const c = centreOn(homePiece, label.at, across);
+            return inside(c) && reachable(c, onPath);
+          }
+        );
+        if (a !== null && Math.abs(label.across - a) > 2 * label.hh + 1e-9) {
+          found = { at: label.at, across: a, centre: centreOn(homePiece, label.at, a) };
+        }
+      }
+      // Within its own stretch first; then, with no clear spot there, as far
+      // as it may go at all. A label that takes a clear spot or none
+      // (`clearOnly`) looks that far at once: it has been looked for within
+      // its own stretch, by the look before this one.
+      const reaches = comesBack ? [] : !further ? [false] : label.clearOnly ? [true] : [false, true];
+      for (const [softToo, far] of reaches.flatMap((f) => tiers.map((t) => [t, f] as const))) {
         if (far && !wide) {
           wide = true;
           [lo, hi] = [farLo, farHi];
           if (label.farRanges) {
             ranges = label.farRanges;
             acrossSteps = stepsAcross();
+          }
+          if (beside) {
+            beside = each([label.across, ...beside, ...nearEnds(ranges)]);
           }
         }
         const direct = (
@@ -1120,7 +1195,7 @@ export function clearLabels(
       // does: those come first, and this label's trouble is not to be theirs.
       // Nor one further under a node than home is: a node is drawn over the
       // label, and home is already as clear of its own node as it gets (#476).
-      if (!found && spent < allowed) {
+      if (!found && spent < allowed && !label.clearOnly && !comesBack) {
         const outlines = hardOutlines.map((o, k) => o ?? corners(hard[k]));
         const boxes = outlines.map((o) => ({
           x1: Math.min(...o.map((c) => c.x)),
@@ -1198,6 +1273,22 @@ export function clearLabels(
     memo.pass = total;
   }
   return out;
+}
+
+/**
+ * The second look (#722): labels cleared once more where a layout has left
+ * them, as clearLabels clears them (see `clearOnly`, `far`, `back`). Under a
+ * name of its own, so that what it looks is counted apart from the passes of
+ * the layout before it.
+ */
+export function clearLabelsAgain(
+  labels: Label[],
+  obstacles: Obstacle[],
+  region: Box | null = null,
+  budget = againBudget(labels.length),
+  memo: ClearMemo | null = null
+): Array<Spot | null> {
+  return clearLabels(labels, obstacles, region, budget, memo);
 }
 
 /** A label where it is drawn, for labelTrouble: its box, and the direction of its link there. */
