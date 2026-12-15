@@ -173,6 +173,65 @@ test.describe('Tooltips', () => {
 // so it is measured with the panel wide (the link mid-panel, plenty of room)
 // and narrow (the link's right end close to the panel's right edge), on a
 // fixture whose rows are wider than the tooltip's graph.
+// The chart is drawn in a copy of the theme whose text colour is the tooltip's
+// (#492): white, on the default black tooltip. Grafana's readout over the data
+// is drawn in that copy too, but on its own box in the dashboard's colours,
+// light in the light theme. It reads because Grafana writes the readout in
+// colours the copy leaves alone. Checked here on every Grafana version the
+// suite runs on: white text on that light box would not be readable.
+test.describe('Tooltip chart readout', () => {
+  test('in the light theme the readout over the data is readable on its own box', async ({
+    page,
+    gotoDashboardPage,
+  }) => {
+    await gotoDashboardPage({ uid: dashboard.uid, queryParams: new URLSearchParams({ theme: 'light' }) });
+    await firstLink(page).hover({ force: true });
+    const plot = linkTooltip(page).locator('.u-over');
+    await expect(plot).toBeVisible();
+    await plot.hover({ position: { x: 2, y: 10 } });
+    const value = page.getByText(/router-a: 10104/).last();
+    await expect(value).toBeVisible();
+
+    const readout = await value.evaluate((el) => {
+      const rgba = (color: string) => (color.match(/[\d.]+/g) ?? []).map(Number);
+      const luminance = ([r, g, b]: number[]) => {
+        const channel = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+      };
+      // The readout's box: the nearest ancestor with a background of its own.
+      let box: Element | null = el;
+      while (box && (rgba(getComputedStyle(box).backgroundColor)[3] ?? 1) === 0) {
+        box = box.parentElement;
+      }
+      if (!box) {
+        return null;
+      }
+      const background = luminance(rgba(getComputedStyle(box).backgroundColor));
+      const texts = Array.from(box.querySelectorAll('*')).filter(
+        (e) => e.children.length === 0 && (e.textContent ?? '').trim() !== ''
+      );
+      const contrasts = texts.map((e) => {
+        const text = luminance(rgba(getComputedStyle(e).color));
+        return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05);
+      });
+      return {
+        inLinkTooltip: box.closest('[data-testid="weathermap-link-tooltip"]') !== null,
+        background,
+        texts: texts.length,
+        worst: Math.min(...contrasts),
+      };
+    });
+    expect(readout).not.toBeNull();
+    // The readout's own box, light in the light theme, with its time and its
+    // two series.
+    expect(readout!.inLinkTooltip).toBe(false);
+    expect(readout!.background).toBeGreaterThan(0.5);
+    expect(readout!.texts).toBeGreaterThanOrEqual(3);
+    // WCAG AA for text.
+    expect(readout!.worst).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 test.describe('Tooltip width', () => {
   // A point `fraction` of the way along the first link's hit area, in page px.
   const pointOnLink = (page: Page, fraction: number) =>
