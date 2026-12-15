@@ -10,7 +10,7 @@ import {
   TimeZone,
   toDataFrame,
 } from '@grafana/data';
-import { TimeSeries } from '@grafana/ui';
+import { PanelRenderer } from '@grafana/runtime';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions } from './types';
@@ -21,12 +21,12 @@ import { handleVersionedStateUpdates } from './utils';
 // tooltip graph follow the dashboard's time zone (props.timeZone), like
 // every other panel on the dashboard, not the viewer's profile or browser zone.
 
-jest.mock('@grafana/ui', () => ({
-  ...jest.requireActual('@grafana/ui'),
-  TimeSeries: jest.fn(() => null),
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  PanelRenderer: jest.fn(() => null),
 }));
 
-const chart = jest.mocked(TimeSeries);
+const chart = jest.mocked(PanelRenderer);
 const chartProps = () => chart.mock.calls[chart.mock.calls.length - 1][0];
 
 // 2026-03-01 12:00:00 UTC: 04:00 in Los Angeles (PST), 21:00 in Tokyo.

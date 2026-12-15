@@ -1,17 +1,17 @@
 import React from 'react';
 import { dateTime, FieldType, getTimeZone, LoadingState, PanelProps, toDataFrame } from '@grafana/data';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { TimeSeries } from '@grafana/ui';
+import { PanelRenderer } from '@grafana/runtime';
 import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions } from './types';
 import { getData, theme } from './testData';
 import { handleVersionedStateUpdates } from './utils';
 
-jest.mock('@grafana/ui', () => ({
-  ...jest.requireActual('@grafana/ui'),
-  TimeSeries: jest.fn(() => null),
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  PanelRenderer: jest.fn(() => null),
 }));
-const TimeSeriesMock = TimeSeries as unknown as jest.Mock;
+const PanelRendererMock = PanelRenderer as unknown as jest.Mock;
 
 // #572: the panel measures a tooltip once it renders and keeps it inside the
 // panel (600 x 400 here). jsdom has no layout, so the tooltip's rendered size is
@@ -129,7 +129,7 @@ describe('a tooltip is as wide as its content wherever it opens (#631)', () => {
     ['near the right edge', 590],
   ])('a link tooltip with a graph, %s, is as wide as the graph', (_where, clientX) => {
     const tip = linkTooltipAt(clientX, 50);
-    expect(TimeSeriesMock).toHaveBeenCalled();
+    expect(PanelRendererMock).toHaveBeenCalled();
     expect(tip.style.width).toBe('min-content');
     expect(tip.style.maxWidth).toBe('600px');
   });
@@ -229,13 +229,13 @@ describe('a tooltip is as wide as its content wherever it opens (#631)', () => {
     ],
   ];
   test.each(shapes)('a link tooltip, %s: min-content exactly when the graph renders', (_shape, edit, graphed) => {
-    TimeSeriesMock.mockClear();
+    PanelRendererMock.mockClear();
     const props = panelProps();
     edit(props);
     render(<WeathermapPanel {...props} />);
     fireEvent.mouseMove(screen.getByTestId('link').firstChild!, { clientX: 590, clientY: 50 });
     const tip = screen.getByTestId('weathermap-link-tooltip');
-    expect(TimeSeriesMock.mock.calls.length > 0).toBe(graphed);
+    expect(PanelRendererMock.mock.calls.length > 0).toBe(graphed);
     expect(tip.style.width).toBe(graphed ? 'min-content' : 'max-content');
     expect(tip.style.maxWidth).toBe('600px');
   });

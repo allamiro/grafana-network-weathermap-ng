@@ -99,19 +99,19 @@ describe('the link tooltip graph with queries that returned nothing (#570)', () 
     for (let i = 0; i < 3; i++) {
       await rerenderGraph(view, [...series]);
     }
-    expect(view.container.querySelector('canvas')).not.toBeNull();
+    expect(view.container.querySelector('[data-testid="tooltip-graph-outbound-key"]')).not.toBeNull();
     expect(warn).not.toHaveBeenCalled();
   });
 
   test('only empty frames: no graph, and nothing logged', () => {
     const { container } = render(graph([noSeries('D'), noSeries('E')]));
-    expect(container.querySelector('canvas')).toBeNull();
+    expect(container.querySelector('[data-testid="tooltip-graph-outbound-key"]')).toBeNull();
     expect(warn).not.toHaveBeenCalled();
   });
 
   test('a frame with a time column alone: nothing logged', async () => {
     const { container } = await renderGraph([timeOnly('F'), traffic()]);
-    expect(container.querySelector('canvas')).not.toBeNull();
+    expect(container.querySelector('[data-testid="tooltip-graph-outbound-key"]')).not.toBeNull();
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -135,7 +135,7 @@ describe('the link tooltip graph with queries that returned nothing (#570)', () 
     first.unmount();
     // Hovered again later: a new tooltip, still with the link's graph.
     const { container } = await renderGraph([...series]);
-    expect(container.querySelector('canvas')).not.toBeNull();
+    expect(container.querySelector('[data-testid="tooltip-graph-outbound-key"]')).not.toBeNull();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).toContain('query Broken');
     expect(warn.mock.calls[0][1]).toEqual(new Error('unreadable field'));
@@ -171,7 +171,7 @@ describe('hovering a link (#570)', () => {
       fireEvent.mouseMove(line);
     }
     expect(document.body.textContent).toContain('Usage -');
-    expect(document.querySelector('canvas')).not.toBeNull();
+    expect(document.querySelector('[data-testid="tooltip-graph-outbound-key"]')).not.toBeNull();
     expect(warn).not.toHaveBeenCalled();
     fireEvent.mouseLeave(line);
   });

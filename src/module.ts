@@ -6,6 +6,10 @@ import { fitOptionsPane } from 'forms/fitOptionsPane';
 import { ExportForm } from 'forms/ExportForm';
 import { onPanelTypeChanged } from './panelChange';
 
+import { preloadTooltipGraph } from './components/LinkTooltipGraph';
+
+void preloadTooltipGraph();
+
 // Wrapped once, here: Grafana runs the setPanelOptions callback again each
 // time it rebuilds the options pane, and a new component type on every run
 // would remount the editor, losing the selected node and link and the open

@@ -136,17 +136,48 @@ const v043Icons = { nodes: 5, linkEnds: 8 };
 // line. The same elements and text; the markup longer by one span per value,
 // at least the Usage row's two.
 const NOWRAP_SPAN = '<span style="white-space: nowrap;"></span>'.length;
-const valuesKeptWhole = (baseline: unknown, actual: unknown) => {
+// #450: the link tooltip's chart is Grafana's time series panel, and the
+// tooltip draws the chart's time axis itself, its tick labels under the chart.
+// A tooltip with a chart keeps its elements and its text, and gains the tick
+// labels before the key's labels ("00:00:01.00000:00:01.50000:00:02.000": the
+// corpus range is one second long, so its ticks are written to the
+// millisecond). The digest keeps a tooltip's first 300 characters, so on a
+// long tooltip the labels may be cut short or fall past the end. A tooltip
+// without a chart changes as before: its values kept whole (#722).
+const TICK = String.raw`\d\d:\d\d:\d\d\.\d{3}`;
+const TICKS = new RegExp(`(?:${TICK}){2,3}`);
+const chartIsGrafanas = (baseline: unknown, actual: unknown) => {
   if (baseline === null) {
     expect(actual).toBeNull();
     return;
   }
-  const [b, a] = [baseline, actual] as Digest[];
-  const rest = (d: Digest) => ({ ...d, sha: undefined, bytes: undefined });
+  const [b, a] = [baseline, actual] as Array<Digest & { text?: string }>;
+  const rest = (d: Digest) => ({ ...d, sha: undefined, bytes: undefined, text: undefined });
   expect(rest(a)).toEqual(rest(b));
   expect(a.sha).not.toBe(b.sha);
-  const spans = (a.bytes - b.bytes) / NOWRAP_SPAN;
-  expect(Number.isInteger(spans) && spans >= 2).toBe(true);
+  const recorded = (d: { text?: string }) => (d.text ?? '').replace(/…$/, '');
+  const [was, is] = [recorded(b), recorded(a)];
+  if (is === was) {
+    // No chart: the markup is longer by one span per value and by nothing
+    // else. Only where the recorded text was cut can a chart's times fall past
+    // its end; the old chart's markup is then gone and the time axis's is in,
+    // so the length says nothing about the spans.
+    const spans = (a.bytes - b.bytes) / NOWRAP_SPAN;
+    const pastTheCut = (b.text ?? '').endsWith('…');
+    expect(pastTheCut || (Number.isInteger(spans) && spans >= 2)).toBe(true);
+    return;
+  }
+  const times = TICKS.exec(is);
+  if (times) {
+    expect(is.slice(0, times.index)).toBe(was.slice(0, times.index));
+    expect(was.slice(times.index).startsWith(is.slice(times.index + times[0].length))).toBe(true);
+    return;
+  }
+  // Cut short by the 300 characters: what is left of the labels ends the text.
+  const cut = /\d[\d:.]*$/.exec(is);
+  expect(cut).not.toBeNull();
+  expect(cut![0].length).toBeLessThan(36);
+  expect(is.slice(0, cut!.index)).toBe(was.slice(0, cut!.index));
 };
 // A render whose node labels on a status fill (Color Target = Background or
 // Both) changed colour (1.8.4): the same elements, counts, text and markup
@@ -214,8 +245,8 @@ const CHANGES: Change[] = [
   {
     maps: '*',
     parts: ['render.linkTooltip'],
-    why: 'Each tooltip value stays on one line (#722)',
-    verify: valuesKeptWhole,
+    why: "Each tooltip value stays on one line (#722); the chart is Grafana's time series panel, with the tooltip's own time axis under it (#450)",
+    verify: chartIsGrafanas,
   },
   {
     // A down link's ✕ badges keep off port labels (#722). In each of these

@@ -93,7 +93,7 @@ const panelProps = (
 const hoverAndLeave = (linkIndex = 0) => {
   const link = screen.getAllByTestId('link')[linkIndex].firstChild!;
   fireEvent.mouseMove(link, { clientX: 100, clientY: 150 });
-  const graphShown = document.querySelector('canvas') !== null;
+  const graphShown = document.querySelector('[data-testid="tooltip-graph-outbound-key"]') !== null;
   fireEvent.mouseLeave(link);
   return graphShown;
 };
