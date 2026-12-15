@@ -22,6 +22,19 @@ gh pr list --state open        # anything the user expects in this release?
 - Version per semver: a breaking change (a saved dashboard or setting that stops working, a raised minimum Grafana version) is a major bump, a new feature is a minor bump, and fixes/chores/security are a patch bump. If a change might break existing dashboards, ask the user before choosing.
 - Run `npm audit`. The Grafana catalog validator reads the lockfile: 1.6.17 and 1.6.18 were tagged but never became releases because a dependency advisory failed validation. Fix advisories (overrides in `package.json`) in their own PR before tagging.
 
+## 1a. Fit the checks to the change
+
+Don't run every gate on every release. Look at what the diff touches (`git diff --stat "$LAST"..HEAD`, and `git diff --stat "$LAST"..HEAD -- src` for the plugin itself), ask what it can break, and run the checks that test that. Say in the PR body which checks were skipped and why.
+
+| The change touches | Needed | Can skip |
+| --- | --- | --- |
+| `src/` (panel or editor code) | local typecheck, lint, test:ci, test:corpus; regression tests that fail on the last tag; a screenshot review if anything visible changed | nothing |
+| Only `testing/`, demo dashboards, the exporter, scripts or CI | a check aimed at that change (e.g. the old and new exporters' output compared side by side), CI's data-source check, green CI | local unit and corpus runs (CI runs them in parallel), the screenshot review unless a demo looks different |
+| Only docs | mkdocs strict build | tests, screenshots |
+| Only the version bump and CHANGELOG | green CI | everything else |
+
+The floor is always green CI on the release PR and one review pass (Codex or our own). Extra Codex rounds are for changes with real risk, not for a testing-only change. When the user needs a release out fast, cut the scope (ship the one fix now, move the rest to the next version) rather than skipping a check that tests what the release changes.
+
 ## 2. Release branch, version bump, changelog
 
 `scripts/release.sh prepare X.Y.Z` opens `$EDITOR` and blocks, so do its steps directly:
@@ -62,7 +75,15 @@ gh pr create --base main --title "chore(release): vX.Y.Z <short summary>" --body
 
 PR body: one line on the bump, a "What ships" list (issue → PR), "No dashboard migration…" if true, and the after-merge steps (tag, verify signature, publish the draft, comment on issues). Use `--draft` while any PR it describes is still unmerged.
 
-Wait for CI and the cubic AI review. Handle cubic threads as in the `weathermap-pr-review` skill: fix or answer, reply and resolve. If `main` moved (e.g. a fix merged after you branched), rebase the release branch onto `origin/main` and `git push --force-with-lease`, so CI runs against the code that will be tagged.
+Wait for CI and the cubic AI review. Handle cubic threads as in the `weathermap-pr-review` skill: fix or answer, reply and resolve. The release PR stays one commit, like every PR. Fold each fix into it and push with an explicit lease:
+
+```bash
+OLD=$(git rev-parse HEAD)
+git add <changed paths> && git commit --amend --no-edit
+git push --force-with-lease=release/vX.Y.Z:"$OLD" origin release/vX.Y.Z
+```
+
+If `main` moved (e.g. a fix merged after you branched), bring the release commit up to date the same way, so CI runs against the code that will be tagged: `OLD=$(git rev-parse HEAD)`, `git fetch origin main`, `git rebase origin/main`, then the same push.
 
 ## 4. Merge and tag
 
@@ -81,7 +102,7 @@ When checking a merge commit for AI attribution, match AI names only. GitHub als
 git log -1 --format=%B | grep -qiE 'co-authored-by:.*(claude|anthropic|codex|openai|copilot)|generated with \[claude' && echo "AI attribution"
 ```
 
-**Chaining the steps.** Waiting on CI is most of a release's wall time (each PR run ≈ 5 min, E2E included). Rather than stopping between steps, enable auto-merge on the release PR (`gh pr merge N --auto --squash --subject … --body …`) and run one background job that waits for the merge, tags, watches the release run, verifies and publishes (sections 4–5), stopping on the first failed check. Handle any cubic/Codex threads before enabling auto-merge: auto-merge doesn't wait for review threads.
+**Chaining the steps.** Waiting on CI is most of a release's wall time (each PR run ≈ 5 min, E2E included). Rather than stopping between steps, enable auto-merge on the release PR (`gh pr merge N --auto --squash --subject … --body …`) and run one background job that waits for the merge, tags, watches the release run, verifies and publishes (sections 4–5), stopping on the first failed check. Handle any cubic/Codex threads before enabling auto-merge: auto-merge doesn't wait for review threads. If the job polls CI itself instead of using auto-merge, a wait that runs out must **stop** the job, not fall through to the merge: 1.8.3 was merged with one check still pending because the loop ended and the script carried on (`[ "$pending" -eq 0 ] || exit 1` after the loop).
 
 ## 5. Verify the build, then publish
 
@@ -126,6 +147,12 @@ If the release workflow fails after the tag is pushed, stop and tell the user. D
 
 ## 6. Close the loop on issues
 
+**Tracker items (#722 bugs, #557 enhancements) are updated at three moments, never left for the user to find:**
+
+1. **When a fix is committed and has a PR** (on any branch, by you or an agent), add a line under its item at once: `Fix: in X.Y.Z ([PR #N](…/pull/N)), ticked when it is merged.` (plus one line on what changed). An item that is only partly done says `Still to do: …`; one moved to a later release says `Next release (X.Y.Z): …`.
+2. **When that PR is merged**, tick the item and change the note to `Fix: merged ([PR #N](…/pull/N)), ships in X.Y.Z.` Items in work or in an open PR stay unticked.
+3. **When the release is published**, turn "ships in X.Y.Z" into "shipped in [vX.Y.Z](…)" on every item whose note names a PR of that release, and tick any that were missed, except those with `Still to do` or `Next release`. Do it in the ship script, after `gh release edit --draft=false`, so it can't be forgotten: a helper reads the body (`gh issue view N --json body`), updates the matching blocks, and writes it back (`gh issue edit N --body-file`). Dry-run it on a copy before the release and check the count matches the items you expect.
+
 Convention: an issue fixed for a release gets a comment with the release link once the signed release is published, and is closed then if `Closes #N` didn't already close it.
 
 ```bash
@@ -151,6 +178,15 @@ The user submits the release to the Grafana plugin catalog by hand at `grafana.c
 
 - `react-19-dep-defaultProps` / `react-19-dep-propTypes` flag any bundled package that assigns those. The validator scans the bundle and source map, so the fix is to stop bundling the package, not to configure it. That's why `react-draggable` was replaced by `src/components/useNodeDrag.ts` in 1.6.23 ([PR #419](https://github.com/allamiro/grafana-network-weathermap-ng/pull/419)). Before adding a UI dependency, check its bundle for `propTypes =` / `defaultProps =`, and check `dist/module.js` for those strings after building.
 - Confirm a fix in the bundle, not just the source: `grep -o 'propTypes\|defaultProps' dist/module.js` and the `sources` list in `dist/module.js.map`.
+- `govulncheck-issue-found` ("Update Go toolchain to X or later"): first do what the report says. Run `govulncheck -show traces ./...` **inside the validator's own image**, on the tag's source, so it's the same Go the catalog used:
+
+  ```bash
+  D=$(mktemp -d); git archive vX.Y.Z | tar -x -C "$D"
+  docker run --rm --platform linux/amd64 -v "$D":/src -w /src --entrypoint sh grafana/plugin-validator-cli:latest \
+    -c 'go version; for m in $(find . -name go.mod -exec dirname {} \;); do (cd $m && govulncheck -show traces ./...); done'
+  ```
+
+  The image sets `GOTOOLCHAIN=local`, so its Go wins over a module's `toolchain` line. If the traces start in our code and the "Fixed in" version is one we already pin, nothing in the code mitigates it (static reachability, e.g. any `http.ListenAndServe` reaches net/http's HTTP/2 code). On 1.8.1–1.8.3 the only Go was the demo exporter in `testing/exporter`, flagged for GO-2026-7038/7052 by the image's Go 1.27.4 although it pinned 1.27.5. 1.8.4 rewrote the exporter in Node so the repository has no Go module and the check has nothing to scan. Keep it that way: don't add Go code to this repo.
 
 ## Before reporting done
 
