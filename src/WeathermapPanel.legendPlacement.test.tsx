@@ -20,7 +20,10 @@
 // - maps whose legends don't fit: the legend moves the least it must, and
 //   only the side that has to move is given a pixel position.
 import React from 'react';
+import fs from 'fs';
+import path from 'path';
 import { dateTime, getTimeZone, LoadingState, PanelProps } from '@grafana/data';
+import { locationService } from '@grafana/runtime';
 import { act, fireEvent, render } from '@testing-library/react';
 import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions, Weathermap } from './types';
@@ -1577,5 +1580,100 @@ describe('the legends keep clear of the map content (#557)', () => {
     expect(line.y1).toBeCloseTo(300 * k, 6);
     expect(line.x2).toBeCloseTo(250 + 391 * k, 6);
     expect(line.half).toBeCloseTo(4 * k, 6);
+  });
+});
+
+// A color scale with no thresholds and no Scale Title, the state the editor's
+// Color Scale -> Clear All leaves, was still drawn: an invisible box of
+// padding, 20 x 30 px in a browser, which the placement measured and moved
+// the status legend clear of (#722). Seen on the rack port board, whose
+// status legend is saved at 1 % / 1 %: it showed 10 px right of there. A
+// scale with nothing to show is not drawn, so there is nothing to keep clear
+// of (WeathermapPanel.emptyScale.test.tsx has what counts as nothing).
+describe('a color scale with nothing to show is no obstacle to the other legends (#722)', () => {
+  // The rack port board as the demo dashboard saves it, in the panel it has
+  // in a browser window 1440 px wide.
+  const rackPorts = (...edits: Array<(wm: Weathermap) => void>) => {
+    const file = path.join(__dirname, '..', 'testing', 'grafana', 'dashboards', 'wm-rack-ports.json');
+    const wm: Weathermap = JSON.parse(fs.readFileSync(file, 'utf8')).panels[0].options.weathermap;
+    edits.forEach((edit) => edit(wm));
+    return wm;
+  };
+  const PANEL = { width: 1390, height: 770 };
+  // As Chrome lays them out there: the empty scale is its padding and its
+  // empty title line, and the status legend has three rows.
+  const SIZES = {
+    legend: { width: 20, height: 30 },
+    statusLegend: { maxContent: 121.5, minContent: 104, height: 68, wrappedHeight: 68 },
+  };
+  const savedAt = { left: 13.9, top: 7.7, width: 121.5, height: 68 };
+
+  test('the rack port board is saved with no thresholds, no Scale Title, and both legends top-left', () => {
+    const wm = rackPorts();
+    expect([wm.scale, wm.settings.scale.title, wm.settings.scale.position]).toEqual([[], '', { x: 0, y: 0 }]);
+    expect(wm.settings.statusLegend).toMatchObject({ enabled: true, position: { x: 1, y: 1 } });
+  });
+
+  test('its status legend sits where it was saved, with no style, and no color scale is drawn', () => {
+    const { container, rerenderAt } = renderPanel(rackPorts(), { panel: PANEL, ...SIZES });
+    expect({
+      colorScale: legendEl(container),
+      statusLegendStyle: statusEl(container).getAttribute('style'),
+      statusLegend: boxOf(statusEl(container)),
+    }).toEqual({ colorScale: null, statusLegendStyle: null, statusLegend: savedAt });
+    // And stays there on a render more.
+    rerenderAt(PANEL);
+    expect(statusEl(container).getAttribute('style')).toBeNull();
+  });
+
+  test('in the panel editor too', () => {
+    const search = jest.spyOn(locationService, 'getSearch').mockReturnValue(new URLSearchParams('editPanel=1'));
+    try {
+      const { container } = renderPanel(rackPorts(), { panel: PANEL, ...SIZES });
+      expect([legendEl(container), statusEl(container).getAttribute('style')]).toEqual([null, null]);
+    } finally {
+      search.mockRestore();
+    }
+  });
+
+  test('the animation legend is not moved for it either', () => {
+    // An empty scale saved low on the left, where the animation legend sits.
+    const animated = (wm: Weathermap) => {
+      wm.settings.animation = { enabled: true, respectReducedMotion: false, pauseInEditMode: true, showLegend: true };
+    };
+    const { container } = renderPanel(rackPorts(animated, legendAt(2, 95)), {
+      panel: PANEL,
+      ...SIZES,
+      animationLegend: { width: 300, height: 40 },
+    });
+    const animationLegend = container.querySelector<HTMLElement>('[data-testid="animation-legend"]')!;
+    expect([legendEl(container), animationLegend.style.transform]).toEqual([null, '']);
+  });
+
+  test('control: with a Scale Title the scale is drawn, and the status legend moves clear of it, as before', () => {
+    const titled = (wm: Weathermap) => {
+      wm.settings.scale.title = 'Load';
+    };
+    // "Load" at 14 px, in the scale's padding.
+    const { container } = renderPanel(rackPorts(titled), { panel: PANEL, ...SIZES, legend: { width: 54, height: 52 } });
+    expect(legendEl(container).getAttribute('style')).toBeNull();
+    expect(statusEl(container).style.left).toBe(`${54 + 4}px`);
+    expect(statusEl(container).style.top).toBe('');
+  });
+
+  test('control: with thresholds and no title the scale is drawn, and the status legend moves clear of it, as before', () => {
+    const banded = (wm: Weathermap) => {
+      wm.scale = [
+        { percent: 0, color: '#73BF69' },
+        { percent: 80, color: '#F2495C' },
+      ];
+    };
+    const { container } = renderPanel(rackPorts(banded), {
+      panel: PANEL,
+      ...SIZES,
+      legend: { width: 130, height: 250 },
+    });
+    expect(legendEl(container).getAttribute('style')).toBeNull();
+    expect(statusEl(container).style.left).toBe(`${130 + 4}px`);
   });
 });

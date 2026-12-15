@@ -130,11 +130,11 @@ Open **Panel options → Export**:
 
 If the [Timeline Slider](panel-options.md#timeline-slider) is enabled, drag the slider at the bottom of the panel to move through history; press **Live** to return to the latest state. For a time range that ended in the past, the button reads **Latest** and the label *Latest in range*.
 
-The *WAN Demo — Incident Replay* dashboard from the [testing stack](https://github.com/allamiro/grafana-network-weathermap-ng/tree/main/testing#readme) shows the difference. **Live** — the slider label reads *Live (latest)* and the map shows current values. This capture caught `SITE-DFW` in one of its outages: the node is red and its link carries only a few Mb/s:
+The *WAN Demo — Incident Replay* dashboard from the [testing stack](https://github.com/allamiro/grafana-network-weathermap-ng/tree/main/testing#readme) shows the difference. **Live** — the slider label reads *Live (latest)* and the map shows current values. This capture caught `SITE-DFW` in one of its outages: the node is red and its link reads **DOWN**:
 
 ![Timeline in Live state](../img/use-cases/wm-incident-live.png)
 
-**Scrubbed** — the label shows the selected historical timestamp, and the map replays that moment: `SITE-DFW`'s link has collapsed to a few Mb/s during its outage window. Press **Live** to snap back:
+**Scrubbed** — the label shows the selected historical timestamp, and the map replays that moment: `SITE-DFW` is red and its link reads **DOWN** during its outage window. Press **Live** to snap back:
 
 ![Timeline scrubbed into an outage](../img/use-cases/wm-incident-replay.png)
 

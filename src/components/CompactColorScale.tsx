@@ -9,6 +9,7 @@ import { bandWeights, bandWidths, compactBarWidth, dockLegend, edgeTexts, Overla
 import {
   keyboardScroll,
   LEGEND_STACK_LABEL,
+  legendBlockShows,
   legendFontColor,
   legendStackFocus,
   scaleBandLabel,
@@ -102,7 +103,7 @@ const CompactColorScale: React.FC<CompactColorScaleProps> = ({
   const barWidth = compactBarWidth(panel.width, 2 * (margin + padX + border));
   const blockWidth = barWidth + 2 * (padX + border);
 
-  const blocks = scales.map((scale) => {
+  const everyBlock = scales.map((scale) => {
     const thresholds = scale.thresholds.filter((t) => t && Number.isFinite(t.percent));
     const hasTitle = scale.title !== '';
     const hasBar = thresholds.length > 0;
@@ -113,6 +114,13 @@ const CompactColorScale: React.FC<CompactColorScaleProps> = ({
       (hasBar ? barHeight + tickGap + tickLine : 0);
     return { scale, thresholds, hasTitle, hasBar, height };
   });
+  // A block with no bar and no title has nothing to show (#722): it is left
+  // out, as the full legend leaves it out, and with no block left nothing is
+  // drawn or docked.
+  const blocks = everyBlock.filter((block) => legendBlockShows(block.scale.title, block.thresholds));
+  if (blocks.length === 0) {
+    return null;
+  }
   const totalHeight = blocks.reduce((a, b) => a + b.height, 0) + blockGap * Math.max(0, blocks.length - 1);
   const dock = dockLegend({
     panel,
@@ -242,7 +250,7 @@ const CompactColorScale: React.FC<CompactColorScaleProps> = ({
   };
 
   if (!stacked) {
-    return blocks.length > 0 ? renderBlock(blocks[0], 0) : null;
+    return renderBlock(blocks[0], 0);
   }
   return (
     <div

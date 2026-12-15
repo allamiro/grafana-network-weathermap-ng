@@ -15,7 +15,7 @@
  *   capacity-planning — 95th-percentile display mode; SITE-ATL's periodically
  *                       saturating link shows where capacity runs out
  *   incident-replay   — timeline slider on; scrub back to replay the SITE-DFW
- *                       outage (traffic collapse + device down)
+ *                       outage (the site goes down and its link reads DOWN)
  *
  * Node/link objects follow the current options schema (src/types.ts, v14) —
  * unlike all_dashboards.json, which intentionally stays in the legacy pre-v14
@@ -76,17 +76,21 @@ const DEVICES = {
 };
 
 // via: position of a connection node that curves the link.
+//
+// Every link binds its operational status (wm_link_status, the simulator's
+// ifOperStatus), as a real map does: a link that is down has frozen counters,
+// so its rate is 0, and without a Status Query it reads as a healthy link
+// carrying 0.0 b/s (#722). The simulator takes two of these down
+// (testing/exporter/sim/wan.js): Eth-Trunk2 has failed optics and is down for
+// good (hardDown), and EDGE-1 <-> SITE-DFW goes down with its site for 2
+// minutes of every 10 (incident). Both read DOWN while they are, on every map
+// that draws this topology; the others read their traffic, as before.
 const LINKS = [
   { id: 'core-a<->core-b/1', a: 'CORE-A', z: 'CORE-B', iface: 'Eth-Trunk1', cap: 10e9, aAnchor: A.Right, zAnchor: A.Left },
   // The trunks leave the same anchors 11 px apart, which put their value
   // pills 7 px over each other: the second is drawn further out (#722). Only
   // this one: the other demos take the first link as their link template.
-  // Eth-Trunk2 has failed optics in the simulator (hardDown in
-  // testing/exporter/sim/wan.js): wm_link_status is 0 and its counters are
-  // frozen, so its rate is 0. Without a Status Query it read as a healthy
-  // link carrying 0.0 b/s; with one it reads DOWN (#722). Only this link
-  // binds its status, for the same reason as the offset.
-  { id: 'core-a<->core-b/2', a: 'CORE-A', z: 'CORE-B', iface: 'Eth-Trunk2', cap: 10e9, aAnchor: A.Right, zAnchor: A.Left, offset: 8, status: true },
+  { id: 'core-a<->core-b/2', a: 'CORE-A', z: 'CORE-B', iface: 'Eth-Trunk2', cap: 10e9, aAnchor: A.Right, zAnchor: A.Left, offset: 8 },
   { id: 'core-a<->edge-1', a: 'CORE-A', z: 'EDGE-1', iface: 'HundredGigE0/0/1', cap: 10e9, aAnchor: A.Bottom, zAnchor: A.Top },
   { id: 'core-b<->edge-2', a: 'CORE-B', z: 'EDGE-2', iface: 'HundredGigE0/0/2', cap: 10e9, aAnchor: A.Bottom, zAnchor: A.Top },
   { id: 'edge-1<->site-atl', a: 'EDGE-1', z: 'SITE-ATL', iface: 'GigabitEthernet0/1', cap: 1e9, aAnchor: A.Bottom, zAnchor: A.Top },
@@ -223,11 +227,7 @@ function buildTopology({
       // Packet loss with threshold mappings: green under 1%, orange 1-50%, red above.
       opts.statusQuery = frameLoss(name);
       opts.nodeStatusColorTarget = 'both';
-      opts.statusValueMappings = [
-        { value: 0, color: '#73BF69' },
-        { value: 1, color: '#FF9830' },
-        { value: 50, color: '#F2495C' },
-      ];
+      opts.statusValueMappings = mappingsOf(LOSS_STATUS);
     }
     nodes[name] = makeNode(name, opts);
   }
@@ -255,8 +255,6 @@ function buildTopology({
     const linkOpts = {
       showThroughputPercentage: showPercent,
       ...(l.offset !== undefined ? { linkOffset: l.offset } : {}),
-      // wm_link_status is 1/0; the default "< 1 = down" rule applies.
-      ...(l.status ? { statusQuery: frameLinkStatus(l) } : {}),
       ...(withTooltipMetrics
         ? {
             tooltipMetrics: [
@@ -265,6 +263,11 @@ function buildTopology({
             ],
           }
         : {}),
+      // wm_link_status is 1/0; the default "< 1 = down" rule applies. Both
+      // halves of a link through a VIA read the one link's status. Last, where
+      // the animated demo used to add it: that map is the link template of
+      // the scenario demos, which keep their key order.
+      statusQuery: frameLinkStatus(l),
     };
 
     if (l.via) {
@@ -496,8 +499,8 @@ const TARGETS = [
   { refId: 'F', expr: 'wm_link_discards', legendFormat: 'DISC {{link}}' },
 ].map(targetDefaults);
 
-// The link operational status (the simulator's ifOperStatus) that the shared
-// WAN topology's down trunk binds: on the four dashboards that draw it, and
+// The link operational status (the simulator's ifOperStatus) that every link
+// of the shared WAN topology binds: on the four dashboards that draw it, and
 // through them on every demo cloned from the utilization map (the animated,
 // drag, polyline and port-label demos, and the per-data-source copies, where
 // the bridge writes the same LINK series to every backend).
@@ -561,11 +564,40 @@ const PORT_STATUS = [
   { value: 2, color: '#55575c', label: 'admin-disabled', id: 'leg-disabled' },
 ];
 
+// The same for the rack elevations (rack cabling, the interactive rack and,
+// cloned from the first, layer visibility), where the nodes are ports, NICs,
+// PSU inlets and PDU outlets: a port is up or down, an inlet or an outlet
+// powered or off.
+const RACK_STATUS = [
+  { value: 0, color: '#F2495C', label: 'down / off', id: 'leg-down' },
+  { value: 1, color: '#73BF69', label: 'up / powered', id: 'leg-up' },
+  { value: 2, color: '#55575c', label: 'admin-disabled', id: 'leg-disabled' },
+];
+
+// And for device health, where a device takes the color of its packet loss
+// (wm_packet_loss_pct): each threshold and the range it starts.
+const LOSS_STATUS = [
+  { value: 0, color: '#73BF69', label: 'loss < 1%', id: 'leg-loss-low' },
+  { value: 1, color: '#FF9830', label: 'loss 1\u201350%', id: 'leg-loss-some' },
+  { value: 50, color: '#F2495C', label: 'loss \u2265 50%', id: 'leg-loss-heavy' },
+];
+
+// A status list as a node's Threshold Mappings, and as the rows of the
+// status legend that names its colors (#722), in the order given: a color on
+// a map that no legend names is a guess, and the row's label is also what the
+// node's tooltip reads as its Status.
+const mappingsOf = (statuses) => statuses.map(({ value, color }) => ({ value, color }));
+const legendRows = (statuses, order = statuses.map((st) => st.value)) =>
+  order.map((value) => {
+    const { color, label, id } = statuses.find((st) => st.value === value);
+    return { color, label, id };
+  });
+
 // Rack port-status nodes: 24 access ports in two rows of 12 on the switch
 // faceplate drawn by the exporter's /rack.svg, plus the two 10G uplinks.
 function buildRackPorts() {
   const nodesSpec = {};
-  const mappings = PORT_STATUS.map(({ value, color }) => ({ value, color }));
+  const mappings = mappingsOf(PORT_STATUS);
   for (let p = 1; p <= 24; p++) {
     const row = p <= 12 ? 0 : 1;
     const col = (p - 1) % 12;
@@ -604,11 +636,7 @@ function buildRackPorts() {
 // the cable managers and the left channel, power cords to the PDU-A/PDU-B
 // strips.
 function buildRackCabling() {
-  const mappings = [
-    { value: 0, color: '#F2495C' }, // down / outlet off
-    { value: 1, color: '#73BF69' }, // up / powered
-    { value: 2, color: '#55575c' }, // admin-disabled
-  ];
+  const mappings = mappingsOf(RACK_STATUS);
   const pad = { horizontal: 5, vertical: 3 };
   const framePort = (dev, port) => `PORT ${dev} ${port}`;
   const nodesSpec = {};
@@ -771,7 +799,7 @@ const dashboards = [
     uid: 'wm-wan-utilization',
     title: 'WAN Demo — Utilization',
     description:
-      'Live WAN utilization: parallel core links (Eth-Trunk2 has failed optics and reads DOWN from its Status Query), VIA-curved long-haul to SITE-NYC, direction and port labels, percent color scale. Click a SITE node to drill down into its building floor plan. Data is simulated by testing/exporter.',
+      'Live WAN utilization: parallel core links (Eth-Trunk2 has failed optics and reads DOWN), VIA-curved long-haul to SITE-NYC, direction and port labels, percent color scale. Every link has a Status Query: EDGE-1 <-> SITE-DFW reads DOWN while its site is down, about 2 minutes of every 10. Click a SITE node to drill down into its building floor plan. Data is simulated by testing/exporter.',
     weathermap: makeWeathermap(
       'wm-wan-utilization',
       buildTopology({
@@ -791,11 +819,19 @@ const dashboards = [
     uid: 'wm-device-health',
     title: 'WAN Demo — Device Health',
     description:
-      'Node status coloring: SITE-DFW flaps down every ~10 minutes (down = red via the default <1 rule on the utilization map; here all devices are colored by packet-loss threshold mappings: green <1%, orange 1-50%, red above). Hover nodes for latency/packet-loss tooltips.',
+      'Node status coloring: SITE-DFW flaps down every ~10 minutes (down = red via the default <1 rule on the utilization map; here all devices are colored by packet-loss threshold mappings: green <1%, orange 1-50%, red above). The status legend under the Link Load scale names the three colors. Hover nodes for latency/packet-loss tooltips.',
     weathermap: makeWeathermap(
       'wm-device-health',
       buildTopology({ statusFrames: 'loss', withTooltipMetrics: true, directionLabels: false }),
-      { scale: { title: 'Link Load' } }
+      {
+        scale: { title: 'Link Load' },
+        // The devices' colors are their packet loss, which the Link Load
+        // scale above says nothing of: the status legend names them (#722).
+        // Under the scale, the two keys in one column down the left edge,
+        // beside the map on a wide panel and left of CORE-A's link to EDGE-1
+        // on a 900 px browser.
+        statusLegend: { enabled: true, position: { x: 1, y: 37 }, items: legendRows(LOSS_STATUS) },
+      }
     ),
     extraTargets: [LINK_STATUS_TARGET],
   }),
@@ -819,7 +855,7 @@ const dashboards = [
     uid: 'wm-incident-replay',
     title: 'WAN Demo — Incident Replay (timeline)',
     description:
-      'Timeline slider is enabled: drag it to scrub through the range and replay the SITE-DFW outage — traffic on EDGE-1 <-> SITE-DFW collapses for ~2 minutes every 10 minutes while the device status goes down.',
+      'Timeline slider is enabled: drag it to scrub through the range and replay the SITE-DFW outage — for ~2 minutes every 10 minutes the site goes down and its link, EDGE-1 <-> SITE-DFW, reads DOWN from its Status Query (its traffic collapses to zero), then both recover.',
     weathermap: makeWeathermap(
       'wm-incident-replay',
       buildTopology({ statusFrames: 'updown', withTooltipMetrics: true, directionLabels: true }),
@@ -938,10 +974,7 @@ const dashboards = [
         statusLegend: {
           enabled: true,
           position: { x: 1, y: 1 },
-          items: [1, 0, 2].map((value) => {
-            const { color, label, id } = PORT_STATUS.find((st) => st.value === value);
-            return { color, label, id };
-          }),
+          items: legendRows(PORT_STATUS, [1, 0, 2]),
         },
         scale: { title: '' },
       }),
@@ -1009,13 +1042,19 @@ const dashboards = [
     uid: 'wm-rack-cabling',
     title: 'WAN Demo — Rack Cabling (28U elevation)',
     description:
-      'Elevation of one 28U rack, cabling side, laid out like a company rack diagram: fiber patch panel, edge router, firewall and two access switches with cable managers, an out-of-band console server, 1U and 2U servers, a KVM drawer, a 2U SAN array, a 4U NAS and a UPS, fed by redundant PDU-A/PDU-B strips. Every port, NIC, PSU inlet and outlet is a status-colored node; network cables run through the managers and the left channel with live traffic, power cords carry each feed\u2019s live wattage. SW1 port 5 is down, SRV-2 lost its standby NIC, and SRV-3\u2019s A cord sits in PDU-A\u2019s dead outlet 8, so its whole draw is on the B feed.',
+      'Elevation of one 28U rack, cabling side, laid out like a company rack diagram: fiber patch panel, edge router, firewall and two access switches with cable managers, an out-of-band console server, 1U and 2U servers, a KVM drawer, a 2U SAN array, a 4U NAS and a UPS, fed by redundant PDU-A/PDU-B strips. Every port, NIC, PSU inlet and outlet is a status-colored node (the status legend names the colors); network cables run through the managers and the left channel with live traffic, power cords carry each feed\u2019s live wattage. SW1 port 5 is down, SRV-2 lost its standby NIC, and SRV-3\u2019s A cord sits in PDU-A\u2019s dead outlet 8, so its whole draw is on the B feed.',
     weathermap: makeWeathermap('wm-rack-cabling', buildRackCabling(), {
       panel: {
         backgroundImage: bgImage('rack2.svg'),
         panelSize: { width: 1100, height: 1010 },
       },
       fontSizing: { node: 8, link: 7 },
+      // The ports', inlets' and outlets' colors are status colors, which the
+      // Load % scale says nothing of: the status legend names them (#722).
+      // Top left, as on the interactive rack: in the band above the rack on a
+      // 900 px browser and the gutter left of it on a wide one. The layer
+      // visibility demo, cloned from this map, takes it too.
+      statusLegend: { enabled: true, position: { x: 1, y: 1 }, items: legendRows(RACK_STATUS, [1, 0, 2]) },
       // Bottom left, as on the interactive rack: in the band below the rack
       // on a 900 px browser and the gutter left of it on a wide one. Halfway
       // down the left edge it covered the U numbers on a narrow panel (#722).
@@ -1023,8 +1062,8 @@ const dashboards = [
     }),
     extraTargets: [RACK_CABLING_TARGET, POWER_TARGET],
     refresh: '10s',
-    // Tall enough for a band below the rack on a narrow panel that the
-    // legend fits in, as the interactive rack is.
+    // Tall enough for a band above and below the rack on a narrow panel that
+    // the two legends fit in, as the interactive rack is.
     height: 31,
   }),
   makeDashboard({
@@ -1046,11 +1085,7 @@ const dashboards = [
         // Halfway down the left edge it covered the cable run and the U
         // numbers on a narrow panel.
         position: { x: 1, y: 1 },
-        items: [
-          { color: '#73BF69', label: 'up / powered', id: 'leg-up' },
-          { color: '#F2495C', label: 'down / off', id: 'leg-down' },
-          { color: '#55575c', label: 'admin-disabled', id: 'leg-disabled' },
-        ],
+        items: legendRows(RACK_STATUS, [1, 0, 2]),
         linkTypes: true,
       },
       fontSizing: { node: 8, link: 7 },

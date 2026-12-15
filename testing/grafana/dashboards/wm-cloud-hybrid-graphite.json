@@ -27,7 +27,7 @@
   "timepicker": {},
   "timezone": "",
   "title": "Graphite \u00b7 Cloud Demo \u2014 Hybrid cloud, Direct Connect, VPN and VPCs",
-  "description": "An on-prem data centre connected to an AWS transit gateway over a 10G Direct Connect and a two-tunnel site-to-site VPN, with four VPCs and an egress VPC (NAT gateway, internet gateway, SaaS). Links show throughput, colored by utilization; the internet node is colored by the loss on the path to AWS. Every hour: minutes 5-13 VPN tunnel 1 is down and BGP fails over to tunnel 2 (the backup, drawn muted while idle, lights up blue), 20-32 the internet path browns out (loss up to 4.5 %, latency up to about 105 ms) and the tunnels are drawn degraded while their loss is 1 % or more, and 40-46 the data VPC's attachment is down.",
+  "description": "An on-prem data centre connected to an AWS transit gateway over a 10G Direct Connect and a two-tunnel site-to-site VPN, with four VPCs and an egress VPC (NAT gateway, internet gateway, SaaS). Links show throughput, colored by utilization; the internet node is colored by the loss on the path to AWS, and the status legend names its three colors. Every hour: minutes 5-13 VPN tunnel 1 is down and BGP fails over to tunnel 2 (the backup, drawn muted while idle, lights up blue), 20-32 the internet path browns out (loss up to 4.5 %, latency up to about 105 ms) and the tunnels are drawn degraded while their loss is 1 % or more, and 40-46 the data VPC's attachment is down.",
   "uid": "wm-cloud-hybrid-graphite",
   "version": 1,
   "panels": [
@@ -2943,6 +2943,30 @@
               "maxAnimatedLinks": 100,
               "pauseInEditMode": true,
               "showLegend": false
+            },
+            "statusLegend": {
+              "enabled": true,
+              "position": {
+                "x": 1,
+                "y": 1
+              },
+              "items": [
+                {
+                  "color": "#73BF69",
+                  "label": "internet loss < 1%",
+                  "id": "leg-loss-low"
+                },
+                {
+                  "color": "#FF9830",
+                  "label": "internet loss 1\u20132.5%",
+                  "id": "leg-loss-some"
+                },
+                {
+                  "color": "#F2495C",
+                  "label": "internet loss \u2265 2.5%",
+                  "id": "leg-loss-heavy"
+                }
+              ]
             }
           }
         }

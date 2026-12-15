@@ -12,7 +12,7 @@
 //   saved it, an unknown future version, missing settings, old scale formats,
 //   partial links, malformed values, templated queries, VIA chains, unusual
 //   units, signed values, background images, every option at a non-default
-//   value, and a generated 400-node map.
+//   value, a scale with nothing to show, and a generated 400-node map.
 //
 // baseline.json is what the build named in its `ref` did with each map,
 // recorded by running src/test/upgradeCorpusHarness.tsx on it: a release
@@ -199,7 +199,50 @@ const labelsRecolored = (baseline: unknown, actual: unknown) => {
   expect({ ...a, sha: undefined }).toEqual({ ...b, sha: undefined });
   expect(a.sha).not.toBe(b.sha);
 };
+// A map with no thresholds and no Scale Title (#722): its color scale, an
+// element with nothing in it, is no longer drawn. The same elements, counts
+// and text but for that one, and the markup shorter by exactly that element:
+// its box and its empty title line. `textColor` is the theme's text color in
+// it: the light theme's is one character longer.
+const emptyScale = (textColor: string) =>
+  `<div data-testid="color-scale" css="position: relative; padding: 10px; display: flex; flex-direction: column; color: ${textColor}; z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"><div css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #ffffff;"></div></div>`;
+const DARK_TEXT = 'rgb(204, 204, 220)';
+const LIGHT_TEXT = 'rgba(36, 41, 46, 1)';
+const emptyScaleGone = (textColor: string) => {
+  const gone = (baseline: unknown, actual: unknown): void => {
+    // editMode holds its render beside the writes, which stay as they were.
+    const editMode = (v: unknown) => typeof v === 'object' && v !== null && 'writes' in v;
+    if (editMode(baseline)) {
+      const [b, a] = [baseline, actual] as Array<{ render: Digest }>;
+      expect({ ...a, render: undefined }).toEqual({ ...b, render: undefined });
+      gone(b.render, a.render);
+      return;
+    }
+    const [b, a] = [baseline, actual] as Array<Digest & { counts: Record<string, number> }>;
+    expect(b.counts['color-scale']).toBe(1);
+    const others = Object.fromEntries(Object.entries(b.counts).filter(([name]) => name !== 'color-scale'));
+    const rest = (d: Digest) => ({ ...d, sha: undefined, bytes: undefined });
+    expect(rest(a)).toEqual({ ...rest(b), counts: others });
+    expect(a.sha).not.toBe(b.sha);
+    expect(b.bytes - a.bytes).toBe(emptyScale(textColor).length);
+  };
+  return gone;
+};
 const CHANGES: Change[] = [
+  {
+    // The corpus map saved as Color Scale -> Clear All leaves one, with no
+    // Scale Title. No other corpus map has a scale with nothing to show.
+    maps: ['scale-cleared'],
+    parts: ['render.view', 'render.noData', 'editMode'],
+    why: 'A color scale with no thresholds and no Scale Title is not drawn (#722)',
+    verify: emptyScaleGone(DARK_TEXT),
+  },
+  {
+    maps: ['scale-cleared'],
+    parts: ['render.light'],
+    why: 'A color scale with no thresholds and no Scale Title is not drawn (#722)',
+    verify: emptyScaleGone(LIGHT_TEXT),
+  },
   {
     maps: [
       'v1.5.11-rack-ports',

@@ -445,6 +445,20 @@
     "notes": "A saved link whose nodes array has only node A."
   },
   {
+    "id": "scale-cleared",
+    "file": "maps/scale-cleared.json",
+    "category": "edge",
+    "schemaVersion": 14,
+    "savedBy": "hand-made",
+    "origin": {
+      "kind": "hand-made",
+      "generator": "scale-empty.json, edited by hand"
+    },
+    "nodes": 3,
+    "links": 2,
+    "notes": "No thresholds and no Scale Title, the state Color Scale -> Clear All leaves (#722), with a status legend at 1 % / 1 %."
+  },
+  {
     "id": "scale-decimal-named-colors",
     "file": "maps/scale-decimal-named-colors.json",
     "category": "edge",

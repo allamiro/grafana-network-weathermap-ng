@@ -1113,7 +1113,6 @@
               "stroke": 6,
               "showThroughputPercentage": false,
               "linkOffset": 8,
-              "statusQuery": "LINK core-a<->core-b/2",
               "tooltipMetrics": [
                 {
                   "label": "Errors",
@@ -1126,6 +1125,7 @@
                   "units": "pps"
                 }
               ],
+              "statusQuery": "LINK core-a<->core-b/2",
               "statusDownColor": "#8F3BB8",
               "statusBlink": true
             },

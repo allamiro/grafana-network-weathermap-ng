@@ -3492,6 +3492,107 @@
       },
       "roundTrip": null
     },
+    "scale-cleared": {
+      "render": {
+        "view": {
+          "sha": "bb8312b23d023d50",
+          "bytes": 8736,
+          "counts": {
+            "link": 2,
+            "link-value-label": 4,
+            "color-scale": 1,
+            "status-legend": 1,
+            "<svg>": 1,
+            "<polyline>": 6,
+            "<polygon>": 4,
+            "<rect>": 13,
+            "<text>": 7,
+            "<g>": 22
+          },
+          "text": "updown188 Mb/s191 Mb/s595 Mb/s222 Mb/score-1edge-2edge-31970-01-01 00:00:02"
+        },
+        "linkTooltip": {
+          "sha": "4af2cf8017f9ee0b",
+          "bytes": 2248,
+          "counts": {},
+          "text": "core-1 → edge-2Usage - at core-1: 188 Mb/s, at edge-2: 595 Mb/sBandwidth - at core-1: 1 Gb/s, at edge-2: 1 Gb/sThroughput (%) - at core-1: 18.80%, at edge-2: 59.50%at core-1at edge-2"
+        },
+        "nodeTooltip": null,
+        "light": {
+          "sha": "48e813b4604def4d",
+          "bytes": 8734,
+          "counts": {
+            "link": 2,
+            "link-value-label": 4,
+            "color-scale": 1,
+            "status-legend": 1,
+            "<svg>": 1,
+            "<polyline>": 6,
+            "<polygon>": 4,
+            "<rect>": 13,
+            "<text>": 7,
+            "<g>": 22
+          }
+        },
+        "noData": {
+          "sha": "55d0931de94778b3",
+          "bytes": 9103,
+          "counts": {
+            "link": 2,
+            "link-value-label": 4,
+            "color-scale": 1,
+            "status-legend": 1,
+            "weathermap-data-notice": 1,
+            "<svg>": 1,
+            "<polyline>": 6,
+            "<polygon>": 4,
+            "<rect>": 13,
+            "<text>": 7,
+            "<g>": 22
+          }
+        },
+        "scrubbed": null,
+        "nullsDropped": null
+      },
+      "load": {
+        "calls": 0,
+        "writes": []
+      },
+      "feedback": {
+        "calls": 0,
+        "edit": 0
+      },
+      "mutated": false,
+      "editMode": {
+        "calls": 0,
+        "writes": [],
+        "render": {
+          "sha": "4ab19d53d25fc584",
+          "bytes": 6446,
+          "counts": {
+            "link": 2,
+            "link-value-label": 4,
+            "color-scale": 1,
+            "status-legend": 1,
+            "<svg>": 1,
+            "<polyline>": 4,
+            "<polygon>": 4,
+            "<rect>": 7,
+            "<text>": 7,
+            "<g>": 18
+          }
+        }
+      },
+      "editor": {
+        "calls": 0,
+        "writes": []
+      },
+      "export": {
+        "equal": true,
+        "changes": []
+      },
+      "roundTrip": null
+    },
     "scale-decimal-named-colors": {
       "render": {
         "view": {

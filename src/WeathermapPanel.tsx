@@ -151,7 +151,13 @@ import { withBundledPluginPaths } from './legacyPluginPaths';
 import MapNode from './components/MapNode';
 import { EditPanelButton } from './components/EditPanelButton';
 import { EDIT_ONLY, VIEW_ONLY, registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
-import ColorScale, { keyboardScroll, LEGEND_STACK_LABEL, legendStackFocus } from 'components/ColorScale';
+import ColorScale, {
+  keyboardScroll,
+  LEGEND_STACK_LABEL,
+  legendBlockOf,
+  legendBlockShows,
+  legendStackFocus,
+} from 'components/ColorScale';
 import {
   Box as LegendBox,
   overlaysAround,
@@ -2299,6 +2305,26 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // every link is on a profile, its thresholds color nothing, so it would only
   // contradict the blocks that do (#588).
   const showDefaultLegend = profilesInUse.size === 0 || profilesInUse.has(undefined);
+  // The blocks of the full legend's stack (worked out only with profiles in
+  // use), each with what ColorScale is given. A block with nothing to show,
+  // no band and no title, draws nothing (#722), and with no block to draw
+  // there is no stack: an empty one would still be laid over the map, for the
+  // other legends to keep clear of.
+  const stackBlocks =
+    wm && profileLegends.length > 0
+      ? [
+          ...(showDefaultLegend
+            ? [{ id: 'default', block: { thresholds: wm.scale, settings: legendSettings(wm.settings) } }]
+            : []),
+          ...profileLegends.map((scale) => ({
+            id: `profile ${scale.key}`,
+            block: { thresholds: scale.thresholds, settings: wm.settings, scale: legendScale(scale) },
+          })),
+        ].filter(({ block }) => {
+          const { title, bands } = legendBlockOf(block);
+          return legendBlockShows(title, bands);
+        })
+      : [];
   const legendTop = safeCssNumber(wm?.settings?.scale?.position?.y, 0);
   const legendLeft = safeCssNumber(wm?.settings?.scale?.position?.x, 0);
   // The stack's backing: the panel background color, so links and labels
@@ -4807,12 +4833,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           showDefaultLegend && (
             <ColorScale thresholds={wm.scale} settings={legendSettings(wm.settings)} spot={legendSpots.colorScale} />
           )
-        ) : (
+        ) : stackBlocks.length === 0 ? null : (
           // Scale profiles in use (#469): their blocks stack below the default
           // block (while a link uses it), in one column at the default block's
           // position. The stack stays inside the panel and scrolls when it
           // doesn't fit. Maps without profiles in use render the default
-          // block alone, exactly as before.
+          // block alone, exactly as before. No stack when no block has
+          // anything to show (#722).
           <div
             ref={legendStackRef}
             onScroll={markLegendFade}
@@ -4868,15 +4895,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               width: fit-content;
             `}
           >
-            {showDefaultLegend && <ColorScale thresholds={wm.scale} settings={legendSettings(wm.settings)} stacked />}
-            {profileLegends.map((scale) => (
-              <ColorScale
-                key={scale.key}
-                thresholds={scale.thresholds}
-                settings={wm.settings}
-                scale={legendScale(scale)}
-                stacked
-              />
+            {stackBlocks.map(({ id, block }) => (
+              <ColorScale key={id} {...block} stacked />
             ))}
           </div>
         )}

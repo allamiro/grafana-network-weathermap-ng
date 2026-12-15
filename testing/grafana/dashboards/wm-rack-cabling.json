@@ -20,7 +20,7 @@
   "timepicker": {},
   "timezone": "",
   "title": "WAN Demo — Rack Cabling (28U elevation)",
-  "description": "Elevation of one 28U rack, cabling side, laid out like a company rack diagram: fiber patch panel, edge router, firewall and two access switches with cable managers, an out-of-band console server, 1U and 2U servers, a KVM drawer, a 2U SAN array, a 4U NAS and a UPS, fed by redundant PDU-A/PDU-B strips. Every port, NIC, PSU inlet and outlet is a status-colored node; network cables run through the managers and the left channel with live traffic, power cords carry each feed’s live wattage. SW1 port 5 is down, SRV-2 lost its standby NIC, and SRV-3’s A cord sits in PDU-A’s dead outlet 8, so its whole draw is on the B feed.",
+  "description": "Elevation of one 28U rack, cabling side, laid out like a company rack diagram: fiber patch panel, edge router, firewall and two access switches with cable managers, an out-of-band console server, 1U and 2U servers, a KVM drawer, a 2U SAN array, a 4U NAS and a UPS, fed by redundant PDU-A/PDU-B strips. Every port, NIC, PSU inlet and outlet is a status-colored node (the status legend names the colors); network cables run through the managers and the left channel with live traffic, power cords carry each feed’s live wattage. SW1 port 5 is down, SRV-2 lost its standby NIC, and SRV-3’s A cord sits in PDU-A’s dead outlet 8, so its whole draw is on the B feed.",
   "uid": "wm-rack-cabling",
   "version": 1,
   "panels": [
@@ -8533,6 +8533,30 @@
                 "title": 12,
                 "threshold": 10
               }
+            },
+            "statusLegend": {
+              "enabled": true,
+              "position": {
+                "x": 1,
+                "y": 1
+              },
+              "items": [
+                {
+                  "color": "#73BF69",
+                  "label": "up / powered",
+                  "id": "leg-up"
+                },
+                {
+                  "color": "#F2495C",
+                  "label": "down / off",
+                  "id": "leg-down"
+                },
+                {
+                  "color": "#55575c",
+                  "label": "admin-disabled",
+                  "id": "leg-disabled"
+                }
+              ]
             }
           }
         }
