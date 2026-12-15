@@ -8,7 +8,7 @@ exports[`the new map the editor writes for a panel with no map, whole 1`] = `
       "arrows": {
         "height": 10,
         "offset": 2,
-        "width": 8,
+        "width": 16,
       },
       "id": "<id-4>",
       "nodes": [

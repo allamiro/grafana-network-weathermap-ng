@@ -241,6 +241,69 @@ describe('first-run defaults', () => {
   }, 30000);
 });
 
+// A new link's arrowheads were as wide as its line (8 on 8), so they read as
+// pointed line ends. A link the editor creates now gets heads twice its
+// line's width. A saved link is never given them: one without arrows of its
+// own still gets the old size (generateBasicLink, the migration's default).
+describe("a new link's arrowheads are twice as wide as its line (#557)", () => {
+  const NEW_ARROWS = { width: 16, height: 10, offset: 2 };
+
+  test("the starter map's link", () => {
+    const wm: Weathermap = renderBuilder(undefined).mock.calls[0][0];
+    expect(wm.links).toHaveLength(1);
+    expect(wm.links[0].stroke).toBe(8);
+    expect(wm.links[0].arrows).toEqual(NEW_ARROWS);
+  });
+
+  test('a link added with Add Link', () => {
+    const Stateful = () => {
+      const [wm, setWm] = React.useState<Weathermap | undefined>(undefined);
+      const props = {
+        value: wm,
+        onChange: setWm,
+        context: { data: [] },
+        item: { settings: { placeholder: '' } },
+      } as unknown as StandardEditorProps<Weathermap, { placeholder: string }>;
+      return (
+        <>
+          <WeathermapBuilder {...props} />
+          <output data-testid="arrows">{JSON.stringify((wm?.links ?? []).map((l) => [l.stroke, l.arrows]))}</output>
+        </>
+      );
+    };
+    render(<Stateful />);
+    fireEvent.click(screen.getByText('Add Node'));
+    fireEvent.click(screen.getByRole('button', { name: /Add Link/ }));
+    expect(JSON.parse(screen.getByTestId('arrows').textContent!)).toEqual([
+      [8, NEW_ARROWS],
+      [8, NEW_ARROWS],
+    ]);
+  }, 30000);
+
+  test('each new link gets its own copy, so a change to one is not in the next', () => {
+    const first: Weathermap = renderBuilder(undefined).mock.calls[0][0];
+    first.links[0].arrows.width = 30;
+    const next: Weathermap = renderBuilder(undefined).mock.calls[0][0];
+    expect(next.links[0].arrows).toEqual(NEW_ARROWS);
+  });
+
+  // Controls: saved links.
+  test('a saved link keeps its 8-wide arrows, and opening the editor writes nothing', () => {
+    const saved = handleVersionedStateUpdates(getData(theme), theme);
+    saved.links.forEach((l) => (l.arrows = { width: 8, height: 10, offset: 2 }));
+    const writes = openEditor(deepFreeze(saved));
+    expect(writes).toEqual([]);
+  });
+
+  test('a saved link with no arrows of its own is still given 8 x 10, not the new size', () => {
+    const saved = JSON.parse(JSON.stringify(getData(theme)));
+    saved.links.forEach((l: Partial<Link>) => delete l.arrows);
+    const migrated = handleVersionedStateUpdates(saved, theme);
+    expect(migrated.links.length).toBeGreaterThan(0);
+    migrated.links.forEach((l) => expect(l.arrows).toEqual({ width: 8, height: 10, offset: 2 }));
+  });
+});
+
 // #720: a new map's Viewbox was 600 x 600, and a new panel is wide and short,
 // so the panel drew the map at 0.4, with labels 3 to 5 px high. A new map now
 // starts landscape, the shape of a new panel, with its nodes on the middle

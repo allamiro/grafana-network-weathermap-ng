@@ -194,3 +194,33 @@ describe('the starter link shows its line between its pills (1.8.4)', () => {
     gaps.forEach((g) => expect(g).toBeGreaterThanOrEqual(minGap));
   });
 });
+
+// A new link's arrowheads were 8 wide on a line 8 wide, so each head was only
+// a pointed end of the line and the map did not show its direction (#557). A
+// new link's heads are twice as wide as its line. A saved link keeps the
+// arrows it has (WeathermapBuilder.test.tsx).
+describe("the starter link's arrowheads are wider than its line (#557)", () => {
+  test('each head is 16 across on a line 8 wide, and 10 long', () => {
+    const svg = draw(newMap(), 532, 238);
+    const link = svg.querySelector('[data-testid="link"]')!;
+    const heads = Array.from(link.querySelectorAll('polygon'));
+    expect(heads).toHaveLength(2);
+    const extent = (head: Element, axis: 0 | 1) => {
+      const at = head
+        .getAttribute('points')!
+        .trim()
+        .split(/[\s,]+/)
+        .map(Number)
+        .filter((_, i) => i % 2 === axis);
+      return Math.max(...at) - Math.min(...at);
+    };
+    // The link runs left to right: across is y, along is x.
+    heads.forEach((head) => {
+      expect(extent(head, 1)).toBeCloseTo(16, 5);
+      expect(extent(head, 0)).toBeCloseTo(10, 5);
+    });
+    const lines = Array.from(link.querySelectorAll('polyline'));
+    expect(lines).toHaveLength(2);
+    lines.forEach((line) => expect(line.getAttribute('stroke-width')).toBe('8'));
+  });
+});

@@ -41,6 +41,14 @@ export const STARTER_NODE_POSITIONS: [[number, number], [number, number]] = [
   [360, NEW_MAP_VIEWBOX.height / 2],
 ];
 
+/**
+ * A new link's arrowheads: twice as wide as its line (8), so each end reads
+ * as an arrow and the map shows its direction. At the line's own width a
+ * head was only a pointed line end. A saved link without arrows of its own
+ * still gets that old size (generateBasicLink, the migration's default).
+ */
+export const NEW_LINK_ARROWS: Link['arrows'] = { width: 16, height: 10, offset: 2 };
+
 /** "Node 3" on a map with two nodes, or the next number no node uses yet. */
 export function nextNodeLabel(nodes: Node[]): string {
   const taken = new Set(nodes.map((n) => n.label));
