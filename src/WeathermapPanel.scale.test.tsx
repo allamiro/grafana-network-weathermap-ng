@@ -1,11 +1,12 @@
 // Scale budgets (#561): how much work the panel does to draw a 500-node,
 // 1,000-link map with zones, on its first render, on a refresh, on a mouse
 // move over a link and on each move of a node drag. Counted, not timed, so
-// they hold on any CI runner: panel renders, drawn-link and drawn-node
-// generations, zone layout passes, and the series names worked out. A change
-// that makes any of them grow fails here. Browser timings for the same maps
-// are in website/docs/performance.md, measured with scripts/perf/measure.js;
-// the maps come from scripts/perf/large-map.js, the generator both use.
+// they hold on any CI runner: passes of the panel body (one a refresh and one
+// a drag move, #722), drawn-link and drawn-node generations, zone layout
+// passes, and the series names worked out. A change that makes any of them
+// grow fails here. Browser timings for the same maps are in
+// website/docs/performance.md, measured with scripts/perf/measure.js; the
+// maps come from scripts/perf/large-map.js, the generator both use.
 //
 // The O(n²) paths found by #561 have their own tests next to their code: the
 // series-name index (WeathermapPanel.perf.test.tsx), the link stroke index
@@ -182,13 +183,14 @@ describe(`a ${NODES}-node, ${LINKS}-link map with ${ZONES} zones stays within it
     expect(screen.getAllByTestId('link')).toHaveLength(LINKS);
     expect(screen.getAllByTestId('zone')).toHaveLength(ZONES);
     expect(screen.getAllByTestId('link-value-label').length).toBeGreaterThanOrEqual(LINKS);
-    // Links and nodes are generated once; each render lays the zones out
-    // once (the legend boxes they keep clear of are measured after the first
-    // render, and cost one more render only when they change).
+    // Links and nodes are generated once, in one pass of the panel body,
+    // which lays the zones out once (#722). (The legend boxes they keep
+    // clear of are measured after a render, and cost one more only when they
+    // change: here they don't.)
     expect(first.linkGenerations).toBe(1);
     expect(first.nodeGenerations).toBe(1);
-    expect(first.renders).toBeLessThanOrEqual(2);
-    expect(first.zoneLayouts).toBe(first.renders);
+    expect(first.renders).toBe(1);
+    expect(first.zoneLayouts).toBe(1);
     // Every series is named a fixed number of times, not once per node.
     expect(first.namesPerSeries).toBeLessThanOrEqual(6);
     // The one timed budget, and a loose one: ten times what this render
@@ -200,11 +202,11 @@ describe(`a ${NODES}-node, ${LINKS}-link map with ${ZONES} zones stays within it
     report('refresh', refresh);
     expect(refresh.linkGenerations).toBe(1);
     expect(refresh.nodeGenerations).toBe(1);
-    // Two passes of the panel body: the drawn nodes and links are state
-    // rebuilt while rendering, so React runs the body again at once (#722).
-    // Every pass lays the zones out once.
-    expect(refresh.renders).toBeLessThanOrEqual(2);
-    expect(refresh.zoneLayouts).toBe(refresh.renders);
+    // One pass of the panel body, which lays the zones out once (#722). The
+    // drawn nodes and links were state set while rendering, and React ran
+    // the body again for it: two passes a refresh, and a drag move.
+    expect(refresh.renders).toBe(1);
+    expect(refresh.zoneLayouts).toBe(1);
     expect(refresh.namesPerSeries).toBeLessThanOrEqual(6);
 
     const link = screen.getAllByTestId('link')[LINKS / 2].firstChild as Element;
@@ -274,11 +276,11 @@ describe(`a ${NODES}-node, ${LINKS}-link map with ${ZONES} zones stays within it
       });
       report(`drag x${moves}`, drag);
       fireEvent.mouseUp(document, { clientX: 125, clientY: 100 });
-      // Two passes of the panel body a move, as for a refresh (#722).
-      expect(drag.renders).toBeLessThanOrEqual(2 * moves);
+      // One pass of the panel body a move, as for a refresh (#722).
+      expect(drag.renders).toBe(moves);
       expect(drag.linkGenerations).toBe(moves);
       expect(drag.nodeGenerations).toBe(0);
-      expect(drag.zoneLayouts).toBe(drag.renders);
+      expect(drag.zoneLayouts).toBe(moves);
       expect(drag.namesPerSeries).toBe(0);
     } finally {
       getSearch.mockRestore();
@@ -324,8 +326,8 @@ describe(`the ${NODES}-node map with link types, names, port labels and Minimum 
     expect(screen.getAllByText(/^et-0\/[01]\/\d+$/)).toHaveLength(2 * LINKS);
     expect(first.linkGenerations).toBe(1);
     expect(first.nodeGenerations).toBe(1);
-    expect(first.renders).toBeLessThanOrEqual(2);
-    expect(first.zoneLayouts).toBe(first.renders);
+    expect(first.renders).toBe(1);
+    expect(first.zoneLayouts).toBe(1);
     // The growth pass works on every label of the map at once: once a
     // render, never once per label or per pass of the body.
     expect(first.labelGrowths).toBe(1);
@@ -335,8 +337,8 @@ describe(`the ${NODES}-node map with link types, names, port labels and Minimum 
     report('1.8.3 features, refresh', refresh);
     expect(refresh.linkGenerations).toBe(1);
     expect(refresh.nodeGenerations).toBe(1);
-    expect(refresh.renders).toBeLessThanOrEqual(2);
-    expect(refresh.zoneLayouts).toBe(refresh.renders);
+    expect(refresh.renders).toBe(1);
+    expect(refresh.zoneLayouts).toBe(1);
     expect(refresh.labelGrowths).toBe(1);
     expect(refresh.namesPerSeries).toBeLessThanOrEqual(6);
     // The boxes the labels were tested against: those near each label, from
