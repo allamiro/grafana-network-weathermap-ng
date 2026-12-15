@@ -1465,7 +1465,6 @@
     "port \"GigabitEthernet0/1\" × value \"841.0  Mb/s\"": 5.7,
     "port \"GigabitEthernet0/2\" × value \"749.0  Mb/s\"": 8,
     "port \"GigabitEthernet0/2\" × value \"841.0  Mb/s\"": 8,
-    "port \"HundredGigE0/0/1\" × value \"633.0  Mb/s\"": 8,
     "value \"740.0  Mb/s\" × value \"857.0  Mb/s\"": 7.1,
     "value \"749.0  Mb/s\" × value \"841.0  Mb/s\"": 1.5
   },

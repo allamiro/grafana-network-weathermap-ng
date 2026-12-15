@@ -20,7 +20,7 @@
   "timepicker": {},
   "timezone": "",
   "title": "WAN Demo \u2014 Utilization (Zabbix)",
-  "description": "Live WAN utilization: parallel core links, VIA-curved long-haul to SITE-NYC, direction and port labels, percent color scale. Click a SITE node to drill down into its building floor plan. Data is simulated by testing/exporter.",
+  "description": "Live WAN utilization: parallel core links (Eth-Trunk2 has failed optics and reads DOWN from its Status Query), VIA-curved long-haul to SITE-NYC, direction and port labels, percent color scale. Click a SITE node to drill down into its building floor plan. Data is simulated by testing/exporter.",
   "uid": "wm-wan-zabbix",
   "version": 1,
   "panels": [
@@ -1068,6 +1068,7 @@
               "stroke": 6,
               "showThroughputPercentage": false,
               "linkOffset": 8,
+              "statusQuery": "LINK core-a<->core-b/2",
               "tooltipMetrics": [
                 {
                   "label": "Errors",

@@ -98,6 +98,16 @@
           "range": true,
           "interval": "",
           "format": "time_series"
+        },
+        {
+          "refId": "G",
+          "expr": "wm_link_status",
+          "legendFormat": "LINK {{link}}",
+          "exemplar": false,
+          "instant": false,
+          "range": true,
+          "interval": "",
+          "format": "time_series"
         }
       ],
       "options": {
@@ -1088,6 +1098,7 @@
               "stroke": 6,
               "showThroughputPercentage": true,
               "linkOffset": 8,
+              "statusQuery": "LINK core-a<->core-b/2",
               "tooltipMetrics": [
                 {
                   "label": "Errors",

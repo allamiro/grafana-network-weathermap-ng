@@ -1593,7 +1593,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // map, the data or the resolved template variables (variablesKey, #566)
   // change, not on every render: hovering renders the panel on each mouse
   // move. A variable change can come with the same options, data and
-  // replaceVariables function.
+  // replaceVariables function. `names` is the list itself, for the last-seen
+  // times below.
   const boundSeries = useMemo(() => {
     const resolve = (s: string): string => resolveTemplate(replaceVariables, s);
     const bound = new Set<string>();
@@ -1619,7 +1620,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       bind(n?.statusQuery);
       n?.tooltipMetrics?.forEach((m) => bind(m?.query));
     });
-    return { expected: bound.size > 0, withData: Array.from(bound).some((name) => seriesWithData.has(name)) };
+    return {
+      expected: bound.size > 0,
+      withData: Array.from(bound).some((name) => seriesWithData.has(name)),
+      names: bound as ReadonlySet<string>,
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- replaceVariables can resolve anew with the same identity (#566)
   }, [wm, seriesWithData, replaceVariables, variablesKey]);
 
@@ -1654,13 +1659,38 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // source that goes down while the map is open still says since when.
   // Updated while rendering, as other state that follows props here is, once
   // per data snapshot (a refresh may reuse the series list, #707).
+  //
+  // A time is carried over to the next snapshot only for a series that can
+  // still be asked about (#722): one in that snapshot, one the map is bound
+  // to (boundSeries; a bound series that stopped reporting is the one the
+  // time is kept for), or one the open tooltip is about, which may be of the
+  // map as it was before an edit or a variable change. The tooltip asks for
+  // nothing else: the status and side series of the link or node it is on
+  // (noDataSince), each bound when it opened. Before, a time was kept for
+  // good for every series name ever seen, and the list grew without end on a
+  // dashboard whose series names change. The hover state is declared here
+  // because it is read here.
+  const [hoveredLink, setHoveredLink] = useState(null as unknown as HoveredLink);
+  const [hoveredNode, setHoveredNode] = useState(null as unknown as HoveredNode);
   const [lastSeen, setLastSeen] = useState<{ data: unknown; times: Map<string, number> }>({
     data: null,
     times: new Map(),
   });
   if (canBeUnknown && lastSeen.data !== data) {
-    const times = new Map(lastSeen.times);
-    realSampleTimes(data.series, Infinity, timeAxisMemo(data)).forEach(({ last }, name) => {
+    const now = realSampleTimes(data.series, Infinity, timeAxisMemo(data));
+    const inTooltip: unknown[] = [
+      hoveredLink?.link?.statusQuery,
+      hoveredLink?.link?.sides?.A?.query,
+      hoveredLink?.link?.sides?.Z?.query,
+      hoveredNode?.node?.statusQuery,
+    ];
+    const times = new Map<string, number>();
+    lastSeen.times.forEach((seen, name) => {
+      if (now.has(name) || boundSeries.names.has(name) || inTooltip.includes(name)) {
+        times.set(name, seen);
+      }
+    });
+    now.forEach(({ last }, name) => {
       if (last !== undefined && last > (times.get(name) ?? -Infinity)) {
         times.set(name, last);
       }
@@ -2002,8 +2032,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     },
     onDoubleTap: resetViewerView,
   });
-
-  const [hoveredLink, setHoveredLink] = useState(null as unknown as HoveredLink);
 
   // The notice over the map is centred at the top, up to about half the
   // map's width. On a narrow panel it can reach the color scale's title at
@@ -3920,7 +3948,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     onOptionsChange({ ...options, weathermap: updated });
   };
 
-  const [hoveredNode, setHoveredNode] = useState(null as unknown as HoveredNode);
   // A node's mapped status in words (#685), read as the node is drawn: with
   // the map's missing-data choice (#568).
   const nodeMappedText = (d: DrawnNode) =>

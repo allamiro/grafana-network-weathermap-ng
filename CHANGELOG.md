@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.7](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.7) (2026-12-15)
+
+The link tooltip chart's day ticks stay on midnight when the clocks change inside its range; the panel no longer keeps a "last seen" time for every series name it was ever sent; and two demos now explain what they show: the WAN demos' failed trunk reads DOWN, and the rack port board has a legend for its port colors. No dashboard migration or new setting is needed.
+
+### Fixed
+
+* **The link tooltip chart's day ticks stay on midnight across a daylight saving change** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #747](https://github.com/allamiro/grafana-network-weathermap-ng/pull/747)). The chart's time axis, new in 1.8.6, counted its ticks in fixed steps from the start of the range, with the clock offset of the start for every tick. In a range that crosses a clock change, ticks more than an hour apart landed an hour off: in America/New_York, 1 to 3 November 2026 was labelled 11/01, 11/01, 11/02, with the last two ticks at 23:00 of the day before. Those ticks are now counted on the clock of the dashboard's time zone, so each is its midnight or its round hour on both sides of the change. Ticks an hour or less apart, and ranges with no clock change, are as before. This was the known issue of 1.8.6.
+* **The panel no longer keeps a "last seen" time for every series name it was ever sent** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #749](https://github.com/allamiro/grafana-network-weathermap-ng/pull/749)). For a map that shows missing data as Unknown, the panel remembers when each series last had a real sample, so a link whose series stops reporting still says "No data since 14:32". It kept a time for every series name in every response and never dropped one, so on a dashboard whose series names change (a variable that switches devices, short-lived interfaces) the list grew for as long as the tab stayed open. A time is now kept only for a series that is in the current data, that the map is bound to, or that the open tooltip is about. A bound series that disappears and comes back reads as before. One case reads differently: a series that was neither bound nor in the data, and is bound again while it still has no data, says "No data in the selected range" where it said "No data since" with a time.
+
+### Documentation
+
+* **The WAN demos' second core trunk reads DOWN** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #749](https://github.com/allamiro/grafana-network-weathermap-ng/pull/749)). The simulator keeps `core-a <> core-b/2` (Eth-Trunk2) down for good, but the WAN demos had no status query for it, so it was drawn as a healthy green link carrying "0.0 b/s". It now binds `wm_link_status` and is drawn dashed red with ✕ badges and DOWN labels, on the utilization, device health, capacity planning and incident replay demos, the demos made from them, and every data source copy.
+* **The rack port board explains its port colors** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #749](https://github.com/allamiro/grafana-network-weathermap-ng/pull/749)). Its "Load" color scale was drawn with no swatches, and it colored nothing: the board has no links, and the ports take their colors from Threshold Mappings. The demo now shows a status legend (up, down, admin-disabled) in place of the scale, and a port's tooltip says "Status: down" where it said "Status: 0".
+
+### Tests
+
+* **Demos keep their down links and legends** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #749](https://github.com/allamiro/grafana-network-weathermap-ng/pull/749)). A new check fails when a demo draws the simulator's permanently down link without a status query, when a color scale has no swatches, or when a board of status-colored nodes has no status legend that names every color. The last-seen list is checked through 50 data updates.
+
+### Chores
+
+* **Dependabot updates merge only when every check has passed** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #748](https://github.com/allamiro/grafana-network-weathermap-ng/pull/748)). GitHub's auto-merge waits only for the checks the `main` ruleset requires, so a dependency update merged while the plugin validator was red ([PR #739](https://github.com/allamiro/grafana-network-weathermap-ng/pull/739)). The auto-merge job now waits for every check on the pull request and stops with a comment if one failed or was cancelled.
+
 ## [1.8.6](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.6) (2026-12-15)
 
 The link tooltip's chart is drawn by Grafana's own time series panel, and you can now move onto it to read each series at a point in time; a link's live value shows the latest sample when a query returns its rows newest first; a new link's arrowheads read as arrows; and the demo legends are kept clear of their maps by a CI check. No dashboard migration or new setting is needed.

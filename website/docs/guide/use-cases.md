@@ -31,7 +31,7 @@ End-to-end recipes that combine the options into real dashboards. Each assumes y
 
 Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
 
-**Demo:** *WAN Demo — Utilization* — 8 devices, parallel core links, a VIA-curved long-haul, and click-through from the SITE nodes to the floor-plan dashboard.
+**Demo:** *WAN Demo — Utilization* — 8 devices, parallel core links (one of them down, read from its **Status Query**), a VIA-curved long-haul, and click-through from the SITE nodes to the floor-plan dashboard.
 
 ---
 
@@ -169,8 +169,9 @@ Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
 1. Use a rack/faceplate drawing as the **Background** image.
 2. Add one small node per port (label = port number) positioned over the faceplate; no links needed, so select the starter link and **Delete Link**. **Generate Port Grid** adds them all in one step, numbered, spaced and bound to their status series ([Port Grids and Racks](generators.md#generate-a-port-grid)).
 3. Ports generated with a status query template already have their status series and `0 → red`, `1 → green` mappings with **Color Target = Background**; add the admin-disabled mapping to them. For ports added by hand, set each node's **Status → Query** to that port's status series and add **Threshold Mappings** — e.g. `0 → red` (down), `1 → green` (up), `2 → gray` (admin-disabled; gray isn't a named swatch, so enter it on the color picker's **Custom** tab, e.g. `#55575c`) — with **Color Target = Background**. When you add ports by hand, configure one port, then **Duplicate** it for the next: the copy keeps the query and mappings, so only its label, position and series change.
+4. Say what the colors mean: **Panel Options → Status Legend** → **Show Status Legend**, with a row per status color (`up`, `down`, `admin-disabled`). The **Color Scale** legend is about link load, and a board without links has none: **Clear All** in the **Color Scale** section and an empty **Scale Title** leave no scale on the board.
 
-**Demo:** *WAN Demo — Rack Port Status* — 24 access ports plus two 10G uplinks; ports 7/19 are hard down, port 13 flaps every ~5 minutes, 23/24 are admin-disabled.
+**Demo:** *WAN Demo — Rack Port Status* — 24 access ports plus two 10G uplinks; ports 7/19 are hard down, port 13 flaps every ~5 minutes, 23/24 are admin-disabled. The status legend in the top-left corner names the three colors.
 
 ---
 

@@ -4,11 +4,12 @@
  *
  * All four dashboards share one simulated WAN topology, fed by the metrics in
  * testing/exporter/sim/wan.js (wm_link_bps, wm_device_status, wm_latency_ms,
- * wm_packet_loss_pct, wm_link_errors, wm_link_discards). Each dashboard tells
- * a different story:
+ * wm_packet_loss_pct, wm_link_errors, wm_link_discards, wm_link_status). Each
+ * dashboard tells a different story:
  *
  *   wan-utilization   — live utilization, direction/port labels, parallel core
- *                       links, VIA-curved long-haul link, percent color scale
+ *                       links (one of them down), VIA-curved long-haul link,
+ *                       percent color scale
  *   device-health     — node status coloring: SITE-DFW flaps down, packet-loss
  *                       threshold mappings color the other devices
  *   capacity-planning — 95th-percentile display mode; SITE-ATL's periodically
@@ -80,7 +81,12 @@ const LINKS = [
   // The trunks leave the same anchors 11 px apart, which put their value
   // pills 7 px over each other: the second is drawn further out (#722). Only
   // this one: the other demos take the first link as their link template.
-  { id: 'core-a<->core-b/2', a: 'CORE-A', z: 'CORE-B', iface: 'Eth-Trunk2', cap: 10e9, aAnchor: A.Right, zAnchor: A.Left, offset: 8 },
+  // Eth-Trunk2 has failed optics in the simulator (hardDown in
+  // testing/exporter/sim/wan.js): wm_link_status is 0 and its counters are
+  // frozen, so its rate is 0. Without a Status Query it read as a healthy
+  // link carrying 0.0 b/s; with one it reads DOWN (#722). Only this link
+  // binds its status, for the same reason as the offset.
+  { id: 'core-a<->core-b/2', a: 'CORE-A', z: 'CORE-B', iface: 'Eth-Trunk2', cap: 10e9, aAnchor: A.Right, zAnchor: A.Left, offset: 8, status: true },
   { id: 'core-a<->edge-1', a: 'CORE-A', z: 'EDGE-1', iface: 'HundredGigE0/0/1', cap: 10e9, aAnchor: A.Bottom, zAnchor: A.Top },
   { id: 'core-b<->edge-2', a: 'CORE-B', z: 'EDGE-2', iface: 'HundredGigE0/0/2', cap: 10e9, aAnchor: A.Bottom, zAnchor: A.Top },
   { id: 'edge-1<->site-atl', a: 'EDGE-1', z: 'SITE-ATL', iface: 'GigabitEthernet0/1', cap: 1e9, aAnchor: A.Bottom, zAnchor: A.Top },
@@ -97,6 +103,7 @@ const frameLatency = (d) => `LAT ${d}`;
 const frameLoss = (d) => `LOSS ${d}`;
 const frameErr = (l) => `ERR ${l.id}`;
 const frameDisc = (l) => `DISC ${l.id}`;
+const frameLinkStatus = (l) => `LINK ${l.id}`;
 
 // ---------------------------------------------------------------------------
 // Weathermap object builders (schema: src/types.ts)
@@ -248,6 +255,8 @@ function buildTopology({
     const linkOpts = {
       showThroughputPercentage: showPercent,
       ...(l.offset !== undefined ? { linkOffset: l.offset } : {}),
+      // wm_link_status is 1/0; the default "< 1 = down" rule applies.
+      ...(l.status ? { statusQuery: frameLinkStatus(l) } : {}),
       ...(withTooltipMetrics
         ? {
             tooltipMetrics: [
@@ -487,6 +496,13 @@ const TARGETS = [
   { refId: 'F', expr: 'wm_link_discards', legendFormat: 'DISC {{link}}' },
 ].map(targetDefaults);
 
+// The link operational status (the simulator's ifOperStatus) that the shared
+// WAN topology's down trunk binds: on the four dashboards that draw it, and
+// through them on every demo cloned from the utilization map (the animated,
+// drag, polyline and port-label demos, and the per-data-source copies, where
+// the bridge writes the same LINK series to every backend).
+const LINK_STATUS_TARGET = targetDefaults({ refId: 'G', expr: 'wm_link_status', legendFormat: 'LINK {{link}}' });
+
 // Only the rack board consumes wm_port_status frames; keep the extra query
 // off every other dashboard.
 const PORT_STATUS_TARGET = targetDefaults({ refId: 'G', expr: 'wm_port_status', legendFormat: 'PORT {{port}}' });
@@ -536,15 +552,20 @@ function makeDashboard({ uid, title, description, weathermap, refresh = '10s', t
 // Scenarios
 // ---------------------------------------------------------------------------
 
+// What each wm_port_status value means on the rack port board and the color
+// it gives a port: the ports' Threshold Mappings and the rows of the status
+// legend that names the colors are both made from this list.
+const PORT_STATUS = [
+  { value: 0, color: '#F2495C', label: 'down', id: 'leg-down' },
+  { value: 1, color: '#73BF69', label: 'up', id: 'leg-up' },
+  { value: 2, color: '#55575c', label: 'admin-disabled', id: 'leg-disabled' },
+];
+
 // Rack port-status nodes: 24 access ports in two rows of 12 on the switch
 // faceplate drawn by the exporter's /rack.svg, plus the two 10G uplinks.
 function buildRackPorts() {
   const nodesSpec = {};
-  const mappings = [
-    { value: 0, color: '#F2495C' }, // down
-    { value: 1, color: '#73BF69' }, // up
-    { value: 2, color: '#55575c' }, // admin-disabled
-  ];
+  const mappings = PORT_STATUS.map(({ value, color }) => ({ value, color }));
   for (let p = 1; p <= 24; p++) {
     const row = p <= 12 ? 0 : 1;
     const col = (p - 1) % 12;
@@ -750,7 +771,7 @@ const dashboards = [
     uid: 'wm-wan-utilization',
     title: 'WAN Demo — Utilization',
     description:
-      'Live WAN utilization: parallel core links, VIA-curved long-haul to SITE-NYC, direction and port labels, percent color scale. Click a SITE node to drill down into its building floor plan. Data is simulated by testing/exporter.',
+      'Live WAN utilization: parallel core links (Eth-Trunk2 has failed optics and reads DOWN from its Status Query), VIA-curved long-haul to SITE-NYC, direction and port labels, percent color scale. Click a SITE node to drill down into its building floor plan. Data is simulated by testing/exporter.',
     weathermap: makeWeathermap(
       'wm-wan-utilization',
       buildTopology({
@@ -764,6 +785,7 @@ const dashboards = [
         },
       })
     ),
+    extraTargets: [LINK_STATUS_TARGET],
   }),
   makeDashboard({
     uid: 'wm-device-health',
@@ -775,6 +797,7 @@ const dashboards = [
       buildTopology({ statusFrames: 'loss', withTooltipMetrics: true, directionLabels: false }),
       { scale: { title: 'Link Load' } }
     ),
+    extraTargets: [LINK_STATUS_TARGET],
   }),
   makeDashboard({
     uid: 'wm-capacity-planning',
@@ -789,6 +812,7 @@ const dashboards = [
         scale: { title: 'p95 Load' },
       }
     ),
+    extraTargets: [LINK_STATUS_TARGET],
     timeFrom: 'now-3h',
   }),
   makeDashboard({
@@ -804,6 +828,7 @@ const dashboards = [
         scale: { title: 'Utilization' },
       }
     ),
+    extraTargets: [LINK_STATUS_TARGET],
     refresh: '30s',
   }),
   makeDashboard({
@@ -898,14 +923,34 @@ const dashboards = [
     extraTargets: [PORT_STATUS_TARGET],
     title: 'WAN Demo — Rack Port Status',
     description:
-      'A switch faceplate drawn as the background with each port as a status-colored node: green = up, red = down (ports 7 and 19 are unpatched; port 13 flaps every ~5 minutes), gray = admin-disabled (23/24). T1/T2 are the 10G uplinks.',
-    weathermap: makeWeathermap('wm-rack-ports', buildRackPorts(), {
-      panel: {
-        backgroundImage: bgImage('rack.svg'),
-      },
-      fontSizing: { node: 9, link: 8 },
-      scale: { title: 'Load', size: { width: 0, height: 0 } },
-    }),
+      'A switch faceplate drawn as the background with each port as a status-colored node: green = up, red = down (ports 7 and 19 are unpatched; port 13 flaps every ~5 minutes), gray = admin-disabled (23/24). T1/T2 are the 10G uplinks. The status legend names the colors.',
+    weathermap: {
+      ...makeWeathermap('wm-rack-ports', buildRackPorts(), {
+        panel: {
+          backgroundImage: bgImage('rack.svg'),
+        },
+        fontSizing: { node: 9, link: 8 },
+        // The port colors are status colors (the ports' Threshold Mappings),
+        // so the status legend is the one that explains them (#722). Up
+        // first, then the two states to look for. Top left: in the band
+        // above the rack on a 900 px browser and in the gutter left of it on
+        // a wide one.
+        statusLegend: {
+          enabled: true,
+          position: { x: 1, y: 1 },
+          items: [1, 0, 2].map((value) => {
+            const { color, label, id } = PORT_STATUS.find((st) => st.value === value);
+            return { color, label, id };
+          }),
+        },
+        scale: { title: '' },
+      }),
+      // No color scale: the board has no links, so a link load scale colors
+      // nothing on it. It used to be a "Load" legend sized 0 x 0, which hid
+      // its swatches and left five percent ranges that explained nothing. A
+      // scale with no thresholds and no title draws nothing.
+      scale: [],
+    },
     refresh: '10s',
   }),
   makeDashboard({
