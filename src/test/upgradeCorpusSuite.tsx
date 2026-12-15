@@ -298,13 +298,27 @@ const CHANGES: Change[] = [
       'v1.6.4-port-label-offset',
       'v1.6.8-drag-arrange',
       'v1.6.9-polyline-offset',
-      'v1.7.0-global-backbone',
-      'v1.7.0-layer-visibility',
       'v1.7.0-rack-cabling',
       'v1.7.0-rack-interactive',
     ],
     parts: ['render.view', 'render.light', 'render.noData', 'editMode'],
     why: 'Link labels with a problem move to the nearest clear spot (#722)',
+    verify: labelsCleared,
+  },
+  {
+    // These two changed twice. A port label that still has a problem where
+    // the labels are laid out is looked for once more, further than the
+    // first time (#722, the second look: clearPortLabels in
+    // WeathermapPanel.tsx). With the corpus's text (1 px a character) that
+    // moves one label on each: "EIG-1" off the NYC–LON line, 3 px along its
+    // own; and the second "eth1", laid out 17 px off its line by its Port
+    // Label Distance, on the line of the link above, to between that line
+    // and its own. The same elements, drawn differently;
+    // src/upgradeCorpus.portLabelWiderLook.test.tsx reads where the two
+    // labels are, and that no other label of any corpus map moved.
+    maps: ['v1.7.0-global-backbone', 'v1.7.0-layer-visibility'],
+    parts: ['render.view', 'render.light', 'render.noData', 'editMode'],
+    why: 'Link labels with a problem move to the nearest clear spot, and a port label left on another link’s line is looked for further along its own (#722)',
     verify: labelsCleared,
   },
   {

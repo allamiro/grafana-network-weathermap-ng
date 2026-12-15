@@ -74,6 +74,7 @@ import {
   utilizationToSpeed,
   utilizationToDotCount,
   rebindLegacyQueryNames,
+  pathBends,
   pathTotalLength,
   pointAtPathLength,
   pointAtPathPercent,
@@ -176,6 +177,7 @@ import { boxIndex, BoxIndex, boxShape, growLabels, GrowItem, nearestClearAlong, 
 import {
   arrowObstacle,
   clearLabels,
+  clearLabelsAgain,
   GAP as CLEAR_GAP,
   TOUCH as CLEAR_TOUCH,
   Label as ClearLabel,
@@ -406,7 +408,14 @@ const labelLayoutCache = new WeakMap<
   {
     key: unknown[];
     pass: unknown;
-    worked: { signature: number[]; links: number[][]; pass: unknown; memos: LayoutMemos; rounds: LayoutMemos[] };
+    worked: {
+      signature: number[];
+      links: number[][];
+      pass: unknown;
+      memos: LayoutMemos;
+      rounds: LayoutMemos[];
+      wider?: ClearMemo;
+    };
   }
 >();
 
@@ -2909,6 +2918,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     movedPills: boolean[];
     ports: PortSpots;
     movedPorts: Set<string>;
+    // the port labels the step looked for a spot for, moved or not
+    sought: Set<string>;
     // where each value label that moved is, in pillLabels' order
     spots: Array<Position | null>;
   }
@@ -3298,6 +3309,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // away from its node, and how far its point can go that way and stay on the
   // drawn line: to the far end of a straight link, or to the next bend of a
   // polyline. Null for a link with no length.
+  //
+  // One rule for every link (#722): a label is placed along the straight
+  // piece of its link that it is on, the piece that leaves its node as a
+  // rule, and a piece runs from one bend to the next. A waypoint on the
+  // straight line between its neighbours is no bend (pathBends): a link
+  // drawn straight through its waypoints is a straight link here, and its
+  // labels are where they are with no waypoint. They used to stop at the
+  // first waypoint, bend or not, half their width short of it, so on a wide
+  // node a label with a waypoint near the node stayed under the node.
   interface PortLabelSpot {
     text: string;
     pos: Position;
@@ -3307,7 +3327,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     room: number;
   }
   const portLabelSpots = (d: DrawnLink): { A?: PortLabelSpot; Z?: PortLabelSpot } | null => {
-    const hasBends = Boolean(d.pathPoints && d.pathPoints.length > 2);
+    // The link's line from bend to bend.
+    const full = d.pathPoints && d.pathPoints.length > 2 ? pathBends(d.pathPoints) : [d.lineStartA, d.lineStartZ];
+    const hasBends = full.length > 2;
     const perpOffset = -(d.stroke / 2 + wm.settings.fontSizing.link / 2 + 2);
     // Baseline of each port label across the link; Z's is mirrored when flipped.
     let aTextY = perpOffset - (d.sides.A.portLabelDistance ?? 0);
@@ -3368,7 +3390,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       // the Z direction on the reversed half-path would flip its
       // normalized angle, silently moving the Z label to the other
       // side of the line than a straight link puts it.
-      const full = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
       const fullLen = pathTotalLength(full);
       const lenA = pathTotalLength(d.pathPointsA ?? [d.lineStartA, d.lineEndA]);
       const lenZ = pathTotalLength(d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ]);
@@ -3659,23 +3680,59 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // (staysOnItsSide in labelClearance.ts): with no such spot it stays where
   // it is laid out. One with no problem stays exactly where it is. `pills`
   // are the value labels as drawn, in the order of pillLabels().owners; a
-  // label in `kept` is not moved. Gives the labels it moved, as `link:side`.
+  // label in `kept` is not moved. Gives the labels it moved, as `link:side`,
+  // and the ones it looked for a spot for (`sought`): those that had a
+  // problem where they were laid out, moved or not, and the ones kept.
+  //
+  // `wider`: the second look (#722), at the labels where the layout has
+  // left them (`sought`: the ones its last pass looked for; `movedPills`:
+  // the value labels it moved). A label that pass looked for and that still
+  // has a problem had no clear spot, or lost it to a label that moved after
+  // it. It is looked for again, and then further than the first look goes,
+  // and takes a clear spot or stays exactly where it is (`clearOnly`):
+  // - on along its line, its point as far as the end of the link (a label
+  //   longer than its link has no room to slide at all otherwise); not on a
+  //   link that bends or ends at a connection node, where the line it would
+  //   reach past turns;
+  // - back along its line toward its own node, as far as the whole label is
+  //   on the piece of the line it is on (the node itself is in its way
+  //   before the line's end is);
+  // - nearer its own line than it is laid out, down to clear of the stroke
+  //   (a Port Label Distance can put it on the next link's line);
+  // - beyond its own link's value label, as #480 itself puts a label, where
+  //   the first look stops at it.
+  // And a label that is clear, but was lifted off its line (#480) for a
+  // value label that has since moved from between them, comes straight back
+  // toward the line (`back`), when that brings it more than its own height
+  // nearer. Every other label is where the layout has it, exactly. So are
+  // the labels of links that run side by side: those are placed in the
+  // order of their lines (portLabelsInOrder), and a spot is weighed there
+  // against that order, not only for being clear.
   const clearPortLabels = (
     placed: PortSpots,
     pills: Box[],
     kept: Map<string, PortLabelSpot>,
     memo: ClearMemo | null = null,
-    also: ClearMemo | null = null
-  ): Set<string> => {
+    also: ClearMemo | null = null,
+    wider: { sought: Set<string>; movedPills: boolean[] } | null = null
+  ): { moved: Set<string>; sought: Set<string> } => {
     const movedHere = new Set<string>();
+    const sought = new Set<string>(kept.keys());
     const fs = wm.settings.fontSizing.link;
     if (!Number.isFinite(fs) || !(fs > 0)) {
-      return movedHere;
+      return { moved: movedHere, sought };
     }
     const chains = linkChains();
     const homes = portLabelHomes();
     const labels: ClearLabel[] = [];
-    const owners: Array<{ i: number; side: 'A' | 'Z'; spot: PortLabelSpot; turn: number }> = [];
+    const owners: Array<{ i: number; side: 'A' | 'Z'; spot: PortLabelSpot; turn: number; from: number }> = [];
+    // The second look: where the value labels that moved were laid out.
+    const pillHomes = wider
+      ? pillLabels()
+          .owners.filter((_, k) => wider.movedPills[k])
+          .map(({ home, hw, hh }) => ({ x1: home.x - hw, y1: home.y - hh, x2: home.x + hw, y2: home.y + hh }))
+      : [];
+    const pillHomeIndex = pillHomes.length > 0 ? boxIndex(pillHomes) : null;
     placed.forEach((p, i) =>
       (['A', 'Z'] as const).forEach((side) => {
         const spot = p?.[side];
@@ -3693,6 +3750,68 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         const away = beside < 0 ? -1 : 1;
         const maxLift = 4 * fs;
         const maxSlide = Math.max(0, Math.min(2 * half.hw + 4 * fs, spot.room - half.hw));
+        // The second look, for a label it looks for: how far on its point may
+        // go and how far back, how near its own line the text, and where it
+        // comes back toward.
+        let more: { on: number; back: number; nearest: number; home?: number } | null = null;
+        if (wider && linksBeside()[i].length === 0) {
+          // Lifted more than its own height off where it starts, with a value
+          // label that moved laid out on its way back: where it starts.
+          let home: number | undefined;
+          if (pillHomeIndex && Math.abs(own) > Math.abs(beside) + 2 * half.hh) {
+            const to = Math.sign(own) * Math.abs(beside);
+            const mid = (across + to * turn) / 2;
+            const way = {
+              center: { x: spot.pos.x - mid * sin, y: spot.pos.y + mid * cos },
+              half: { hw: half.hw, hh: half.hh + Math.abs(own - to) / 2, u: half.u },
+            };
+            const reach = way.half.hw + way.half.hh;
+            const met = pillHomeIndex
+              .near({
+                x1: way.center.x - reach,
+                y1: way.center.y - reach,
+                x2: way.center.x + reach,
+                y2: way.center.y + reach,
+              })
+              .map((k) => pillHomes[k]);
+            home = labelHitsBoxes(way.center, way.half, met) ? to : undefined;
+          }
+          if (wider.sought.has(`${i}:${side}`) || home !== undefined) {
+            const d = resolvedLinks[i];
+            const line =
+              d.pathPoints && d.pathPoints.length > 2 ? pathBends(d.pathPoints) : [d.lineStartA, d.lineStartZ];
+            const turns = line.length > 2 || tempNodes[d[side === 'A' ? 'target' : 'source'].index]?.isConnection;
+            const on = turns ? maxSlide : Math.max(maxSlide, Math.min(2 * half.hw + 4 * fs, spot.room));
+            let back = 0;
+            for (let n = 1; n < line.length && back === 0; n++) {
+              const [from, to] = side === 'A' ? [line[n - 1], line[n]] : [line[n], line[n - 1]];
+              const len = Math.hypot(to.x - from.x, to.y - from.y);
+              const at = (spot.pos.x - from.x) * spot.along.x + (spot.pos.y - from.y) * spot.along.y;
+              const off = (spot.pos.x - from.x) * spot.along.y - (spot.pos.y - from.y) * spot.along.x;
+              if (
+                len > 0 &&
+                (to.x - from.x) * spot.along.x + (to.y - from.y) * spot.along.y > len * (1 - 1e-9) &&
+                Math.abs(off) < 0.5 &&
+                at > -0.5 &&
+                at < len + 0.5
+              ) {
+                back = Math.max(0, Math.min(2 * half.hw + 4 * fs, at - half.hw));
+              }
+            }
+            const stroke = Math.max(
+              d.stroke,
+              getLinkStroke(d.sides.A.currentValue, d.sides.A.bandwidth, d.stroke),
+              getLinkStroke(d.sides.Z.currentValue, d.sides.Z.bandwidth, d.stroke)
+            );
+            more = { on, back, nearest: Math.min(Math.abs(beside), stroke / 2 + half.hh + CLEAR_GAP), home };
+          }
+        }
+        // The stretches across it may be drawn at, on either side of its line: from `from` off it.
+        const sides = (from: number): Array<[number, number]> => [
+          [Math.min(away * from, beside + away * maxLift), Math.max(away * from, beside + away * maxLift)],
+          [Math.min(-away * from, -beside - away * maxLift), Math.max(-away * from, -beside - away * maxLift)],
+        ];
+        const [on, back] = [more?.on ?? maxSlide, more?.back ?? 0];
         labels.push({
           kind: 'port',
           link: chains[i],
@@ -3701,27 +3820,30 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           ux: cos,
           uy: sin,
           path: [
-            spot.pos,
-            { x: spot.pos.x + spot.along.x * (maxSlide + 1), y: spot.pos.y + spot.along.y * (maxSlide + 1) },
+            back > 0 ? { x: spot.pos.x - spot.along.x * back, y: spot.pos.y - spot.along.y * back } : spot.pos,
+            { x: spot.pos.x + spot.along.x * (on + 1), y: spot.pos.y + spot.along.y * (on + 1) },
           ],
-          at: 0,
-          lo: 0,
-          hi: maxSlide,
+          at: back,
+          lo: back,
+          hi: back + maxSlide,
           across: own,
-          ranges: (
-            [
-              [beside, beside + away * maxLift],
-              [-beside - away * maxLift, -beside],
-            ] as Array<[number, number]>
-          ).map(([a, b]) => [Math.min(a, b), Math.max(a, b)]),
+          ranges: sides(Math.abs(beside)),
           staysOnItsSide: true,
-          ...(kept.has(`${i}:${side}`) ? { fixed: true } : {}),
+          ...(more
+            ? {
+                clearOnly: true,
+                far: [0, back + on] as [number, number],
+                farRanges: sides(more.nearest),
+                ...(more.home !== undefined ? { back: more.home } : {}),
+              }
+            : {}),
+          ...(kept.has(`${i}:${side}`) || (wider && !more) ? { fixed: true } : {}),
         });
-        owners.push({ i, side, spot, turn });
+        owners.push({ i, side, spot, turn, from: back });
       })
     );
-    if (labels.length === 0) {
-      return movedHere;
+    if (labels.length === 0 || (wider && labels.every((l) => l.fixed))) {
+      return { moved: movedHere, sought };
     }
     // Each value label with its link: one of a port label's own link may lie between it and its line.
     const pillOwners = pillLabels().owners;
@@ -3730,21 +3852,28 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       shape: boxShape(b),
       link: chains[pillOwners[k].i],
     }));
-    clearLabels(labels, [...clearanceObstacles(), ...onPills], clearanceRegion(), undefined, memo, also).forEach(
-      (moved, k) => {
-        if (moved) {
-          const { i, side, spot, turn } = owners[k];
-          placed[i]![side] = {
-            ...spot,
-            pos: { x: spot.pos.x + spot.along.x * moved.at, y: spot.pos.y + spot.along.y * moved.at },
-            textY: moved.across * turn + 0.3 * fs,
-            room: spot.room - moved.at,
-          };
-          movedHere.add(`${i}:${side}`);
-        }
+    (wider
+      ? clearLabelsAgain(labels, [...clearanceObstacles(), ...onPills], clearanceRegion(), undefined, memo)
+      : clearLabels(labels, [...clearanceObstacles(), ...onPills], clearanceRegion(), undefined, memo, also)
+    ).forEach((moved, k) => {
+      if (moved) {
+        const { i, side, spot, turn, from } = owners[k];
+        const slid = moved.at - from;
+        placed[i]![side] = {
+          ...spot,
+          pos: { x: spot.pos.x + spot.along.x * slid, y: spot.pos.y + spot.along.y * slid },
+          textY: moved.across * turn + 0.3 * fs,
+          room: spot.room - slid,
+        };
+        movedHere.add(`${i}:${side}`);
+        sought.add(`${i}:${side}`);
       }
-    );
-    return movedHere;
+    });
+    // What the pass looked for, whether it found a spot or not: told by what it noted of this pass.
+    if (!wider && memo && memo.passes > 0) {
+      owners.forEach(({ i, side }, k) => memo.when[k] === memo.passes && sought.add(`${i}:${side}`));
+    }
+    return { moved: movedHere, sought };
   };
   // The rule for the port labels of links side by side (#722) as this render
   // applies it: `held`, the labels it placed again when the port labels were
@@ -4084,9 +4213,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       const [i, side] = key.split(':') as [string, 'A' | 'Z'];
       ports[+i]![side] = spot;
     });
-    const movedPorts =
-      step && showPortLabels ? clearPortLabels(ports, pills, keptPorts, memo, also) : new Set<string>();
-    return { values, pills, movedPills: spots.map((spot) => spot !== null), ports, movedPorts, spots };
+    const { moved: movedPorts, sought } =
+      step && showPortLabels
+        ? clearPortLabels(ports, pills, keptPorts, memo, also)
+        : { moved: new Set<string>(), sought: new Set<string>() };
+    return { values, pills, movedPills: spots.map((spot) => spot !== null), ports, movedPorts, sought, spots };
   };
   // The labels of a pass where they are, for labelTrouble: the value labels
   // in pillLabels' order, then the port labels by link, A before Z (`ports`:
@@ -4161,6 +4292,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             pass: LabelPass;
             memos: LayoutMemos;
             rounds: LayoutMemos[];
+            wider?: ClearMemo;
           };
         }
       | undefined;
@@ -4190,16 +4322,31 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // (`rounds`, #722).
     const memos = kept?.worked.memos ?? { pills: clearMemo(), ports: clearMemo() };
     const rounds: LayoutMemos[] = [];
-    const pass = inLineOrder(clearedLabelLayout(memos, rounds, kept && { rounds: kept.worked.rounds }), {
+    const cleared = inLineOrder(clearedLabelLayout(memos, rounds, kept && { rounds: kept.worked.rounds }), {
       first: memos,
       rounds,
     });
+    const wider = kept?.worked.wider ?? clearMemo();
+    const pass = lookedWider(cleared, wider);
     labelLayoutCache.set(labelLayoutOwner, {
       key,
       pass,
-      worked: { signature, links: resolvedLinks.map(linkCourse), pass, memos, rounds },
+      worked: { signature, links: resolvedLinks.map(linkCourse), pass, memos, rounds, wider },
     });
     return (clearanceCache.layout = pass);
+  };
+  // The layout after the second look at its port labels (#722, see
+  // clearPortLabels): the ones that still have a problem where the layout
+  // left them are looked for once more, and further. Every other label, and
+  // every value label, is exactly where the layout has it. `memo`: what this
+  // look found the time before.
+  const lookedWider = (pass: LabelPass, memo: ClearMemo): LabelPass => {
+    if (!showPortLabels || (pass.sought.size === 0 && !pass.movedPills.some(Boolean))) {
+      return pass;
+    }
+    const ports: PortSpots = pass.ports.map((p) => p && { ...p });
+    const { moved } = clearPortLabels(ports, pass.pills, new Map(), memo, null, pass);
+    return moved.size === 0 ? pass : { ...pass, ports, movedPorts: new Set([...pass.movedPorts, ...moved]) };
   };
   // The line a link is drawn on, as numbers: its labels keep their spots
   // for as long as it is the same.
@@ -4248,7 +4395,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         }
       });
     }
-    return { values, pills, movedPills: [], ports, movedPorts: new Set(), spots: [] };
+    return { values, pills, movedPills: [], ports, movedPorts: new Set(), sought: new Set(), spots: [] };
   };
   // How deep the line of link `j` is in a label, from the middle of its
   // text: at its two ends, its middle and half way to each. Above zero
