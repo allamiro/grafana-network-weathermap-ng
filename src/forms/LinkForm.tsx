@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { css } from '@emotion/css';
-import { newLinkEnds } from './newItemDefaults';
+import { NEW_LINK_ARROWS, newLinkEnds } from './newItemDefaults';
 import {
   Button,
   ColorPicker,
@@ -407,11 +407,7 @@ export const LinkForm = (props: Props) => {
       },
       units: undefined,
       stroke: 8,
-      arrows: {
-        width: 8,
-        height: 10,
-        offset: 2,
-      },
+      arrows: { ...NEW_LINK_ARROWS },
       showThroughputPercentage: false,
     };
     for (const end of ends) {

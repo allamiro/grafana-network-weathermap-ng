@@ -6,7 +6,7 @@ import { LinkForm } from './LinkForm';
 import { ScaleProfilesForm } from './ScaleProfilesForm';
 import { ColorForm } from './ColorForm';
 import { PanelForm } from './PanelForm';
-import { DEFAULT_SCALE, NEW_MAP_VIEWBOX, STARTER_NODE_POSITIONS } from './newItemDefaults';
+import { DEFAULT_SCALE, NEW_LINK_ARROWS, NEW_MAP_VIEWBOX, STARTER_NODE_POSITIONS } from './newItemDefaults';
 import { ZonesForm } from './ZonesForm';
 import { NEW_MAP_MIN_LABEL_SIZE } from 'labelFloor';
 import { v4 as uuidv4 } from 'uuid';
@@ -45,7 +45,7 @@ export const WeathermapBuilder = (props: Props) => {
       v.anchors[i === 0 ? Anchor.Right : Anchor.Left].numLinks = 1;
       return v;
     }),
-    links: [generateBasicLink([defaultNodes[0], defaultNodes[1]])],
+    links: [{ ...generateBasicLink([defaultNodes[0], defaultNodes[1]]), arrows: { ...NEW_LINK_ARROWS } }],
     scale: DEFAULT_SCALE.map((step) => ({ ...step })),
     settings: {
       link: {
