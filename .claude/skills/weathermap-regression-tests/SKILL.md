@@ -104,7 +104,7 @@ Two mutation-check traps, both hit in practice:
 ## 5. Comments, commits, PR
 
 - Test comments explain *why* a fixture detail matters ("bound to `fields[2]` because…"), as the existing tests do. Skip comments that restate the code.
-- Commits use conventional style with the issue number: `fix: … (#375)`, `test: … (#375, #377)`. No AI trailers.
+- One commit per PR on branches in this repo: the fix and its tests go in the same commit, in conventional style with the issue number (`fix: … (#375)`). Later changes are amended into it and force-pushed with lease (see `weathermap-pr-review`, section 7). A contributor's fork branch is left as it is; the squash merge makes it one commit. No AI trailers.
 - PR body: root cause in a few sentences, then a table of each test with its result **on `main`** vs **with the fix**, then the mutation results if you added an invariant, plus the full-suite count and lint/typecheck. `Closes #N` for each issue fully fixed.
 
 ## Before reporting done

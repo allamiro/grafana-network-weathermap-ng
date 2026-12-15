@@ -61,7 +61,7 @@ npm audit                  # must say "found 0 vulnerabilities"
 
 The setup lives in three files:
 - **`.github/dependabot.yml`:** weekly npm updates (minor/patch grouped into one PR), GitHub Actions, and the test exporter's Go module.
-- **`.github/workflows/dependabot-auto-merge.yml`:** auto-merges patch and minor updates (security fixes included) and npm direct-development-dependency majors once every required check passes. Every other major, including a security fix that needs one, gets a comment and waits: shipped npm dependencies, GitHub Actions and the Go exporter modules.
+- **`.github/workflows/dependabot-auto-merge.yml`:** auto-merges patch and minor updates (security fixes included) and npm direct-development-dependency majors once every check on the pull request has passed (since 1.8.7 it waits for all of them, not only the required ones, and stops with a comment if one failed, for example the plugin validator on a lockfile newer npm rejects). Every other major, including a security fix that needs one, gets a comment and waits: shipped npm dependencies, GitHub Actions and the Go exporter modules.
 - **`.github/workflows/dependency-audit.yml`:** a weekly `npm audit --audit-level=low` that fails, and so emails the maintainer, on any finding at all. It mainly catches what Dependabot can't fix on its own, such as a package held by an override or one with no patched release, but it doesn't filter for those.
 
 Deliberate pins in the `ignore` list (keep them):

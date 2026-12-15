@@ -5,7 +5,7 @@ description: Review, fix up and land pull requests on the Network Weathermap plu
 
 # Reviewing and landing PRs
 
-Repo: `allamiro/grafana-network-weathermap-ng`, default branch `main`, squash merges only. The user is the maintainer (`allamiro`). Never add `Co-Authored-By: Claude` or any AI attribution to commits, squash merges or PR bodies.
+Repo: `allamiro/grafana-network-weathermap-ng`, default branch `main`, squash merges only, **one commit per PR** (section 7). The user is the maintainer (`allamiro`). Never add `Co-Authored-By: Claude` or any AI attribution to commits, squash merges or PR bodies.
 
 ## 1. Get the full picture first
 
@@ -53,6 +53,10 @@ git checkout HEAD -- src/path/Fixed.tsx                                   # rest
 
 A test that passes on both is not a regression test. Say so in the review. The `weathermap-regression-tests` skill covers writing ones that do fail.
 
+**Fit the verification to the change.** Check what the PR touches first (`git diff --stat origin/main...HEAD`). A PR that only changes `testing/`, scripts, CI or docs doesn't need the local unit and corpus runs or a screenshot review; run the check aimed at what it changes (a docs build, the data-source check, an output comparison) and rely on CI for the rest. Say what you skipped and why. See `weathermap-release` section 1a.
+
+**Before and after screenshots for anything that can move a label or change what is drawn.** Capture the same maps on the build before the change (`main` or the last release) and on the exact head being merged, in your own containers with the same demo data, dark and light, at 900 and 1440 px, and look at every pair yourself: labels on the right link and in the right order, nothing on a node, another label or a line, visuals intact. Read every port label and value label position from the DOM on both builds as well and list what moved; a label that moved and is not part of the change is a bug. An agent's screenshots or a passing overlap test do not replace this, and a rebase or review fix means retaking them. Post the pairs and the list on the PR.
+
 ## 3. CI on fork PRs
 
 - **`action_required` runs:** fork workflows wait for maintainer approval. Look at the diff before approving: approved runs execute the contributor's code. Be suspicious of changes to `.github/workflows/`, `package.json` scripts, `scripts/` or `.config/`. Then:
@@ -96,7 +100,7 @@ Patterns seen in practice:
 
 - **Reviews often land on an older commit.** A thread about something already fixed gets a reply naming the commit that fixed it, then gets resolved; don't re-fix it.
 - **cubic and Codex frequently flag the same issue.** Fix once and reply on each thread.
-- **Every push re-runs CI (≈5 min) and both reviewers.** Batch every valid fix from a review round into one commit.
+- **Every push re-runs CI (≈5 min) and both reviewers.** Batch every valid fix from a review round into one push, folded into the PR's single commit (section 7).
 - **When a test is part of the fix, prove it.** Reintroduce the bug the reviewer described and confirm the new test fails (see `weathermap-regression-tests`), then say so in the reply.
 - **The user wants every AI thread handled** (fixed or answered with a reason, replied to, resolved) before merging. Auto-merge doesn't wait for threads, so handle them first.
 
@@ -119,22 +123,50 @@ gh pr merge N --squash --subject "<PR title> (#N)" --body "<short summary, no co
 ```
 
 - Pass `--body` explicitly. Without it GitHub copies every branch commit's `Co-authored-by:` trailer, including AI ones, into the squash commit on `main`.
+- Check the PR is one commit first: `gh pr view N --json commits --jq '.commits|length'` must print `1` for a branch in this repo. If it doesn't, squash it (section 7) and let CI run on the new head.
 - Add `--delete-branch` for branches in this repo, not for forks.
 - `Closes #N` in the PR body closes the issue on merge. The repo still comments on the issue with the release link once it ships (see `weathermap-release`).
 - Merging is outward-facing: merge only when the user has asked you to land it.
 
 ## 7. Staging and committing safely
 
-Stage files by explicit path, never with `git add -A`/`git add .`, and check `git diff --cached --stat` before committing. A stray directory (the maintainer keeps an untracked `.agents/` copy of these skills for another tool) once slipped into a release commit. When you notice something like that, remove it with a normal commit (`git rm -r --cached <dir>` plus a commit on the branch) rather than force-pushing.
+**One commit per PR, on the branch and on `main`.** `main` takes squash merges only, so every PR lands as one commit. Keep PR branches in this repo at one commit too, so the PR page shows exactly what will land:
+
+```bash
+# fold a review fix or follow-up into the PR's commit
+OLD=$(git rev-parse HEAD)
+git add <changed paths> && git commit --amend --no-edit
+git push --force-with-lease=<branch>:"$OLD" origin <branch>
+
+# a branch that already has several commits: squash, and push only if the files are unchanged
+OLD=$(git rev-parse HEAD); git fetch origin main
+git reset --soft "$(git merge-base HEAD origin/main)" && git commit -m "<PR title>"
+[ "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$OLD^{tree}")" ] \
+  && git push --force-with-lease=<branch>:"$OLD" origin <branch>
+```
+
+Two exceptions:
+
+- **Fork branches.** A contributor's branch may carry several commits. Don't squash or amend it: the squash merge still makes it one commit on `main`. The only rewrite there is the stacked-PR rebase in section 9, when they allow maintainer edits.
+- **Stacked PRs.** While PR A is unmerged, PR B's branch carries A's commit as well as its own. Keep B's own part to one commit; once A merges, the section 9 rebase leaves B with just that one.
+
+Stage files by explicit path, never with `git add -A`/`git add .`, and check `git diff --cached --stat` before committing. A stray directory once slipped into a release commit that way. When you notice something like that, take it out of the PR's commit (`git rm -r --cached <dir>`, `git commit --amend --no-edit`) and force-push with the lease as above.
+
+**Skill changes go in their own pull request.** Changes to `.claude/skills/` and its mirror for another tool, `.agents/skills/`, are committed like any other docs change: a `docs(skills): …` PR of their own, never mixed into a fix or release PR, and with no AI attribution. The two copies differ only in the attribution line near the top, which names Codex instead of Claude. Edit the `.claude` copy, regenerate the other, and check that the attribution line is the only difference:
+
+```bash
+sed '1,12 s/By: Claude/By: Codex/' .claude/skills/<name>/SKILL.md > .agents/skills/<name>/SKILL.md
+diff .claude/skills/<name>/SKILL.md .agents/skills/<name>/SKILL.md   # one changed line
+```
 
 Two side effects to know:
 
 - **Switching branches** with `git checkout` deletes files the *old* branch tracked and the new one doesn't. That is how the `.agents/` folder vanished from the working tree; it had to be restored from the commit with `git restore --source=<sha> --worktree -- .agents`. A background job that runs `git checkout main` will do the same, so make edits for another branch in a separate worktree (`git worktree add`).
-- **`git rebase` and force-pushes** to shared branches or published tags may be blocked by the permission checks. Prefer merging `origin/main` into the branch (non-destructive) to resolve conflicts.
+- **Force-push only a PR branch you may rewrite:** your own branch in this repo, or a contributor's branch for the section 9 rebase when they allow maintainer edits. Always use `--force-with-lease` naming the old head. Never force-push `main` (the ruleset rejects it) or a tag. To pick up a newer `main` or resolve a conflict, run `git fetch origin main`, rebase the PR's one commit onto `origin/main`, and force-push with the lease. Merging `origin/main` into the branch adds a merge commit, so don't.
 
 ## 8. Dependabot PRs
 
-`main` auto-merges Dependabot updates once every required check passes (`.github/workflows/dependabot-auto-merge.yml`). Patch and minor updates, security fixes included, qualify, and so do npm **direct-development-dependency** majors. Every other major gets a comment and waits, including a security fix that needs a major: shipped npm dependencies, Go exporter modules and GitHub Actions. Required checks come from the `main` ruleset: Test, the Grafana 11.0.0/12.0.0/13.1.0 API checks, and **E2E result**.
+`main` auto-merges Dependabot updates once every check on the pull request has passed, not only the required ones (`.github/workflows/dependabot-auto-merge.yml`, since 1.8.7: the job waits for every other check and for every other workflow run on the commit, and stops with a comment if one failed or was cancelled; a red "Enable auto-merge" check on a Dependabot PR means exactly that). Patch and minor updates, security fixes included, qualify, and so do npm **direct-development-dependency** majors. Every other major gets a comment and waits, including a security fix that needs a major: shipped npm dependencies, Go exporter modules and GitHub Actions. The `main` ruleset requires Test, the Grafana 11.0.0/12.0.0/13.1.0 API checks, and **E2E result**; the plugin validator can't be made required because its workflow is path-filtered.
 
 When many Dependabot PRs pile up, especially majors that need code changes, don't merge them one by one. Each merge makes the others rebase and re-run CI, about 5 minutes each in sequence. Instead:
 
@@ -156,6 +188,8 @@ git diff --stat origin/main..HEAD          # should show only B's files
 npm run test:ci
 gh pr ready N                               # if it was a draft waiting on A
 ```
+
+If B is a branch in this repo and still has more than one commit of its own, squash it as in section 7 before pushing.
 
 Push to the repository that owns B's head branch. For a fork that's the contributor's repo, not `origin` (needs `maintainerCanModify`):
 
