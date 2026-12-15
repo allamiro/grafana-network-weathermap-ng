@@ -375,6 +375,119 @@ describe('scrubbing a table with no time column (#676)', () => {
       link: ['n/a', 'n/a'],
     });
   });
+
+  // #722: live, "Last" read the last row of a series. In a frame whose rows
+  // come newest first (ORDER BY time DESC, an API that lists the latest sample
+  // first) that row is the oldest sample: a link read "10 b/s" where the
+  // newest reading was 70, and its tooltip chart, which plots by time (#707),
+  // ended at 70. Scrubbed to the present, the same map read 70 too. Live, a
+  // series is read in time order whichever way its rows run.
+  describe('live, a frame sorted newest first reads its latest sample (#722)', () => {
+    // In time order: down, down, up; CPU 5, 6, 7; Rx -38, -26, -23; In 100,
+    // 300, 200. Newest first, the last row holds the oldest of each.
+    const columns = { up: [0, 0, 1], cpu: [5, 6, 7], rx: [-38, -26, -23], in: [100, 300, 200] };
+    const shapes = [
+      ['a time-typed column', timed, 0],
+      ['an epoch-ms number column (#364)', epochTable, EPOCH],
+    ] as const;
+    const orders = [
+      ['oldest first (control)', false],
+      ['newest first', true],
+    ] as const;
+    // [name, shape, time offset, newest first]
+    const cases = shapes.flatMap(([name, shape, offset]) =>
+      orders.map(([order, newestFirst]) => [`${name}, ${order}`, shape, offset, newestFirst] as const)
+    );
+    const newestFirstOnly = cases.filter(([, , , newestFirst]) => newestFirst);
+    const live = (
+      shape: (typeof shapes)[number][1],
+      offset: number,
+      newestFirst: boolean,
+      change: (wm: Weathermap) => void = () => {},
+      data: Record<string, number[]> = columns
+    ) => {
+      const wm = timelineMap();
+      wm.settings.link.signedValues = true;
+      wm.nodes[0].statusQuery = 'up';
+      wm.nodes[0].tooltipMetrics = [{ label: 'CPU', query: 'cpu', units: 'none' }];
+      wm.links[0].sides.A.query = 'rx';
+      wm.links[0].sides.Z.query = 'rx';
+      change(wm);
+      const { container } = render(<WeathermapPanel {...props(wm, [shape(data, newestFirst)], offset)} />);
+      return { status: nodeName(), tooltip: nodeTooltip(wm), link: labels(container), container };
+    };
+
+    test.each(cases)('%s: status, tooltip metric and signed link value', (_, shape, offset, newestFirst) => {
+      expect(live(shape, offset, newestFirst)).toMatchObject({
+        status: 'Node A, up',
+        tooltip: expect.stringContaining('CPU: 7'),
+        link: ['-23', '-23'],
+      });
+    });
+
+    test.each(cases)('%s: an unsigned link value', (_, shape, offset, newestFirst) => {
+      const reading = live(shape, offset, newestFirst, (wm) => {
+        wm.settings.link.signedValues = false;
+        wm.links[0].sides.A.query = 'in';
+        wm.links[0].sides.Z.query = 'in';
+      });
+      expect(reading.link).toEqual(['200', '200']);
+    });
+
+    // Node status reads its sample three ways, by how missing data shows.
+    describe.each(['down', 'unknown', 'lowestThreshold'] as const)('with missing data shown as %s', (missing) => {
+      test.each(cases)('%s: node status', (_, shape, offset, newestFirst) => {
+        const reading = live(shape, offset, newestFirst, (wm) => {
+          wm.settings.missingData = missing;
+        });
+        expect(reading.status).toBe('Node A, up');
+      });
+    });
+
+    test.each(cases)('%s: a node and a tooltip metric set to Last', (_, shape, offset, newestFirst) => {
+      const reading = live(shape, offset, newestFirst, (wm) => {
+        wm.nodes[0].statusValueMappingMode = 'last';
+        wm.nodes[0].tooltipMetrics = [{ label: 'CPU', query: 'cpu', units: 'none', valueMappingMode: 'last' }];
+      });
+      expect(reading).toMatchObject({ status: 'Node A, up', tooltip: expect.stringContaining('CPU: 7') });
+    });
+
+    // The newest sample is an empty bucket: the reading before it is the
+    // latest, as it is oldest first (#539).
+    test.each(cases)('%s: an empty newest bucket is skipped', (_, shape, offset, newestFirst) => {
+      const gap = null as unknown as number;
+      const reading = live(shape, offset, newestFirst, undefined, {
+        up: [0, 1, gap],
+        cpu: [5, 6, gap],
+        rx: [-38, -26, gap],
+      });
+      expect(reading).toMatchObject({
+        status: 'Node A, up',
+        tooltip: expect.stringContaining('CPU: 6'),
+        link: ['-26', '-26'],
+      });
+    });
+
+    // Min, Max and Average do not depend on the rows' order (control).
+    test.each(cases)('%s: Max reads the same either way', (_, shape, offset, newestFirst) => {
+      const reading = live(shape, offset, newestFirst, (wm) => {
+        wm.settings.link.valueMappingMode = 'max';
+        wm.settings.link.signedValues = false;
+        wm.links[0].sides.A.query = 'in';
+        wm.links[0].sides.Z.query = 'in';
+      });
+      expect(reading.link).toEqual(['300', '300']);
+    });
+
+    // Live and the timeline agree: stepping back from the present moves from
+    // the latest sample to the one before it.
+    test.each(newestFirstOnly)('%s: one step back on the timeline reads the sample before', (_, shape, offset) => {
+      const { link, container } = live(shape, offset, true);
+      expect(link).toEqual(['-23', '-23']);
+      stepBack();
+      expect(labels(container)).toEqual(['-26', '-26']);
+    });
+  });
 });
 
 // #707: a table whose first column is a number but not a time, such as

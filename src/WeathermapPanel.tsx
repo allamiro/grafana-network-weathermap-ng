@@ -47,6 +47,7 @@ import {
   isNewerSchema,
   CURRENT_VERSION,
   getTimeField,
+  inTimeOrder,
   getValueSeries,
   formatValueText,
   isDrawableLink,
@@ -1488,8 +1489,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const failedNames = new Set<string>();
     const failed = failedRefIds(data);
     const scrubbing = useTimeline && effectiveScrub !== null;
-    // Scrubbing one data update works its time axes out once (#707).
-    const memo = scrubbing ? timeAxisMemo(data) : undefined;
+    // One data update works its time axes out once (#707), scrubbed or live.
+    const memo = timeAxisMemo(data);
     // Series read as they are live even while the timeline is scrubbed.
     const readLive = new Set<string>();
     data.series.forEach((frame) => {
@@ -1503,9 +1504,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       }
       const frameFailed = isFailedFrame(frame, failed);
       try {
-        // The frame's time axis while scrubbing, found once for all its
-        // series (#707).
-        const time = scrubbing ? getTimeField(frame, memo) : undefined;
+        // The frame's time axis, found once for all its series (#707).
+        const time = getTimeField(frame, memo);
         // Wide frames carry one bindable series per value field (#260).
         for (const { name, field } of getValueSeries(frame, data.series)) {
           const fieldValues = field.values as Array<number | null | undefined>;
@@ -1517,14 +1517,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           const times = scrubbing ? seriesTimes(frame, field, time) : undefined;
           // The time to read the series at, or null to read it as it is live.
           const at = times ? effectiveScrub : null;
+          // Live, the series is read in time order: its last sample is the
+          // latest, whichever way the rows run (#722).
+          const liveValues = at !== null ? fieldValues : inTimeOrder(frame, field, memo, time);
           const resolvedValue =
-            at !== null ? valueAtTime(times, fieldValues, at, memo) : aggregateFieldValues(fieldValues, mode);
+            at !== null ? valueAtTime(times, fieldValues, at, memo) : aggregateFieldValues(liveValues, mode);
           // Preserve missing extra metrics as undefined (n/a), while keeping
           // genuine zero and signed readings (#370, #373).
           const rawValue =
             at !== null
               ? sampleAtTime(times, fieldValues, at, { memo })
-              : aggregateFieldValues(fieldValues, mode, { preserveNegative: true });
+              : aggregateFieldValues(liveValues, mode, { preserveNegative: true });
           const signedValue = at !== null ? sampleAtTime(times, fieldValues, at, { strict: true, memo }) : rawValue;
           // Duplicate display names (#204): keep the FIRST series' value. The
           // query dropdown de-duplicates by first occurrence (buildQueryOptions)
@@ -1536,7 +1539,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             values.set(name, resolvedValue);
             rawValues.set(name, rawValue);
             signedLinkValues.set(name, signedValue);
-            seriesValues.set(name, fieldValues);
+            seriesValues.set(name, liveValues);
             if (at === null) {
               readLive.add(name);
             }

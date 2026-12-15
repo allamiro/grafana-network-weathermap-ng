@@ -102,6 +102,33 @@ beforeEach(() => {
   reverseMock.mockClear();
 });
 
+// #722: live, a newest-first series is read in time order too, through the
+// same memo: the time column is checked once and each array the map reads is
+// put in order once, however often the panel renders again.
+test('live, a newest-first table is checked and put in time order once', () => {
+  const frame = table();
+  const wm = boundMap();
+  const { container } = render(<WeathermapPanel {...props(wm, [frame])} />);
+  // The latest sample of each series is its first row: s2 = 23, s3 = 33.
+  expect(labels(container)).toEqual(['23', '33']);
+  const node = screen.getByText(wm.nodes[0].label!).closest('g')!;
+  for (let i = 0; i < 10; i++) {
+    fireEvent.mouseMove(node, { clientX: 100 + i, clientY: 120 });
+  }
+  expect(screen.getByTestId('weathermap-node-tooltip')).toHaveTextContent('M: 13');
+
+  expect([...perArray(scanMock).entries()]).toEqual([[frame.fields[0].values, 1]]);
+  const reversals = perArray(reverseMock);
+  expect([...reversals.values()].every((n) => n === 1)).toBe(true);
+  // Only series the map reads, never the time column, which no live read
+  // needs in order.
+  expect(reversals.has(frame.fields[0].values)).toBe(false);
+  expect(reversals.size).toBeLessThanOrEqual(SERIES);
+  // The frame's own arrays are left as they came.
+  expect(frame.fields[0].values).toEqual([...TIMES].reverse());
+  expect(frame.fields[3].values).toEqual([23, 22, 21]);
+});
+
 test('scrubbing checks the time column and puts each array in time order once', () => {
   const frame = table();
   const { container } = render(<WeathermapPanel {...props(boundMap(), [frame])} />);
