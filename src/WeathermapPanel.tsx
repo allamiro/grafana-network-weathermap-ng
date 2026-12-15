@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useLayoutEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useState, useRef, useMemo } from 'react';
 import {
   dateTimeFormat,
   FieldType,
@@ -151,6 +151,7 @@ import { withBundledPluginPaths } from './legacyPluginPaths';
 import MapNode from './components/MapNode';
 import { EditPanelButton } from './components/EditPanelButton';
 import { EDIT_ONLY, VIEW_ONLY, registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
+import { listenerRemover, useBound, useCallsLatest, useCallsLatestMethods } from './latestCall';
 import ColorScale, {
   keyboardScroll,
   LEGEND_STACK_LABEL,
@@ -570,6 +571,74 @@ const setBackupRoles = (links: DrawnLink[], isVia: (n: DrawnNode) => boolean) =>
   return links;
 };
 
+// The Timeline Slider's steps from the start of the time range to its end
+// (see scrubToStep and where the slider is drawn).
+const TIMELINE_STEPS = 500;
+
+// The keyboard handlers the memoized layer is given (see a11yHandlers).
+const A11Y_HANDLERS = ['focus', 'blur', 'escape', 'activate'] as const;
+
+// Marks a background image probe as no longer wanted. Bound to the probe's
+// state for the effect's cleanup.
+function cancelProbe(probing: { cancelled: boolean }) {
+  probing.cancelled = true;
+}
+
+// The panel's wrapper as last drawn, and the top of the tree it was in when
+// React last ran the panel's layout cleanup (see drawnWrapper). The top is a
+// DOM node; `Node` in this file is a node of the map.
+interface DrawnWrapper {
+  el: Element | null;
+  top: ReturnType<Element['getRootNode']> | null;
+}
+
+// Notes the top of the tree the wrapper is in: the document, or the element
+// nothing is above when the panel is drawn off the page. A layout cleanup:
+// React runs those before it takes anything out of the page, so on an unmount
+// this is the tree the wrapper was in until then.
+function noteTopOfTree(drawn: { current: DrawnWrapper }) {
+  drawn.current.top = drawn.current.el?.getRootNode() ?? null;
+}
+
+// Empties the panel's wrapper when the panel was unmounted and its page was
+// removed with it (see drawnWrapper). Only then: React also runs cleanups on
+// a panel that stays mounted (StrictMode runs every effect twice on mount,
+// and a tree React hides has its effects cleaned up), and its elements must
+// stay, or the panel is blank and the next element React puts in front of
+// one it still counts on throws. "Off the page" is not enough to tell the
+// two apart: a mounted panel is off the page too, while the container it was
+// rendered into, or the target of a portal, is not attached yet. What tells
+// them apart is whether anything was taken out. An unmount removes the
+// topmost element it unmounts from its parent, so the wrapper is no longer
+// in the tree it was in; cleanups run on a mounted panel remove nothing.
+// And nothing that is on the page is emptied, whatever tree it was in.
+function emptyOnceRemoved(drawn: { current: DrawnWrapper }) {
+  const { el, top } = drawn.current;
+  if (el && top && !el.isConnected && !top.contains(el)) {
+    el.replaceChildren();
+  }
+}
+
+// Clears the timer a ref holds. Bound to the ref for an unmount cleanup.
+function clearTimer(timer: { current: ReturnType<typeof setTimeout> | undefined }) {
+  clearTimeout(timer.current);
+}
+
+// Each edge of the legend stack fades while blocks are hidden past it: the
+// bottom until the stack is scrolled to its end, the top once it is scrolled
+// at all. Declared here and bound to the stack's ref in the panel, so the
+// handler holds no render (#722).
+function markScrollFade(stackRef: React.RefObject<HTMLDivElement | null>) {
+  const el = stackRef.current;
+  if (!el) {
+    return;
+  }
+  const mark = (name: string, on: boolean) => (on ? el.setAttribute(name, 'true') : el.removeAttribute(name));
+  mark('data-more-above', el.scrollTop > 1);
+  mark('data-more-below', el.scrollHeight - el.clientHeight - el.scrollTop > 1);
+  keyboardScroll(el);
+}
+
 /**
  * Weathermap panel component.
  */
@@ -772,22 +841,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     if (!isEditMode || !bgConfiguredSrc || !bgSafeSrc) {
       return;
     }
-    let cancelled = false;
+    const probing = { cancelled: false };
     const probe = new Image();
     probe.onload = () => {
-      if (!cancelled) {
+      if (!probing.cancelled) {
         setBgProbe({ key: bgProbeKey, failed: false });
       }
     };
     probe.onerror = () => {
-      if (!cancelled) {
+      if (!probing.cancelled) {
         setBgProbe({ key: bgProbeKey, failed: true });
       }
     };
     probe.src = bgSafeSrc;
-    return () => {
-      cancelled = true;
-    };
+    // Bound, not a closure made here: the cleanup is kept until the image
+    // changes, and a closure would keep this render's data update (#722).
+    return cancelProbe.bind(null, probing);
   }, [isEditMode, bgConfiguredSrc, bgSafeSrc, bgProbeKey]);
 
   // In-flight waypoint drag (#336): state drives the handle/preview render,
@@ -816,6 +885,21 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const timeToMs = timeRange.to.valueOf();
   const effectiveScrub = scrubTime === null ? null : Math.min(timeToMs, Math.max(timeFromMs, scrubTime));
   const useTimeline = timelineEnabled && effectiveScrub !== null;
+  // What the Timeline Slider's handle does: its step, as a time in the range
+  // of this render. The Slider is given one function for as long as it is
+  // mounted, which runs the latest of these through a ref, and not a closure
+  // made here: Grafana's Slider keeps callbacks of its own first render (the
+  // number box's blur handler in 11.6, the change-complete handler in 12.4
+  // and 13.4), and with them the onChange of that render, which as a closure
+  // kept the panel's first data update for as long as the slider was shown
+  // (#722).
+  const scrubToStep = (step: number) =>
+    setScrubTime(Math.round(timeFromMs + (step / TIMELINE_STEPS) * (timeToMs - timeFromMs)));
+  const scrubToStepRef = useRef(scrubToStep);
+  useLayoutEffect(() => {
+    scrubToStepRef.current = scrubToStep;
+  });
+  const onTimelineChange = useCallsLatest(scrubToStepRef);
 
   // The map's color scales (#469): the default scale, read from the
   // panel-wide fields exactly as before, and any scale profiles. Each link
@@ -1020,6 +1104,27 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   let links = linksState;
 
   const wrapperRef = useRef<HTMLDivElement>(null);
+  // When the panel is unmounted, its elements are taken out of the page that
+  // was removed with it (#722). React drops a removed page as one piece and
+  // leaves its elements attached to each other, so anything that still holds
+  // one element of the page holds all of it, the whole map included. Grafana
+  // does hold removed pages: the editor after a change, a dashboard left
+  // while one of its toolbar buttons was still in a CSS transition (its
+  // react-aria transition map keeps the element). Each then kept a complete
+  // map, 3,300 elements on a 100-node map, where a Time series panel on the
+  // same page kept none of its plot, because uPlot removes its own elements
+  // when it is destroyed. The panel does the same. The wrapper last drawn is
+  // remembered here, because React has already cleared wrapperRef by the time
+  // the unmount cleanup runs, and with it the top of the tree it was in, by
+  // which that cleanup knows an unmount from cleanups run on a panel that
+  // stays mounted (emptyOnceRemoved).
+  const drawnWrapper = useRef<DrawnWrapper>({ el: null, top: null });
+  const noteWrapperTree = useBound(noteTopOfTree, drawnWrapper);
+  useLayoutEffect(() => {
+    drawnWrapper.current.el = wrapperRef.current;
+    return noteWrapperTree;
+  });
+  useEffect(() => emptyOnceRemoved.bind(null, drawnWrapper), []);
   // Screen pixels per CSS pixel of the panel, across and down: 1 unless an
   // ancestor scales it (a CSS transform: scale() or zoom, as kiosk and TV
   // setups use). Pointers report where they are and how far they moved in
@@ -1738,11 +1843,21 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // because it is read here.
   const [hoveredLink, setHoveredLink] = useState(null as unknown as HoveredLink);
   const [hoveredNode, setHoveredNode] = useState(null as unknown as HoveredNode);
-  const [lastSeen, setLastSeen] = useState<{ data: unknown; times: Map<string, number> }>({
-    data: null,
+  // readFrom is the data update the times were last read from. It is in a
+  // WeakSet so that the times don't keep it in memory: while nothing can be
+  // unknown the times are not brought up to date, and a plain reference to
+  // the update drawn when the option was changed stayed until the panel
+  // unmounted (#722). Held weakly, the update is still known for as long as
+  // it is the panel's data, so when the option comes back on the times are
+  // read again only if the data is new. Reading them again from the same
+  // update, in the middle of a run of edits, dropped the times of whatever
+  // was unbound at that moment: "No data since 14:32" was lost after Missing
+  // data was set to Down, a link unbound, and both put back.
+  const [lastSeen, setLastSeen] = useState<{ readFrom: WeakSet<object>; times: Map<string, number> }>(() => ({
+    readFrom: new WeakSet(),
     times: new Map(),
-  });
-  if (canBeUnknown && lastSeen.data !== data) {
+  }));
+  if (canBeUnknown && !lastSeen.readFrom.has(data)) {
     const now = realSampleTimes(data.series, Infinity, timeAxisMemo(data));
     const inTooltip: unknown[] = [
       hoveredLink?.link?.statusQuery,
@@ -1761,7 +1876,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         times.set(name, last);
       }
     });
-    setLastSeen({ data, times });
+    setLastSeen({ readFrom: new WeakSet([data]), times });
   }
   // What the tooltip of an unknown link or node says about one binding: since
   // when it has had no data, or, for a series that came back with samples of
@@ -1898,7 +2013,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     zoomHandlerRef.current = zoom;
   });
   const svgElRef = useRef<SVGSVGElement | null>(null);
-  const [nativeWheel] = useState(() => (e: WheelEvent) => zoomHandlerRef.current(e));
+  // Kept for the panel's lifetime, so not a closure: one made in this render
+  // would keep the first render's data update alive (#722).
+  const nativeWheel = useCallsLatest(zoomHandlerRef);
   const setSvgRef = (el: SVGSVGElement | null) => {
     if (svgElRef.current === el) {
       return;
@@ -2010,22 +2127,19 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const mapUnitsWide = wm ? wm.settings.panel.panelSize.width : 0;
   const mapUnitsHigh = wm ? wm.settings.panel.panelSize.height : 0;
   const mapShift = mapShiftOf({ width: mapUnitsWide, height: mapUnitsHigh }, mapZoom, offset);
-  // Where the map is on screen right now (see mapOnScreen). A callback the
-  // legend measurement below depends on, so it is made again only when the
-  // map's size, zoom or pan changes.
+  // Where the map is on screen right now (see mapOnScreen). Made in every
+  // render, not kept while the map's size, zoom and pan stay the same: kept,
+  // it kept the data update of the render that made it (#722).
   const { x: mapShiftX, y: mapShiftY } = mapShift;
-  const mapScreen = useCallback(
-    () =>
-      svgElRef.current
-        ? mapOnScreen(
-            svgElRef.current.getBoundingClientRect(),
-            { width: width2, height: mapHeight },
-            { width: mapUnitsWide * mapZoom, height: mapUnitsHigh * mapZoom },
-            { x: mapShiftX, y: mapShiftY }
-          )
-        : null,
-    [width2, mapHeight, mapUnitsWide, mapUnitsHigh, mapZoom, mapShiftX, mapShiftY]
-  );
+  const mapScreen = () =>
+    svgElRef.current
+      ? mapOnScreen(
+          svgElRef.current.getBoundingClientRect(),
+          { width: width2, height: mapHeight },
+          { width: mapUnitsWide * mapZoom, height: mapUnitsHigh * mapZoom },
+          { x: mapShiftX, y: mapShiftY }
+        )
+      : null;
 
   const drag = (e: React.MouseEvent<SVGSVGElement, MouseEvent>) => {
     if (e.ctrlKey || e.metaKey || e.buttons === 4 || e.shiftKey || (viewInteractions && e.buttons === 1)) {
@@ -2234,7 +2348,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   );
   const linkDismissTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const cancelLinkDismiss = () => clearTimeout(linkDismissTimer.current);
-  useEffect(() => () => clearTimeout(linkDismissTimer.current), []);
+  // Bound, not a closure made here: this cleanup is kept until the panel
+  // unmounts, and a closure would keep the first render's data update (#722).
+  useEffect(() => clearTimer.bind(null, linkDismissTimer), []);
 
   const handleLinkHover = (d: DrawnLink, side: 'A' | 'Z', e: React.MouseEvent<SVGElement>) => {
     if (e.shiftKey) {
@@ -2401,18 +2517,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const legendStackRef = useRef<HTMLDivElement>(null);
   // The corner timestamp, one of the overlays the stack keeps clear of.
   const timestampRef = useRef<HTMLElement | null>(null);
-  // Each edge fades while blocks are hidden past it: the bottom until the
-  // stack is scrolled to its end, the top once it is scrolled at all.
-  const markLegendFade = useCallback(() => {
-    const el = legendStackRef.current;
-    if (!el) {
-      return;
-    }
-    const mark = (name: string, on: boolean) => (on ? el.setAttribute(name, 'true') : el.removeAttribute(name));
-    mark('data-more-above', el.scrollTop > 1);
-    mark('data-more-below', el.scrollHeight - el.clientHeight - el.scrollTop > 1);
-    keyboardScroll(el);
-  }, []);
+  // Marks the stack's edge fades (markScrollFade). Bound, not a closure made
+  // here, so the stack's scroll handler doesn't keep the first render's data
+  // update alive (#722).
+  const markLegendFade = useBound(markScrollFade, legendStackRef);
   // Fitted with the corner timestamp and the animation legend under it,
   // where the legend placement below puts them.
   const fitStack = (animationLegend: LegendBox | undefined, timestamp: LegendBox | undefined) => {
@@ -5444,7 +5552,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Held while the pointer pans the map: the labels keep their places, and a
   // move renders once, not again for new legend boxes. Released, the
   // measurement runs again and the labels settle.
-  const measureLegendBoxes = useCallback(() => {
+  const measureLegendBoxes = () => {
     if (isDragging) {
       return;
     }
@@ -5468,7 +5576,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     if (!same) {
       setLegendBoxes(next);
     }
-  }, [measuresLegends, isDragging, legendBoxes, mapScreen]);
+  };
+  // The scroll listener runs the latest measurement through a ref. A callback
+  // kept while its inputs stayed the same kept the data update of the render
+  // that made it (#722).
+  const measureLegendBoxesRef = useRef(measureLegendBoxes);
+  const onLegendScroll = useCallsLatest(measureLegendBoxesRef);
   // Measured after every render, as the legend spots and the timeline bar
   // are: a legend's box depends on more than any list of inputs (a legend
   // moved into the panel in a render of its own (#620), the timeline bar
@@ -5476,6 +5589,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // and the pan), so it has no dependency list. It reads the page only while
   // a zone has a label, and renders again only when a box changed.
   useLayoutEffect(() => {
+    measureLegendBoxesRef.current = measureLegendBoxes;
     measureLegendBoxes();
   });
   // And when a legend scrolls (a stack of legend blocks too tall for the
@@ -5485,9 +5599,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     if (!el || !measuresLegends) {
       return;
     }
-    el.addEventListener('scroll', measureLegendBoxes, true);
-    return () => el.removeEventListener('scroll', measureLegendBoxes, true);
-  }, [measuresLegends, measureLegendBoxes]);
+    el.addEventListener('scroll', onLegendScroll, true);
+    return listenerRemover(el, 'scroll', onLegendScroll, true);
+  }, [measuresLegends, onLegendScroll]);
 
   // VIA editing on the canvas (#67): double-click a link to insert a waypoint
   // (a connection node at the link midpoint, which can then be dragged), and
@@ -5856,15 +5970,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     };
   });
   // Stable for the memoized layer; each call runs the latest implementation.
-  const a11yHandlers = useMemo<A11yHandlers>(
-    () => ({
-      focus: (target, el) => a11yImpl.current!.focus(target, el),
-      blur: () => a11yImpl.current!.blur(),
-      escape: () => a11yImpl.current!.escape(),
-      activate: (target) => a11yImpl.current!.activate(target),
-    }),
-    []
-  );
+  // Bound, not closures made here, which would keep the first render's data
+  // update alive for the panel's lifetime (#722).
+  const a11yHandlers: A11yHandlers = useCallsLatestMethods(a11yImpl, A11Y_HANDLERS);
   // The target whose tooltip is open, so that tooltip describes it. Plain
   // strings, so the memoized layer re-renders only when they change.
   // A hovered or focused node's mapped status in words. A mapped status shows
@@ -7712,11 +7820,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               return null;
             }
             const current = effectiveScrub ?? toMs;
-            // Drive the slider on a small 0..STEPS position index rather than raw
-            // epoch milliseconds, so Grafana's built-in value box shows a short
-            // number instead of a 13-digit timestamp that gets cut off (#277).
+            // Drive the slider on a small step index (0 to TIMELINE_STEPS) rather
+            // than raw epoch milliseconds, so Grafana's built-in value box shows a
+            // short number instead of a 13-digit timestamp that gets cut off (#277).
             // The readable timestamp is shown in the label to the left.
-            const STEPS = 500;
             const span = toMs - fromMs;
             // Live only when the range runs up to now (#619). A range that
             // ended in the past shows its latest values, which aren't live.
@@ -7724,7 +7831,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             // absolute range is judged at its own end, so it reads as live,
             // as before.
             const endsNow = timeRangeEndsNow(timeRange, data.request?.startTime ?? toMs);
-            const position = Math.round(((current - fromMs) / span) * STEPS);
+            const position = Math.round(((current - fromMs) / span) * TIMELINE_STEPS);
             return (
               <div
                 ref={timelineRef}
@@ -7774,11 +7881,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 >
                   <Slider
                     min={0}
-                    max={STEPS}
+                    max={TIMELINE_STEPS}
                     step={1}
                     value={position}
                     ariaLabelForHandle="Timeline"
-                    onChange={(v) => setScrubTime(Math.round(fromMs + (v / STEPS) * span))}
+                    onChange={onTimelineChange}
                   />
                 </div>
                 <Button variant="secondary" size="sm" disabled={!useTimeline} onClick={() => setScrubTime(null)}>

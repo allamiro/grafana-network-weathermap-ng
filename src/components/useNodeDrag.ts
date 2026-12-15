@@ -1,4 +1,5 @@
 import { RefObject, useEffect, useLayoutEffect, useRef } from 'react';
+import { callsLatest, listenerRemover } from '../latestCall';
 
 /** Movement since the previous drag event, in client pixels. */
 export interface DragDelta {
@@ -17,6 +18,12 @@ interface Options {
 }
 
 type Point = { x: number; y: number };
+
+// Ends the drag in progress, if there is one. Declared here and bound to the
+// hook's ref, so the unmount cleanup holds no render (see latestCall.ts).
+function endDragInProgress(cleanup: { current: (() => void) | null }) {
+  cleanup.current?.();
+}
 
 /** The finger that started a touch drag, in a TouchList, or undefined. */
 const findTouch = (list: TouchList, id: number): Touch | undefined => Array.from(list).find((t) => t.identifier === id);
@@ -48,7 +55,10 @@ export function useNodeDrag({ ref, disabled, onDrag, onStop }: Options) {
   const cleanup = useRef<(() => void) | null>(null);
 
   // A node unmounted mid-drag must not leave document listeners behind.
-  useEffect(() => () => cleanup.current?.(), []);
+  // Kept until the node unmounts, so bound and not a closure made here: a
+  // closure would keep the first render's handlers, and through them the
+  // panel's first data update (#722).
+  useEffect(() => endDragInProgress.bind(null, cleanup), []);
 
   const start = (native: MouseEvent | TouchEvent) => {
     // Disabled, or a drag is already running (e.g. a second finger landed on
@@ -139,9 +149,10 @@ export function useNodeDrag({ ref, disabled, onDrag, onStop }: Options) {
     if (!el) {
       return;
     }
-    const onTouchStart = (e: Event) => startRef.current(e as TouchEvent);
+    // Kept while the node is mounted: bound, for the same reason.
+    const onTouchStart = callsLatest(startRef) as unknown as (e: Event) => void;
     el.addEventListener('touchstart', onTouchStart, { passive: false });
-    return () => el.removeEventListener('touchstart', onTouchStart);
+    return listenerRemover(el, 'touchstart', onTouchStart);
   }, [ref]);
 
   return {
