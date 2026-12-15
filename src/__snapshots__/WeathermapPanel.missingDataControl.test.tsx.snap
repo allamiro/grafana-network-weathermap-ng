@@ -1280,10 +1280,11 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-dwd
 
 exports[`saved maps without Missing data shows as render as before (#568) wm-incident-replay.json #0 all null 1`] = `
 {
-  "downMarkers": 0,
-  "hash": "f65acc6a2e68f65c",
+  "downMarkers": 3,
+  "hash": "b6bc78192ef138dc",
   "labels": [
     "0.0  b/s",
+    "DOWN",
     "0.0  b/s",
     "0.0  b/s",
     "0.0  b/s",
@@ -1292,8 +1293,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
     "0.0  b/s",
     "0.0  b/s",
     "0.0  b/s",
-    "0.0  b/s",
-    "0.0  b/s",
+    "DOWN",
     "0.0  b/s",
     "0.0  b/s",
     "0.0  b/s",
@@ -1311,7 +1311,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
     "SITE-NYC, down",
     "INET, down",
     "CORE-A to CORE-B, 0.0 b/s; CORE-B to CORE-A, 0.0 b/s",
-    "CORE-A to CORE-B, 0.0 b/s; CORE-B to CORE-A, 0.0 b/s",
+    "CORE-A to CORE-B, DOWN",
     "CORE-A to EDGE-1, 0.0 b/s; EDGE-1 to CORE-A, 0.0 b/s",
     "CORE-B to EDGE-2, 0.0 b/s; EDGE-2 to CORE-B, 0.0 b/s",
     "EDGE-1 to SITE-ATL, 0.0 b/s; SITE-ATL to EDGE-1, 0.0 b/s",
@@ -1322,7 +1322,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
   "nodeBadges": 8,
   "strokes": [
     "#73BF69 #73BF69",
-    "#73BF69 #73BF69",
+    "#d32f2f #d32f2f",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
@@ -1448,10 +1448,11 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
 
 exports[`saved maps without Missing data shows as render as before (#568) wm-incident-replay.json #0 no series 1`] = `
 {
-  "downMarkers": 0,
-  "hash": "7964f888c3dce764",
+  "downMarkers": 3,
+  "hash": "9457299b0d5c5027",
   "labels": [
     "n/a",
+    "DOWN",
     "n/a",
     "n/a",
     "n/a",
@@ -1460,8 +1461,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
     "n/a",
     "n/a",
     "n/a",
-    "n/a",
-    "n/a",
+    "DOWN",
     "n/a",
     "n/a",
     "n/a",
@@ -1479,7 +1479,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
     "SITE-NYC, down",
     "INET, down",
     "CORE-A to CORE-B, n/a; CORE-B to CORE-A, n/a",
-    "CORE-A to CORE-B, n/a; CORE-B to CORE-A, n/a",
+    "CORE-A to CORE-B, DOWN",
     "CORE-A to EDGE-1, n/a; EDGE-1 to CORE-A, n/a",
     "CORE-B to EDGE-2, n/a; EDGE-2 to CORE-B, n/a",
     "EDGE-1 to SITE-ATL, n/a; SITE-ATL to EDGE-1, n/a",
@@ -1490,7 +1490,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
   "nodeBadges": 8,
   "strokes": [
     "#73BF69 #73BF69",
-    "#73BF69 #73BF69",
+    "#d32f2f #d32f2f",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
@@ -1560,10 +1560,11 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
 
 exports[`saved maps without Missing data shows as render as before (#568) wm-incident-replay.json #0 query error, no frames 1`] = `
 {
-  "downMarkers": 0,
-  "hash": "25cd1bb2d4a6a4ad",
+  "downMarkers": 3,
+  "hash": "6013fc131c951648",
   "labels": [
     "n/a",
+    "DOWN",
     "n/a",
     "n/a",
     "n/a",
@@ -1572,8 +1573,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
     "n/a",
     "n/a",
     "n/a",
-    "n/a",
-    "n/a",
+    "DOWN",
     "n/a",
     "n/a",
     "n/a",
@@ -1591,7 +1591,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
     "SITE-NYC, down",
     "INET, down",
     "CORE-A to CORE-B, n/a; CORE-B to CORE-A, n/a",
-    "CORE-A to CORE-B, n/a; CORE-B to CORE-A, n/a",
+    "CORE-A to CORE-B, DOWN",
     "CORE-A to EDGE-1, n/a; EDGE-1 to CORE-A, n/a",
     "CORE-B to EDGE-2, n/a; EDGE-2 to CORE-B, n/a",
     "EDGE-1 to SITE-ATL, n/a; SITE-ATL to EDGE-1, n/a",
@@ -1602,7 +1602,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
   "nodeBadges": 8,
   "strokes": [
     "#73BF69 #73BF69",
-    "#73BF69 #73BF69",
+    "#d32f2f #d32f2f",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
@@ -2145,7 +2145,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-opt
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 all null 1`] = `
 {
   "downMarkers": 0,
-  "hash": "4358cdc2986c9d48",
+  "hash": "8bd8e4019df60ed7",
   "labels": [],
   "names": [
     "1, down",
@@ -2183,7 +2183,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 ends early 1`] = `
 {
   "downMarkers": 0,
-  "hash": "e96dc0b26776f3b8",
+  "hash": "0d8b9225c510f46e",
   "labels": [],
   "names": [
     "1, status 109",
@@ -2221,7 +2221,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 error notice 1`] = `
 {
   "downMarkers": 0,
-  "hash": "e96dc0b26776f3b8",
+  "hash": "0d8b9225c510f46e",
   "labels": [],
   "names": [
     "1, status 109",
@@ -2259,7 +2259,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 no series 1`] = `
 {
   "downMarkers": 0,
-  "hash": "4358cdc2986c9d48",
+  "hash": "8bd8e4019df60ed7",
   "labels": [],
   "names": [
     "1, down",
@@ -2297,7 +2297,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 null-filled after an early end 1`] = `
 {
   "downMarkers": 0,
-  "hash": "e96dc0b26776f3b8",
+  "hash": "0d8b9225c510f46e",
   "labels": [],
   "names": [
     "1, status 109",
@@ -2335,7 +2335,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 query error, no frames 1`] = `
 {
   "downMarkers": 0,
-  "hash": "eaa8f276da1faa12",
+  "hash": "c828de4a5428448a",
   "labels": [],
   "names": [
     "1, down",
@@ -2373,7 +2373,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 query error, partial frames 1`] = `
 {
   "downMarkers": 0,
-  "hash": "9a8604aa1f802322",
+  "hash": "5f6165d1437a4ad6",
   "labels": [],
   "names": [
     "1, status 109",
@@ -2411,7 +2411,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 reporting 1`] = `
 {
   "downMarkers": 0,
-  "hash": "e96dc0b26776f3b8",
+  "hash": "0d8b9225c510f46e",
   "labels": [],
   "names": [
     "1, status 112",
@@ -2449,7 +2449,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 scrubbed past the last sample 1`] = `
 {
   "downMarkers": 0,
-  "hash": "3a4910b708330917",
+  "hash": "f5da5ed0bef304ac",
   "labels": [],
   "names": [
     "1, status 109",
@@ -3044,10 +3044,11 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-sfp
 
 exports[`saved maps without Missing data shows as render as before (#568) wm-wan-utilization.json #0 all null 1`] = `
 {
-  "downMarkers": 0,
-  "hash": "711a61f13a22a086",
+  "downMarkers": 3,
+  "hash": "1eb95f958312fc85",
   "labels": [
     "0.0  b/s",
+    "DOWN",
     "0.0  b/s",
     "0.0  b/s",
     "0.0  b/s",
@@ -3056,8 +3057,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
     "0.0  b/s",
     "0.0  b/s",
     "0.0  b/s",
-    "0.0  b/s",
-    "0.0  b/s",
+    "DOWN",
     "0.0  b/s",
     "0.0  b/s",
     "0.0  b/s",
@@ -3075,7 +3075,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
     "SITE-NYC, down",
     "INET, down",
     "CORE-A to CORE-B, 0.0 b/s; CORE-B to CORE-A, 0.0 b/s",
-    "CORE-A to CORE-B, 0.0 b/s; CORE-B to CORE-A, 0.0 b/s",
+    "CORE-A to CORE-B, DOWN",
     "CORE-A to EDGE-1, 0.0 b/s; EDGE-1 to CORE-A, 0.0 b/s",
     "CORE-B to EDGE-2, 0.0 b/s; EDGE-2 to CORE-B, 0.0 b/s",
     "EDGE-1 to SITE-ATL, 0.0 b/s; SITE-ATL to EDGE-1, 0.0 b/s",
@@ -3086,7 +3086,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
   "nodeBadges": 8,
   "strokes": [
     "#73BF69 #73BF69",
-    "#73BF69 #73BF69",
+    "#d32f2f #d32f2f",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
@@ -3212,10 +3212,11 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
 
 exports[`saved maps without Missing data shows as render as before (#568) wm-wan-utilization.json #0 no series 1`] = `
 {
-  "downMarkers": 0,
-  "hash": "bfedeecc2efd5fcf",
+  "downMarkers": 3,
+  "hash": "6a726c3f3b30aa7b",
   "labels": [
     "n/a",
+    "DOWN",
     "n/a",
     "n/a",
     "n/a",
@@ -3224,8 +3225,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
     "n/a",
     "n/a",
     "n/a",
-    "n/a",
-    "n/a",
+    "DOWN",
     "n/a",
     "n/a",
     "n/a",
@@ -3243,7 +3243,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
     "SITE-NYC, down",
     "INET, down",
     "CORE-A to CORE-B, n/a; CORE-B to CORE-A, n/a",
-    "CORE-A to CORE-B, n/a; CORE-B to CORE-A, n/a",
+    "CORE-A to CORE-B, DOWN",
     "CORE-A to EDGE-1, n/a; EDGE-1 to CORE-A, n/a",
     "CORE-B to EDGE-2, n/a; EDGE-2 to CORE-B, n/a",
     "EDGE-1 to SITE-ATL, n/a; SITE-ATL to EDGE-1, n/a",
@@ -3254,7 +3254,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
   "nodeBadges": 8,
   "strokes": [
     "#73BF69 #73BF69",
-    "#73BF69 #73BF69",
+    "#d32f2f #d32f2f",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
@@ -3324,10 +3324,11 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
 
 exports[`saved maps without Missing data shows as render as before (#568) wm-wan-utilization.json #0 query error, no frames 1`] = `
 {
-  "downMarkers": 0,
-  "hash": "61d1776c5b92de6a",
+  "downMarkers": 3,
+  "hash": "dc47ceb0f8c83246",
   "labels": [
     "n/a",
+    "DOWN",
     "n/a",
     "n/a",
     "n/a",
@@ -3336,8 +3337,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
     "n/a",
     "n/a",
     "n/a",
-    "n/a",
-    "n/a",
+    "DOWN",
     "n/a",
     "n/a",
     "n/a",
@@ -3355,7 +3355,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
     "SITE-NYC, down",
     "INET, down",
     "CORE-A to CORE-B, n/a; CORE-B to CORE-A, n/a",
-    "CORE-A to CORE-B, n/a; CORE-B to CORE-A, n/a",
+    "CORE-A to CORE-B, DOWN",
     "CORE-A to EDGE-1, n/a; EDGE-1 to CORE-A, n/a",
     "CORE-B to EDGE-2, n/a; EDGE-2 to CORE-B, n/a",
     "EDGE-1 to SITE-ATL, n/a; SITE-ATL to EDGE-1, n/a",
@@ -3366,7 +3366,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
   "nodeBadges": 8,
   "strokes": [
     "#73BF69 #73BF69",
-    "#73BF69 #73BF69",
+    "#d32f2f #d32f2f",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",

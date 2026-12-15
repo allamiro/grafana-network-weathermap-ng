@@ -20,7 +20,7 @@
   "timepicker": {},
   "timezone": "",
   "title": "WAN Demo — Rack Port Status",
-  "description": "A switch faceplate drawn as the background with each port as a status-colored node: green = up, red = down (ports 7 and 19 are unpatched; port 13 flaps every ~5 minutes), gray = admin-disabled (23/24). T1/T2 are the 10G uplinks.",
+  "description": "A switch faceplate drawn as the background with each port as a status-colored node: green = up, red = down (ports 7 and 19 are unpatched; port 13 flaps every ~5 minutes), gray = admin-disabled (23/24). T1/T2 are the 10G uplinks. The status legend names the colors.",
   "uid": "wm-rack-ports",
   "version": 1,
   "panels": [
@@ -2015,28 +2015,7 @@
             }
           ],
           "links": [],
-          "scale": [
-            {
-              "percent": 0,
-              "color": "#73BF69"
-            },
-            {
-              "percent": 40,
-              "color": "#FADE2A"
-            },
-            {
-              "percent": 60,
-              "color": "#FF9830"
-            },
-            {
-              "percent": 80,
-              "color": "#F2495C"
-            },
-            {
-              "percent": 95,
-              "color": "#C4162A"
-            }
-          ],
+          "scale": [],
           "settings": {
             "link": {
               "spacing": {
@@ -2108,14 +2087,38 @@
                 "y": 0
               },
               "size": {
-                "width": 0,
-                "height": 0
+                "width": 60,
+                "height": 220
               },
-              "title": "Load",
+              "title": "",
               "fontSizing": {
                 "title": 14,
                 "threshold": 11
               }
+            },
+            "statusLegend": {
+              "enabled": true,
+              "position": {
+                "x": 1,
+                "y": 1
+              },
+              "items": [
+                {
+                  "color": "#73BF69",
+                  "label": "up",
+                  "id": "leg-up"
+                },
+                {
+                  "color": "#F2495C",
+                  "label": "down",
+                  "id": "leg-down"
+                },
+                {
+                  "color": "#55575c",
+                  "label": "admin-disabled",
+                  "id": "leg-disabled"
+                }
+              ]
             }
           }
         }

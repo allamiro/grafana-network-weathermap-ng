@@ -20,7 +20,7 @@
   "timepicker": {},
   "timezone": "",
   "title": "WAN Demo — Utilization",
-  "description": "Live WAN utilization: parallel core links, VIA-curved long-haul to SITE-NYC, direction and port labels, percent color scale. Click a SITE node to drill down into its building floor plan. Data is simulated by testing/exporter.",
+  "description": "Live WAN utilization: parallel core links (Eth-Trunk2 has failed optics and reads DOWN from its Status Query), VIA-curved long-haul to SITE-NYC, direction and port labels, percent color scale. Click a SITE node to drill down into its building floor plan. Data is simulated by testing/exporter.",
   "uid": "wm-wan-utilization",
   "version": 1,
   "panels": [
@@ -93,6 +93,16 @@
           "refId": "F",
           "expr": "wm_link_discards",
           "legendFormat": "DISC {{link}}",
+          "exemplar": false,
+          "instant": false,
+          "range": true,
+          "interval": "",
+          "format": "time_series"
+        },
+        {
+          "refId": "G",
+          "expr": "wm_link_status",
+          "legendFormat": "LINK {{link}}",
           "exemplar": false,
           "instant": false,
           "range": true,
@@ -1098,6 +1108,7 @@
               "stroke": 6,
               "showThroughputPercentage": false,
               "linkOffset": 8,
+              "statusQuery": "LINK core-a<->core-b/2",
               "tooltipMetrics": [
                 {
                   "label": "Errors",

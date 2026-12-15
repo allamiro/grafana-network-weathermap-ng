@@ -65,16 +65,13 @@ for panel in dashboard["panels"]:
 
     # Eth-Trunk2 has failed optics in the simulator (wm_link_status = 0,
     # counters frozen at zero), so the CORE pair always shows one animated
-    # trunk beside one DOWN trunk — driven purely by the data above.
-    panel["targets"].append(
-        {
-            "refId": "G",
-            "expr": "wm_link_status",
-            "legendFormat": "LINK {{link}}",
-            "range": True,
-            "format": "time_series",
-        }
-    )
+    # trunk beside one DOWN trunk — driven purely by the data above. The
+    # utilization map already queries wm_link_status for that trunk (#722),
+    # with the LINK legend every binding above reads.
+    assert any(
+        t.get("expr") == "wm_link_status" and t.get("legendFormat") == "LINK {{link}}"
+        for t in panel["targets"]
+    ), "the base map no longer queries wm_link_status; add the target here"
 
     # No dashboard-level legend: the plugin renders its own animation legend
     # automatically while animation is active (settings.animation.showLegend).
