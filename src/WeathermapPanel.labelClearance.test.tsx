@@ -477,6 +477,25 @@ describe('while a node is dragged the labels are held, and cleared again when it
     step.on = false;
     expect(spots(render(<WeathermapPanel {...propsOf(saved)} />).container)).not.toEqual(dropped);
   });
+
+  // What the legends keep clear of (#557) follows the labels: as held while
+  // the node moves, as cleared once it is dropped (as for a waypoint, below).
+  test('dropped: the legends are given the labels where they are cleared to, as a new panel gives them', () => {
+    const boxes = (content: MapContent) =>
+      content.boxes.map((b) => [b.left, b.top, b.width, b.height].map((v) => v.toFixed(2)).join(' ')).sort();
+    const given = (): MapContent => useLegendSpotsMock.mock.calls.at(-1)![6]();
+    const drag = held(withSpare(), 'EDGE-1', -40, 30, true);
+    const during = given();
+    fireEvent.mouseUp(document);
+    const dropped = given();
+    const saved = (drag.props.onOptionsChange as jest.Mock).mock.calls.at(-1)![0].weathermap as Weathermap;
+    cleanup();
+    render(<WeathermapPanel {...propsOf(saved)} />);
+    expect(boxes(dropped)).toEqual(boxes(given()));
+    expect(dropped.lines).toEqual(given().lines);
+    // Guard: the drop moved a label, so the content held through the drag is not that one.
+    expect(boxes(during)).not.toEqual(boxes(dropped));
+  });
 });
 
 describe('no label is the worse for a move', () => {
@@ -956,6 +975,95 @@ describe('while a waypoint is dragged the labels are held, and cleared again whe
     const drag = held(40, 30, true);
     firePointer(drag.container.querySelector('[data-testid="waypoint-handle"]')!, 'pointercancel');
     expect(spots(drag.container).all).toEqual(drag.first.all);
+  });
+
+  // What the legends keep clear of (legendContent in the panel, #557) was
+  // kept by a key with no waypoint drag in it. Releasing the waypoint clears
+  // the labels again and changes nothing else that key has, where the host
+  // does not hand the saved options back in the same render (here it never
+  // does): the legends were then placed for the labels as they were held
+  // (#722), until the map or its data changed.
+  describe('and the legends are given the labels where they are drawn (#557)', () => {
+    // Every render's content, in order, as the panel gave it to its legend placement.
+    const given = (): MapContent[] => useLegendSpotsMock.mock.calls.map((call) => call[6]());
+    // Its boxes: the nodes, the labels, the arrowheads.
+    const boxes = (content: MapContent) =>
+      content.boxes.map((b) => [b.left, b.top, b.width, b.height].map((v) => v.toFixed(2)).join(' ')).sort();
+    const contentOf = (wm: Weathermap) => {
+      const view = render(<WeathermapPanel {...propsOf(wm)} />);
+      const content = given().at(-1)!;
+      view.unmount();
+      return content;
+    };
+    beforeEach(() => useLegendSpotsMock.mockClear());
+
+    test('released: the content is the one a new panel gives for the map as saved', () => {
+      const drag = held(40, 30, true);
+      const during = given().at(-1)!;
+      // Guard: while it is held the content has the labels where they are held.
+      expect(boxes(during)).not.toEqual(boxes(given()[0]));
+      drag.release();
+      const released = given().at(-1)!;
+      const saved = (drag.props.onOptionsChange as jest.Mock).mock.calls.at(-1)![0].weathermap as Weathermap;
+      cleanup();
+      const fresh = contentOf(saved);
+      expect(boxes(released)).toEqual(boxes(fresh));
+      expect(released.lines).toEqual(fresh.lines);
+      // Guard: the release moved a label, so the content held through the drag is not that one.
+      expect(boxes(during)).not.toEqual(boxes(fresh));
+      expect(during.lines).toEqual(fresh.lines);
+    });
+
+    test('released: every label drawn is a box of the content, where it is drawn', () => {
+      const drag = held(40, 30, true);
+      drag.release();
+      const content = given().at(-1)!;
+      // The panel is 800 x 600, as the map is: a map unit is a pixel.
+      const drawn = labelBoxes(mapSvg(drag.container)!).filter((b) => b.kind === 'value' || b.kind === 'port');
+      expect(drawn.length).toBeGreaterThan(0);
+      drawn.forEach((b) => {
+        const [x, y] = [Math.min(...b.corners.map((c) => c.x)), Math.min(...b.corners.map((c) => c.y))];
+        const near = content.boxes.filter((c) => Math.abs(c.left - x) < 0.01 && Math.abs(c.top - y) < 0.01);
+        expect([b.key, near.length]).toEqual([b.key, 1]);
+      });
+    });
+
+    test('it is worked out once for the release, and not again for the renders after it', () => {
+      const drag = held(40, 30, true);
+      const before = new Set(given()).size;
+      drag.release();
+      const released = given().at(-1)!;
+      // One more content than the drag had: the one for the labels as cleared.
+      expect(new Set(given()).size).toBe(before + 1);
+      useLegendSpotsMock.mockClear();
+      step.calls = 0;
+      const line = drag.container.querySelector('g[data-testid="link"] > polyline:not([data-testid])')!;
+      for (let i = 0; i < 10; i++) {
+        fireEvent.mouseMove(line, { clientX: 300 + i, clientY: 300 });
+      }
+      fireEvent.mouseLeave(line);
+      // Each hover renders the panel, and each render gives the same content: the same object.
+      expect(given().length).toBeGreaterThanOrEqual(10);
+      expect(given().filter((content) => content !== released)).toHaveLength(0);
+      expect(step.calls).toBe(0);
+    });
+
+    test('a drag that is called off: the content is the one from before the drag', () => {
+      const drag = held(40, 30, true);
+      const first = given()[0];
+      firePointer(drag.container.querySelector('[data-testid="waypoint-handle"]')!, 'pointercancel');
+      const back = given().at(-1)!;
+      expect(boxes(back)).toEqual(boxes(first));
+      expect(back.lines).toEqual(first.lines);
+    });
+
+    test('each move of the waypoint gives the content for the map as it is drawn then, as a dragged node does', () => {
+      const drag = held(40, 30, true);
+      // The first render, the two moves: three contents, each with the link's line where it was then.
+      const lines = Array.from(new Set(given())).map((content) => JSON.stringify(content.lines));
+      expect(new Set(lines).size).toBe(3);
+      drag.release();
+    });
   });
 });
 

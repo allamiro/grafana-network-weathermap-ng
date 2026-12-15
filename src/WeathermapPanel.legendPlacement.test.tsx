@@ -28,9 +28,9 @@ import { act, fireEvent, render } from '@testing-library/react';
 import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions, Weathermap } from './types';
 import { getData, theme } from './testData';
-import { handleVersionedStateUpdates } from './utils';
+import { generateBasicNode, handleVersionedStateUpdates } from './utils';
 import { normalizeRender } from './test/renderSnapshot';
-import { mapSvg } from './test/labelBoxes';
+import { labelBoxes, mapSvg } from './test/labelBoxes';
 import { legendProblems, mapContent, mapFit } from './test/legendBoxes';
 import { clearOfContent } from 'legendContent';
 
@@ -1567,6 +1567,102 @@ describe('the legends keep clear of the map content (#557)', () => {
     expect(content.boxes).toHaveLength(6);
     // The link, node to node, half its 8 px either side.
     expect(content.lines).toEqual([{ x1: 209, y1: 300, x2: 391, y2: 300, half: 4 }]);
+  });
+
+  // In the panel editor a waypoint of the link is dragged 100 px down, from
+  // (300, 300) to (300, 400): the link now runs from Node A down to it and
+  // back up to Node B. While it is held the link's labels are drawn where
+  // they are laid out, the A side's at x 251.3 to 266.8, y 347 to 363, half
+  // under node C (x 239.5 to 260.5, y 341 to 359); let go of, they are
+  // cleared, and that label moves on down its line, off C, to x 261.5 to 277,
+  // y 358.2 to 374.2. The host here does not hand the saved options back, so
+  // nothing but the end of the drag says the labels are somewhere else: the
+  // legend was left placed for the labels as they were held (#722).
+  describe('a waypoint let go of: the legend is placed for the labels as they are drawn then', () => {
+    const firePointer = (el: Element, type: string, opts: MouseEventInit = {}) =>
+      fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts }));
+    const bent = (wm: Weathermap) => {
+      wm.links[0].waypoints = [{ x: 300, y: 300 }];
+      wm.nodes.push(generateBasicNode('C', [250, 350], theme));
+      // The whole of its box is painted, padding and all.
+      wm.settings.scale.backgroundColor = '#222222';
+    };
+    const valueLabels = (container: HTMLElement) =>
+      labelBoxes(mapSvg(container)!)
+        .filter((b) => b.kind === 'value')
+        .map((b) => b.corners.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' '));
+    let editing: jest.SpyInstance;
+    beforeEach(() => {
+      editing = jest.spyOn(locationService, 'getSearch').mockReturnValue(new URLSearchParams('editPanel=1'));
+    });
+    afterEach(() => editing.mockRestore());
+    // The map with a 40 x 40 legend saved at (left, top), its waypoint dragged and held.
+    const dragged = (left: number, top: number) => {
+      const view = renderPanel(baseMap(bent, legendAtPx(left, top)), {
+        panel: PANEL,
+        legend: { width: 40, height: 40 },
+      });
+      const first = legendEl(view.container).getAttribute('style');
+      const handle = view.container.querySelector('[data-testid="waypoint-handle"]')!;
+      firePointer(handle, 'pointerdown', { clientX: 100, clientY: 100 });
+      firePointer(handle, 'pointermove', { clientX: 100, clientY: 150 });
+      firePointer(handle, 'pointermove', { clientX: 100, clientY: 200 });
+      // Guard: the A side's label is held where it is laid out, on the new line.
+      expect(valueLabels(view.container)[0]).toBe('251.3,347.0 266.8,347.0 266.8,363.0 251.3,363.0');
+      const release = () => {
+        firePointer(handle, 'pointerup', { clientX: 100, clientY: 200 });
+        // Guard: let go of, it is cleared of node C.
+        expect(valueLabels(view.container)[0]).toBe('261.5,358.2 277.0,358.2 277.0,374.2 261.5,374.2');
+      };
+      return { ...view, first, release };
+    };
+
+    test('a label cleared onto where the legend sits: the legend moves off it', () => {
+      // From (224, 371) to (264, 411): under the held label (which ends at
+      // y 363) and beside the line, over neither; 2.5 px by 3.2 px over the
+      // bottom-left corner of the label where it is cleared to.
+      const drag = dragged(224, 371);
+      expect(drag.first).toBeNull();
+      expect(legendEl(drag.container).getAttribute('style')).toBeNull();
+      expect(covered(drag.container)).toEqual([]);
+      drag.release();
+      expect(covered(drag.container)).toEqual([]);
+      // Left, to the gap from the label's left edge.
+      expect(legendEl(drag.container).style.left).toBe(`${261.5 - 4 - 40}px`);
+      expect(legendEl(drag.container).style.top).toBe('');
+    });
+
+    test('a label cleared away from under the legend: the legend goes back to where it was saved', () => {
+      // From (263, 311) to (303, 351): 3.8 px by 4 px over the top-right
+      // corner of the held label, and over nothing once the label is cleared.
+      const drag = dragged(263, 311);
+      expect(drag.first).toBeNull();
+      // Guard: held, the label is under it where it was saved, and it has moved off it.
+      expect(boxOf(legendEl(drag.container))).not.toEqual({ left: 263, top: 311, width: 40, height: 40 });
+      expect(covered(drag.container)).toEqual([]);
+      drag.release();
+      expect(legendEl(drag.container).style.left).toBe('');
+      expect(legendEl(drag.container).style.top).toBe('');
+      expect(boxOf(legendEl(drag.container))).toEqual({ left: 263, top: 311, width: 40, height: 40 });
+      expect(covered(drag.container)).toEqual([]);
+    });
+
+    test('hovering after it renders the panel again without working anything out again', () => {
+      const drag = dragged(224, 371);
+      drag.release();
+      const contents = () => clearOfContentMock.mock.calls.map((call) => call[4]);
+      const spots = () => clearOfContentMock.mock.results.map((result) => result.value);
+      const [content, spot] = [contents().at(-1), spots().at(-1)];
+      clearOfContentMock.mockClear();
+      const link = drag.container.querySelector('[data-testid="link"] polyline')!;
+      for (let i = 0; i < 10; i++) {
+        fireEvent.mouseMove(link, { clientX: 250 + i, clientY: 350 });
+      }
+      expect(contents().length).toBeGreaterThanOrEqual(10);
+      expect(contents().every((c) => c === content)).toBe(true);
+      expect(spots().every((s) => s === spot)).toBe(true);
+      expect(legendEl(drag.container).style.left).toBe(`${261.5 - 4 - 40}px`);
+    });
   });
 
   test('on a panel of another shape the content is where the map is drawn, fitted and centred', () => {

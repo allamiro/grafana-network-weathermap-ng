@@ -25,10 +25,15 @@
 // nothing of the value, and in a mesh every pill has one: for a pill a line
 // counts only when it runs along the pill's own link (within ALONG_DEGREES of
 // it, a parallel neighbour the pill would seem to sit on), and an arrowhead
-// always. A label's own link is the one drawn nearest its point: a pill sits
-// on its link or beside it, a port label hangs off a point on it. The
-// segments of a VIA chain, joined at a point that is no node, are one link.
+// always. A port label's own link is the one drawn nearest its point: it
+// hangs off a point on it. A pill's is found by the order they are drawn in
+// (ownLinks): a pill may sit beside its line (labelClearance.ts), nearer the
+// line of a link that crosses there. To a label, as to the panel (linkChains
+// in WeathermapPanel.tsx), the segments of a VIA chain are one link, whatever
+// anchors they use at the VIA point, and so are links drawn on one and the
+// same line: on its own it is on the others too.
 import { measureText } from 'utils';
+import { ALONG_DEGREES } from '../labelClearance';
 
 /** Text measured as a browser does, about 0.55 em a character, so a larger font makes a wider label. */
 export const textWidth = (text: string, fs: number) => text.length * 0.55 * fs;
@@ -76,8 +81,11 @@ export interface LabelBox {
   // a node's box and icon share one: they are one thing, not an overlap
   node?: number;
   // a value or port label's point: the pill's centre, or the point on its
-  // link a port label is drawn from. The link nearest it is the label's own.
+  // link a port label is drawn from.
   at?: Point;
+  // a value label: which group of them it is drawn in (the A sides', then
+  // the Z sides'). Each group is drawn in link order: see ownLinks.
+  group?: number;
 }
 
 export type Matrix = [number, number, number, number, number, number];
@@ -172,11 +180,15 @@ export const mapSvg = (root: Element): SVGSVGElement | null => root.querySelecto
 export const labelBoxes = (svg: Element): LabelBox[] => {
   const out: Array<Omit<LabelBox, 'key'>> = [];
 
+  const groups: Array<Element | null> = [];
   svg.querySelectorAll('g[data-testid="link-value-label"]').forEach((g) => {
     const rect = g.querySelector(':scope > rect');
     const m = toViewBox(g, svg);
     if (!rect || !m) {
       return;
+    }
+    if (!groups.includes(g.parentElement)) {
+      groups.push(g.parentElement);
     }
     const half = num(rect, 'stroke-width') / 2;
     const [x, y] = [num(rect, 'x'), num(rect, 'y')];
@@ -186,6 +198,7 @@ export const labelBoxes = (svg: Element): LabelBox[] => {
       text: (g.textContent ?? '').trim(),
       corners: corners(m, x - half, y - half, x + w + half, y + h + half),
       at: apply(m, { x: x + w / 2, y: y + h / 2 }),
+      group: groups.indexOf(g.parentElement),
     });
   });
 
@@ -359,8 +372,8 @@ export const nearestOnPath = (c: Point, path: Point[]): { distance: number; dir:
   return { distance, dir };
 };
 
-/** A line within this many degrees of a pill's own link runs along the pill (as labelClearance.ts has it). */
-export const ALONG_DEGREES = 30;
+/** A line within this many degrees of a pill's own link runs along the pill: the panel's own number. */
+export { ALONG_DEGREES };
 
 // A line's stroke between two points, as a box.
 const strokeBox = (p: Point, q: Point, width: number): Point[] | null => {
@@ -398,6 +411,30 @@ export const linkInks = (svg: Element, boxes: LabelBox[] = labelBoxes(svg)): Lin
     });
     return best;
   };
+  // The VIA points: the nodes that draw no solid box and no icon (one with
+  // no label, which is not drawn at all, too), each as its centre or, when it
+  // has a label, the box round it. A link ends at one of a VIA point's
+  // anchors, so at the VIA point nearest that end.
+  const vias: Point[][] = [];
+  svg.querySelectorAll('g[display][cursor]').forEach((g, node) => {
+    const map = g.parentElement && toViewBox(g.parentElement, svg);
+    if (!map || nodes.has(node)) {
+      return;
+    }
+    const m = multiply(map, parseTransform(g.getAttribute('transform')));
+    const rect = g.querySelector(':scope > rect:not([data-testid])');
+    const [x, y] = rect ? [num(rect, 'x'), num(rect, 'y')] : [0, 0];
+    vias.push(rect ? corners(m, x, y, x + num(rect, 'width'), y + num(rect, 'height')) : [apply(m, { x: 0, y: 0 })]);
+  });
+  const off = (p: Point, via: Point[]) =>
+    via.length === 1
+      ? Math.hypot(via[0].x - p.x, via[0].y - p.y)
+      : inPolygon(p, via)
+        ? 0
+        : nearestOnPath(p, [...via, via[0]]).distance;
+  const viaAt = (p: Point) => vias.reduce((best, via, k) => (off(p, via) < off(p, vias[best]) ? k : best), 0);
+  // the VIA points each link has an end at, in `out`'s order
+  const viaEnds: number[][] = [];
   const out: LinkInk[] = [];
   svg.querySelectorAll('g[data-testid="link"]').forEach((g) => {
     const m = toViewBox(g, svg);
@@ -418,6 +455,12 @@ export const linkInks = (svg: Element, boxes: LabelBox[] = labelBoxes(svg)): Lin
       .filter((a) => a.length > 2);
     // The A half runs from A; the Z half, when drawn, from Z.
     const path = lines.length > 1 ? [...lines[0].points, ...[...lines[1].points].reverse()] : lines[0].points;
+    // The panel says which ends are at a VIA point: a link that leaves one
+    // draws the junction dot there, and one that ends at one no arrowhead.
+    const junction = g.querySelector(':scope > circle:not([data-testid])');
+    const from = junction ? [apply(m, { x: num(junction, 'cx'), y: num(junction, 'cy') })] : [];
+    const to = g.querySelector(':scope > polygon') ? [] : [path[path.length - 1]];
+    viaEnds.push(vias.length > 0 ? [...from, ...to].map(viaAt) : []);
     out.push({
       name: `link "${nearest(path[0])}–${nearest(path[path.length - 1])}"`,
       lines,
@@ -426,15 +469,14 @@ export const linkInks = (svg: Element, boxes: LabelBox[] = labelBoxes(svg)): Lin
       chain: out.length,
     });
   });
-  // Links that meet at a point that is in no node are the segments of one.
-  const same = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y) < 0.01;
-  const atNode = (p: Point) => solid.some((b) => inPolygon(p, b.corners));
-  const ends = (l: LinkInk) => [l.path[0], l.path[l.path.length - 1]].filter((p) => !atNode(p));
+  // Links with an end at the same VIA point are the segments of one, at
+  // whichever of its anchors they end: on its left and its right, 12 px apart.
+  const meet = (i: number, j: number) => viaEnds[i].some((v) => viaEnds[j].includes(v));
   for (let pass = 0, joined = true; joined && pass < out.length; pass++) {
     joined = false;
     for (let i = 0; i < out.length; i++) {
       for (let j = i + 1; j < out.length; j++) {
-        if (out[i].chain !== out[j].chain && ends(out[i]).some((p) => ends(out[j]).some((q) => same(p, q)))) {
+        if (out[i].chain !== out[j].chain && meet(i, j)) {
           const [keep, drop] = [Math.min(out[i].chain, out[j].chain), Math.max(out[i].chain, out[j].chain)];
           out.forEach((l) => {
             if (l.chain === drop) {
@@ -452,6 +494,88 @@ export const linkInks = (svg: Element, boxes: LabelBox[] = labelBoxes(svg)): Lin
     seen.set(l.name, n);
     return n === 1 ? l : { ...l, name: `${l.name} #${n}` };
   });
+};
+
+/**
+ * Whether two links (by their place in `inks`) are one link to a label, as
+ * they are to the panel (linkChains in WeathermapPanel.tsx): segments joined
+ * at a VIA point, and links drawn on one and the same line.
+ */
+export const oneLink = (inks: LinkInk[]): ((a: number, b: number) => boolean) => {
+  const course = (l: LinkInk) => {
+    const points = l.path.map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`);
+    return (points[0] < points[points.length - 1] ? points : [...points].reverse()).join(' ');
+  };
+  const line = new Map<string, number>();
+  const chainOf = inks.map((l) => {
+    const key = course(l);
+    if (!line.has(key)) {
+      line.set(key, l.chain);
+    }
+    return line.get(key)!;
+  });
+  return (a, b) => chainOf[a] === chainOf[b] || inks[a].chain === inks[b].chain;
+};
+
+/**
+ * The link each label is drawn for, by its place in `inks` (-1: none). A port
+ * label hangs off a point on its link: the link drawn nearest that point. A
+ * value label may sit beside its line, nearer another link's that crosses
+ * there, so the nearest is not always its own. The panel draws the value
+ * labels a group at a time (the A sides', then the Z sides'), each group in
+ * link order, as it draws the links: each label's link comes after the link
+ * of the label before it, and a Z side's label is of a link that draws its Z
+ * half. Of the ways to pair a group's labels with those links in that order,
+ * this is the one with the labels nearest their links (the only way, when
+ * each of the links has its label). A group with more labels than links is
+ * paired by nearness alone.
+ */
+export const ownLinks = (boxes: LabelBox[], inks: LinkInk[]): number[] => {
+  const nearest = (at: Point) =>
+    inks.reduce(
+      (best, l, k) => {
+        const { distance } = nearestOnPath(at, l.path);
+        return distance < best.distance ? { k, distance } : best;
+      },
+      { k: -1, distance: Infinity }
+    ).k;
+  const own = boxes.map((b) => (b.at && (b.kind === 'value' || b.kind === 'port') ? nearest(b.at) : -1));
+  const groups = new Map<number, number[]>();
+  boxes.forEach((b, i) => {
+    if (b.kind === 'value' && b.at && b.group !== undefined) {
+      groups.set(b.group, [...(groups.get(b.group) ?? []), i]);
+    }
+  });
+  groups.forEach((labels, group) => {
+    const links = inks.map((_, k) => k).filter((k) => group === 0 || inks[k].lines.length > 1);
+    const [n, m] = [labels.length, links.length];
+    if (n > m) {
+      return;
+    }
+    // total[j]: the least the labels so far are from their links in all, with the last of them on links[j]
+    let total: number[] = [];
+    const before: number[][] = [];
+    labels.forEach((i, k) => {
+      const next = new Array<number>(m).fill(Infinity);
+      const from = new Array<number>(m).fill(-1);
+      let best = -1;
+      for (let j = k; j <= m - (n - k); j++) {
+        if (k > 0 && (best < 0 || total[j - 1] < total[best])) {
+          best = j - 1;
+        }
+        next[j] = (k > 0 ? total[best] : 0) + nearestOnPath(boxes[i].at!, inks[links[j]].path).distance;
+        from[j] = best;
+      }
+      total = next;
+      before.push(from);
+    });
+    let j = total.reduce((best, t, k) => (t < total[best] ? k : best), n - 1);
+    for (let k = n - 1; k >= 0; k--) {
+      own[labels[k]] = links[j];
+      j = before[k][j];
+    }
+  });
+  return own;
 };
 
 /** A port label as it stands to the links: see portLabelLines. */
@@ -480,19 +604,7 @@ export const portLabelLines = (svg: Element): PortLabelLine[] => {
   const boxes = labelBoxes(svg);
   const inks = linkInks(svg, boxes);
   // Links drawn on one and the same line are one line to a label.
-  const course = (l: LinkInk) => {
-    const points = l.path.map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`);
-    return (points[0] < points[points.length - 1] ? points : [...points].reverse()).join(' ');
-  };
-  const line = new Map<string, number>();
-  const chainOf = inks.map((l) => {
-    const key = course(l);
-    if (!line.has(key)) {
-      line.set(key, l.chain);
-    }
-    return line.get(key)!;
-  });
-  const same = (a: number, b: number) => chainOf[a] === chainOf[b] || inks[a].chain === inks[b].chain;
+  const same = oneLink(inks);
   const inkOf = (at: Point) => {
     let nearest = 0;
     let least = Infinity;
@@ -612,22 +724,15 @@ export const labelProblems = (svg: Element): LabelProblem[] => {
       y2: Math.max(...pts.map((p) => p.y)) + reach,
     };
   });
+  const owns = ownLinks(boxes, inks);
+  const same = oneLink(inks);
   boxes.forEach((b, i) => {
     if ((b.kind !== 'value' && b.kind !== 'port') || !b.at || inks.length === 0) {
       return;
     }
-    const at = b.at;
-    let own = 0;
-    let least = Infinity;
-    let along = { x: 1, y: 0 };
-    inks.forEach((l, k) => {
-      const { distance, dir } = nearestOnPath(at, l.path);
-      if (distance < least) {
-        least = distance;
-        own = k;
-        along = dir;
-      }
-    });
+    const own = owns[i];
+    // The direction of its own link where the label is.
+    const along = nearestOnPath(b.at, inks[own].path).dir;
     const runsAlong = (p: Point, q: Point) => {
       const len = Math.hypot(q.x - p.x, q.y - p.y);
       return (
@@ -638,7 +743,7 @@ export const labelProblems = (svg: Element): LabelProblem[] => {
     };
     inks.forEach((l, k) => {
       const [p, q] = [bounds[i], inkBounds[k]];
-      if (l.chain === inks[own].chain || p.x2 <= q.x1 || q.x2 <= p.x1 || p.y2 <= q.y1 || q.y2 <= p.y1) {
+      if (same(k, own) || p.x2 <= q.x1 || q.x2 <= p.x1 || p.y2 <= q.y1 || q.y2 <= p.y1) {
         return;
       }
       let px = 0;
