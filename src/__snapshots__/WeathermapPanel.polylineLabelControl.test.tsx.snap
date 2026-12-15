@@ -44,7 +44,7 @@ exports[`value labels on bent links in the demo dashboards stay where they were 
 
 exports[`value labels on bent links in the demo dashboards stay where they were (#625) wm-polyline-links.json 1`] = `
 {
-  "link-core-b<->inet A": "translate(626.8336651169768,146.5327084716985)",
+  "link-core-b<->inet A": "translate(614.9607727043972,147.5927881513931)",
   "link-core-b<->inet Z": "translate(701.7731283267126,97.68415993691042)",
   "link-edge-1<->site-dfw A": "translate(272.0292881723752,366.35285878158345)",
   "link-edge-1<->site-dfw Z": "translate(332.4899636565603,423.3243883398501)",

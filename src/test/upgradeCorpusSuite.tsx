@@ -122,6 +122,43 @@ const labelsCleared = (baseline: unknown, actual: unknown) => {
   expect(withoutDigest(actual)).toEqual(withoutDigest(baseline));
   expect(actual).not.toEqual(baseline);
 };
+// A render in which a value label on a link through a VIA point or waypoints
+// is laid out back off the link's own arrowhead, along its piece of the link
+// (offOwnArrowheads in WeathermapPanel.tsx, #722). The same elements, counts
+// and text; only where that one label is drawn, so the digest differs, and
+// the markup's length by the digits of the label's new place: `bytes` more
+// than the baseline, which is a different number with the rule taken out
+// wherever the two places are not written with as many digits. Where they
+// are (v1.6.9-polyline-links with no data: 0 either way) the digest itself
+// is pinned, `sha`. A digest cannot say which label moved, or how far:
+// src/upgradeCorpus.ownArrowheads.test.tsx draws every corpus map with the
+// rule and without, with the corpus data and with none, names the maps it
+// changes and each label it moves (on v1.6.9-polyline-links CORE-B's label
+// on its link to INET, which runs through two waypoints: 8.6 units, and 4.6
+// as "n/a"; on v1.5.12-rack-cabling one label on a cable through VIA points:
+// 10.1 units, and another, 7.1, with no data), and checks that no other
+// element changed. On v1.5.12-rack-cabling the clearance step moves labels
+// too (labelsCleared, below): `bytes` is what both come to.
+const labelsOffOwnArrowheads =
+  (bytes: number, sha?: string) =>
+  (baseline: unknown, actual: unknown): void => {
+    // editMode holds its render beside the writes, which stay as they were.
+    const editMode = (v: unknown) => typeof v === 'object' && v !== null && 'writes' in v;
+    if (editMode(baseline)) {
+      const [b, a] = [baseline, actual] as Array<{ render: Digest }>;
+      expect({ ...a, render: undefined }).toEqual({ ...b, render: undefined });
+      labelsOffOwnArrowheads(bytes, sha)(b.render, a.render);
+      return;
+    }
+    const [b, a] = [baseline, actual] as Digest[];
+    const rest = (d: Digest) => ({ ...d, sha: undefined, bytes: undefined });
+    expect(rest(a)).toEqual(rest(b));
+    expect(a.sha).not.toBe(b.sha);
+    expect(a.bytes - b.bytes).toBe(bytes);
+    if (sha !== undefined) {
+      expect(a.sha).toBe(sha);
+    }
+  };
 // v1.7.0-bgp-neighbors with no data: every link is down, and each draws up to
 // three ✕ badges, one in each third of the link that has a spot clear of the
 // value labels. The value labels of the parallel TRANSIT links, which covered
@@ -265,6 +302,35 @@ const CHANGES: Change[] = [
   // color ("status up / powered") where it read the raw number. Only those
   // aria-labels differ: the same elements, counts and visible text, which is
   // what labelsCleared checks.
+  //
+  // Before them, the renders in which a value label on a link through VIA
+  // points or waypoints is also laid out back off the link's own arrowhead
+  // (#722, 1.8.10): the first entry that names a map's part is the one that
+  // checks it.
+  {
+    maps: ['v1.6.9-polyline-links'],
+    parts: ['render.view', 'render.light', 'editMode'],
+    why: "A value label on a link through VIA points or waypoints is laid out off the link's own arrowhead (#722)",
+    verify: labelsOffOwnArrowheads(1),
+  },
+  {
+    maps: ['v1.6.9-polyline-links'],
+    parts: ['render.noData'],
+    why: "A value label on a link through VIA points or waypoints is laid out off the link's own arrowhead (#722)",
+    verify: labelsOffOwnArrowheads(0, '2b8ef40a1609b554'),
+  },
+  {
+    maps: ['v1.5.12-rack-cabling'],
+    parts: ['render.view', 'render.light', 'editMode'],
+    why: "Link labels with a problem move to the nearest clear spot, and a value label on a link through VIA points is laid out off the link's own arrowhead (#722)",
+    verify: labelsOffOwnArrowheads(-4),
+  },
+  {
+    maps: ['v1.5.12-rack-cabling'],
+    parts: ['render.noData'],
+    why: "Link labels with a problem move to the nearest clear spot, and a value label on a link through VIA points is laid out off the link's own arrowhead (#722)",
+    verify: labelsOffOwnArrowheads(7),
+  },
   {
     // The corpus map saved as Color Scale -> Clear All leaves one, with no
     // Scale Title. No other corpus map has a scale with nothing to show.

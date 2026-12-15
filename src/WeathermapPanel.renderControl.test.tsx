@@ -460,6 +460,10 @@ describe('render control: existing maps render exactly as before (#469, #470)', 
     // A half, with no arrow and no Z label. The segment out of C0 shows the
     // incoming link's A side (60 %, not its own 90 %), starts with a junction
     // dot in that color, and carries the Z side of the whole run.
+    //
+    // Recorded again on purpose (#722): the two labels of the segment out of
+    // C0 were laid out on that segment's own arrowheads, and are each laid
+    // out 3.3 units back, clear of them. Nothing else in the snapshot moved.
     const wm = handleVersionedStateUpdates(getConnectedLinkData(theme), theme);
     wm.scale = percentScale();
     bind(wm, 0, { query: 'traffic-60', bandwidth: 100 }, { query: 'traffic-90', bandwidth: 100 });
