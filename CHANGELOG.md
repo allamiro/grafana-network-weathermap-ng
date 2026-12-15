@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.11](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.11) (2026-12-15)
+
+Port labels beside parallel links now read in the order of their lines. No dashboard migration or new setting is needed. A map whose stacked port labels are already in order is drawn as in 1.8.10; on a map with two or more links between the same two nodes, a port label that was out of order moves.
+
+### Fixed
+
+* **Port labels beside parallel links read in the order of their lines** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #756](https://github.com/allamiro/grafana-network-weathermap-ng/pull/756)). On the WAN demos "Eth-Trunk2" was drawn above "Eth-Trunk1" at CORE-A while trunk 2 is the lower line. A port label that sits on a value label is lifted off it, away from its own line first ([#480](https://github.com/allamiro/grafana-network-weathermap-ng/issues/480)); for one of two links side by side that is toward the other link, so the label went over that link's line, value label and port label and came to rest beyond them. Of the links that join the same two nodes, a port label is no longer lifted past another one's line, and labels stacked at a node are in the order of their lines: "Eth-Trunk1" above trunk 1, "Eth-Trunk2" below trunk 2. A label that comes out of order takes a move that leaves it in order and by its own line: to the other side of its line, along it, or both. Being clear still comes first: where no such move is clear, where the lines are too close for a label between them, or where another label would be left worse off, the map is drawn as before. While a node is dragged the rule applies to the links that move and waits for the drop where it would put a label on a value label, a node or another label. What it costs: a map whose re-placed port labels have no problem around them is laid out once, as before, and a map with no parallel links is unaffected. Where a label placed in order would be worse off, the map is laid out a second time without the rule, reusing what the first layout found: a map of 200 pairs of parallel links with lines 14 px apart takes about 470 ms on first render against about 185 ms on 1.8.10, and a dense map with one such pair takes 10 to 25 % longer. This is on the tracker to bring down.
+* **The label clearance step no longer reuses a spot it found two passes earlier** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #756](https://github.com/allamiro/grafana-network-weathermap-ng/pull/756)). Since 1.8.9 a label that one pass did not look at kept what an earlier pass had found for it, and could get that spot back after what was in its way had changed and changed back; the spot could be on a node. It showed only when the step was called directly, not on any map in 300,000 passes inside real renders. The step now reuses only what the pass just before found.
+
+### Tests
+
+* New tests for the WAN demo at both nodes, pairs and three links at every angle, links drawn either way, drags, a sweep over every saved map and the cost on a 500-node, 1,000-link map; with the 1.8.10 panel source, 74 of the 553 tests in the affected files fail. The three BGP maps of the upgrade corpus change as the corpus draws them and are declared there.
+
 ## [1.8.10](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.10) (2026-12-15)
 
 A small release: one fix to where a full-size legend settles after a waypoint is dragged, and a more exact check of link labels in the tests. No dashboard migration or new setting is needed, and saved maps are drawn as in 1.8.9.
