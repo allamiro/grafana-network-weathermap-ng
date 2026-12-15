@@ -197,9 +197,47 @@ describe('a mapped status is said in words, not only by color', () => {
     expect(tooltipRows()).toEqual(['Node A', 'Status: Degraded', 'Status raw: 1']);
   });
 
+  // The node's name for a screen reader says its status as the tooltip does
+  // (#722): it read the raw value, "Node A, status 1", beside a tooltip that
+  // said "Status: Degraded".
+  const names = () =>
+    screen
+      .getAllByRole('img')
+      .map((el) => el.getAttribute('aria-label') ?? '')
+      .filter((name) => name.startsWith('Node '));
+
+  test("the node's name says the Status Legend's label, as the tooltip does", () => {
+    renderMap(mappedMap([{ color: '#ff9830', label: 'Degraded' }]));
+    expect(names()).toEqual(['Node A, status Degraded', 'Node B']);
+  });
+
+  test("the node's name matches a color the legend writes another way", () => {
+    renderMap(mappedMap([{ color: 'rgb(255, 152, 48)', label: 'Degraded' }]));
+    expect(names()).toEqual(['Node A, status Degraded', 'Node B']);
+  });
+
+  test("without a legend label for the color, the node's name says the status value, as before", () => {
+    renderMap(mappedMap([{ color: '#73BF69', label: 'OK' }]));
+    expect(names()).toEqual(['Node A, status 1', 'Node B']);
+  });
+
+  test("the node's name writes the value to a sensible number of decimals, as the tooltip does", () => {
+    const wm = mappedMap([{ color: '#FF9830', label: 'Degraded' }]);
+    wm.nodes[0].statusQuery = 'status-fraction';
+    renderMap(wm, [
+      toDataFrame({
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1000, 2000] },
+          { name: 'status-fraction', type: FieldType.number, values: [0, 0.123456789] },
+        ],
+      }),
+    ]);
+    expect(names()).toEqual(['Node A, status 0.123', 'Node B']);
+  });
+
   test('keyboard focus on the node shows the same tooltip, which describes the node', () => {
     renderMap(mappedMap([{ color: '#FF9830', label: 'Degraded' }]));
-    const target = screen.getByRole('img', { name: 'Node A, status 1' });
+    const target = screen.getByRole('img', { name: 'Node A, status Degraded' });
     act(() => target.focus());
     const tooltip = screen.getByTestId('weathermap-node-tooltip');
     expect(tooltip).toHaveTextContent('Status: Degraded');

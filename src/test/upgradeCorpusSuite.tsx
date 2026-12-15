@@ -258,7 +258,12 @@ const CHANGES: Change[] = [
   // which a down link's ✕ badge moved off a port label (#722, 1.8.3): one
   // badge on bgp-core1-core2-ipv4 (7 px) in the three bgp maps with no data,
   // and one on link-edge-2<->site-nyc/a (6 px) in every render of
-  // v1.6.0-animated-traffic.
+  // v1.6.0-animated-traffic. And so did the two rack-interactive maps in the
+  // view and light renders: a node with a mapped status is named for a screen
+  // reader as its tooltip names it (#722), the Status Legend's label for its
+  // color ("status up / powered") where it read the raw number. Only those
+  // aria-labels differ: the same elements, counts and visible text, which is
+  // what labelsCleared checks.
   {
     // The corpus map saved as Color Scale -> Clear All leaves one, with no
     // Scale Title. No other corpus map has a scale with nothing to show.
