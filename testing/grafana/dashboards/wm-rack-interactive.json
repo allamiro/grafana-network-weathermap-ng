@@ -8569,11 +8569,11 @@
             "scale": {
               "position": {
                 "x": 1,
-                "y": 84
+                "y": 90
               },
               "size": {
                 "width": 38,
-                "height": 130
+                "height": 110
               },
               "title": "Load %",
               "fontSizing": {

@@ -31,7 +31,7 @@
         "uid": "prometheus-wm"
       },
       "gridPos": {
-        "h": 28,
+        "h": 31,
         "w": 24,
         "x": 0,
         "y": 0
@@ -8571,11 +8571,11 @@
             "scale": {
               "position": {
                 "x": 1,
-                "y": 58
+                "y": 90
               },
               "size": {
                 "width": 38,
-                "height": 150
+                "height": 110
               },
               "title": "Load %",
               "fontSizing": {

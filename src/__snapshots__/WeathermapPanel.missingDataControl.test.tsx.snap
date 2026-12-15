@@ -2487,7 +2487,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-sfp-dom.json #0 all null 1`] = `
 {
   "downMarkers": 27,
-  "hash": "2f227907a2f81f30",
+  "hash": "e5f245df154c050b",
   "labels": [
     "DOWN",
     "DOWN",
@@ -2549,7 +2549,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-sfp
 exports[`saved maps without Missing data shows as render as before (#568) wm-sfp-dom.json #0 ends early 1`] = `
 {
   "downMarkers": 3,
-  "hash": "562e1cadbd498758",
+  "hash": "fe1a1cb0b48a63f3",
   "labels": [
     "84.0  dB",
     "101.0  dB",
@@ -2611,7 +2611,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-sfp
 exports[`saved maps without Missing data shows as render as before (#568) wm-sfp-dom.json #0 error notice 1`] = `
 {
   "downMarkers": 3,
-  "hash": "562e1cadbd498758",
+  "hash": "fe1a1cb0b48a63f3",
   "labels": [
     "84.0  dB",
     "101.0  dB",
@@ -2673,7 +2673,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-sfp
 exports[`saved maps without Missing data shows as render as before (#568) wm-sfp-dom.json #0 no series 1`] = `
 {
   "downMarkers": 27,
-  "hash": "2f227907a2f81f30",
+  "hash": "e5f245df154c050b",
   "labels": [
     "DOWN",
     "DOWN",
@@ -2735,7 +2735,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-sfp
 exports[`saved maps without Missing data shows as render as before (#568) wm-sfp-dom.json #0 null-filled after an early end 1`] = `
 {
   "downMarkers": 3,
-  "hash": "562e1cadbd498758",
+  "hash": "fe1a1cb0b48a63f3",
   "labels": [
     "84.0  dB",
     "101.0  dB",
@@ -2797,7 +2797,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-sfp
 exports[`saved maps without Missing data shows as render as before (#568) wm-sfp-dom.json #0 query error, no frames 1`] = `
 {
   "downMarkers": 27,
-  "hash": "533be8f8789be740",
+  "hash": "b386b28ab9f932e0",
   "labels": [
     "DOWN",
     "DOWN",
@@ -2859,7 +2859,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-sfp
 exports[`saved maps without Missing data shows as render as before (#568) wm-sfp-dom.json #0 query error, partial frames 1`] = `
 {
   "downMarkers": 3,
-  "hash": "3d87601ceb822a82",
+  "hash": "16a121caf8e4a5ad",
   "labels": [
     "84.0  dB",
     "101.0  dB",
@@ -2921,7 +2921,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-sfp
 exports[`saved maps without Missing data shows as render as before (#568) wm-sfp-dom.json #0 reporting 1`] = `
 {
   "downMarkers": 3,
-  "hash": "562e1cadbd498758",
+  "hash": "fe1a1cb0b48a63f3",
   "labels": [
     "84.0  dB",
     "101.0  dB",
@@ -2983,7 +2983,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-sfp
 exports[`saved maps without Missing data shows as render as before (#568) wm-sfp-dom.json #0 scrubbed past the last sample 1`] = `
 {
   "downMarkers": 3,
-  "hash": "562e1cadbd498758",
+  "hash": "fe1a1cb0b48a63f3",
   "labels": [
     "84.0  dB",
     "101.0  dB",

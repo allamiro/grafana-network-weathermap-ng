@@ -47,7 +47,7 @@ export const measureTextLikeABrowser = () => {
   });
 };
 
-export type LabelKind = 'value' | 'port' | 'node' | 'icon';
+export type LabelKind = 'value' | 'port' | 'node' | 'icon' | 'background';
 
 export interface Point {
   x: number;
@@ -65,7 +65,7 @@ export interface LabelBox {
   node?: number;
 }
 
-type Matrix = [number, number, number, number, number, number];
+export type Matrix = [number, number, number, number, number, number];
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 
 const multiply = (m: Matrix, n: Matrix): Matrix => [
@@ -118,14 +118,14 @@ export const parseTransform = (value: string | null): Matrix => {
   return m;
 };
 
-const apply = (m: Matrix, p: Point): Point => ({
+export const apply = (m: Matrix, p: Point): Point => ({
   x: m[0] * p.x + m[2] * p.y + m[4],
   y: m[1] * p.x + m[3] * p.y + m[5],
 });
 
 // The element's transform and every ancestor's up to the svg, or null when
 // the element or an ancestor is not drawn.
-const toViewBox = (el: Element, svg: Element): Matrix | null => {
+export const toViewBox = (el: Element, svg: Element): Matrix | null => {
   let m = IDENTITY;
   for (let e: Element | null = el; e && e !== svg; e = e.parentElement) {
     if (e.getAttribute('display') === 'none' || e.getAttribute('visibility') === 'hidden') {

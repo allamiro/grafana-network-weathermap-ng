@@ -178,7 +178,9 @@ wm.settings.scale = {
   title: 'Rx margin',
   scaleUnit: 'dB',
   position: { x: 2, y: 36 },
-  size: { width: 40, height: 105 },
+  // Narrow and short enough to stay left of the CORE-1 value labels on a
+  // 900 px browser, where the map is drawn the panel's full width (#722).
+  size: { width: 30, height: 90 },
 };
 
 const dash = {
