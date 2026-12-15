@@ -1,4 +1,5 @@
 import { RefObject, useEffect, useLayoutEffect, useRef } from 'react';
+import { callsLatestMethod } from '../latestCall';
 
 export type Point = { x: number; y: number };
 
@@ -244,7 +245,18 @@ export function useTouchZoomPan({ ref, enabled, onStep, onEnd, onDoubleTap }: Op
     }
   };
 
-  // The listeners read only refs, so the ones bound at any render stay valid.
+  // What the element's listeners run: this render's implementation.
+  type TouchImpl = {
+    startTouch: (e: TouchEvent) => void;
+    gestureStart: (e: GestureEventLike) => void;
+    gestureChange: (e: GestureEventLike) => void;
+    gestureEnd: (e: GestureEventLike) => void;
+  };
+  const impl = useRef<TouchImpl | null>(null);
+  useLayoutEffect(() => {
+    impl.current = { startTouch, gestureStart, gestureChange, gestureEnd };
+  });
+
   const release = () => {
     bound.current?.unbind();
     bound.current = null;
@@ -271,28 +283,43 @@ export function useTouchZoomPan({ ref, enabled, onStep, onEnd, onDoubleTap }: Op
     if (!el) {
       return;
     }
-    const listeners: Array<[string, (e: Event) => void]> = [
-      ['touchstart', (e) => startTouch(e as TouchEvent)],
-      ['gesturestart', (e) => gestureStart(e as GestureEventLike)],
-      ['gesturechange', (e) => gestureChange(e as GestureEventLike)],
-      ['gestureend', (e) => gestureEnd(e as GestureEventLike)],
+    // The listeners stay on the element across renders, so they are bound
+    // functions that run the latest implementation, not closures made here:
+    // a closure would keep the render that bound it, and through its handlers
+    // the panel's data update of that render (#722).
+    const listener = (key: keyof TouchImpl) => callsLatestMethod(impl, key) as unknown as (e: Event) => void;
+    const listeners: Listeners = [
+      ['touchstart', listener('startTouch')],
+      ['gesturestart', listener('gestureStart')],
+      ['gesturechange', listener('gestureChange')],
+      ['gestureend', listener('gestureEnd')],
     ];
     listeners.forEach(([type, fn]) => el.addEventListener(type, fn, { passive: false }));
-    bound.current = { el, unbind: () => listeners.forEach(([type, fn]) => el.removeEventListener(type, fn)) };
+    bound.current = { el, unbind: removeListeners.bind(null, el, listeners) };
   });
   // Unmounting mid-gesture must not leave document listeners behind. The refs
   // are cleared too: StrictMode unmounts and mounts again on the same element,
   // and the binding effect must then bind afresh, not find it "already bound".
-  useEffect(
-    () => () => {
-      bound.current?.unbind();
-      bound.current = null;
-      gesture.current?.stop();
-      gesture.current = null;
-      trackpad.current = null;
-    },
-    []
-  );
+  // Bound, like the listeners: it is kept until the panel unmounts.
+  useEffect(() => releaseAll.bind(null, bound, gesture, trackpad), []);
+}
+
+type Listeners = Array<[string, (e: Event) => void]>;
+
+function removeListeners(el: Element, listeners: Listeners) {
+  listeners.forEach(([type, fn]) => el.removeEventListener(type, fn));
+}
+
+function releaseAll(
+  bound: { current: { el: Element; unbind: () => void } | null },
+  gesture: { current: { stop: () => void } | null },
+  trackpad: { current: unknown }
+) {
+  bound.current?.unbind();
+  bound.current = null;
+  gesture.current?.stop();
+  gesture.current = null;
+  trackpad.current = null;
 }
 
 /** A gesture event's centre, or the previous one if Safari didn't give one. */

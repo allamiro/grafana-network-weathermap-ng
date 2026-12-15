@@ -98,7 +98,7 @@ const props = (wm: Weathermap, series: DataFrame[], more?: Partial<PanelProps<Si
 
 // The last-seen times the panel holds, by series name. Read from React's
 // record of the mounted panel (its hooks' state), where the one shaped
-// { data, times } is them. Fails loudly if React or the panel stops keeping
+// { readFrom, times } is them. Fails loudly if React or the panel stops keeping
 // them that way, rather than passing on nothing.
 type Hook = { memoizedState: unknown; next: Hook | null };
 type Fiber = { type: unknown; memoizedState: Hook | null; child: Fiber | null; sibling: Fiber | null };
@@ -113,8 +113,8 @@ const storedTimes = (container: HTMLElement): Map<string, number> => {
     const fiber = pending.pop()!;
     if (fiber.type === WeathermapPanel) {
       for (let hook = fiber.memoizedState; hook; hook = hook.next) {
-        const state = hook.memoizedState as { data?: unknown; times?: unknown } | null;
-        if (state && typeof state === 'object' && 'data' in state && state.times instanceof Map) {
+        const state = hook.memoizedState as { readFrom?: unknown; times?: unknown } | null;
+        if (state && typeof state === 'object' && 'readFrom' in state && state.times instanceof Map) {
           return state.times;
         }
       }
@@ -332,6 +332,84 @@ describe('a series the map is bound to keeps its time while it is gone', () => {
     rerender(<WeathermapPanel {...props(rebound, [...bound, frame('spare', UNTIL_1456, null)])} />);
     hoverNode('Edge');
     expect(rows()).toEqual(['Status: No data since 14:32']);
+  });
+});
+
+// The times are read once per data update. The panel knows the update it
+// last read by holding it weakly, so that it is not kept in memory while the
+// option is off (#722), and so still knows it when the option comes back on:
+// the times must not be read again, and dropped for what is unbound at that
+// moment, in the middle of a run of edits.
+describe('edits in the panel editor, with no new data between them', () => {
+  // The link's three series, unbound.
+  const unbind = (wm: Weathermap) => {
+    const link = wm.links[0];
+    delete link.statusQuery;
+    link.sides.A = { ...link.sides.A, query: undefined };
+    link.sides.Z = { ...link.sides.Z, query: undefined };
+  };
+  const since = ['Status: No data since 14:32', 'at Core: No data since 14:32', 'at Edge: No data since 14:32'];
+  // The response after the data source died: nothing of the map's in it. One
+  // object, as the panel is given while the editor is open and nothing
+  // refreshes.
+  const died = (): Partial<PanelProps<SimpleOptions>> => ({
+    data: { state: LoadingState.Done, timeRange, series: passing(1, 3) } as PanelData,
+  });
+  const seenUntil1432 = () =>
+    render(
+      <WeathermapPanel
+        {...props(
+          mapWith('unknown'),
+          BOUND.map((name) => frame(name, UNTIL_1432))
+        )}
+      />
+    );
+
+  test('missing data set to Down, the link unbound, back to Unknown, the link bound again: still since when', () => {
+    const { container, rerender } = seenUntil1432();
+    const snapshot = died();
+    const edits: Weathermap[] = [
+      mapWith('unknown'),
+      mapWith('down'),
+      mapWith('down', unbind),
+      mapWith('unknown', unbind),
+      mapWith('unknown'),
+    ];
+    edits.forEach((wm) => rerender(<WeathermapPanel {...props(wm, [], snapshot)} />));
+    hoverLink();
+    expect(rows()).toEqual(since);
+    expect(BOUND.map((name) => storedTimes(container).get(name))).toEqual(BOUND.map(() => min(32)));
+  });
+
+  test('the link unbound and bound again with the option on throughout: the same', () => {
+    const { rerender } = seenUntil1432();
+    const snapshot = died();
+    [mapWith('unknown'), mapWith('unknown', unbind), mapWith('unknown')].forEach((wm) =>
+      rerender(<WeathermapPanel {...props(wm, [], snapshot)} />)
+    );
+    hoverLink();
+    expect(rows()).toEqual(since);
+  });
+
+  test('a refresh while the link is unbound and the option off: its times go, as with the option on', () => {
+    // Only the same data update keeps them. With new data the times are read
+    // again when the option comes back, and a series that is neither in the
+    // data nor bound has none to say.
+    const { container, rerender } = seenUntil1432();
+    const snapshot = died();
+    rerender(<WeathermapPanel {...props(mapWith('unknown'), [], snapshot)} />);
+    rerender(<WeathermapPanel {...props(mapWith('down', unbind), [], snapshot)} />);
+    const refreshed = died();
+    rerender(<WeathermapPanel {...props(mapWith('down', unbind), [], refreshed)} />);
+    rerender(<WeathermapPanel {...props(mapWith('unknown', unbind), [], refreshed)} />);
+    rerender(<WeathermapPanel {...props(mapWith('unknown'), [], refreshed)} />);
+    expect(storedNames(container)).toEqual(['core-status', 'edge-status', 'pod-1-0', 'pod-1-1', 'pod-1-2']);
+    hoverLink();
+    expect(rows()).toEqual([
+      'Status: No data in the selected range',
+      'at Core: No data in the selected range',
+      'at Edge: No data in the selected range',
+    ]);
   });
 });
 
