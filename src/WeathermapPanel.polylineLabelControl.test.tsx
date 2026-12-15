@@ -12,6 +12,11 @@
 //
 // Like the render control (#469), a change here changes an existing map: fix
 // the change, don't re-record.
+//
+// One spot was recorded again on purpose (#722): on wm-polyline-links, CORE-B's
+// label of the link to INET was laid out on that link's own arrowhead, and is
+// now laid out 11.9 units back along its piece, clear of it
+// (WeathermapPanel.ownArrowheads.test.tsx). Every other spot is as it was.
 import React from 'react';
 import fs from 'fs';
 import path from 'path';

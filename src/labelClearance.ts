@@ -575,6 +575,14 @@ const weightOf = (label: Pick<Label, 'kind' | 'link'>, along: Point, o: Obstacle
 };
 
 /**
+ * Whether a thing on the map is a problem for a label drawn on it, whose link
+ * runs along `along` there: not one it only keeps off when it moves, and not
+ * part of its own link.
+ */
+export const inTheWayOf = (label: Pick<Label, 'kind' | 'link'>, along: Point, o: Obstacle): boolean =>
+  weightOf(label, along, o) === 'hard';
+
+/**
  * Where each label is drawn: null for one that stays where it is laid out
  * (every label with no problem there, and one with no better spot), or the
  * spot it moves to. `region` is the part of the map that is shown: a label

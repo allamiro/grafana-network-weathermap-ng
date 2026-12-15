@@ -766,3 +766,62 @@ export const labelProblems = (svg: Element): LabelProblem[] => {
   });
   return out.sort((a, b) => a.key.localeCompare(b.key));
 };
+
+/** A value label as it stands to its own link's arrowheads: see ownArrowheads. */
+export interface OwnArrowheads {
+  key: string;
+  corners: Point[];
+  at: Point;
+  // The links its point is on: its own, and any drawn on the same line there.
+  links: LinkInk[];
+  // Whether its link is seen to be drawn through a VIA point (its chain has
+  // another link) or to bend through waypoints. A chain is only seen where
+  // its pieces meet in one point: not at a VIA point whose links are bound
+  // to its side anchors, which end a few px apart.
+  routed: boolean;
+  // How deep it lies in an arrowhead of its own link, or over the line
+  // between the tips of its two arrowheads (a unit either side of it), where
+  // the link's two colours meet (px): the least over the links its point is
+  // on, and the most.
+  depth: number;
+  deepest: number;
+}
+
+/**
+ * Every value label with how it stands to the arrowheads of its own link
+ * (#722). A pill is opaque: on its link's own arrowhead, or on the point
+ * between the arrowheads, it hides which way the traffic runs and where each
+ * side's colour ends. labelProblems leaves a label's own link out; this is
+ * the other half.
+ */
+export const ownArrowheads = (svg: Element): OwnArrowheads[] => {
+  const boxes = labelBoxes(svg);
+  const inks = linkInks(svg, boxes);
+  const chained = (l: LinkInk) => inks.some((o) => o !== l && o.chain === l.chain);
+  // The line between two arrowheads' tips, a unit either side of it. An arrowhead's first point is its tip.
+  const between = (l: LinkInk): Point[] | null => {
+    const [p, q] = l.arrows.length > 1 ? [l.arrows[0][0], l.arrows[1][0]] : [];
+    return p && q ? strokeBox(p, q, 2) : null;
+  };
+  const depthIn = (corners: Point[], l: LinkInk) => {
+    const split = between(l);
+    return Math.max(0, ...l.arrows.map((a) => overlapDepth(corners, a)), split ? overlapDepth(corners, split) : 0);
+  };
+  return boxes
+    .filter((b) => b.kind === 'value' && b.at)
+    .map((b) => {
+      const far = inks.map((l) => nearestOnPath(b.at!, l.path).distance);
+      const least = Math.min(Infinity, ...far);
+      const links = inks.filter((_, k) => far[k] <= least + 0.01);
+      const depths = links.map((l) => depthIn(b.corners, l));
+      return {
+        key: b.key,
+        corners: b.corners,
+        at: b.at!,
+        links,
+        routed: links.some((l) => chained(l) || l.lines.some((ln) => ln.points.length > 2)),
+        depth: Math.min(Infinity, ...depths) === Infinity ? 0 : Math.min(...depths),
+        deepest: Math.max(0, ...depths),
+      };
+    });
+};

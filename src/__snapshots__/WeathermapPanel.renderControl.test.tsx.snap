@@ -698,7 +698,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a l
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(325.025,300)"
+          transform="translate(321.75,300)"
         >
           <rect
             fill="#000000"
@@ -726,7 +726,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a l
           data-testid="link-value-label"
           font-style="italic"
           opacity="1"
-          transform="translate(365.975,300)"
+          transform="translate(369.25,300)"
         >
           <rect
             fill="#000000"
