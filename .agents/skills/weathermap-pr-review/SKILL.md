@@ -57,6 +57,24 @@ A test that passes on both is not a regression test. Say so in the review. The `
 
 **Before and after screenshots for anything that can move a label or change what is drawn.** Capture the same maps on the build before the change (`main` or the last release) and on the exact head being merged, in your own containers with the same demo data, dark and light, at 900 and 1440 px, and look at every pair yourself: labels on the right link and in the right order, nothing on a node, another label or a line, visuals intact. Read every port label and value label position from the DOM on both builds as well and list what moved; a label that moved and is not part of the change is a bug. An agent's screenshots or a passing overlap test do not replace this, and a rebase or review fix means retaking them. Post the pairs and the list on the PR.
 
+**How the before and after goes into the PR.** The images live on the orphan `screenshots` branch, never in the PR's own commit:
+
+```bash
+git fetch origin screenshots && git worktree add --no-checkout <dir> origin/screenshots && cd <dir>
+git sparse-checkout set --no-cone /prs/<N>/ && git reset -q && git sparse-checkout reapply
+[ -z "$(git status --short)" ] || { echo "index not filled: a commit now would delete the other screenshots"; exit 1; }
+mkdir -p prs/<N> && cp <pairs> prs/<N>/ && git add --sparse prs/<N> && git commit -m "screenshots: PR <N> before and after"
+git push origin HEAD:screenshots && SHA=$(git rev-parse HEAD)
+# link each image by that SHA, so later pushes to the branch can't change what the PR shows:
+# ![wan-utilization 1440 dark](https://github.com/allamiro/grafana-network-weathermap-ng/blob/$SHA/prs/<N>/<file>.png?raw=true)
+```
+
+Make each image one side-by-side pair captioned `before (main)` and `after (PR N)` (`montage -label … -tile 2x1`), plus a close-up of every spot that changed. The PR comment (and a "Before and after" section in the body) has the pairs, the DOM list of what moved, and one line per map saying what a user sees differently, or "unchanged". Retaken pairs after a rebase or review fix go in a new comment naming the new head SHA.
+
+**The editor side too.** When a change touches an option, a default, a migration or anything the panel does automatically, take before and after of the panel editor as well: the option's field, its default, its description, and what a saved dashboard holds after loading (export the panel JSON on both builds and diff `options`). A migration must leave a saved dashboard drawing the same unless the change is meant to alter it, and then the PR says so. Add a "What a user sees change" section to the body: in the editor, and on the map.
+
+**Better Design checks on the rendered panel.** For a change that alters what is drawn or the editor, run Better Design's `inspect-spacing` on captures of the rendered panel (and the editor, when it changed) on both builds, `get-review-rules` once for the scope, and `check-comprehension` on any new user-facing wording (option names, descriptions, messages). Fix every critical or serious finding the change introduced before merging. One that is on `main` too goes on the tracking issue as a to-do. Say in the PR which checks ran and what they found.
+
 ## 3. CI on fork PRs
 
 - **`action_required` runs:** fork workflows wait for maintainer approval. Look at the diff before approving: approved runs execute the contributor's code. Be suspicious of changes to `.github/workflows/`, `package.json` scripts, `scripts/` or `.config/`. Then:
@@ -205,4 +223,4 @@ Update B's description to drop the "stacked on" note, so reviewers don't follow 
 
 ## Before reporting done
 
-Say what you verified locally (with test counts), which threads you fixed and which you answered (and why), the CI state on the final head commit, and whether anything is merged or still waiting on the user.
+Say what you verified locally (with test counts), which threads you fixed and which you answered (and why), the CI state on the final head commit, the link to the before and after comment on the PR (and the editor pairs and Better Design results when they apply), the mutation table, and whether anything is merged or still waiting on the user.

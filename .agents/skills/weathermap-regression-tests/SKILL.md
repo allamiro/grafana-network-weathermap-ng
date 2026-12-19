@@ -101,12 +101,27 @@ Two mutation-check traps, both hit in practice:
 - **Confirm the mutation actually changed the file.** A `sed` written against the source you remember silently does nothing once Prettier has reflowed the line, and then "the test still passes" looks like a test gap. Print a count after each mutation (`grep -c '<mutated text>' <file>` must be 1) or diff against a backup.
 - **A mutation that survives may be a real gap.** When the guard was dropped from `useNodeDrag`, a second touch started a parallel drag, but the test only moved the first finger, so it couldn't notice. Make the test exercise the path the mutation opens (move and lift the second finger), then re-run the mutation.
 
+**Every fix gets a mutation table, not just invariants.** For each guard or branch the fix adds, write one mutant that removes or inverts it (drop the check, flip a comparison, use the old constant), run the new tests, and record caught or survived. A survivor is either a missing test (write it, re-run) or a branch that does nothing (delete it). Put the table in the PR body:
+
+| Mutant | Where | Result |
+|---|---|---|
+| drop the clamp on Label Offset | `src/labelPlacement.ts` | caught by `labelOffset.test.ts` (3 tests) |
+
+## 4a. Layout and label placement changes
+
+Label placement bugs come back as a class, so test the class, not the demo where it was seen. A readability problem found in a demo is fixed in the placement rules for every map, never by moving labels in that demo's JSON.
+
+- **Seeded random maps.** Generate maps from a fixed seed (nodes, links, port labels, values, both widths 900 and 1440) and assert the rules on every one: no label on a node, no two labels overlapping, no label off the panel, port labels in order along their link, every value label on its own link. Print the seed in the failure message so a failure reproduces. `src/labelClearance.test.ts` and `src/WeathermapPanel.portLabelOrder.test.tsx` already use seeded maps; extend those before writing a new generator.
+- **Differential against `main`.** For a change meant to move only some labels, lay out the same maps with the old code and the new code and assert everything outside the change is box-identical. Count the rest (moved, newly overlapping, newly clear) and pin the counts, so a later change can't quietly make it worse.
+- **Saved maps as a corpus.** `npm run test:corpus` (the upgrade corpus, `src/test/upgradeCorpusSuite.tsx`) loads every saved map shape from v1.0.0 on and checks it renders, opens in the editor and exports unchanged; its baseline changes only when a change is meant to alter saved maps, and the PR says which and why.
+- **Then the screenshots.** None of this replaces the before and after screenshots and DOM comparison in `weathermap-pr-review` section 2; the tests stop the bug coming back, the screenshots show it is fixed.
+
 ## 5. Comments, commits, PR
 
 - Test comments explain *why* a fixture detail matters ("bound to `fields[2]` because…"), as the existing tests do. Skip comments that restate the code.
 - One commit per PR on branches in this repo: the fix and its tests go in the same commit, in conventional style with the issue number (`fix: … (#375)`). Later changes are amended into it and force-pushed with lease (see `weathermap-pr-review`, section 7). A contributor's fork branch is left as it is; the squash merge makes it one commit. No AI trailers.
-- PR body: root cause in a few sentences, then a table of each test with its result **on `main`** vs **with the fix**, then the mutation results if you added an invariant, plus the full-suite count and lint/typecheck. `Closes #N` for each issue fully fixed.
+- PR body: root cause in a few sentences, then a table of each test with its result **on `main`** vs **with the fix**, then the mutation table, plus the full-suite count and lint/typecheck. For anything visible, the before and after screenshots too (`weathermap-pr-review` section 2). `Closes #N` for each issue fully fixed.
 
 ## Before reporting done
 
-Show the evidence: the full-suite pass count, which new tests fail without the fix, and (for invariants) which reintroduced bugs they caught. If a test passes on `main` too, say it's a control case or rework it.
+Show the evidence: the full-suite pass count, which new tests fail without the fix, and the mutation table (which mutants were caught, and what was done about any that survived). If a test passes on `main` too, say it's a control case or rework it. For a layout change, also the random-map and differential results.
