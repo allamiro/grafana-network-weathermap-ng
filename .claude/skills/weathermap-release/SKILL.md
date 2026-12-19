@@ -160,6 +160,19 @@ gh issue comment <N> --body "Released in [vX.Y.Z](https://github.com/allamiro/gr
 gh issue close <N>   # only if still open
 ```
 
+**What an issue reply carries.**
+
+- **Before and after screenshots** of what the reporter asked about, on the released build, from the orphan `screenshots` branch under `issues/<N>/`, linked by pinned SHA (as in `weathermap-pr-review` section 2). Say what they will see, not how it was built.
+- **Donation buttons, only when they said Yes.** The issue forms ask whether the reporter would like to donate and, if so, through which service. When they answered Yes, end the reply with a short thank-you and the README's two buttons, the service they picked first. Never comment on whether they actually donated.
+
+  ```html
+  <a href="https://buymeacoffee.com/pcileky2q"><img height="56" src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=pcileky2q&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff" alt="Buy me a coffee — no account needed"></a>&nbsp;&nbsp;<a href="https://github.com/sponsors/allamiro"><img height="56" src="https://img.shields.io/badge/%E2%99%A5%20%20Sponsor-on%20GitHub-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white&labelColor=1f2328" alt="Sponsor on GitHub Sponsors"></a>
+  ```
+
+  These are the buttons at the top of `README.md`; if those change, copy them from there. Add one line under them: Buy Me a Coffee takes a card and needs no account, GitHub Sponsors offers monthly tiers and needs a GitHub login.
+- **One comment per issue.** Update your earlier comment in place (`gh api -X PATCH repos/allamiro/grafana-network-weathermap-ng/issues/comments/<id> -f body=…`) rather than adding a second one, unless it is the release announcement.
+- **First-time reporters.** The `first-time contributor` label marks someone's first issue or PR here (a workflow adds it). Thank them for their first report.
+
 ## 7. Grafana catalog submission
 
 The user submits the release to the Grafana plugin catalog by hand at `grafana.com/orgs/tamirsuliman/plugins/tamirsuliman-weathermap-panel/update-plugin`. There's no browser access from here, so hand over the values ready to paste:
