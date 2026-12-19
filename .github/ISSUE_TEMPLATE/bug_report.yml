@@ -136,23 +136,13 @@ body:
     id: would-donate
     attributes:
       label: Would you like to donate?
+      description: "If yes, pick how: [Buy Me a Coffee](https://buymeacoffee.com/pcileky2q) needs no account; [GitHub Sponsors](https://github.com/sponsors/allamiro) needs a GitHub account."
       options:
-        - "Yes"
-        - "Maybe later"
+        - Yes, with Buy Me a Coffee
+        - Yes, with GitHub Sponsors
         - "No"
     validations:
       required: true
-
-  - type: dropdown
-    id: donate-via
-    attributes:
-      label: Which would you use?
-      description: "[Buy Me a Coffee](https://buymeacoffee.com/pcileky2q) needs no account; [GitHub Sponsors](https://github.com/sponsors/allamiro) needs a GitHub account. Skip this if you answered No above."
-      options:
-        - Buy Me a Coffee
-        - GitHub Sponsors
-    validations:
-      required: false
 
   - type: dropdown
     id: monthly
@@ -162,9 +152,16 @@ body:
       options:
         - "Yes"
         - "Maybe"
-        - "No"
     validations:
       required: false
+
+  - type: checkboxes
+    id: later
+    attributes:
+      label: Would you be willing to do either of these later?
+      options:
+        - label: Donate in the future
+        - label: Spread the word about the plugin
 
   - type: checkboxes
     id: checks
