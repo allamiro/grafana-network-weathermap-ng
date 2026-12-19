@@ -65,15 +65,49 @@ body:
       required: true
 
   - type: dropdown
-    id: donate
+    id: donated
     attributes:
-      label: Have you donated, or would you like to donate, to support development?
-      description: Through [Buy Me a Coffee](https://buymeacoffee.com/pcileky2q) (no account needed) or [GitHub Sponsors](https://github.com/sponsors/allamiro). Either answer is fine; every report is handled the same way.
+      label: Have you donated to support development?
+      description: Either answer is fine; every report is handled the same way.
       options:
         - "Yes"
         - "No"
     validations:
       required: true
+
+  - type: dropdown
+    id: would-donate
+    attributes:
+      label: Would you like to donate?
+      options:
+        - "Yes"
+        - "Maybe later"
+        - "No"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: donate-via
+    attributes:
+      label: Which would you use?
+      description: "[Buy Me a Coffee](https://buymeacoffee.com/pcileky2q) needs no account; [GitHub Sponsors](https://github.com/sponsors/allamiro) needs a GitHub account. Skip this if you answered No above."
+      options:
+        - Buy Me a Coffee
+        - GitHub Sponsors
+    validations:
+      required: false
+
+  - type: dropdown
+    id: monthly
+    attributes:
+      label: Would you give a small amount each month?
+      description: Skip this if you answered No above.
+      options:
+        - "Yes"
+        - "Maybe"
+        - "No"
+    validations:
+      required: false
 
   - type: checkboxes
     id: checks
