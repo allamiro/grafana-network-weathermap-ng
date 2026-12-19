@@ -22,6 +22,7 @@ import { Anchor, SimpleOptions, Weathermap } from './types';
 import { getData, theme } from './testData';
 import { generateBasicNode, handleVersionedStateUpdates } from './utils';
 import { drawnLabels, measureTextLikeABrowser, overlapsAndClips, shownRegion } from './test/labelGeometry';
+import { portLabelLines, TOLERANCE_PX } from './test/labelBoxes';
 import { TREE_PANEL_12X8, treeDemoFrames, treeDemoMap } from './test/minLabelTreeMap';
 
 // Text measured as a browser does, about 0.55 em a character, so a larger
@@ -326,7 +327,18 @@ describe('the minimum never adds an overlap or a clip (#545)', () => {
       ...Array(10).fill('port'),
     ]);
     expect(Math.max(...labels.map((l) => l.fs))).toBeLessThanOrEqual(22.75);
-    expect(Math.max(...labels.map((l) => l.fs))).toBeGreaterThan(20);
+    // The largest of each kind: the node labels reach 19, the value labels
+    // 11.5 and the port labels 9. A link's pills grow together and stay
+    // clear of the halves of its arrowheads by the tips (#722). They keep
+    // out of the room between another link's port label and its line
+    // (#722: growing into it, a pill cut port label Gi1/0/2 off its line).
+    // The nodes take the first half of their growth before the labels they
+    // carry grow (FIRST_LEVELS, #722): access-01 then has room for 15.25,
+    // which holds the node labels to 19. A port label may be 1.25 times the
+    // pill at its end, and 1.25 times the smallest port label that grew:
+    // Te1/1, above dist-sw-01, which leaves it room for 7.25: 9.
+    const largest = (kind: string) => Math.max(...labels.filter((l) => l.key.startsWith(kind)).map((l) => l.fs));
+    expect([largest('node'), largest('value'), largest('port')]).toEqual([19, 11.5, 9]);
     expect(labels.filter((l) => l.fs > (l.key.startsWith('node') ? 10 : 7)).length).toBeGreaterThan(20);
     const pillPairs = overlaps.filter((p) => /^value:\d+\|value:\d+$/.test(p));
     const portOnPill = overlaps.filter((p) => /value:\d+\|port:\d+|port:\d+\|value:\d+/.test(p));
@@ -335,6 +347,12 @@ describe('the minimum never adds an overlap or a clip (#545)', () => {
     expect(clipped).toEqual([]);
     // Nothing else either: no node covers a label or another node.
     expect(overlaps).toEqual([]);
+    // And no pill comes between a port label and its line (#722).
+    expect(
+      portLabelLines(svg)
+        .filter((l) => l.between > TOLERANCE_PX)
+        .map((l) => l.key)
+    ).toEqual([]);
   });
 
   // Labels of a kind are evened out (EVEN_SPREAD): in a crowded panel a
@@ -390,11 +408,25 @@ describe('the minimum never adds an overlap or a clip (#545)', () => {
     expect(gap).toBeLessThan(2.5 + 0.4125);
   });
 
-  // The testData map, drawn at 0.4: its nodes are 200 apart, each port label
-  // between its node and its pill. The nodes and port labels have no room to
-  // grow there; only the pills do, a little, in the middle of the link.
+  // The testData map with its nodes 130 apart, drawn at 0.4: its pills are
+  // by the link's arrowheads, and its nodes a few units from its port
+  // labels. Neither the pills nor those nodes have room to grow there
+  // (#722). A third node, on its own below them, has, and so have the port
+  // labels, above the line: once the pills have grown as far as they can,
+  // the port labels grow on, as far as they have room (held to 1.25 times
+  // the pills beside them for good, they stayed at 8.75, #722).
   test('a label with no room is drawn at its own size, where it is with the minimum off', () => {
-    const off = renderPanel(baseMap(undefined), 400, 240);
+    const crowded = (minOnScreen?: unknown) =>
+      baseMap(minOnScreen, (wm) => {
+        const [x, y] = wm.nodes[0].position;
+        wm.nodes[1].position = [x + 130, y];
+        wm.links[0].nodes[0].position = [x, y];
+        wm.links[0].nodes[1].position = [x + 130, y];
+        const alone = generateBasicNode('Node C', [300, 500], theme);
+        alone.id = 'alone';
+        wm.nodes.push(alone);
+      });
+    const off = renderPanel(crowded(undefined), 400, 240);
     const before = drawnLabels(off.svg());
     const markupOf = (svg: SVGSVGElement) =>
       [
@@ -404,13 +436,15 @@ describe('the minimum never adds an overlap or a clip (#545)', () => {
       ].map((el) => el.outerHTML);
     const offMarkup = markupOf(off.svg());
     off.unmount();
-    const { svg } = renderPanel(baseMap(9), 400, 240);
+    const { svg } = renderPanel(crowded(9), 400, 240);
     const after = drawnLabels(svg());
     const onMarkup = markupOf(svg());
     const kept = after.filter((l, i) => l.fs === before[i].fs);
     // The guard: the minimum applies, and most labels had no room.
-    expect(after.some((l, i) => l.fs > before[i].fs)).toBe(true);
-    expect(kept.map((l) => l.text)).toEqual(['Node A', 'Node B', 'Gi0/1', 'Gi0/2']);
+    const grown = after.filter((l, i) => l.fs > before[i].fs);
+    expect(grown.map((l) => l.text)).toEqual(['Node C', 'Gi0/1', 'Gi0/2']);
+    expect(grown.slice(1).map((l) => l.fs)).toEqual([11.5, 10.75]);
+    expect(kept.map((l) => l.text)).toEqual(['Node A', 'Node B', '2  Mb/s', '2  Mb/s']);
     // Each label kept at its own size is drawn exactly as with the minimum off.
     after.forEach((l, i) => {
       if (l.fs === before[i].fs) {

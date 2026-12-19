@@ -41,18 +41,7 @@ import { generateBasicLink, generateBasicNode, handleVersionedStateUpdates } fro
 import { MapShape, randomMap, randomMapProps } from './test/randomMaps';
 import { corpusOptions } from './test/upgradeCorpusData';
 import { savedMapProps, savedMaps } from './test/savedMaps';
-import {
-  labelBoxes,
-  labelProblems,
-  LinkInk,
-  linkInks,
-  mapSvg,
-  measureTextLikeABrowser,
-  nearestOnPath,
-  overlapDepth,
-  strokeBox,
-  TOLERANCE_PX,
-} from './test/labelBoxes';
+import { crossedByOwnLink, labelBoxes, labelProblems, mapSvg, measureTextLikeABrowser } from './test/labelBoxes';
 
 jest.mock('@grafana/ui', () => ({ ...jest.requireActual('@grafana/ui'), TooltipPlugin: () => null }));
 // No label cleared at all (`step.on` false: as laid out); and the rule
@@ -86,67 +75,6 @@ jest.mock('./labelClearance', () => {
 jest.setTimeout(120000);
 measureTextLikeABrowser();
 const DARK = createTheme({ colors: { mode: 'dark' } });
-
-// The line a link is drawn on, either way round: links on one and the same
-// line are one segment, to the panel as to oneLink (src/test/labelBoxes.ts).
-const course = (l: LinkInk) => {
-  const points = l.path.map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`);
-  return (points[0] < points[points.length - 1] ? points : [...points].reverse()).join(' ');
-};
-
-/**
- * Every port label the line or an arrowhead of another segment of its own
- * link runs through, and how deep (px): a link joined to its own at a VIA
- * point (linkInks' `chain`), not drawn on the same line as it. A port
- * label's own segment is the link drawn nearest its point. And how many
- * port labels are on a link with more than one segment (`onChains`).
- */
-const crossedByOwnLink = (
-  svg: Element
-): { crossed: Record<string, number>; through: Record<string, number>; onChains: number } => {
-  const boxes = labelBoxes(svg);
-  const inks = linkInks(svg, boxes);
-  const out: Record<string, number> = {};
-  const through: Record<string, number> = {};
-  const add = (key: string, px: number) => px > TOLERANCE_PX && (through[key] = (through[key] ?? 0) + px);
-  let onChains = 0;
-  boxes.forEach((b) => {
-    if (b.kind !== 'port' || !b.at || inks.length === 0) {
-      return;
-    }
-    let own = 0;
-    let least = Infinity;
-    inks.forEach((l, k) => {
-      const { distance } = nearestOnPath(b.at!, l.path);
-      if (distance < least) {
-        least = distance;
-        own = k;
-      }
-    });
-    const others = inks.filter((l, k) => k !== own && l.chain === inks[own].chain && course(l) !== course(inks[own]));
-    onChains += others.length > 0 ? 1 : 0;
-    others.forEach((l) => {
-      let px = 0;
-      l.lines.forEach((line) => {
-        for (let s = 1; s < line.points.length; s++) {
-          const stroke = strokeBox(line.points[s - 1], line.points[s], line.width);
-          const depth = stroke ? overlapDepth(b.corners, stroke) : 0;
-          px = Math.max(px, depth);
-          add(b.key, depth);
-        }
-      });
-      l.arrows.forEach((arrow) => {
-        const depth = overlapDepth(b.corners, arrow);
-        px = Math.max(px, depth);
-        add(b.key, depth);
-      });
-      if (px > TOLERANCE_PX) {
-        out[b.key] = Math.max(out[b.key] ?? 0, px);
-      }
-    });
-  });
-  return { crossed: out, through, onChains };
-};
 
 interface Drawn {
   // every link label's corners, by its key

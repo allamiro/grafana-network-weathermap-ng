@@ -525,6 +525,44 @@ export const shapeDepth = (a: Shape, b: Shape): number => {
   return depth <= 0 ? 0 : depth;
 };
 
+/**
+ * The stretches of a path that none of `shapes` covers, each by its length
+ * along the path: how much of a link's line shows, and in how many pieces,
+ * between what is drawn over it (#722).
+ */
+export const uncoveredStretches = (path: Point[], shapes: Shape[]): number[] => {
+  const covered: Array<[number, number]> = [];
+  let walked = 0;
+  for (let p = 1; p < path.length; p++) {
+    const dx = path[p].x - path[p - 1].x;
+    const dy = path[p].y - path[p - 1].y;
+    const len = Math.hypot(dx, dy);
+    for (const s of len > 0 ? shapes : []) {
+      // The part of the segment inside the shape, along both its axes.
+      const [ox, oy] = [path[p - 1].x - s.cx, path[p - 1].y - s.cy];
+      stretch.near = 0;
+      stretch.far = 1;
+      if (
+        narrow(ox * s.ux + oy * s.uy, dx * s.ux + dy * s.uy, s.hw) &&
+        narrow(oy * s.ux - ox * s.uy, dy * s.ux - dx * s.uy, s.hh)
+      ) {
+        covered.push([walked + stretch.near * len, walked + stretch.far * len]);
+      }
+    }
+    walked += len;
+  }
+  covered.sort((a, b) => a[0] - b[0]);
+  const shows: number[] = [];
+  let reached = 0;
+  for (const [from, to] of [...covered, [walked, walked]]) {
+    if (from > reached + 1e-6) {
+      shows.push(from - reached);
+    }
+    reached = Math.max(reached, to);
+  }
+  return shows;
+};
+
 // One axis of blockedStretch: narrows [near, far] to where the two are
 // within `reach` of each other along (ax, ay). False when they never are.
 const stretch = { near: 0, far: 0 };
@@ -843,6 +881,14 @@ const nearerOwnLine = (c: Point, pieces: Piece[], others: Shape[]): boolean => {
   }
   return others.every((l) => fromMiddle(c, l) > own + 1e-6);
 };
+
+/**
+ * Whether a thing on the map is a problem for a label drawn on it, whose link
+ * runs along `along` there: not one it only keeps off when it moves, and not
+ * part of its own link.
+ */
+export const inTheWayOf = (label: Pick<Label, 'kind' | 'link'>, along: Point, o: Obstacle): boolean =>
+  weightOf(label, along, o) === 'hard';
 
 /**
  * Where each label is drawn: null for one that stays where it is laid out

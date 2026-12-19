@@ -768,3 +768,158 @@ export const labelProblems = (svg: Element): LabelProblem[] => {
   });
   return out.sort((a, b) => a.key.localeCompare(b.key));
 };
+
+/** A value label as it stands to its own link's arrowheads: see ownArrowheads. */
+export interface OwnArrowheads {
+  key: string;
+  corners: Point[];
+  at: Point;
+  // The links its point is on: its own, and any drawn on the same line there.
+  links: LinkInk[];
+  // Whether its link is seen to be drawn through a VIA point (its chain has
+  // another link) or to bend through waypoints. A chain is only seen where
+  // its pieces meet in one point: not at a VIA point whose links are bound
+  // to its side anchors, which end a few px apart.
+  routed: boolean;
+  // How deep it lies in an arrowhead of its own link, or over the line
+  // between the tips of its two arrowheads (a unit either side of it), where
+  // the link's two colours meet (px): the least over the links its point is
+  // on, and the most.
+  depth: number;
+  deepest: number;
+}
+
+/**
+ * Every value label with how it stands to the arrowheads of its own link
+ * (#722). A pill is opaque: on its link's own arrowhead, or on the point
+ * between the arrowheads, it hides which way the traffic runs and where each
+ * side's colour ends. labelProblems leaves a label's own link out; this is
+ * the other half.
+ */
+export const ownArrowheads = (svg: Element): OwnArrowheads[] => {
+  const boxes = labelBoxes(svg);
+  const inks = linkInks(svg, boxes);
+  const chained = (l: LinkInk) => inks.some((o) => o !== l && o.chain === l.chain);
+  // The line between two arrowheads' tips, a unit either side of it. An arrowhead's first point is its tip.
+  const between = (l: LinkInk): Point[] | null => {
+    const [p, q] = l.arrows.length > 1 ? [l.arrows[0][0], l.arrows[1][0]] : [];
+    return p && q ? strokeBox(p, q, 2) : null;
+  };
+  const depthIn = (corners: Point[], l: LinkInk) => {
+    const split = between(l);
+    return Math.max(0, ...l.arrows.map((a) => overlapDepth(corners, a)), split ? overlapDepth(corners, split) : 0);
+  };
+  return boxes
+    .filter((b) => b.kind === 'value' && b.at)
+    .map((b) => {
+      const far = inks.map((l) => nearestOnPath(b.at!, l.path).distance);
+      const least = Math.min(Infinity, ...far);
+      const links = inks.filter((_, k) => far[k] <= least + 0.01);
+      const depths = links.map((l) => depthIn(b.corners, l));
+      return {
+        key: b.key,
+        corners: b.corners,
+        at: b.at!,
+        links,
+        routed: links.some((l) => chained(l) || l.lines.some((ln) => ln.points.length > 2)),
+        depth: Math.min(Infinity, ...depths) === Infinity ? 0 : Math.min(...depths),
+        deepest: Math.max(0, ...depths),
+      };
+    });
+};
+
+// The line a link is drawn on, either way round: links on one and the same
+// line are one segment, to the panel as to oneLink (above).
+const course = (l: LinkInk) => {
+  const points = l.path.map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`);
+  return (points[0] < points[points.length - 1] ? points : [...points].reverse()).join(' ');
+};
+
+/**
+ * Every port label the line or an arrowhead of another segment of its own
+ * link runs through, and how deep (px): a link joined to its own at a VIA
+ * point (linkInks' `chain`), not drawn on the same line as it. A port
+ * label's own segment is the link drawn nearest its point. And how many
+ * port labels are on a link with more than one segment (`onChains`).
+ */
+export const crossedByOwnLink = (
+  svg: Element
+): { crossed: Record<string, number>; through: Record<string, number>; onChains: number } => {
+  const boxes = labelBoxes(svg);
+  const inks = linkInks(svg, boxes);
+  const out: Record<string, number> = {};
+  const through: Record<string, number> = {};
+  const add = (key: string, px: number) => px > TOLERANCE_PX && (through[key] = (through[key] ?? 0) + px);
+  let onChains = 0;
+  boxes.forEach((b) => {
+    if (b.kind !== 'port' || !b.at || inks.length === 0) {
+      return;
+    }
+    let own = 0;
+    let least = Infinity;
+    inks.forEach((l, k) => {
+      const { distance } = nearestOnPath(b.at!, l.path);
+      if (distance < least) {
+        least = distance;
+        own = k;
+      }
+    });
+    const others = inks.filter((l, k) => k !== own && l.chain === inks[own].chain && course(l) !== course(inks[own]));
+    onChains += others.length > 0 ? 1 : 0;
+    others.forEach((l) => {
+      let px = 0;
+      l.lines.forEach((line) => {
+        for (let s = 1; s < line.points.length; s++) {
+          const stroke = strokeBox(line.points[s - 1], line.points[s], line.width);
+          const depth = stroke ? overlapDepth(b.corners, stroke) : 0;
+          px = Math.max(px, depth);
+          add(b.key, depth);
+        }
+      });
+      l.arrows.forEach((arrow) => {
+        const depth = overlapDepth(b.corners, arrow);
+        px = Math.max(px, depth);
+        add(b.key, depth);
+      });
+      if (px > TOLERANCE_PX) {
+        out[b.key] = Math.max(out[b.key] ?? 0, px);
+      }
+    });
+  });
+  return { crossed: out, through, onChains };
+};
+
+/**
+ * Every port label read with another segment of its own link: one whose
+ * middle is as near that segment's line as its own (#722), as with
+ * portLabelLines for other links. A port label's own segment is the link
+ * drawn nearest its point.
+ */
+export const strayOnOwnLink = (svg: Element): string[] => {
+  const boxes = labelBoxes(svg);
+  const inks = linkInks(svg, boxes);
+  const out: string[] = [];
+  boxes.forEach((b) => {
+    if (b.kind !== 'port' || !b.at || inks.length === 0) {
+      return;
+    }
+    const far = inks.map((l) => nearestOnPath(b.at!, l.path).distance);
+    const own = far.indexOf(Math.min(...far));
+    const mid = {
+      x: b.corners.reduce((sum, p) => sum + p.x, 0) / b.corners.length,
+      y: b.corners.reduce((sum, p) => sum + p.y, 0) / b.corners.length,
+    };
+    const fromOwn = nearestOnPath(mid, inks[own].path).distance;
+    const nearer = inks.some(
+      (l, k) =>
+        k !== own &&
+        l.chain === inks[own].chain &&
+        course(l) !== course(inks[own]) &&
+        nearestOnPath(mid, l.path).distance <= fromOwn
+    );
+    if (nearer) {
+      out.push(b.key);
+    }
+  });
+  return out;
+};
