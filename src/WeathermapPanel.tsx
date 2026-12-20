@@ -2964,8 +2964,26 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       d.nodes[0].id !== d.nodes[1].id
     );
   };
+  // The part of the map the panel shows at its saved zoom and pan, in map
+  // units: a label that moves stays inside it. Not the view's own pan or
+  // zoom, so looking around a map never moves its labels. (Here, ahead of
+  // the clearance step it is for: spotOffOwnArrowheads asks for it while
+  // the collision solver's labels are laid out.)
+  const clearanceRegion = (): Box => {
+    const zoom = Math.pow(1.2, savedZoomScale);
+    const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+    const shift = mapShiftOf(
+      { width: mapUnitsWide, height: mapUnitsHigh },
+      zoom,
+      finite(wm.settings.panel.offset?.x) && finite(wm.settings.panel.offset?.y)
+        ? wm.settings.panel.offset
+        : { x: 0, y: 0 }
+    );
+    return { x1: -shift.x, y1: -shift.y, x2: mapUnitsWide * zoom - shift.x, y2: mapUnitsHigh * zoom - shift.y };
+  };
   // Where a label laid out on its own arrowheads has room behind them on its
-  // piece, clear of them and of every node: null when it is not on them, or
+  // piece, clear of them and of every node, and no further out of what the
+  // panel shows than where it is laid out: null when it is not on them, or
   // has no such room.
   const spotOffOwnArrowheads = (
     d: DrawnLink,
@@ -3037,6 +3055,20 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       labelHitsBoxes(spot, half, boxes) ||
       labelHitsBoxes(spot, offNodes, nodeBoxesNear(labelReach(spot, offNodes)))
     ) {
+      return null;
+    }
+    // By the edge of what the panel shows (clearanceRegion) the spot may be
+    // partly out of view, where the label is whole as laid out: it is taken
+    // only if the label is cut off no more there, on each side of the view.
+    const region = clearanceRegion();
+    const pastEdges = (p: Position) => [
+      region.x1 - (p.x - half.hw),
+      p.x + half.hw - region.x2,
+      region.y1 - (p.y - half.hh),
+      p.y + half.hh - region.y2,
+    ];
+    const laidOutPast = pastEdges(home);
+    if (pastEdges(spot).some((past, side) => past > Math.max(0, laidOutPast[side]) + 1e-9)) {
       return null;
     }
     return { to: (whole * (at - back)) / length, home, spot, half };
@@ -3204,7 +3236,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       // resolves overlaps that don't exist while missing real ones.
       // Each label's segment starts at its own node, as the render measures
       // it. The label starts where it clears that node (#476; on a polyline,
-      // #625) and the solver never moves it back over the node.
+      // #625) and the solver never moves it back over the node. Each pill
+      // is as wide as the clearance step takes it (steadyPillWidth): two
+      // laid out on each other are spread as far apart whatever their digits.
       const pts = d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : undefined;
       const source = tempNodes[d.source.index] ?? d.source;
       const target = tempNodes[d.target.index] ?? d.target;
@@ -3218,7 +3252,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           ? offOwnArrowheads(d, 'A', polylineValueLabelPercent(source, pts, aPct, aText, 50))
           : 100 *
             offOwnArrowheads(d, 'A', valueLabelFraction(source, d.lineStartA, d.lineStartZ, aPct / 100, aText, 0.5)),
-        width: measureText(aText, fs).width + fs * 1.5,
+        width: steadyPillWidth(aText, fs),
         height: fs * 2,
         avoid: boxesOf(source),
       });
@@ -3233,7 +3267,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             ? offOwnArrowheads(d, 'Z', polylineValueLabelPercent(target, [...pts].reverse(), zPct, zText, 50))
             : 100 *
               offOwnArrowheads(d, 'Z', valueLabelFraction(target, d.lineStartZ, d.lineStartA, zPct / 100, zText, 0.5)),
-          width: measureText(zText, fs).width + fs * 1.5,
+          width: steadyPillWidth(zText, fs),
           height: fs * 2,
           avoid: boxesOf(target),
         });
@@ -3349,7 +3383,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // This panel's own entry in labelLayoutCache: the same object for as long as the panel is mounted.
   const [labelLayoutOwner] = useState(() => ({}));
   // A value label for the clearance step: where it is laid out, the
-  // direction of its link there, and its pill's half size as drawn.
+  // direction of its link there, and its pill's half size as the step takes
+  // it (steadyPillWidth), which is what the port labels keep clear of: one
+  // beside a value label stays where it is when only the digits change.
   interface PillOwner {
     // its link's place in resolvedLinks
     i: number;
@@ -3360,8 +3396,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     hh: number;
   }
   // One go at the link labels (labelPass): the value labels that moved, by
-  // link index; every pill as drawn, and whether it moved, in pillLabels'
-  // order; the port labels by link index, and the ones the step moved.
+  // link index; every pill as wide as the step takes it (PillOwner), and
+  // whether it moved, in pillLabels' order; the port labels by link index,
+  // and the ones the step moved.
   // Nothing in it belongs to one render, so it can be kept for the next.
   interface LabelPass {
     values: Map<number, { A?: Position; Z?: Position }>;
@@ -3470,21 +3507,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
     return clearanceCache.obstacles;
   };
-  // The part of the map the panel shows at its saved zoom and pan, in map
-  // units: a label that moves stays inside it. Not the view's own pan or
-  // zoom, so looking around a map never moves its labels.
-  const clearanceRegion = (): Box => {
-    const zoom = Math.pow(1.2, savedZoomScale);
-    const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-    const shift = mapShiftOf(
-      { width: mapUnitsWide, height: mapUnitsHigh },
-      zoom,
-      finite(wm.settings.panel.offset?.x) && finite(wm.settings.panel.offset?.y)
-        ? wm.settings.panel.offset
-        : { x: 0, y: 0 }
-    );
-    return { x1: -shift.x, y1: -shift.y, x2: mapUnitsWide * zoom - shift.x, y2: mapUnitsHigh * zoom - shift.y };
-  };
   // How far a pill slides from where it is laid out: further and it would no
   // longer be read where its side of the link is looked for.
   const MAX_PILL_SLIDE = 120;
@@ -3567,8 +3589,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             ranges: [[-beside, beside]],
             near: pillNear(acrossLink, stroke, hh),
           });
-          const drawnHw = (measureText(`${d.sides[side].currentText}`, fs).width + fs * 1.5) / 2 + 1;
-          owners.push({ i, side, home, dir, hw: drawnHw, hh });
+          owners.push({ i, side, home, dir, hw, hh });
         })
     );
     return (clearanceCache.pills = { labels, owners });
@@ -3585,8 +3606,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return (i === undefined ? undefined : moved.get(i)?.[side]) ?? valueLabelHome(d, side);
   };
 
-  // Every value label's pill as drawn, border included, for port labels to
-  // keep clear of (#480). Built on first use, once per render.
+  // Every value label's pill where it is drawn, border included, for the ✕
+  // badges, the type markers, the zone labels and the legends to keep clear
+  // of. As wide as the clearance step takes it (steadyPillWidth), never
+  // narrower than it is drawn: a refresh that changes only the digits moves
+  // none of them (#722). Built on first use, once per render.
   const valuePillCache: { pills: Box[] | null } = { pills: null };
   const valueLabelPills = (): Box[] => {
     if (!valuePillCache.pills) {
@@ -3596,7 +3620,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           .filter((side) => showsValueLabel(d, side))
           .map((side) => {
             const p = valueLabelPoint(d, side);
-            const hw = (measureText(`${d.sides[side].currentText}`, fs).width + fs * 1.5) / 2 + 1;
+            const hw = steadyPillWidth(`${d.sides[side].currentText}`, fs) / 2 + 1;
             return { x1: p.x - hw, y1: p.y - fs - 1, x2: p.x + hw, y2: p.y + fs + 1 };
           })
       );
@@ -4183,7 +4207,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // never as near another link's line as its own, never over a value label
   // (staysOnItsSide in labelClearance.ts): with no such spot it stays where
   // it is laid out. One with no problem stays exactly where it is. `pills`
-  // are the value labels as drawn, in the order of pillLabels().owners; a
+  // are the value labels where they are, each as wide as the clearance step
+  // takes it (PillOwner), in the order of pillLabels().owners; a
   // label in `kept` is not moved. Gives the labels it moved, as `link:side`,
   // and the ones it looked for a spot for (`sought`): those that had a
   // problem where they were laid out, moved or not, and the ones kept.
@@ -5014,7 +5039,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           }
           const at = values.get(i)?.[side] ?? valueLabelHome(d, side);
           if (Number.isFinite(at.x) && Number.isFinite(at.y)) {
-            const hw = (measureText(`${d.sides[side].currentText}`, fs).width + fs * 1.5) / 2 + 1;
+            const hw = steadyPillWidth(`${d.sides[side].currentText}`, fs) / 2 + 1;
             pills.push({ x1: at.x - hw, y1: at.y - fs - 1, x2: at.x + hw, y2: at.y + fs + 1 });
           }
         })
@@ -5136,9 +5161,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return worse ? plain : ordered;
   };
   // Everything the label layout is worked out from, as numbers: what the
-  // labels keep clear of, every value label as the step takes it and as it
-  // is drawn, where every port label starts and its size, the links that
-  // run side by side, and the part of the map that is shown.
+  // labels keep clear of, every value label as the step takes it, where
+  // every port label starts and its size, the links that run side by side,
+  // and the part of the map that is shown.
   const layoutSignature = (): number[] => {
     const out: number[] = [];
     const fs = wm.settings.fontSizing.link;
@@ -7142,7 +7167,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
   // Nodes, value labels, port labels and ✕ badges, the editor's hidden ones
   // included, all as drawn: grown by Minimum Label Size (#545) when it grows
-  // them. What type markers (#268) and zone labels keep clear of.
+  // them. A value label's pill is as wide as the clearance step takes it
+  // (steadyPillWidth), at the size it is drawn. What type markers (#268),
+  // zone labels and the legends keep clear of.
   const drawnLabelObstacles = (): Box[] => [
     ...tempNodes.flatMap((n) => drawnBoxesOf(n)),
     ...(labelGrowth()
@@ -7151,7 +7178,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             .filter((side) => showsValueLabel(d, side))
             .map((side) => {
               const { fs, at } = drawnValueLabel(d, i, side);
-              const hw = (measureText(`${d.sides[side].currentText}`, fs).width + fs * 1.5) / 2 + 1;
+              const hw = steadyPillWidth(`${d.sides[side].currentText}`, fs) / 2 + 1;
               return { x1: at.x - hw, y1: at.y - fs - 1, x2: at.x + hw, y2: at.y + fs + 1 };
             })
         )
