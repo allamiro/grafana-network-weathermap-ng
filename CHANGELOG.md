@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.14](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.14) (2026-12-20)
+
+A value label that has to move off a node now stays beside its own link. No dashboard migration or new setting is needed.
+
+### Fixed
+
+* **A value label pushed off its node keeps near its own link** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #781](https://github.com/allamiro/grafana-network-weathermap-ng/pull/781)). Since 1.8.9, a value label under a node moves the least distance to a clear spot. On a short link that spot could be straight out from the node, well away from the link's line, so the value read as another link's: on the drag-arrange demo the two INET → CORE-B values sat about 1.5 label heights from their line. A value label that would end more than one label height from its own line, or nearer another link's line, now looks again for a clear spot within that distance, along the link and beside it, and nearer its own line than any other. With no clear spot there it takes the least covered one, if that covers no node and no other label, and otherwise keeps the clear spot further off. On drag-arrange the two values now sit 0.7 and 1.3 label heights from their line. On the global backbone demo the FRA → DXB value moves only from 1.4 to 1.3, because every nearer spot is taken by another value, DXB's flag or the LON → DXB line. Labels that were clear stay where they were: on six demos at two sizes only those three values move, and no label changes size. Port labels are unchanged.
+
 ## [1.8.13](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.13) (2026-12-20)
 
 Labels are laid out faster on maps with many tight pairs of parallel links, and on large maps in general. Every label is drawn where it was. No dashboard migration or new setting is needed.
