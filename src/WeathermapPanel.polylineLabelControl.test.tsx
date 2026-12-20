@@ -66,12 +66,19 @@ const panelProps = (weathermap: Weathermap) =>
     onOptionsChange: () => {},
   }) as unknown as PanelProps<SimpleOptions>;
 
+// Drawn with no data, as main drew them: every link down. A map saved
+// before Missing Data shows as is drawn Unknown when its queries return
+// nothing at all (#722), which moves the labels off the ✕ badges no longer
+// drawn; set to Down, it is drawn as it was, and its labels are what this
+// file pins.
 const demoMap = (file: string): Weathermap => {
   const dash = JSON.parse(
     fs.readFileSync(path.join(__dirname, '..', 'testing', 'grafana', 'dashboards', file), 'utf8')
   );
   const wm = dash.panels.map((p: { options?: { weathermap?: Weathermap } }) => p.options?.weathermap).find(Boolean);
-  return handleVersionedStateUpdates(wm, theme);
+  const migrated = handleVersionedStateUpdates(wm, theme);
+  migrated.settings.missingData ??= 'down';
+  return migrated;
 };
 
 describe('value labels on bent links in the demo dashboards stay where they were (#625)', () => {

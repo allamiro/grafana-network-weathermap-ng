@@ -237,7 +237,7 @@ A reading is **missing** when the query behind it failed, when it returned no se
 | Choice | A missing link value | A missing status (link or node) |
 |---|---|---|
 | **Unknown** (new maps) | Grey, short-dashed line with a **no data** label | **Unknown**: links grey and short-dashed; nodes get a grey dashed outline and a **?** badge |
-| **Down** (maps saved before 1.8.0) | The color scale's color for `0`, with **n/a** (`0` for an all-null series) | **DOWN**: red dashed line and ✕ badges; the node's Status Down color and ✕ badge |
+| **Down** (maps saved before 1.8.0, while the queries return data) | The color scale's color for `0`, with **n/a** (`0` for an all-null series) | **DOWN**: red dashed line and ✕ badges; the node's Status Down color and ✕ badge |
 | **Lowest threshold** | The lowest threshold's color in the link's color scale (its [scale profile](#scale-profiles-mixed-traffic-and-optical-maps), if it has one), with **n/a** | **Up**: no status color |
 
 Unknown never relies on color alone. Next to DOWN it has a shorter dash (`4 4` against `8 4`), a **?** badge instead of ✕ on nodes, no ✕ badges on links, and **no data** instead of **DOWN** on the labels. Unknown links don't blink or animate. Screen readers hear "Edge, unknown" for a node and "Core to Edge, status unknown, no data" for a link. The grey is the theme's disabled text color, adjusted where needed so the line keeps at least 3:1 contrast against the map's background.
@@ -251,7 +251,7 @@ Unknown never relies on color alone. Next to DOWN it has a shorter dash (`4 4` a
 - **Down keeps the old behaviour exactly,** including reading the frames a failed query still returned. Use it where a series vanishing *is* the outage, as with Prometheus exporters that stop reporting when the device dies.
 - **Overrides.** A link (in **Link Status**) and a node (in **Status**) can each set their own **Missing Data Shows As**. **Panel default** follows this option.
 
-Saved maps don't change: a map saved before the option has no `missingData` key, which reads as **Down**, and nothing writes the key until someone picks a choice. The editor shows those maps a **Use Unknown** button under the option. New maps save `"missingData": "unknown"`.
+Saved maps don't change while their queries return data: a map saved before the option has no `missingData` key, which reads as **Down** whenever the panel's queries return any data, nulls and text included. Only when they return no data at all (every query failed, or came back with no frames or only empty ones) does such a map draw its missing readings as **Unknown**: nothing came back to say the network is down. A map that picked **Down** stays Down then too. Nothing writes the key until someone picks a choice. The editor says this under the option on those maps, with a **Use Unknown** button. New maps save `"missingData": "unknown"`.
 
 ---
 
@@ -349,6 +349,7 @@ The legend keeps a fixed size while the map shrinks to fit its panel. On a narro
 
 - Each legend block is one horizontal bar of its bands. Under the bar, each band's start value marks where it begins, and in percentage mode `100%` marks the end. A unit every value shares is written once, on the last label (`-100  -41  -36  0 dBm`). A label that would run into another is left out. A screen reader reads each band's full range, as the full legend writes it. A mouse pointer resting on a band shows it too. On a touch screen, widen the panel or open it with **View** to see the full legend with every range.
 - The legend sits at the corner or edge of the panel nearest its **Scale Position** where it covers no node. It doesn't push another overlay onto a node either, when it can. It stays above the timeline bar, and keeps clear of the animation legend, the status legend and the timestamp when it can. On a map drawn with empty space above and below it, it goes there rather than over the map.
+- Outside edit mode, a status or animation legend that would cover a node moves to a spot clear of the nodes and their labels, or failing that, of the nodes alone. These legends also keep off the places where a link turns: a waypoint bend or a VIA point. When there is no such spot, the legend folds behind a **Legend** button, placed where the button covers no link or label if it can. Select the button to show the legend. Select it again, or press **Escape**, to hide it. The color scale folds only when every spot it could take covers a node; over a link's bend it still shows. In edit mode every legend stays shown, so you can arrange it.
 - The legend has the panel's background color behind it, so its labels read over links and icons. A **Scale Background** color, where set, is used instead.
 - [Scale profile](#scale-profiles-mixed-traffic-and-optical-maps) blocks stack below the default block, in the same place. A stack that would cover the animation legend, the status legend or the timestamp ends above it instead, when its first block fits there. A stack too tall for its room scrolls with the mouse wheel or by touch. Once **Tab** has moved to it, the arrow or Page keys scroll it too.
 

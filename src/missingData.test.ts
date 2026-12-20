@@ -2,6 +2,7 @@
 // behaviour is in WeathermapPanel.missingData.test.tsx.
 import { colorManipulator, createTheme, GrafanaTheme2, toDataFrame } from '@grafana/data';
 import {
+  drawnMissingData,
   failedRefIds,
   isFailedFrame,
   isMissingDataMode,
@@ -9,6 +10,7 @@ import {
   noDataText,
   panelMissingData,
   resolveMissingData,
+  returnedNothing,
   unknownColor,
   unrecognizedText,
   UNKNOWN_DASH,
@@ -35,6 +37,7 @@ describe('the choice', () => {
 
   test('the override select names what Panel default resolves to', () => {
     expect(missingDataOverrideOptions('down')[0].label).toBe('Panel default (Down)');
+    expect(missingDataOverrideOptions('down')[0].description).toBe('Follow Panel Options → Missing Data Shows As');
     expect(missingDataOverrideOptions('lowestThreshold').map((o) => o.label)).toEqual([
       'Panel default (Lowest threshold)',
       'Unknown',
@@ -43,9 +46,50 @@ describe('the choice', () => {
     ]);
   });
 
+  // A map saved before the option draws Down only while its queries return
+  // data (#722): its Panel default says when it is Unknown instead.
+  test('on a map saved before the option, Panel default says when it is Unknown', () => {
+    [undefined, null, 'Down'].forEach((setting) => {
+      const [panelDefault] = missingDataOverrideOptions(setting);
+      expect(panelDefault.label).toBe('Panel default (Down)');
+      expect(panelDefault.description).toBe(
+        'Follow Panel Options → Missing Data Shows As: Down, or Unknown when the queries return no data'
+      );
+    });
+    // Chosen, even as Down, it is what was chosen, whatever comes back.
+    expect(missingDataOverrideOptions('down')[0].description).not.toMatch(/Unknown/);
+    expect(missingDataOverrideOptions('unknown')[0].description).toBe('Follow Panel Options → Missing Data Shows As');
+  });
+
   test('the unknown dash is visibly different from the down dash', () => {
     expect(UNKNOWN_DASH).toBe('4 4');
     expect(DOWN_DASH).toBe('8 4');
+  });
+});
+
+describe('a map saved before the option, when its queries return nothing (#722)', () => {
+  const frame = (fields: number, length: number) => ({ length, fields: Array.from({ length: fields }, () => ({})) });
+
+  test('nothing came back: no frame, or only frames with no field or no row', () => {
+    expect(returnedNothing([])).toBe(true);
+    expect(returnedNothing([frame(0, 0)])).toBe(true);
+    expect(returnedNothing([frame(2, 0)])).toBe(true);
+    expect(returnedNothing([frame(0, 3)])).toBe(true);
+    expect(returnedNothing([frame(2, 0), frame(0, 3)])).toBe(true);
+  });
+
+  test('a frame with fields and rows is data, whatever is in it, beside empty ones', () => {
+    expect(returnedNothing([frame(2, 1)])).toBe(false);
+    expect(returnedNothing([frame(0, 0), frame(2, 1)])).toBe(false);
+  });
+
+  test('then a missing reading is Unknown; a map that chose, and any data, keep their choice', () => {
+    expect(drawnMissingData(undefined, true)).toBe('unknown');
+    expect(drawnMissingData(undefined, false)).toBe('down');
+    expect(drawnMissingData('Unknown', true)).toBe('unknown');
+    expect(drawnMissingData('down', true)).toBe('down');
+    expect(drawnMissingData('lowestThreshold', true)).toBe('lowestThreshold');
+    expect(drawnMissingData('unknown', false)).toBe('unknown');
   });
 });
 

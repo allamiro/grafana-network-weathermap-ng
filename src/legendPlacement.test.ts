@@ -1,4 +1,4 @@
-import { Box, measureLegends, placeLegends } from './legendPlacement';
+import { Box, coversTurn, measureLegends, placeLegends } from './legendPlacement';
 import { coversContent, MapContent } from './legendContent';
 import { WeathermapSettings } from './types';
 
@@ -715,6 +715,18 @@ describe('placeLegends: the legends keep clear of the map content (#557)', () =>
     expect(placeLegends(room, { colorScale, colorScalePadding: 0 }, GAP, undefined, inPadding).colorScale).toEqual({
       left: 224 - GAP - 130,
     });
+    // 7 px in: under the padding still, but 3 px from what it paints, less
+    // than the gap, so wedged against it (#722). It moves, as below.
+    const wedged = content([{ left: 223, top: 200, width: 60, height: 20 }]);
+    expect(placeLegends(room, { colorScale, colorScalePadding: 10 }, GAP, undefined, wedged).colorScale).toEqual({
+      left: 223 - GAP - 130,
+    });
+    // A link's line, a pill or a label alike: a level line 2 px under its top
+    // edge's ink-and-gap line.
+    const lineAbove = content([], [{ x1: 0, y1: 100 + 10 - GAP - 1, x2: 800, y2: 100 + 10 - GAP - 1, half: 3 }]);
+    expect(placeLegends(room, { colorScale, colorScalePadding: 10 }, GAP, undefined, lineAbove).colorScale).toEqual({
+      top: 100 + 10 - GAP - 1 + 3 + GAP,
+    });
     // 12 px in: 2 px under what it paints. It moves until its whole box,
     // padding and all, is the gap from the node.
     const underInk = content([{ left: 218, top: 200, width: 60, height: 20 }]);
@@ -1055,5 +1067,452 @@ describe('measureLegends asks for the map content only when a legend is there to
       animationLegend: { x: 0, y: 430 - GAP - 50 - 440 },
     });
     expect(measureLegends(panel, settings, {}, GAP)).toEqual({});
+  });
+});
+
+// On a small panel (#722), where the compact legend shows, the map fills the
+// panel and there is seldom a spot clear of everything it draws: a legend
+// stayed where it was, over the map's nodes (a third of a dashboard row: the
+// FTTx animation legend over five nodes, the SD-WAN color scale over a
+// router, the rack status legend over the rack). There, in view mode (the
+// legend button's size given), a legend keeps clear of the nodes and their
+// labels, or of the nodes alone, and one that can't is collapsed behind the
+// Legend button.
+describe('placeLegends on a small panel: no legend covers a node (#722)', () => {
+  const BUTTON = { width: 62, height: 24 };
+  const covers = (a: Box, b: Box) =>
+    a.left < b.left + b.width - 0.5 &&
+    b.left < a.left + a.width - 0.5 &&
+    a.top < b.top + b.height - 0.5 &&
+    b.top < a.top + a.height - 0.5;
+  const onNode = (box: Box, nodes: Box[]) => nodes.some((n) => covers(box, n));
+  const shifted = (home: Box, shift?: { x: number; y: number }): Box =>
+    shift ? { ...home, left: home.left + shift.x, top: home.top + shift.y } : home;
+  // Links across the whole room every 60 px: no 60 px tall legend fits
+  // between two of them, so no spot is clear of everything.
+  const striped = (room: Size) =>
+    Array.from({ length: Math.floor(room.height / 60) + 1 }, (_, i) => ({
+      x1: 0,
+      y1: 50 + i * 60,
+      x2: room.width,
+      y2: 50 + i * 60,
+      half: 1,
+    }));
+  // A node every `pitch` px across and down, `size` big, but for those in `keepOut`.
+  const nodeGrid = (room: Size, pitch: { x: number; y: number }, keepOut?: Box): Box[] => {
+    const out: Box[] = [];
+    for (let top = 2; top + 16 <= room.height; top += pitch.y) {
+      for (let left = 2; left + 30 <= room.width; left += pitch.x) {
+        const node = { left, top, width: 30, height: 16 };
+        if (!keepOut || !covers(node, keepOut)) {
+          out.push(node);
+        }
+      }
+    }
+    return out;
+  };
+
+  test('with no spot clear of everything, it goes the least way off the nodes, over a link at most', () => {
+    const room = { width: 440, height: 300 };
+    const node = { left: 20, top: 20, width: 40, height: 16 };
+    const map: MapContent = { boxes: [node], lines: striped(room), nodes: [node] };
+    const statusLegend = { left: 10, top: 10, width: 120, height: 60 };
+    // Control: on a larger panel, or in edit mode, it stays, over the node.
+    expect(placeLegends(room, { statusLegend }, GAP, undefined, map)).toEqual({ statusLegend: undefined });
+    // Down off the node, the gap below it: 30 px, nearer than right, 54.
+    const spots = placeLegends(room, { statusLegend, legendButton: BUTTON }, GAP, undefined, map);
+    expect(spots).toEqual({ statusLegend: { top: 20 + 16 + GAP } });
+    const placed = placedAt(statusLegend, spots.statusLegend);
+    expect(onNode(placed, [node])).toBe(false);
+    expect(coversContent(placed, map)).toBe(true);
+  });
+
+  test('clear of the value pills and labels too, where there is room for that', () => {
+    const room = { width: 440, height: 300 };
+    const node = { left: 20, top: 20, width: 40, height: 16 };
+    // A port label under the node, where the legend would go down to.
+    const label = { left: 20, top: 40, width: 30, height: 30 };
+    const map: MapContent = { boxes: [node, label], lines: striped(room), nodes: [node] };
+    const statusLegend = { left: 10, top: 10, width: 120, height: 60 };
+    const spots = placeLegends(room, { statusLegend, legendButton: BUTTON }, GAP, undefined, map);
+    // Down off the node and right of the label, 53 px, nearer than right of
+    // the node, 54, or below the label, 64. Clear of the node alone it would
+    // go straight down, 30 px, over the label.
+    expect(spots).toEqual({ statusLegend: { left: 20 + 30 + GAP, top: 20 + 16 + GAP } });
+    expect(
+      placeLegends(room, { statusLegend, legendButton: BUTTON }, GAP, undefined, { ...map, boxes: [node] })
+    ).toEqual({ statusLegend: { top: 20 + 16 + GAP } });
+  });
+
+  test('with no spot clear of the nodes either, it is collapsed behind the button, docked clear of them', () => {
+    const room = { width: 300, height: 200 };
+    // Nodes 40 px apart across and 30 px down: no 120 x 60 spot is clear of
+    // them, but the top-right corner is, where the button docks.
+    const corner = { left: 220, top: 0, width: 80, height: 40 };
+    const nodes = nodeGrid(room, { x: 40, y: 30 }, corner);
+    const map: MapContent = { boxes: nodes, lines: [], nodes };
+    const statusLegend = { left: 10, top: 10, width: 120, height: 60 };
+    const spots = placeLegends(room, { statusLegend, legendButton: BUTTON }, GAP, undefined, map);
+    expect(spots.collapsed).toEqual({ statusLegend: true });
+    expect(spots.legendButton).toEqual({ left: 300 - GAP - BUTTON.width, top: GAP });
+    expect(onNode({ ...BUTTON, ...spots.legendButton! }, nodes)).toBe(false);
+    // Control: without the button it is placed as before, and shows.
+    const before = placeLegends(room, { statusLegend }, GAP, undefined, map);
+    expect(before.collapsed).toBeUndefined();
+    expect(before.legendButton).toBeUndefined();
+    expect(spots.statusLegend).toEqual(before.statusLegend);
+  });
+
+  // As on the IX peering demo in a third of the width: docked at the top
+  // middle, the button sat over two links, with a corner clear of them.
+  test('the button docks where it covers no link or label either, where a dock does', () => {
+    const room = { width: 300, height: 200 };
+    const topRight = { left: 220, top: 0, width: 80, height: 40 };
+    const bottomLeft = { left: 0, top: 150, width: 90, height: 50 };
+    const nodes = nodeGrid(room, { x: 40, y: 30 }, topRight).filter((n) => !covers(n, bottomLeft));
+    // A link across the bottom-left corner, nearer the legend's own spot.
+    const link = { x1: 0, y1: 200, x2: 80, y2: 140, half: 1 };
+    const map: MapContent = { boxes: nodes, lines: [link], nodes };
+    const statusLegend = { left: 10, top: 10, width: 120, height: 60 };
+    const spots = placeLegends(room, { statusLegend, legendButton: BUTTON }, GAP, undefined, map);
+    expect(spots.collapsed).toEqual({ statusLegend: true });
+    expect(spots.legendButton).toEqual({ left: 300 - GAP - BUTTON.width, top: GAP });
+    const button = { ...BUTTON, ...spots.legendButton! };
+    expect(onNode(button, nodes)).toBe(false);
+    expect(coversContent(button, map)).toBe(false);
+    // Control: with no link there, the nearer corner, clear of the nodes too.
+    const bare = placeLegends(room, { statusLegend, legendButton: BUTTON }, GAP, undefined, { ...map, lines: [] });
+    expect(bare.legendButton).toEqual({ left: GAP, top: 200 - GAP - BUTTON.height });
+  });
+
+  // A link that zigzags across the room and back down it, turning every
+  // 50 px between two rows 50 px apart, the next two rows 100 px down: a
+  // turn every 100 px along each row, offset by 50 on the next. A box the
+  // line's width round each turn, as the panel gives them.
+  const zigzag = (room: Size) => {
+    const points: Array<{ x: number; y: number }> = [];
+    for (let band = 0; 25 + band * 100 < room.height; band++) {
+      const xs: number[] = [];
+      for (let x = 25; x < room.width; x += 50) {
+        xs.push(x);
+      }
+      (band % 2 ? xs.reverse() : xs).forEach((x, k) => points.push({ x, y: 25 + band * 100 + (k % 2) * 50 }));
+    }
+    const lines = points.slice(1).map((to, k) => ({ x1: points[k].x, y1: points[k].y, x2: to.x, y2: to.y, half: 1 }));
+    const turns = points.slice(1, -1).map(({ x, y }) => ({ left: x - 1, top: y - 1, width: 2, height: 2 }));
+    return { lines, turns };
+  };
+
+  // As on the rack demo in a third of the width: the status legend covered
+  // no node, but lay over the cable runs where they turn down the rack, so
+  // none could be followed.
+  test('a legend that hides where a link turns, wherever it goes, is collapsed too', () => {
+    const room = { width: 300, height: 200 };
+    const { lines, turns } = zigzag(room);
+    const map: MapContent = { boxes: [], lines, nodes: [], turns };
+    const statusLegend = { left: 10, top: 10, width: 120, height: 100 };
+    const spots = placeLegends(room, { statusLegend, legendButton: BUTTON }, GAP, undefined, map);
+    expect(spots.collapsed).toEqual({ statusLegend: true });
+    expect(spots.legendButton).toBeDefined();
+    // Control: with the links drawn straight it shows, over them at most.
+    const straight = placeLegends(room, { statusLegend, legendButton: BUTTON }, GAP, undefined, {
+      ...map,
+      turns: [],
+    });
+    expect(straight.collapsed).toBeUndefined();
+    expect(straight.legendButton).toBeUndefined();
+  });
+
+  test('clear of where links turn, where there is a spot for that, over a straight run at most', () => {
+    const room = { width: 440, height: 300 };
+    // A link that turns under the legend's spot, among links straight across.
+    const turn = { left: 59, top: 49, width: 2, height: 2 };
+    const map: MapContent = {
+      boxes: [],
+      lines: [...striped(room), { x1: 60, y1: 50, x2: 60, y2: 290, half: 1 }],
+      nodes: [],
+      turns: [turn],
+    };
+    const statusLegend = { left: 10, top: 10, width: 120, height: 60 };
+    const spots = placeLegends(room, { statusLegend, legendButton: BUTTON }, GAP, undefined, map);
+    expect(spots.collapsed).toBeUndefined();
+    // Down off the turn, the gap below it: 45 px, nearer than right, 55.
+    expect(spots).toEqual({ statusLegend: { top: 49 + 2 + GAP } });
+    const placed = placedAt(statusLegend, spots.statusLegend);
+    expect(covers(placed, turn)).toBe(false);
+    expect(coversContent(placed, map)).toBe(true);
+    // Control: on a larger panel, or in edit mode, it stays, over the turn.
+    expect(placeLegends(room, { statusLegend }, GAP, undefined, map)).toEqual({ statusLegend: undefined });
+  });
+
+  test('with no spot clear of the labels too, it keeps clear of the nodes and the turns alone', () => {
+    const room = { width: 440, height: 300 };
+    const turn = { left: 59, top: 49, width: 2, height: 2 };
+    // Value pills all over the room: no 120 x 60 spot is clear of them.
+    const pills = nodeGrid(room, { x: 40, y: 30 });
+    const map: MapContent = {
+      boxes: pills,
+      lines: [...striped(room), { x1: 60, y1: 50, x2: 60, y2: 290, half: 1 }],
+      nodes: [],
+      turns: [turn],
+    };
+    const statusLegend = { left: 10, top: 10, width: 120, height: 60 };
+    const spots = placeLegends(room, { statusLegend, legendButton: BUTTON }, GAP, undefined, map);
+    // Down off the turn, over the pills: it shows.
+    expect(spots).toEqual({ statusLegend: { top: 49 + 2 + GAP } });
+  });
+
+  test('the animation legend is collapsed over a turn too', () => {
+    const room = { width: 300, height: 200 };
+    const { lines, turns } = zigzag(room);
+    const map: MapContent = { boxes: [], lines, nodes: [], turns };
+    const animationLegend = { left: 3, top: 150, width: 290, height: 46 };
+    const spots = placeLegends(room, { animationLegend, legendButton: BUTTON }, GAP, undefined, map);
+    expect(spots.collapsed).toEqual({ animationLegend: true });
+    // Control: with the links drawn straight it shows.
+    expect(
+      placeLegends(room, { animationLegend, legendButton: BUTTON }, GAP, undefined, { ...map, turns: [] }).collapsed
+    ).toBeUndefined();
+  });
+
+  // The compact color scale is what every link's color is read by: a thin
+  // strip over a bend costs less than a click to see it. It docks clear of
+  // the turns where a dock is (CompactColorScale), and is collapsed only over
+  // a node, as before.
+  test('the compact scale stays visible over a turn when no node or label is covered', () => {
+    const room = { width: 300, height: 200 };
+    const { lines, turns } = zigzag(room);
+    const map: MapContent = { boxes: [], lines, nodes: [], turns };
+    const scaleStack = { left: 4, top: 140, width: 140, height: 52 };
+    expect(coversTurn(scaleStack, map)).toBe(true);
+    const spots = placeLegends(room, { legendButton: BUTTON }, GAP, scaleStack, map);
+    expect(spots.collapsed).toBeUndefined();
+    expect(spots.legendButton).toBeUndefined();
+  });
+
+  test('the compact legend and the animation legend are collapsed over a node too', () => {
+    const room = { width: 300, height: 200 };
+    const nodes = nodeGrid(room, { x: 40, y: 30 }, { left: 220, top: 0, width: 80, height: 40 });
+    const map: MapContent = { boxes: nodes, lines: [], nodes };
+    const scaleStack = { left: 4, top: 140, width: 140, height: 52 };
+    const animationLegend = { left: 3, top: 150, width: 290, height: 46 };
+    const spots = placeLegends(room, { animationLegend, legendButton: BUTTON }, GAP, scaleStack, map);
+    expect(spots.collapsed).toEqual({ colorScale: true, animationLegend: true });
+    expect(spots.legendButton).toBeDefined();
+  });
+
+  test('the timestamp keeps clear only of the legends that show', () => {
+    const room = { width: 300, height: 200 };
+    const nodes = nodeGrid(room, { x: 40, y: 30 }, { left: 0, top: 0, width: 80, height: 40 });
+    const map: MapContent = { boxes: nodes, lines: [], nodes };
+    // The compact legend docked bottom-right, over the timestamp's text.
+    const scaleStack = { left: 156, top: 140, width: 140, height: 56 };
+    const timestamp = { left: 180, top: 180, width: 113, height: 16 };
+    const spots = placeLegends(room, { timestamp, legendButton: BUTTON }, GAP, scaleStack, map);
+    expect(spots.collapsed).toEqual({ colorScale: true });
+    expect(spots.timestamp).toBeUndefined();
+    // Control: shown, the timestamp moves off it.
+    expect(placeLegends(room, { timestamp }, GAP, scaleStack, map).timestamp).toBeDefined();
+  });
+
+  test('a legend that covers no node is placed exactly as on a larger panel', () => {
+    const room = { width: 440, height: 300 };
+    const node = { left: 300, top: 200, width: 40, height: 16 };
+    const map: MapContent = { boxes: [node], lines: striped(room), nodes: [node] };
+    const legends = {
+      statusLegend: { left: 10, top: 10, width: 120, height: 60 },
+      animationLegend: { left: 4, top: 250, width: 200, height: 46 },
+      timestamp: { left: 320, top: 280, width: 113, height: 16 },
+    };
+    expect(placeLegends(room, { ...legends, legendButton: BUTTON }, GAP, undefined, map)).toEqual(
+      placeLegends(room, legends, GAP, undefined, map)
+    );
+  });
+
+  // Is there a spot for `box` in `room` `margin` px from every node? If one
+  // is, there is one that slid left and then up until it met the room's edge
+  // or a node's margin: its left is 0 or a node's right plus the margin, and
+  // its top likewise. So only those are tried.
+  const roomFor = (box: Box, room: Size, nodes: Box[], margin: number) => {
+    const lefts = [0, ...nodes.map((n) => n.left + n.width + margin)].filter((v) => v + box.width <= room.width);
+    const tops = [0, ...nodes.map((n) => n.top + n.height + margin)].filter((v) => v + box.height <= room.height);
+    return lefts.some((left) =>
+      tops.some((top) =>
+        nodes.every(
+          (n) =>
+            left >= n.left + n.width + margin ||
+            n.left - margin >= left + box.width ||
+            top >= n.top + n.height + margin ||
+            n.top - margin >= top + box.height
+        )
+      )
+    );
+  };
+
+  test('on 400 random small maps: no legend that shows covers a node, and one with room for it shows', () => {
+    const next = random(722);
+    const int = (max: number) => Math.floor(next() * max);
+    const seen = { shown: 0, offNodes: 0, collapsed: 0, roomy: 0, untouched: 0 };
+    for (let i = 0; i < 400; i++) {
+      const room = { width: 240 + int(460), height: 150 + int(270) };
+      // Every fourth map crowded with nodes, the rest with a few.
+      const nodes = Array.from({ length: i % 4 === 0 ? 30 + int(30) : 3 + int(12) }, () => ({
+        left: int(room.width - 30),
+        top: int(room.height - 16),
+        width: 16 + int(40),
+        height: 10 + int(14),
+      }));
+      const pills = Array.from({ length: int(16) }, () => ({
+        left: int(room.width - 30),
+        top: int(room.height - 12),
+        width: 20 + int(20),
+        height: 8 + int(4),
+      }));
+      const lines = Array.from({ length: int(12) }, () => ({
+        x1: int(room.width),
+        y1: int(room.height),
+        x2: int(room.width),
+        y2: int(room.height),
+        half: 1 + int(3),
+      }));
+      const map: MapContent = { boxes: [...nodes, ...pills], lines, nodes };
+      const legends = {
+        statusLegend: {
+          left: int(room.width - 60),
+          top: int(room.height - 40),
+          width: 60 + int(Math.min(100, room.width - 60)),
+          height: 30 + int(Math.min(120, room.height - 40)),
+        },
+        animationLegend: {
+          left: 3,
+          top: room.height - 50,
+          width: Math.min(room.width - 6, 300 + int(160)),
+          height: 46,
+        },
+        timestamp: { left: room.width - 120, top: room.height - 20, width: 113, height: 16 },
+      };
+      // The compact legend, docked in a corner.
+      const scaleStack = {
+        left: int(2) * (room.width - 148) + 4,
+        top: int(2) * (room.height - 60) + 4,
+        width: 140,
+        height: 52,
+      };
+      const layout = JSON.stringify({ i, room, legends, scaleStack, map });
+      const spots = placeLegends(room, { ...legends, legendButton: BUTTON }, GAP, scaleStack, map);
+      const plain = placeLegends(room, legends, GAP, scaleStack, map);
+      const placed = {
+        colorScale: scaleStack,
+        statusLegend: placedAt(legends.statusLegend, spots.statusLegend),
+        animationLegend: shifted(legends.animationLegend, spots.animationLegend),
+      };
+      const before = {
+        colorScale: scaleStack,
+        statusLegend: placedAt(legends.statusLegend, plain.statusLegend),
+        animationLegend: shifted(legends.animationLegend, plain.animationLegend),
+      };
+      (['colorScale', 'statusLegend', 'animationLegend'] as const).forEach((name) => {
+        const collapsed = spots.collapsed?.[name] === true;
+        // A legend that shows covers no node.
+        expect([layout, name, !collapsed && onNode(placed[name], nodes)]).toEqual([layout, name, false]);
+        if (collapsed) {
+          seen.collapsed++;
+        } else {
+          seen.shown++;
+        }
+        if (onNode(before[name], nodes) && !collapsed) {
+          seen.offNodes++;
+        }
+      });
+      // Where none covered a node before, all are placed exactly as before.
+      if (!Object.values(before).some((box) => onNode(box, nodes))) {
+        expect([layout, spots]).toEqual([layout, plain]);
+        seen.untouched++;
+      }
+      if (spots.collapsed) {
+        const button = { ...BUTTON, ...spots.legendButton! };
+        expect([layout, inside(button, room)]).toEqual([layout, true]);
+      } else {
+        expect([layout, spots.legendButton]).toEqual([layout, undefined]);
+      }
+      // A legend alone with room for it clear of the nodes shows: a status
+      // legend and an animation legend, each with nothing else to keep off.
+      (['statusLegend', 'animationLegend'] as const).forEach((name) => {
+        const alone = placeLegends(room, { [name]: legends[name], legendButton: BUTTON }, GAP, undefined, map);
+        if (roomFor(legends[name], room, nodes, GAP + 6)) {
+          expect([layout, name, alone.collapsed]).toEqual([layout, name, undefined]);
+          seen.roomy++;
+        }
+      });
+    }
+    expect(seen.collapsed).toBeGreaterThan(50);
+    expect(seen.offNodes).toBeGreaterThan(50);
+    expect(seen.untouched).toBeGreaterThan(40);
+    expect(seen.roomy).toBeGreaterThan(100);
+  });
+});
+
+describe('measureLegends on a small panel (#722)', () => {
+  const onScreen = (el: HTMLElement, box: Box) => {
+    el.getBoundingClientRect = () =>
+      ({ ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height }) as DOMRect;
+  };
+  const settings = { scale: { position: { x: 0, y: 0 } } } as unknown as WeathermapSettings;
+  // Nodes in the top-left corner, the top middle, the top-right corner and
+  // the middle of the left side: where the button may dock (60 x 24 px, 4 px
+  // in from the edges) at the bottom and on the right.
+  const nodes = [
+    { left: 10, top: 10, width: 60, height: 20 },
+    { left: 180, top: 0, width: 60, height: 30 },
+    { left: 350, top: 0, width: 40, height: 30 },
+    { left: 0, top: 110, width: 40, height: 40 },
+  ];
+  const map: MapContent = { boxes: nodes, lines: [], nodes };
+  // A 400 x 260 panel at (0, 0), its compact legend docked top-left, over a node.
+  const panelWith = (button?: Box) => {
+    const panel = document.createElement('div');
+    onScreen(panel, { left: 0, top: 0, width: 400, height: 260 });
+    const legend = document.createElement('div');
+    legend.dataset.testid = 'color-scale';
+    onScreen(legend, { left: 4, top: 4, width: 200, height: 52 });
+    panel.append(legend);
+    if (button) {
+      const el = document.createElement('div');
+      el.dataset.testid = 'legend-button-spot';
+      onScreen(el, button);
+      panel.append(el);
+    }
+    return panel;
+  };
+
+  test('the compact legend alone, over a node: the content is asked for, and it is collapsed', () => {
+    const content = jest.fn(() => map);
+    const spots = measureLegends(panelWith(), settings, {}, GAP, null, undefined, true, content, {
+      width: 60,
+      height: 24,
+    });
+    expect(content).toHaveBeenCalledTimes(1);
+    expect(spots.collapsed).toEqual({ colorScale: true });
+    // Docked where it covers no node, nearest the legend: bottom-left.
+    expect(spots.legendButton).toEqual({ left: GAP, top: 260 - GAP - 24 });
+    // Control: without the button's size, as before: not asked, nothing collapsed.
+    const before = measureLegends(panelWith(), settings, {}, GAP, null, undefined, true, content);
+    expect(before.collapsed).toBeUndefined();
+    expect(content).toHaveBeenCalledTimes(1);
+  });
+
+  test('the button is docked at its drawn size once drawn', () => {
+    const spots = measureLegends(
+      panelWith({ left: 0, top: 0, width: 90, height: 30 }),
+      settings,
+      {},
+      GAP,
+      null,
+      undefined,
+      true,
+      () => map,
+      { width: 60, height: 24 }
+    );
+    expect(spots.legendButton).toEqual({ left: GAP, top: 260 - GAP - 30 });
   });
 });

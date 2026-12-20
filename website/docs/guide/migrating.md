@@ -238,8 +238,8 @@ looks the same as it did before until you turn them on:
 - [zones](zones.md);
 - [second readings](links.md#second-reading-two-values-per-side), two values per link side;
 - the [Unknown state](panel-options.md#missing-data-shows-as) for missing data: a migrated
-  map keeps showing missing data as Down, as the knightss27 plugin did, until you pick
-  Unknown;
+  map keeps showing missing data as Down while its queries return data, as the knightss27
+  plugin did, and as Unknown when they return none at all, until you pick a choice;
 - the [minimum label size](panel-options.md#minimum-label-size): off on a migrated map, so
   its labels shrink with it as they did.
 

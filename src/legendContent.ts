@@ -36,18 +36,46 @@ export type Line = { x1: number; y1: number; x2: number; y2: number; half: numbe
 /**
  * What the map draws, in the panel's CSS pixels from its top-left corner:
  * `boxes` for its nodes, value pills, port labels and ✕ badges, `lines` for
- * its links. Made again only when the map changes: what is worked out for a
- * content is kept with it.
+ * its links, `nodes` for its nodes alone (their boxes are among `boxes`
+ * too), and `turns` for where its links turn, a box the line's width round
+ * each (turnsOf): on a small panel a legend that can't keep clear of
+ * everything keeps clear of the nodes and of where the links turn (#722).
+ * Made again only when the map changes: what is worked out for a content is
+ * kept with it.
  */
-export type MapContent = { boxes: Box[]; lines: Line[] };
+export type MapContent = { boxes: Box[]; lines: Line[]; nodes?: Box[]; turns?: Box[] };
 
 type Size = { width: number; height: number };
 type Rect = { x1: number; y1: number; x2: number; y2: number };
+type Point = { x: number; y: number };
 
 // As the legends are placed: within half a pixel of an edge is clear of it.
 const SLACK = 0.5;
 // Rounding error in a spot worked out to be exactly the gap from something.
 const EPS = 1e-6;
+
+/**
+ * Where a link's line turns (#722): each point of its path where it changes
+ * direction, at a waypoint or along a rounded corner. A legend over a line
+ * where it runs straight leaves it to be followed, in on one side and out
+ * on the other; over a turn it hides where the line goes. A point the line
+ * runs straight through, or one given again, is no turn, and the path's two
+ * ends are not either: a line ends at its node, or at a VIA point, which
+ * the caller adds.
+ */
+export const turnsOf = (path: Point[]): Point[] => {
+  const points = path.filter((p, i) => i === 0 || Math.hypot(p.x - path[i - 1].x, p.y - path[i - 1].y) > EPS);
+  return points.slice(1, -1).filter((at, k) => {
+    const from = points[k];
+    const to = points[k + 2];
+    const ax = at.x - from.x;
+    const ay = at.y - from.y;
+    const bx = to.x - at.x;
+    const by = to.y - at.y;
+    // Off the line it came along, or back along it.
+    return Math.abs(ax * by - ay * bx) > EPS * Math.hypot(ax, ay) * Math.hypot(bx, by) || ax * bx + ay * by < 0;
+  });
+};
 // The grid has at most about this many cells, and a legend is tried at no
 // more spots: its cells are 2 px, or as large as that takes on a big panel.
 const MAX_CELLS = 250000;

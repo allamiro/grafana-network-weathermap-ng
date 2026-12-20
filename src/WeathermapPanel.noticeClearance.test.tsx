@@ -271,12 +271,42 @@ describe('the notice keeps clear of the color scale title (#668)', () => {
     expect(meets(noticeBox(notice()), layout.labels[0])).toBe(false);
   });
 
-  test('a scale label the notice already covered does not undo the move', () => {
+  test('a scale label the notice already covered: it moves beside that label too (#722)', () => {
     Object.assign(layout, { map: 402, notice: 254 });
     layout.labels = [{ left: 60, right: 140, top: 12, bottom: 24 }];
     expect(meets(centred(), layout.labels[0])).toBe(true);
     render(<WeathermapPanel {...props(402)} />);
-    expect(notice()).toHaveStyle({ left: '98px' });
+    // From the label's text (140) and 8 px, up to 8 px from the map's edge:
+    // 402 − 148 − 8. A line taller, which is kept.
+    expect(notice()).toHaveStyle({ left: '148px', maxWidth: '246px' });
+    const box = noticeBox(notice());
+    expect(meets(box, layout.title)).toBe(false);
+    expect(meets(box, layout.labels[0])).toBe(false);
+  });
+
+  // As on the optical levels demo at 1440 px with its data source down: a
+  // long query error, centred, clear of the title but over the scale's first
+  // label, which runs further right than the title.
+  test('a notice clear of the title but over a scale label moves beside the label (#722)', () => {
+    Object.assign(layout, { map: 1090, notice: 980, text: 1900, title: { left: 20, right: 45, top: 10, bottom: 32 } });
+    layout.labels = [{ left: 30, right: 150, top: 30, bottom: 44 }];
+    const home = centred();
+    expect([home.left - layout.title.right, meets(home, layout.labels[0])]).toEqual([10, true]);
+    render(<WeathermapPanel {...props(1090)} />);
+    // 150 + 8, and 1090 − 158 − 8 of room: a line taller, which is kept.
+    expect(notice()).toHaveStyle({ left: '158px', right: 'auto', transform: 'none', maxWidth: '924px' });
+    const box = noticeBox(notice());
+    expect(meets(box, layout.labels[0])).toBe(false);
+    expect(meets(box, layout.title)).toBe(false);
+    expect(box.bottom - home.bottom).toBe(LINE);
+  });
+
+  test('control: the same notice clear of the label keeps its usual layout', () => {
+    Object.assign(layout, { map: 1090, notice: 980, text: 1900, title: { left: 20, right: 45, top: 10, bottom: 32 } });
+    layout.labels = [{ left: 30, right: 150, top: 46, bottom: 60 }];
+    expect(meets(centred(), layout.labels[0])).toBe(false);
+    render(<WeathermapPanel {...props(1090)} />);
+    expect(inlineStyle()).toBe('');
   });
 
   test('a move that would make the notice more than a line taller is undone', () => {

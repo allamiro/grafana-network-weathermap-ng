@@ -256,9 +256,11 @@ const overlapArea = (a: Box, b: Box) =>
  *    given as a function, where they end up with the legend at that spot
  *    (overlaysAround), so the legend docks where it leaves them room; then
  *    the least of where they were, so it moves them only where it must,
- * 3. the least of the map's drawn area (`map`): a narrow panel draws the map
+ * 3. given `clear`, one it says is clear: the legend button on a small panel
+ *    keeps off the map's links and labels too where a spot does (#722),
+ * 4. the least of the map's drawn area (`map`): a narrow panel draws the map
  *    with empty bands above and below it, where the legend covers nothing,
- * 4. and is nearest where the user placed the legend (`prefer`, the full
+ * 5. and is nearest where the user placed the legend (`prefer`, the full
  *    legend's top-left corner).
  * The box is cut to fit the panel (a stack of blocks then scrolls), so it
  * never leaves the panel.
@@ -278,6 +280,7 @@ export const dockLegend = ({
   nodes,
   avoid = [],
   map,
+  clear,
   margin,
   bottomReserve,
   minHeight,
@@ -290,6 +293,8 @@ export const dockLegend = ({
   // no legend in the way (overlaysAround).
   avoid?: Box[] | ((box?: Box) => Overlays);
   map?: Box;
+  // Whether a spot covers nothing else it should keep off.
+  clear?: (box: Box) => boolean;
   margin: number;
   bottomReserve: number;
   // The first block: given, a stack may be cut short above the overlays
@@ -323,6 +328,7 @@ export const dockLegend = ({
       covered: nodesUnder([box]) + Math.max(0, nodesUnder(overlays.boxes) - coveredAnyway),
       coveredOverlays: overlays.boxes.reduce((a, o) => a + overlapArea(box, o), overlays.clash),
       coveredHomes: overlays.homes.reduce((a, o) => a + overlapArea(box, o), 0),
+      blocked: clear && !clear(box) ? 1 : 0,
       coveredMap: map ? overlapArea(box, map) : 0,
     };
   };
@@ -333,6 +339,7 @@ export const dockLegend = ({
     a.covered - b.covered ||
     a.coveredOverlays - b.coveredOverlays ||
     a.coveredHomes - b.coveredHomes ||
+    a.blocked - b.blocked ||
     a.coveredMap - b.coveredMap ||
     a.distance - b.distance ||
     a.order - b.order;

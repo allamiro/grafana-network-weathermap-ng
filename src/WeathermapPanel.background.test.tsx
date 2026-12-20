@@ -3,7 +3,7 @@
 import React from 'react';
 import { getDefaultRelativeTimeRange, getTimeZone, LoadingState, PanelProps } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { WeathermapPanel } from 'WeathermapPanel';
 import { SimpleOptions, Weathermap } from 'types';
 import { getData, theme } from 'testData';
@@ -83,6 +83,37 @@ describe('background image sources (#344)', () => {
   test('no background configured renders no image element', () => {
     const { container } = renderPanel();
     expect(container.querySelector('svg image')).toBeNull();
+  });
+});
+
+// #722: a picture on the canvas that fails to load drew Chrome's
+// broken-image icon, stretched over the whole map, in view mode too, where
+// the notice above doesn't show. It isn't drawn once it fails; a new source
+// is tried afresh. The fixed (CSS) path draws nothing for a failed picture.
+describe('a background picture that fails to load (#722)', () => {
+  test('is not drawn in view mode, and gives no notice there', async () => {
+    const { container } = renderPanel(withBackground('https://example.com/missing.svg', true));
+    const image = container.querySelector('svg image');
+    expect(image).not.toBeNull();
+    fireEvent.error(image!);
+    expect(container.querySelector('svg image')).toBeNull();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId('weathermap-data-notice')).toBeNull();
+  });
+
+  test('a new source is drawn again, and one that loads stays', () => {
+    const { container, rerender, props } = renderPanel(withBackground('https://example.com/missing.svg', true));
+    fireEvent.error(container.querySelector('svg image')!);
+    expect(container.querySelector('svg image')).toBeNull();
+    const fixed = handleVersionedStateUpdates(getData(theme), theme);
+    withBackground(SVG_URI, true)(fixed);
+    rerender(<WeathermapPanel {...props} options={{ weathermap: fixed }} />);
+    const image = container.querySelector('svg image');
+    expect(image!.getAttribute('href')).toBe(SVG_URI);
+    fireEvent.load(image!);
+    expect(container.querySelector('svg image')).not.toBeNull();
   });
 });
 

@@ -1772,7 +1772,11 @@ describe.each([false, true])('extra metric missing values (scrubbing=%s)', (scru
         fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowLeft', keyCode: 37 });
       }
       // Missing/negative/zero status still resolves down via the clamped map.
-      if (expected === 'n/a' || expected === '0' || expected === '-53') {
+      // A response with no row at all is no data, not a link down: on this
+      // map, saved before Missing Data shows as, it is unknown (#722).
+      if (samples.length === 0) {
+        expect(screen.getByTestId('link').querySelector('polyline')).not.toHaveAttribute('stroke', '#d32f2f');
+      } else if (expected === 'n/a' || expected === '0' || expected === '-53') {
         expect(screen.getByTestId('link').querySelector('polyline')).toHaveAttribute('stroke', '#d32f2f');
       }
       const target = screen.getByTestId('link').firstChild!;
@@ -1784,7 +1788,10 @@ describe.each([false, true])('extra metric missing values (scrubbing=%s)', (scru
         expect(row).not.toHaveTextContent('n/a');
       }
       const throughput = screen.getByText(/^Throughput \(/);
-      if (expected === 'n/a' || expected === '0' || expected === '-53') {
+      if (samples.length === 0) {
+        // Unknown, not down (#722): its throughput isn't known either.
+        expect(throughput.textContent).toBe('Throughput (%) - at Node A: n/a, at Node B: n/a');
+      } else if (expected === 'n/a' || expected === '0' || expected === '-53') {
         expect(throughput.textContent).not.toContain('-53');
         expect(throughput.textContent).toContain('0');
       }
@@ -1862,9 +1869,12 @@ describe('link rendering regressions (audit)', () => {
     // keyframes() yields a hashed `animation-<hash>` name instead.
     const testProps = { ...mPanelProps };
     const weathermap = handleVersionedStateUpdates(getData(theme), theme);
-    // A status query with no matching series resolves the link as down.
+    // A status query with no matching series resolves the link as down, on
+    // a map set to draw missing data as Down: with no data at all, one saved
+    // before the option draws it unknown (#722).
     weathermap.links[0].statusQuery = 'STATUS';
     weathermap.links[0].statusBlink = true;
+    weathermap.settings.missingData = 'down';
     testProps.options = { weathermap };
     testProps.data = {
       state: LoadingState.Done,

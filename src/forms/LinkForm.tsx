@@ -44,12 +44,7 @@ import { joinLinkName, linkPickerNames, MiddleCut, nodeEndName, nodePickerNames 
 import { UrlField } from './UrlField';
 import { formatQueryOptionLabel } from './queryOptionLabel';
 import { DecimalsField, ValueMappingsField } from './TooltipMetricFields';
-import {
-  isMissingDataMode,
-  MISSING_DATA_PANEL_DEFAULT,
-  missingDataOverrideOptions,
-  panelMissingData,
-} from 'missingData';
+import { isMissingDataMode, MISSING_DATA_PANEL_DEFAULT, missingDataOverrideOptions } from 'missingData';
 import { DEGRADED_COLOR, isLinkRole, isLinkStatusState, LINK_ROLES, LINK_STATUS_STATES } from 'linkStatus';
 import {
   buildQueryOptions,
@@ -1609,7 +1604,7 @@ export const LinkForm = (props: Props) => {
               >
                 <Select
                   aria-label="Link Missing Data Shows As"
-                  options={missingDataOverrideOptions(panelMissingData(value.settings.missingData))}
+                  options={missingDataOverrideOptions(value.settings.missingData)}
                   value={isMissingDataMode(link.missingData) ? link.missingData : MISSING_DATA_PANEL_DEFAULT}
                   onChange={(v) => {
                     let weathermap: Weathermap = structuredClone(value);

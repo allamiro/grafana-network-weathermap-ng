@@ -60,26 +60,6 @@ exports[`saved maps without Missing data shows as render as before (#568) all_da
 }
 `;
 
-exports[`saved maps without Missing data shows as render as before (#568) all_dashboards.json #0 no series 1`] = `
-{
-  "downMarkers": 0,
-  "hash": "f4c86df57267b3da",
-  "labels": [
-    "n/a",
-    "n/a",
-  ],
-  "names": [
-    "Test Label",
-    "Test Label",
-    "Test Label to Test Label, n/a; Test Label to Test Label, n/a",
-  ],
-  "nodeBadges": 0,
-  "strokes": [
-    "rgb(42,44.7,49.900000000000006) rgb(42,44.7,49.900000000000006)",
-  ],
-}
-`;
-
 exports[`saved maps without Missing data shows as render as before (#568) all_dashboards.json #0 null-filled after an early end 1`] = `
 {
   "downMarkers": 0,
@@ -92,26 +72,6 @@ exports[`saved maps without Missing data shows as render as before (#568) all_da
     "Test Label",
     "Test Label",
     "Test Label to Test Label, 110 b/s; Test Label to Test Label, 10 b/s",
-  ],
-  "nodeBadges": 0,
-  "strokes": [
-    "rgb(42,44.7,49.900000000000006) rgb(42,44.7,49.900000000000006)",
-  ],
-}
-`;
-
-exports[`saved maps without Missing data shows as render as before (#568) all_dashboards.json #0 query error, no frames 1`] = `
-{
-  "downMarkers": 0,
-  "hash": "ed63fcdf96d3ea5b",
-  "labels": [
-    "n/a",
-    "n/a",
-  ],
-  "names": [
-    "Test Label",
-    "Test Label",
-    "Test Label to Test Label, n/a; Test Label to Test Label, n/a",
   ],
   "nodeBadges": 0,
   "strokes": [
@@ -369,69 +329,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-bgp
 }
 `;
 
-exports[`saved maps without Missing data shows as render as before (#568) wm-bgp-neighbors.json #0 no series 1`] = `
-{
-  "downMarkers": 27,
-  "hash": "8fb269f962aa7b7e",
-  "labels": [
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-  ],
-  "names": [
-    "TRANSIT-A",
-    "PEER-X",
-    "TRANSIT-B",
-    "EDGE1",
-    "EDGE2",
-    "CORE1",
-    "CORE2",
-    "LB1",
-    "PEER-Y",
-    "EDGE1 to TRANSIT-A, DOWN",
-    "EDGE1 to TRANSIT-A, DOWN",
-    "EDGE1 to PEER-X, DOWN",
-    "EDGE2 to PEER-Y, DOWN",
-    "EDGE2 to TRANSIT-B, DOWN",
-    "EDGE2 to TRANSIT-B, DOWN",
-    "CORE1 to EDGE1, DOWN",
-    "CORE2 to EDGE2, DOWN",
-    "CORE1 to CORE2, DOWN",
-    "CORE1 to LB1, DOWN",
-  ],
-  "nodeBadges": 0,
-  "strokes": [
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-  ],
-}
-`;
-
 exports[`saved maps without Missing data shows as render as before (#568) wm-bgp-neighbors.json #0 null-filled after an early end 1`] = `
 {
   "downMarkers": 12,
@@ -490,69 +387,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-bgp
     "#8F3BB8 #8F3BB8",
     "#8F3BB8 #8F3BB8",
     "#73BF69 #73BF69",
-    "#8F3BB8 #8F3BB8",
-  ],
-}
-`;
-
-exports[`saved maps without Missing data shows as render as before (#568) wm-bgp-neighbors.json #0 query error, no frames 1`] = `
-{
-  "downMarkers": 27,
-  "hash": "1c4e261118b0056a",
-  "labels": [
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-  ],
-  "names": [
-    "TRANSIT-A",
-    "PEER-X",
-    "TRANSIT-B",
-    "EDGE1",
-    "EDGE2",
-    "CORE1",
-    "CORE2",
-    "LB1",
-    "PEER-Y",
-    "EDGE1 to TRANSIT-A, DOWN",
-    "EDGE1 to TRANSIT-A, DOWN",
-    "EDGE1 to PEER-X, DOWN",
-    "EDGE2 to PEER-Y, DOWN",
-    "EDGE2 to TRANSIT-B, DOWN",
-    "EDGE2 to TRANSIT-B, DOWN",
-    "CORE1 to EDGE1, DOWN",
-    "CORE2 to EDGE2, DOWN",
-    "CORE1 to CORE2, DOWN",
-    "CORE1 to LB1, DOWN",
-  ],
-  "nodeBadges": 0,
-  "strokes": [
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
-    "#8F3BB8 #8F3BB8",
     "#8F3BB8 #8F3BB8",
   ],
 }
@@ -924,65 +758,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-dwd
 }
 `;
 
-exports[`saved maps without Missing data shows as render as before (#568) wm-dwdm-ring.json #0 no series 1`] = `
-{
-  "downMarkers": 23,
-  "hash": "4e760e92f4038386",
-  "labels": [
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-  ],
-  "names": [
-    "ROADM-1",
-    "ILA-1",
-    "ROADM-2",
-    "ROADM-3",
-    "ILA-2",
-    "ROADM-4",
-    "ROADM-5",
-    "ILA-3",
-    "ROADM-6",
-    "ROADM-1 to ILA-1, DOWN",
-    "ILA-1 to ROADM-2, DOWN",
-    "ROADM-2 to ROADM-3, DOWN",
-    "ROADM-3 to ILA-2, DOWN",
-    "ILA-2 to ROADM-4, DOWN",
-    "ROADM-4 to ROADM-5, DOWN",
-    "ROADM-5 to ILA-3, DOWN",
-    "ILA-3 to ROADM-6, DOWN",
-    "ROADM-6 to ROADM-1, DOWN",
-  ],
-  "nodeBadges": 0,
-  "strokes": [
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-  ],
-}
-`;
-
 exports[`saved maps without Missing data shows as render as before (#568) wm-dwdm-ring.json #0 null-filled after an early end 1`] = `
 {
   "downMarkers": 6,
@@ -1037,65 +812,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-dwd
     "#A352CC #A352CC",
     "#F2495C #F2495C",
     "#FF9830 #A352CC",
-    "#F2495C #F2495C",
-  ],
-}
-`;
-
-exports[`saved maps without Missing data shows as render as before (#568) wm-dwdm-ring.json #0 query error, no frames 1`] = `
-{
-  "downMarkers": 23,
-  "hash": "f7bde2d18a6ff984",
-  "labels": [
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-  ],
-  "names": [
-    "ROADM-1",
-    "ILA-1",
-    "ROADM-2",
-    "ROADM-3",
-    "ILA-2",
-    "ROADM-4",
-    "ROADM-5",
-    "ILA-3",
-    "ROADM-6",
-    "ROADM-1 to ILA-1, DOWN",
-    "ILA-1 to ROADM-2, DOWN",
-    "ROADM-2 to ROADM-3, DOWN",
-    "ROADM-3 to ILA-2, DOWN",
-    "ILA-2 to ROADM-4, DOWN",
-    "ROADM-4 to ROADM-5, DOWN",
-    "ROADM-5 to ILA-3, DOWN",
-    "ILA-3 to ROADM-6, DOWN",
-    "ROADM-6 to ROADM-1, DOWN",
-  ],
-  "nodeBadges": 0,
-  "strokes": [
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
     "#F2495C #F2495C",
   ],
 }
@@ -1446,62 +1162,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
 }
 `;
 
-exports[`saved maps without Missing data shows as render as before (#568) wm-incident-replay.json #0 no series 1`] = `
-{
-  "downMarkers": 22,
-  "hash": "eaf6b2bfecc8096c",
-  "labels": [
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-  ],
-  "names": [
-    "CORE-A, down",
-    "CORE-B, down",
-    "EDGE-1, down",
-    "EDGE-2, down",
-    "SITE-ATL, down",
-    "SITE-DFW, down",
-    "SITE-NYC, down",
-    "INET, down",
-    "CORE-A to CORE-B, DOWN",
-    "CORE-A to CORE-B, DOWN",
-    "CORE-A to EDGE-1, DOWN",
-    "CORE-B to EDGE-2, DOWN",
-    "EDGE-1 to SITE-ATL, DOWN",
-    "EDGE-1 to SITE-DFW, DOWN",
-    "EDGE-2 to SITE-NYC, DOWN",
-    "CORE-B to INET, DOWN",
-  ],
-  "nodeBadges": 8,
-  "strokes": [
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-  ],
-}
-`;
-
 exports[`saved maps without Missing data shows as render as before (#568) wm-incident-replay.json #0 null-filled after an early end 1`] = `
 {
   "downMarkers": 0,
@@ -1554,62 +1214,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-inc
     "#73BF69",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
-  ],
-}
-`;
-
-exports[`saved maps without Missing data shows as render as before (#568) wm-incident-replay.json #0 query error, no frames 1`] = `
-{
-  "downMarkers": 22,
-  "hash": "14c905960beae57d",
-  "labels": [
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-  ],
-  "names": [
-    "CORE-A, down",
-    "CORE-B, down",
-    "EDGE-1, down",
-    "EDGE-2, down",
-    "SITE-ATL, down",
-    "SITE-DFW, down",
-    "SITE-NYC, down",
-    "INET, down",
-    "CORE-A to CORE-B, DOWN",
-    "CORE-A to CORE-B, DOWN",
-    "CORE-A to EDGE-1, DOWN",
-    "CORE-B to EDGE-2, DOWN",
-    "EDGE-1 to SITE-ATL, DOWN",
-    "EDGE-1 to SITE-DFW, DOWN",
-    "EDGE-2 to SITE-NYC, DOWN",
-    "CORE-B to INET, DOWN",
-  ],
-  "nodeBadges": 8,
-  "strokes": [
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
   ],
 }
 `;
@@ -1902,46 +1506,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-opt
 }
 `;
 
-exports[`saved maps without Missing data shows as render as before (#568) wm-optical-levels.json #0 no series 1`] = `
-{
-  "downMarkers": 0,
-  "hash": "584c992b7c86a445",
-  "labels": [
-    "n/a",
-    "n/a",
-    "n/a",
-    "n/a",
-    "n/a",
-    "n/a",
-  ],
-  "names": [
-    "OLT",
-    "Splitter 1:32",
-    "SBU (office), down",
-    "CBU (cell site), down",
-    "ONT (home), down",
-    "MxU (building), down",
-    "ONT (VIP, P2P), down",
-    "Curb (P2P), down",
-    "OLT to SBU (office), n/a",
-    "OLT to CBU (cell site), n/a",
-    "OLT to ONT (home), n/a",
-    "OLT to MxU (building), n/a",
-    "OLT to ONT (VIP, P2P), n/a",
-    "OLT to Curb (P2P), n/a",
-  ],
-  "nodeBadges": 6,
-  "strokes": [
-    "rgb(46.92,47.760000000000005,54.519999999999996)",
-    "rgb(46.92,47.760000000000005,54.519999999999996)",
-    "rgb(46.92,47.760000000000005,54.519999999999996)",
-    "rgb(46.92,47.760000000000005,54.519999999999996)",
-    "rgb(46.92,47.760000000000005,54.519999999999996)",
-    "rgb(46.92,47.760000000000005,54.519999999999996)",
-  ],
-}
-`;
-
 exports[`saved maps without Missing data shows as render as before (#568) wm-optical-levels.json #0 null-filled after an early end 1`] = `
 {
   "downMarkers": 0,
@@ -1978,46 +1542,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-opt
     "#F2495C",
     "#A352CC",
     "#73BF69",
-  ],
-}
-`;
-
-exports[`saved maps without Missing data shows as render as before (#568) wm-optical-levels.json #0 query error, no frames 1`] = `
-{
-  "downMarkers": 0,
-  "hash": "6d02e92a79292ea6",
-  "labels": [
-    "n/a",
-    "n/a",
-    "n/a",
-    "n/a",
-    "n/a",
-    "n/a",
-  ],
-  "names": [
-    "OLT",
-    "Splitter 1:32",
-    "SBU (office), down",
-    "CBU (cell site), down",
-    "ONT (home), down",
-    "MxU (building), down",
-    "ONT (VIP, P2P), down",
-    "Curb (P2P), down",
-    "OLT to SBU (office), n/a",
-    "OLT to CBU (cell site), n/a",
-    "OLT to ONT (home), n/a",
-    "OLT to MxU (building), n/a",
-    "OLT to ONT (VIP, P2P), n/a",
-    "OLT to Curb (P2P), n/a",
-  ],
-  "nodeBadges": 6,
-  "strokes": [
-    "rgb(46.92,47.760000000000005,54.519999999999996)",
-    "rgb(46.92,47.760000000000005,54.519999999999996)",
-    "rgb(46.92,47.760000000000005,54.519999999999996)",
-    "rgb(46.92,47.760000000000005,54.519999999999996)",
-    "rgb(46.92,47.760000000000005,54.519999999999996)",
-    "rgb(46.92,47.760000000000005,54.519999999999996)",
   ],
 }
 `;
@@ -2145,7 +1669,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-opt
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 all null 1`] = `
 {
   "downMarkers": 0,
-  "hash": "32f4f67e897cefca",
+  "hash": "ff97454cb0af7b60",
   "labels": [],
   "names": [
     "1, down",
@@ -2183,7 +1707,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 ends early 1`] = `
 {
   "downMarkers": 0,
-  "hash": "662b4d1cebfb4ae7",
+  "hash": "b3140cfecf6334a8",
   "labels": [],
   "names": [
     "1, status admin-disabled",
@@ -2221,7 +1745,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 error notice 1`] = `
 {
   "downMarkers": 0,
-  "hash": "662b4d1cebfb4ae7",
+  "hash": "b3140cfecf6334a8",
   "labels": [],
   "names": [
     "1, status admin-disabled",
@@ -2252,44 +1776,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
     "T2, status -41",
   ],
   "nodeBadges": 0,
-  "strokes": [],
-}
-`;
-
-exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 no series 1`] = `
-{
-  "downMarkers": 0,
-  "hash": "32f4f67e897cefca",
-  "labels": [],
-  "names": [
-    "1, down",
-    "2, down",
-    "3, down",
-    "4, down",
-    "5, down",
-    "6, down",
-    "7, down",
-    "8, down",
-    "9, down",
-    "10, down",
-    "11, down",
-    "12, down",
-    "13, down",
-    "14, down",
-    "15, down",
-    "16, down",
-    "17, down",
-    "18, down",
-    "19, down",
-    "20, down",
-    "21, down",
-    "22, down",
-    "23, down",
-    "24, down",
-    "T1, down",
-    "T2, down",
-  ],
-  "nodeBadges": 26,
   "strokes": [],
 }
 `;
@@ -2297,7 +1783,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 null-filled after an early end 1`] = `
 {
   "downMarkers": 0,
-  "hash": "662b4d1cebfb4ae7",
+  "hash": "b3140cfecf6334a8",
   "labels": [],
   "names": [
     "1, status admin-disabled",
@@ -2332,48 +1818,10 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 }
 `;
 
-exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 query error, no frames 1`] = `
-{
-  "downMarkers": 0,
-  "hash": "3a197c958287e722",
-  "labels": [],
-  "names": [
-    "1, down",
-    "2, down",
-    "3, down",
-    "4, down",
-    "5, down",
-    "6, down",
-    "7, down",
-    "8, down",
-    "9, down",
-    "10, down",
-    "11, down",
-    "12, down",
-    "13, down",
-    "14, down",
-    "15, down",
-    "16, down",
-    "17, down",
-    "18, down",
-    "19, down",
-    "20, down",
-    "21, down",
-    "22, down",
-    "23, down",
-    "24, down",
-    "T1, down",
-    "T2, down",
-  ],
-  "nodeBadges": 26,
-  "strokes": [],
-}
-`;
-
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 query error, partial frames 1`] = `
 {
   "downMarkers": 0,
-  "hash": "97d4fd51c1b8c2cf",
+  "hash": "8436747a8b08ac53",
   "labels": [],
   "names": [
     "1, status admin-disabled",
@@ -2411,7 +1859,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 reporting 1`] = `
 {
   "downMarkers": 0,
-  "hash": "662b4d1cebfb4ae7",
+  "hash": "b3140cfecf6334a8",
   "labels": [],
   "names": [
     "1, status admin-disabled",
@@ -2449,7 +1897,7 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-rac
 exports[`saved maps without Missing data shows as render as before (#568) wm-rack-ports.json #0 scrubbed past the last sample 1`] = `
 {
   "downMarkers": 0,
-  "hash": "2c08455f21e8a3a4",
+  "hash": "944705bfd5c577e9",
   "labels": [],
   "names": [
     "1, status admin-disabled",
@@ -2670,68 +2118,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-sfp
 }
 `;
 
-exports[`saved maps without Missing data shows as render as before (#568) wm-sfp-dom.json #0 no series 1`] = `
-{
-  "downMarkers": 27,
-  "hash": "e5f245df154c050b",
-  "labels": [
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "n/a",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "n/a",
-  ],
-  "names": [
-    "BLDG-A",
-    "DR-SITE",
-    "BLDG-B",
-    "CORE-1",
-    "CORE-2",
-    "LEAF-1",
-    "LEAF-2",
-    "LEAF-3",
-    "CORE-1 to BLDG-A, DOWN",
-    "CORE-1 to DR-SITE, DOWN",
-    "CORE-2 to BLDG-B, DOWN",
-    "CORE-1 to LEAF-1, DOWN",
-    "CORE-1 to LEAF-2, DOWN",
-    "CORE-1 to LEAF-3, DOWN",
-    "CORE-2 to LEAF-1, DOWN",
-    "CORE-2 to LEAF-2, DOWN",
-    "CORE-2 to LEAF-3, DOWN",
-    "LEAF-1 to LEAF-2, n/a; LEAF-2 to LEAF-1, n/a",
-  ],
-  "nodeBadges": 0,
-  "strokes": [
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "rgb(46.92,47.760000000000005,54.519999999999996) rgb(46.92,47.760000000000005,54.519999999999996)",
-  ],
-}
-`;
-
 exports[`saved maps without Missing data shows as render as before (#568) wm-sfp-dom.json #0 null-filled after an early end 1`] = `
 {
   "downMarkers": 3,
@@ -2790,68 +2176,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-sfp
     "#F2495C #F2495C",
     "#73BF69 #73BF69",
     "#F2495C #73BF69",
-  ],
-}
-`;
-
-exports[`saved maps without Missing data shows as render as before (#568) wm-sfp-dom.json #0 query error, no frames 1`] = `
-{
-  "downMarkers": 27,
-  "hash": "b386b28ab9f932e0",
-  "labels": [
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "n/a",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "n/a",
-  ],
-  "names": [
-    "BLDG-A",
-    "DR-SITE",
-    "BLDG-B",
-    "CORE-1",
-    "CORE-2",
-    "LEAF-1",
-    "LEAF-2",
-    "LEAF-3",
-    "CORE-1 to BLDG-A, DOWN",
-    "CORE-1 to DR-SITE, DOWN",
-    "CORE-2 to BLDG-B, DOWN",
-    "CORE-1 to LEAF-1, DOWN",
-    "CORE-1 to LEAF-2, DOWN",
-    "CORE-1 to LEAF-3, DOWN",
-    "CORE-2 to LEAF-1, DOWN",
-    "CORE-2 to LEAF-2, DOWN",
-    "CORE-2 to LEAF-3, DOWN",
-    "LEAF-1 to LEAF-2, n/a; LEAF-2 to LEAF-1, n/a",
-  ],
-  "nodeBadges": 0,
-  "strokes": [
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "#F2495C #F2495C",
-    "rgb(46.92,47.760000000000005,54.519999999999996) rgb(46.92,47.760000000000005,54.519999999999996)",
   ],
 }
 `;
@@ -3210,62 +2534,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
 }
 `;
 
-exports[`saved maps without Missing data shows as render as before (#568) wm-wan-utilization.json #0 no series 1`] = `
-{
-  "downMarkers": 22,
-  "hash": "78b1930aa7c92a9e",
-  "labels": [
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-  ],
-  "names": [
-    "CORE-A, down",
-    "CORE-B, down",
-    "EDGE-1, down",
-    "EDGE-2, down",
-    "SITE-ATL, down",
-    "SITE-DFW, down",
-    "SITE-NYC, down",
-    "INET, down",
-    "CORE-A to CORE-B, DOWN",
-    "CORE-A to CORE-B, DOWN",
-    "CORE-A to EDGE-1, DOWN",
-    "CORE-B to EDGE-2, DOWN",
-    "EDGE-1 to SITE-ATL, DOWN",
-    "EDGE-1 to SITE-DFW, DOWN",
-    "EDGE-2 to SITE-NYC, DOWN",
-    "CORE-B to INET, DOWN",
-  ],
-  "nodeBadges": 8,
-  "strokes": [
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-  ],
-}
-`;
-
 exports[`saved maps without Missing data shows as render as before (#568) wm-wan-utilization.json #0 null-filled after an early end 1`] = `
 {
   "downMarkers": 0,
@@ -3318,62 +2586,6 @@ exports[`saved maps without Missing data shows as render as before (#568) wm-wan
     "#73BF69",
     "#73BF69 #73BF69",
     "#73BF69 #73BF69",
-  ],
-}
-`;
-
-exports[`saved maps without Missing data shows as render as before (#568) wm-wan-utilization.json #0 query error, no frames 1`] = `
-{
-  "downMarkers": 22,
-  "hash": "7850e715ee374849",
-  "labels": [
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-    "DOWN",
-  ],
-  "names": [
-    "CORE-A, down",
-    "CORE-B, down",
-    "EDGE-1, down",
-    "EDGE-2, down",
-    "SITE-ATL, down",
-    "SITE-DFW, down",
-    "SITE-NYC, down",
-    "INET, down",
-    "CORE-A to CORE-B, DOWN",
-    "CORE-A to CORE-B, DOWN",
-    "CORE-A to EDGE-1, DOWN",
-    "CORE-B to EDGE-2, DOWN",
-    "EDGE-1 to SITE-ATL, DOWN",
-    "EDGE-1 to SITE-DFW, DOWN",
-    "EDGE-2 to SITE-NYC, DOWN",
-    "CORE-B to INET, DOWN",
-  ],
-  "nodeBadges": 8,
-  "strokes": [
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f",
-    "#d32f2f #d32f2f",
-    "#d32f2f #d32f2f",
   ],
 }
 `;

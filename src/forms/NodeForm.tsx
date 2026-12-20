@@ -47,12 +47,7 @@ import { DecimalsField, ValueMappingsField } from './TooltipMetricFields';
 import { buildQueryOptions, collectQueryBindings, finiteOrFallback, finitePosition, withLiveLinkEnds } from 'utils';
 import { isValueMappingMode, VALUE_DISPLAY_MODES, valueDisplayModeLabel } from '../valueDisplayModes';
 import { ConfirmDeleteButton, countOf } from './ConfirmDeleteButton';
-import {
-  isMissingDataMode,
-  MISSING_DATA_PANEL_DEFAULT,
-  missingDataOverrideOptions,
-  panelMissingData,
-} from '../missingData';
+import { isMissingDataMode, MISSING_DATA_PANEL_DEFAULT, missingDataOverrideOptions } from '../missingData';
 
 // "No icon", as a new node or a cleared icon saves it. A node saved without
 // one (`nodeIcon` null or missing, in hand-written or generated maps; Grafana
@@ -702,7 +697,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                   >
                     <Select
                       aria-label="Node Missing Data Shows As"
-                      options={missingDataOverrideOptions(panelMissingData(value.settings.missingData))}
+                      options={missingDataOverrideOptions(value.settings.missingData)}
                       value={isMissingDataMode(node.missingData) ? node.missingData : MISSING_DATA_PANEL_DEFAULT}
                       onChange={(v) => {
                         const weathermap = structuredClone(value);

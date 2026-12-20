@@ -936,10 +936,17 @@ const dashboards = [
           STORAGE: { pos: [470, 520], statusQuery: 'STATUS STORAGE', icon: 'networking/file-server' },
         },
         [
-          { frame: 'fw<->sw', a: 'FW-1', z: 'SW-CORE', cap: 10e9, portLabel: 'Gi0/0' },
+          // Its FW-1 value in the corridor between the two rooms: at the
+          // default it sat on the MDF room's wall (#722).
+          { frame: 'fw<->sw', a: 'FW-1', z: 'SW-CORE', cap: 10e9, portLabel: 'Gi0/0', aLabelOffset: 69 },
           { frame: 'sw<->rack1', a: 'SW-CORE', z: 'RACK1-TOR', cap: 10e9, portLabel: 'Te1/0/1' },
-          { frame: 'sw<->rack2', a: 'SW-CORE', z: 'RACK2-TOR', cap: 10e9, portLabel: 'Te1/0/2' },
-          { frame: 'sw<->storage', a: 'SW-CORE', z: 'STORAGE', cap: 10e9, portLabel: 'Te1/0/3' },
+          // Through a bend in the server room, so it comes down right of the
+          // plan's "Rack Row 2" text: straight, the line and its value ran
+          // over that text (#722).
+          { frame: 'sw<->rack2', a: 'SW-CORE', z: 'RACK2-TOR', cap: 10e9, portLabel: 'Te1/0/2', vias: [[790, 230]] },
+          // Its SW-CORE value a little further along, in the corridor below
+          // the server room: at the default it sat on that room's wall (#722).
+          { frame: 'sw<->storage', a: 'SW-CORE', z: 'STORAGE', cap: 10e9, portLabel: 'Te1/0/3', aLabelOffset: 74 },
         ]
       ),
       {
@@ -949,8 +956,10 @@ const dashboards = [
         // A short legend in the top-left corner: above the building on a
         // 900 px browser (the plan is drawn the panel's full width, with a
         // band above it) and left of it on a wide one. Full height, it ran
-        // down over the MDF / Entrance room on a narrow panel (#722).
-        scale: { title: 'Link Load', size: { width: 30, height: 80 } },
+        // down over the MDF / Entrance room on a narrow panel, and at this
+        // height with 11 px labels its last row still met the building's
+        // outer wall at 900 px (#722).
+        scale: { title: 'Link Load', size: { width: 30, height: 56 }, fontSizing: { title: 12, threshold: 10 } },
       }
     ),
   }),

@@ -1,5 +1,5 @@
 import { Box } from './legendPlacement';
-import { clearOfContent, coversContent, Line, MapContent } from './legendContent';
+import { clearOfContent, coversContent, Line, MapContent, turnsOf } from './legendContent';
 
 // clearOfContent moves a legend that covers the map's content the least
 // distance to a spot clear of it (#557). The panel tests check it on a drawn
@@ -67,6 +67,87 @@ const random = (seed: number) => () => {
   seed = (seed * 1103515245 + 12345) % 2147483648;
   return seed / 2147483648;
 };
+
+// Where a link's line turns (#722): on a small panel a legend may lie over a
+// line where it runs straight under it, not where it turns, or the viewer
+// can't follow it (the rack's cable runs, hidden by its status legend).
+describe('turnsOf', () => {
+  test('a straight line turns nowhere', () => {
+    expect(
+      turnsOf([
+        { x: 0, y: 0 },
+        { x: 100, y: 40 },
+      ])
+    ).toEqual([]);
+  });
+
+  test('a waypoint the line bends at is a turn; its ends are not', () => {
+    expect(
+      turnsOf([
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 80 },
+        { x: 30, y: 80 },
+      ])
+    ).toEqual([
+      { x: 100, y: 0 },
+      { x: 100, y: 80 },
+    ]);
+  });
+
+  test('a line that doubles back turns there', () => {
+    expect(
+      turnsOf([
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 40, y: 0 },
+      ])
+    ).toEqual([{ x: 100, y: 0 }]);
+  });
+
+  test('control: a waypoint the line runs straight through is no turn', () => {
+    expect(
+      turnsOf([
+        { x: 0, y: 0 },
+        { x: 50, y: 25 },
+        { x: 100, y: 50 },
+      ])
+    ).toEqual([]);
+  });
+
+  test('a point given twice is one turn, or none on a straight run', () => {
+    expect(
+      turnsOf([
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 60 },
+      ])
+    ).toEqual([{ x: 100, y: 0 }]);
+    expect(
+      turnsOf([
+        { x: 0, y: 0 },
+        { x: 50, y: 0 },
+        { x: 50, y: 0 },
+        { x: 100, y: 0 },
+      ])
+    ).toEqual([]);
+  });
+
+  test('a rounded corner turns at each of its points', () => {
+    // A quarter circle of radius 20 in 4 steps, from a straight run into another.
+    const arc = [0, 1, 2, 3, 4].map((k) => {
+      const a = (k * Math.PI) / 8;
+      return { x: 80 + 20 * Math.sin(a), y: 20 - 20 * Math.cos(a) };
+    });
+    const turns = turnsOf([{ x: 0, y: 0 }, ...arc, { x: 100, y: 100 }]);
+    expect(turns).toHaveLength(arc.length);
+    turns.forEach((turn, k) => {
+      expect(turn.x).toBeCloseTo(arc[k].x);
+      expect(turn.y).toBeCloseTo(arc[k].y);
+    });
+  });
+});
 
 describe('coversContent', () => {
   const legend = { left: 100, top: 100, width: 130, height: 270 };

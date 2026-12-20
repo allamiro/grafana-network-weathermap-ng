@@ -403,6 +403,63 @@
               "isConnection": false,
               "statusQuery": "STATUS STORAGE",
               "nodeStatusColorTarget": "both"
+            },
+            {
+              "id": "conn-sw<->rack2-0",
+              "position": [
+                790,
+                230
+              ],
+              "label": "",
+              "showLabel": false,
+              "anchors": {
+                "0": {
+                  "numLinks": 2,
+                  "numFilledLinks": 0
+                },
+                "1": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "2": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "3": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                },
+                "4": {
+                  "numLinks": 0,
+                  "numFilledLinks": 0
+                }
+              },
+              "useConstantSpacing": false,
+              "compactVerticalLinks": false,
+              "padding": {
+                "vertical": 6,
+                "horizontal": 12
+              },
+              "colors": {
+                "font": "#ffffff",
+                "background": "#22252b",
+                "border": "#5794F2",
+                "statusDown": "#F2495C"
+              },
+              "nodeIcon": {
+                "src": "",
+                "name": "",
+                "size": {
+                  "width": 0,
+                  "height": 0
+                },
+                "padding": {
+                  "vertical": 0,
+                  "horizontal": 0
+                },
+                "drawInside": false
+              },
+              "isConnection": true
             }
           ],
           "links": [
@@ -532,7 +589,7 @@
                 "A": {
                   "bandwidth": 10000000000,
                   "query": "fw<->sw tx",
-                  "labelOffset": 55,
+                  "labelOffset": 69,
                   "anchor": 0,
                   "dashboardLink": "",
                   "portLabel": "Gi0/0"
@@ -705,7 +762,7 @@
               "showThroughputPercentage": false
             },
             {
-              "id": "link-sw<->rack2",
+              "id": "link-sw<->rack2/0",
               "nodes": [
                 {
                   "id": "node-sw-core",
@@ -765,6 +822,149 @@
                   "isConnection": false,
                   "statusQuery": "STATUS SW-CORE",
                   "nodeStatusColorTarget": "both"
+                },
+                {
+                  "id": "conn-sw<->rack2-0",
+                  "position": [
+                    790,
+                    230
+                  ],
+                  "label": "",
+                  "showLabel": false,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 0,
+                      "height": 0
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": true
+                }
+              ],
+              "sides": {
+                "A": {
+                  "bandwidth": 10000000000,
+                  "query": "sw<->rack2 tx",
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": "",
+                  "portLabel": "Te1/0/2"
+                },
+                "Z": {
+                  "bandwidth": 0,
+                  "labelOffset": 55,
+                  "anchor": 0,
+                  "dashboardLink": ""
+                }
+              },
+              "units": "bps",
+              "arrows": {
+                "width": 8,
+                "height": 10,
+                "offset": 2
+              },
+              "stroke": 6,
+              "showThroughputPercentage": false
+            },
+            {
+              "id": "link-sw<->rack2/1",
+              "nodes": [
+                {
+                  "id": "conn-sw<->rack2-0",
+                  "position": [
+                    790,
+                    230
+                  ],
+                  "label": "",
+                  "showLabel": false,
+                  "anchors": {
+                    "0": {
+                      "numLinks": 2,
+                      "numFilledLinks": 0
+                    },
+                    "1": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "2": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "3": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    },
+                    "4": {
+                      "numLinks": 0,
+                      "numFilledLinks": 0
+                    }
+                  },
+                  "useConstantSpacing": false,
+                  "compactVerticalLinks": false,
+                  "padding": {
+                    "vertical": 6,
+                    "horizontal": 12
+                  },
+                  "colors": {
+                    "font": "#ffffff",
+                    "background": "#22252b",
+                    "border": "#5794F2",
+                    "statusDown": "#F2495C"
+                  },
+                  "nodeIcon": {
+                    "src": "",
+                    "name": "",
+                    "size": {
+                      "width": 0,
+                      "height": 0
+                    },
+                    "padding": {
+                      "vertical": 0,
+                      "horizontal": 0
+                    },
+                    "drawInside": false
+                  },
+                  "isConnection": true
                 },
                 {
                   "id": "node-rack2-tor",
@@ -830,12 +1030,10 @@
               ],
               "sides": {
                 "A": {
-                  "bandwidth": 10000000000,
-                  "query": "sw<->rack2 tx",
+                  "bandwidth": 0,
                   "labelOffset": 55,
                   "anchor": 0,
-                  "dashboardLink": "",
-                  "portLabel": "Te1/0/2"
+                  "dashboardLink": ""
                 },
                 "Z": {
                   "bandwidth": 10000000000,
@@ -980,7 +1178,7 @@
                 "A": {
                   "bandwidth": 10000000000,
                   "query": "sw<->storage tx",
-                  "labelOffset": 55,
+                  "labelOffset": 74,
                   "anchor": 0,
                   "dashboardLink": "",
                   "portLabel": "Te1/0/3"
@@ -1097,12 +1295,12 @@
               },
               "size": {
                 "width": 30,
-                "height": 80
+                "height": 56
               },
               "title": "Link Load",
               "fontSizing": {
-                "title": 14,
-                "threshold": 11
+                "title": 12,
+                "threshold": 10
               }
             }
           }

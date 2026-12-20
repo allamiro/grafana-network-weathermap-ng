@@ -26,9 +26,9 @@
 // The corpus maps are users' saved maps, with legends their users placed:
 // src/test/legend-overlap-baseline.json lists what theirs still cover (a
 // picture's text; the legend of the generated 400-node map, which has no
-// clear spot at 900 px and so stays where it was saved; and two color scales
-// with only their unpainted padding over a node or a port label, which hide
-// nothing and are not moved for it), and is a ratchet,
+// clear spot at 900 px and so stays where it was saved; and a color scale
+// with only its unpainted padding over a port label, more than the gap from
+// what it paints, which hides nothing and is not moved for it), and is a ratchet,
 // as label-overlap-baseline.json is: a new overlap fails, and so does a
 // listed one that is gone. The demo dashboards are ours, and have
 // none listed: a demo legend over its map is fixed in the demo's generator
@@ -161,9 +161,13 @@ const problemsOf = async (panel: Json): Promise<{ problems: LegendProblem[]; mov
 // On malformed-positions and the three BGP maps the distances are the ones
 // since #722: the value labels of their parallel links are drawn beside each
 // other there, not on top of each other, and the legend keeps clear of the
-// labels where they are drawn.
+// labels where they are drawn. On scale-unsorted-duplicates the color scale
+// had only its unpainted padding over core-1, but what it paints 0.2 px from
+// the node, wedged against it; since #722 what a scale paints keeps the gap
+// too, and the nearest spot clear of the map is across it.
 const MOVED: Record<string, Record<string, number>> = {
   'corpus/malformed-positions': { '900px: color scale': 174.4, '1440px: color scale': 67.4 },
+  'corpus/scale-unsorted-duplicates': { '900px: color scale': 510.3 },
   'corpus/units-unusual': { '900px: color scale': 706.2 },
   'corpus/v1.5.12-rack-interactive': { '900px: status legend': 20.2 },
   'corpus/v1.6.0-bgp-neighbor-map.example': { '900px: color scale': 236.4 },

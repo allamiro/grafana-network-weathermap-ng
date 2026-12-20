@@ -28,9 +28,9 @@ import {
   ValueMappingMode,
 } from 'types';
 import { isValueMappingMode } from 'valueDisplayModes';
-import { tooltipNudge, tooltipTransform } from './tooltipPlacement';
+import { tooltipLeft, tooltipNudge, tooltipTransform } from './tooltipPlacement';
 import { css, cx, keyframes } from '@emotion/css';
-import { Button, useStyles2, useTheme2 } from '@grafana/ui';
+import { Button, ThemeContext, useStyles2, useTheme2 } from '@grafana/ui';
 import { getTemplateSrv, locationService } from '@grafana/runtime';
 import {
   MAP_FONT_FAMILY,
@@ -126,7 +126,8 @@ import {
   failedRefIds,
   isFailedFrame,
   noDataText,
-  panelMissingData,
+  drawnMissingData,
+  returnedNothing,
   resolveMissingData,
   StatusOptions,
   UNKNOWN_DASH,
@@ -164,13 +165,16 @@ import ColorScale, {
 } from 'components/ColorScale';
 import {
   Box as LegendBox,
+  Collapsed,
+  coversTurn,
   overlaysAround,
   screenScaleOf,
   Shift,
   shiftTransform,
   useLegendSpots,
 } from 'legendPlacement';
-import { MapContent } from 'legendContent';
+import { MapContent, turnsOf } from 'legendContent';
+import { legendCardTheme } from 'legendCard';
 import { mapOnScreen, mapShiftOf } from 'mapOnScreen';
 import CompactColorScale from 'components/CompactColorScale';
 import { mapBoxToPanel, showsCompactLegend } from 'compactLegend';
@@ -238,6 +242,12 @@ function animationLegendStyle(timelineHeight: number, shift?: Shift): React.CSSP
     style.transform = shiftTransform(shift);
   }
   return Object.keys(style).length > 0 ? style : undefined;
+}
+
+// A legend's inline style, hidden behind the Legend button (#722) when
+// `hidden`; as it was otherwise.
+function withHidden<T extends object>(style: T | undefined, hidden: boolean): T | React.CSSProperties | undefined {
+  return hidden ? { ...style, visibility: 'hidden' } : style;
 }
 
 // Whether a link takes part in traffic animation (#264/#273): the panel
@@ -498,6 +508,8 @@ const NOTICE_LINE = 18;
 // Room kept between the stack of legend blocks and the panel's edges, and
 // above the bottom overlays (#469).
 const LEGEND_GAP = 8;
+// The button that shows the legends hidden on a small panel (#722).
+const LEGEND_BUTTON_TEXT = 'Legend';
 
 const GRAFANA_ROUTES = new Set([
   'a',
@@ -685,6 +697,7 @@ function markScrollFade(stackRef: React.RefObject<HTMLDivElement | null>) {
 /**
  * Weathermap panel component.
  */
+
 export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: PanelProps<SimpleOptions>) => {
   const { options, data, width: width2, height: height2, onOptionsChange, timeRange } = props;
   // The dashboard's time zone, as other panels use it. getTimeZone() alone
@@ -870,6 +883,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new key whenever the source changes
   const bgProbeKey = useMemo(() => ({}), [bgSafeSrc]);
   const [bgProbe, setBgProbe] = useState<{ key: object; failed: boolean } | null>(null);
+  // A background drawn on the canvas that fails to load is not drawn at all
+  // (#722): Chrome draws its broken-image icon in its place, stretched over
+  // the whole map, and in view mode nothing said why. The edit-mode notice
+  // below still says so. A new source is tried afresh.
+  const [bgBroken, setBgBroken] = useState<object | null>(null);
   const bgImageStatus: 'ok' | 'failed' | 'rejected' =
     !isEditMode || !bgConfiguredSrc
       ? 'ok'
@@ -1422,7 +1440,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // saved map has a profile yet. The default scale keeps today's rule.
     const valueOnly = scale.key !== undefined && scale.mode === 'value';
     // Missing data shows as (#568): the link's own choice, else the panel's.
-    const missingData = resolveMissingData(d.missingData, panelMissingData(wm.settings.missingData));
+    const missingData = resolveMissingData(d.missingData, panelMissing);
 
     // Set the link's source and target node. A link referencing a node that no
     // longer exists (hand-edited JSON, partial provisioning) is skipped by the
@@ -1877,7 +1895,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
   // Missing data (#568): what node status needs besides the node and the
   // data, shared by the drawn nodes, their accessible names and the legend.
-  const panelMissing = panelMissingData(wm?.settings?.missingData);
+  // On a map saved before the option, Unknown while its queries return
+  // nothing at all, else Down (drawnMissingData, #722).
+  const panelMissing = drawnMissingData(
+    wm?.settings?.missingData,
+    boundSeries.expected && returnedNothing(data.series ?? [])
+  );
   const statusOptions = useMemo<StatusOptions>(
     () => ({ missingData: panelMissing, failedRefIds: failedRefIds(data) }),
     [panelMissing, data]
@@ -2277,17 +2300,20 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
   // The notice over the map is centred at the top, up to about half the
   // map's width. On a narrow panel it can reach the color scale's title at
-  // the top left (#668). There it moves beside the title instead: it starts
-  // 8 px past the title's text and keeps its width, or widens into the room
-  // up to 8 px from the panel's far edge. Only a notice wider than that room
-  // is narrowed, never below 160 px, with long words broken to fit. The move
-  // is undone if the notice would then cover a scale label it didn't, or
-  // grow by more than a line. A notice that already clears the title keeps
-  // its usual layout and no inline style. Measured only when the notice, the
-  // scale, where the legend is put or the panel's size change, not on each
-  // hover render. Set on the
-  // element here, before paint, rather than through state: one pass, with
-  // no render to undo.
+  // the top left (#668), and a long one, such as a query error, the scale's
+  // first labels (#722). There it moves beside them instead: it starts 8 px
+  // past the text of the title and the labels it reached and keeps its
+  // width, or widens into the room up to 8 px from the panel's far edge.
+  // The legends stay where the map puts them: the notice only shows while a
+  // query fails or returns nothing, and moving them for it would move the
+  // saved map. Only a notice wider than that room is narrowed, never below
+  // 160 px, with long words broken to fit. The move is undone if the notice
+  // would then cover a scale label it didn't, or grow by more than a line. A
+  // notice that already clears the title and the labels keeps its usual
+  // layout and no inline style. Measured only when the notice, the scale,
+  // where the legend is put or the panel's size change, not on each hover
+  // render. Set on the element here, before paint, rather than through
+  // state: one pass, with no render to undo.
   const noticeLayout = useRef('');
   useLayoutEffect(() => {
     const wrapper = wrapperRef.current;
@@ -2336,19 +2362,29 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const css = (length: number) => Math.round((length / scale.x) * 1000) / 1000;
     const text = textBox(title);
     const at = notice.getBoundingClientRect();
+    const covers = (box: DOMRect, label: DOMRect) =>
+      label.top < box.bottom && label.bottom > box.top && label.left < box.right && label.right > box.left;
+    const labels = Array.from(wrapper.querySelectorAll<HTMLElement>('[data-testid="scale-item"] > :last-child')).map(
+      textBox
+    );
     const meets =
       text.top < at.bottom &&
       text.bottom > at.top &&
       text.left < at.right + NOTICE_TITLE_GAP * scale.x &&
       text.right > at.left - NOTICE_TITLE_GAP * scale.x;
-    if (!meets) {
+    // The scale's labels it covers where it is: a notice clear of the title
+    // can still cover the first of them (#722).
+    const covered = labels.filter((label) => covers(at, label));
+    if (!meets && covered.length === 0) {
       return;
     }
-    // Beside the title, on whichever side of the notice it is: from the
-    // title's text to the panel's far edge.
+    // Beside the title and those labels, on whichever side of the notice they
+    // are: from their text to the panel's far edge.
+    const beside = meets ? [text, ...covered] : covered;
+    const from = { left: Math.min(...beside.map((b) => b.left)), right: Math.max(...beside.map((b) => b.right)) };
     const panel = wrapper.getBoundingClientRect();
-    const onLeft = text.left + text.right <= at.left + at.right;
-    const offset = Math.ceil(css(onLeft ? text.right - panel.left : panel.right - text.left) + NOTICE_TITLE_GAP);
+    const onLeft = from.left + from.right <= at.left + at.right;
+    const offset = Math.ceil(css(onLeft ? from.right - panel.left : panel.right - from.left) + NOTICE_TITLE_GAP);
     const room = Math.floor(css(panel.width) - offset - NOTICE_EDGE_GAP);
     // Too little room to read. A notice already narrower than 160 px only
     // needs its own width.
@@ -2370,11 +2406,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const style = notice.ownerDocument.defaultView?.getComputedStyle(notice);
     const px = (value?: string) => (value?.endsWith('px') ? parseFloat(value) : NaN);
     const line = px(style?.lineHeight) || px(style?.fontSize) * 1.5 || NOTICE_LINE;
-    const covers = (box: DOMRect, label: DOMRect) =>
-      label.top < box.bottom && label.bottom > box.top && label.left < box.right && label.right > box.left;
-    const labels = Array.from(wrapper.querySelectorAll<HTMLElement>('[data-testid="scale-item"] > :last-child')).map(
-      textBox
-    );
     if (
       (moved.bottom - at.bottom) / scale.y > line * 1.5 ||
       labels.some((label) => covers(moved, label) && !covers(at, label))
@@ -5675,9 +5706,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             ...(d.singleDirection ? [] : [boundsOf([d.arrowCenterZ, d.arrowPolygonZ.p1, d.arrowPolygonZ.p2])]),
           ];
         });
-      content.boxes = [...drawnLabelObstacles(), ...arrows]
+      const shown = (b: LegendBox) =>
+        b.width > 0 && b.height > 0 && [b.left, b.top, b.width, b.height].every(Number.isFinite);
+      content.boxes = [...drawnLabelObstacles(), ...arrows].map(onPanel).filter(shown);
+      // The nodes alone: on a small panel a legend keeps clear of them when
+      // it can't of everything (#722).
+      content.nodes = tempNodes
+        .flatMap((n) => drawnBoxesOf(n))
         .map(onPanel)
-        .filter((b) => b.width > 0 && b.height > 0 && [b.left, b.top, b.width, b.height].every(Number.isFinite));
+        .filter(shown);
       content.lines = drawn.flatMap((d) => {
         const path = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
         const half = (linkLineWidth(d) * unit.width) / 2;
@@ -5690,6 +5727,29 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             half: Number.isFinite(half) && half > 0 ? half : 0,
           };
           return [line.x1, line.y1, line.x2, line.y2].every(Number.isFinite) ? [line] : [];
+        });
+      });
+      // Where the links turn (#722): at a bend of a line's path, and at its
+      // end at a VIA point, where the next link goes on, a box the line's
+      // width round each. On a small panel a legend that can't keep clear of
+      // everything keeps clear of these, as of the nodes.
+      content.turns = drawn.flatMap((d) => {
+        const path = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
+        const via = (index: number) => tempNodes[index]?.isConnection === true;
+        const at = [
+          ...(via(d.source.index) ? [path[0]] : []),
+          ...turnsOf(path),
+          ...(via(d.target.index) ? [path[path.length - 1]] : []),
+        ];
+        const half = Math.max(0.5, (linkLineWidth(d) * unit.width) / 2) || 0.5;
+        return at.flatMap((p) => {
+          const box = {
+            left: unit.left + p.x * unit.width - half,
+            top: unit.top + p.y * unit.height - half,
+            width: 2 * half,
+            height: 2 * half,
+          };
+          return shown(box) ? [box] : [];
         });
       });
     }
@@ -5711,8 +5771,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // where it must be, and they keep clear of where it docks.
   // Each legend placed here keeps clear of what the map draws, too (#557):
   // drawnContent, what legendContent gives for this render.
+  // On such a panel, in view mode, a legend that covers a node wherever it
+  // goes is hidden behind a Legend button that shows it (#722): see
+  // legendPlacement.ts. The button's size until it is drawn and measured.
   const compactLegend = wm ? showsCompactLegend(width2, wm.settings.panel.panelSize.width) : false;
   const drawnContent = legendContent();
+  const legendButtonSize =
+    compactLegend && !isEditMode
+      ? {
+          width: Math.ceil(measureText(LEGEND_BUTTON_TEXT, 12).width) + theme.spacing.gridSize * 2 + 2,
+          height: theme.spacing.gridSize * 3,
+        }
+      : undefined;
   const legendSpots = useLegendSpots(
     wrapperRef,
     wm?.settings,
@@ -5720,8 +5790,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     timestampRef,
     compactLegend ? undefined : fitStack,
     compactLegend,
-    () => drawnContent
+    () => drawnContent,
+    legendButtonSize
   );
+  // Whether the legends hidden behind the Legend button show (#722), and
+  // the ids the button names them by.
+  const [legendOpen, setLegendOpen] = useState(false);
+  const legendIds = useId();
+  const collapsedLegend = (name: keyof Collapsed) => legendSpots.collapsed?.[name] === true;
+  const hiddenLegend = (name: keyof Collapsed) => collapsedLegend(name) && !legendOpen;
+  const collapsedLegendId = (name: keyof Collapsed) =>
+    collapsedLegend(name) ? `${legendIds.replace(/[^A-Za-z0-9_-]/g, '')}-${name}` : undefined;
   const compactAround = legendSpots.compactAround;
   useLayoutEffect(() => {
     markLegendFade();
@@ -6094,7 +6173,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     sizedByGraph = false
   ) => ({
     top: mouseY - 10,
-    left: mouseX + 14,
+    // Left of the cursor when it flips, never under it (#722).
+    left: tooltipLeft(mouseX, width2),
     width: sizedByGraph ? 'min-content' : 'max-content',
     maxWidth: width2,
     overflowWrap: 'anywhere' as const,
@@ -6317,6 +6397,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     };
 
     // One row of the animation legend: a swatch followed by its description.
+    // The status and animation legend cards' colors (#722).
+    const legendCard = legendCardTheme(theme, mapBackdrop);
     const legendRowClass = css`
       display: flex;
       align-items: center;
@@ -6654,10 +6736,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               x2: wm.settings.panel.panelSize.width,
               y2: wm.settings.panel.panelSize.height,
             })}
+            // Where it covers no node, at a spot clear of where the links
+            // turn too where one is (#722): over a turn it still shows.
+            clear={(box: LegendBox) => !coversTurn(box, drawnContent)}
             // The timeline bar's measured height; before it is measured, the
             // height it usually is.
             bottomReserve={timelineEnabled && timeToMs > timeFromMs ? timelineHeight || theme.spacing.gridSize * 6 : 0}
             backing={legendBacking}
+            id={collapsedLegendId('colorScale')}
+            hidden={hiddenLegend('colorScale')}
           />
         ) : profileLegends.length === 0 ? (
           showDefaultLegend && (
@@ -6747,7 +6834,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             // label (#677). Without the bar it stays where it always was.
             // On a panel too narrow for both, it moves off the corner
             // timestamp (#711).
-            style={animationLegendStyle(timelineHeight, legendSpots.animationLegend)}
+            style={withHidden(
+              animationLegendStyle(timelineHeight, legendSpots.animationLegend),
+              hiddenLegend('animationLegend')
+            )}
+            id={collapsedLegendId('animationLegend')}
             className={css`
               position: absolute;
               bottom: 1%;
@@ -6757,11 +6848,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               z-index: 2;
               padding: ${theme.spacing(0.75, 1.25)};
               border-radius: ${theme.shape.radius.default};
-              background-color: ${theme.colors.background.secondary};
-              border: 1px solid ${theme.colors.border.weak};
+              background-color: ${legendCard.colors.background.secondary};
+              border: 1px solid ${legendCard.colors.border.weak};
               font-size: ${theme.typography.bodySmall.fontSize};
               pointer-events: none;
-              color: ${theme.colors.text.primary};
+              color: ${legendCard.colors.text.primary};
             `}
             data-testid="animation-legend"
           >
@@ -6772,7 +6863,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     width: ${theme.spacing(1)};
                     height: ${theme.spacing(1)};
                     border-radius: ${theme.shape.radius.circle};
-                    background-color: ${theme.colors.success.main};
+                    background-color: ${legendCard.colors.success.main};
                     display: inline-block;
                   `}
                 ></span>
@@ -6785,8 +6876,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   width: ${theme.spacing(1.5)};
                   height: ${theme.spacing(1.5)};
                   border-radius: ${theme.shape.radius.circle};
-                  border: 1.5px solid ${theme.colors.text.secondary};
-                  color: ${theme.colors.text.primary};
+                  border: 1.5px solid ${legendCard.colors.text.secondary};
+                  color: ${legendCard.colors.text.primary};
                   display: inline-flex;
                   align-items: center;
                   justify-content: center;
@@ -6817,21 +6908,34 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               z-index: 2;
               padding: ${theme.spacing(0.75, 1.25)};
               border-radius: ${theme.shape.radius.default};
-              background-color: ${theme.colors.background.secondary};
-              border: 1px solid ${theme.colors.border.weak};
+              background-color: ${legendCard.colors.background.secondary};
+              border: 1px solid ${legendCard.colors.border.weak};
               font-size: ${theme.typography.bodySmall.fontSize};
               pointer-events: none;
             `}
             data-testid="status-legend"
-            style={legendSpots.statusLegend}
+            // The card's own text color only where it is not the theme's
+            // (#722): every other map keeps exactly the markup it had.
+            style={
+              legendCard === theme
+                ? withHidden(legendSpots.statusLegend, hiddenLegend('statusLegend'))
+                : {
+                    ...withHidden(legendSpots.statusLegend, hiddenLegend('statusLegend')),
+                    color: legendCard.colors.text.primary,
+                  }
+            }
+            id={collapsedLegendId('statusLegend')}
           >
             {wm.settings.statusLegend.items.map((item, i) => (
               <div key={i} className={legendRowClass}>
+                {/* A dot: the theme's default radius rounds it only where
+                    that is half its size (Grafana 12 on), not on Grafana 11's
+                    2 px (#722). */}
                 <span
                   className={css`
                     width: ${theme.spacing(1.25)};
                     height: ${theme.spacing(1.25)};
-                    border-radius: ${theme.shape.radius.default};
+                    border-radius: ${theme.shape.radius.circle};
                     display: inline-block;
                   `}
                   style={{ backgroundColor: item.color }}
@@ -6847,11 +6951,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   className={css`
                     width: ${theme.spacing(1.25)};
                     height: ${theme.spacing(1.25)};
-                    border-radius: ${theme.shape.radius.default};
+                    border-radius: ${theme.shape.radius.circle};
                     display: inline-block;
                     box-sizing: border-box;
                   `}
-                  style={{ border: `2px dashed ${unknownColor(theme, theme.colors.background.secondary)}` }}
+                  style={{ border: `2px dashed ${unknownColor(legendCard, legendCard.colors.background.secondary)}` }}
                 ></span>
                 Unknown
               </div>
@@ -6864,7 +6968,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     width: ${theme.spacing(1.5)};
                     height: ${theme.spacing(1.5)};
                     border-radius: ${theme.shape.radius.circle};
-                    color: ${theme.colors.text.primary};
+                    color: ${legendCard.colors.text.primary};
                     display: inline-flex;
                     align-items: center;
                     justify-content: center;
@@ -6873,7 +6977,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     font-weight: ${theme.typography.fontWeightBold};
                   `}
                   style={{
-                    border: `1.5px solid ${readableOn(degradedLegendColor, theme.colors.background.secondary)}`,
+                    border: `1.5px solid ${readableOn(degradedLegendColor, legendCard.colors.background.secondary)}`,
                   }}
                 >
                   {DEGRADED_GLYPH}
@@ -6892,67 +6996,141 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     wm.settings.statusLegend.items.length > 0 || mapHasUnknown || degradedLegendColor !== null
                       ? `margin-top: ${theme.spacing(0.5)};
                        padding-top: ${theme.spacing(0.5)};
-                       border-top: 1px solid ${theme.colors.border.weak};`
+                       border-top: 1px solid ${legendCard.colors.border.weak};`
                       : ''
                   }
                 `}
               >
                 <div
                   className={css`
-                    color: ${theme.colors.text.secondary};
+                    color: ${legendCard.colors.text.secondary};
                     line-height: ${theme.typography.bodySmall.lineHeight};
                   `}
                 >
                   Link types
                 </div>
-                {typeLegendRows.map((row) => (
-                  <div key={row.key} className={legendRowClass} data-testid="status-legend-link-type">
-                    <svg width={44} height={14} viewBox="0 0 44 14" aria-hidden="true" focusable="false">
-                      <line
-                        x1={1}
-                        y1={7}
-                        x2={row.singleDirection ? 22 : 27}
-                        y2={7}
-                        stroke={theme.colors.text.secondary}
-                        strokeWidth={2}
-                        {...lineStyleDash(row.lineStyle, 2)}
-                      />
-                      {row.singleDirection && <polygon points="21,3 28,7 21,11" fill={theme.colors.text.secondary} />}
-                      <circle
-                        cx={37}
-                        cy={7}
-                        r={6}
-                        fill={getSolidFromAlphaColor(
-                          wm.settings.link.label.background,
-                          wm.settings.panel.backgroundColor
-                        )}
-                        stroke={getSolidFromAlphaColor(
-                          wm.settings.link.label.border,
-                          wm.settings.panel.backgroundColor
-                        )}
-                        strokeWidth={1}
-                      />
-                      <text
-                        x={37}
-                        y={7}
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fontSize={row.marker.length > 1 ? 6 : 7.5}
-                        fontWeight="bold"
-                        fill={wm.settings.link.label.font}
+                {typeLegendRows.map((row, _i, rows) => {
+                  // The marker's letters (#722): never smaller than the
+                  // map's value labels (up to the legend's own text size),
+                  // nor, with Minimum Label Size on, than that minimum, as
+                  // every other label. 7.5 px for one letter and 6 for two
+                  // were hard to read. Its circle grows to fit them; at
+                  // those sizes the sample is drawn exactly as before.
+                  const fontOf = (marker: string) =>
+                    Math.max(
+                      marker.length > 1 ? 6 : 7.5,
+                      Math.min(safeCssNumber(wm.settings.fontSizing.link, 0), 12),
+                      minLabelSize(wm.settings.fontSizing.minOnScreen)
+                    );
+                  const radiusOf = (marker: string) => Math.max(6, fontOf(marker) * (marker.length > 1 ? 1 : 0.8));
+                  const font = fontOf(row.marker);
+                  // Every row's sample as wide as the widest, so the names
+                  // beside them line up.
+                  const r = Math.max(...rows.map((other) => radiusOf(other.marker)));
+                  const [cx, cy] = [31 + r, r + 1];
+                  return (
+                    <div key={row.key} className={legendRowClass} data-testid="status-legend-link-type">
+                      <svg
+                        width={32 + 2 * r}
+                        height={2 * r + 2}
+                        viewBox={`0 0 ${32 + 2 * r} ${2 * r + 2}`}
+                        aria-hidden="true"
+                        focusable="false"
                       >
-                        {row.marker}
-                      </text>
-                    </svg>
-                    {row.name}
-                  </div>
-                ))}
+                        <line
+                          x1={1}
+                          y1={cy}
+                          x2={row.singleDirection ? 22 : 27}
+                          y2={cy}
+                          stroke={legendCard.colors.text.secondary}
+                          strokeWidth={2}
+                          {...lineStyleDash(row.lineStyle, 2)}
+                        />
+                        {row.singleDirection && (
+                          <polygon
+                            points={`21,${cy - 4} 28,${cy} 21,${cy + 4}`}
+                            fill={legendCard.colors.text.secondary}
+                          />
+                        )}
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={r}
+                          fill={getSolidFromAlphaColor(
+                            wm.settings.link.label.background,
+                            wm.settings.panel.backgroundColor
+                          )}
+                          stroke={getSolidFromAlphaColor(
+                            wm.settings.link.label.border,
+                            wm.settings.panel.backgroundColor
+                          )}
+                          strokeWidth={1}
+                        />
+                        <text
+                          x={cx}
+                          y={cy}
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          fontSize={font}
+                          fontWeight="bold"
+                          fill={wm.settings.link.label.font}
+                        >
+                          {row.marker}
+                        </text>
+                      </svg>
+                      {row.name}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
         ) : (
           ''
         )}
+        {legendSpots.collapsed && legendSpots.legendButton ? (
+          // On a small panel, the legends that would cover a node wherever
+          // they went are hidden, and this shows them (#722). Above them, so
+          // a legend shown over it never hides it; in the legends' colors, so
+          // it reads on a dark map in the light theme; on a backing of the
+          // card's color, as Grafana's button is see-through and the map's
+          // lines showed through its text.
+          <div
+            data-testid="legend-button-spot"
+            className={css`
+              position: absolute;
+              z-index: 3;
+              display: flex;
+            `}
+            style={{
+              ...legendSpots.legendButton,
+              background: legendCard.colors.background.primary,
+              borderRadius: legendCard.shape.radius.default,
+            }}
+          >
+            <ThemeContext.Provider value={legendCard}>
+              <Button
+                data-testid="legend-button"
+                size="sm"
+                variant="secondary"
+                aria-expanded={legendOpen}
+                aria-controls={(['colorScale', 'statusLegend', 'animationLegend'] as const)
+                  .flatMap((name) => collapsedLegendId(name) ?? [])
+                  .join(' ')}
+                title={legendOpen ? 'Hide the legend' : 'Show the legend, hidden so it does not cover the map'}
+                onClick={() => setLegendOpen((open) => !open)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && legendOpen) {
+                    e.stopPropagation();
+                    setLegendOpen(false);
+                  }
+                }}
+              >
+                {LEGEND_BUTTON_TEXT}
+              </Button>
+            </ThemeContext.Provider>
+          </div>
+        ) : null}
         <svg
           style={{
             position: 'absolute',
@@ -7108,9 +7286,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             // its loose text (every value and port label) would only be noise.
             aria-hidden={isEditMode ? undefined : true}
           >
-            {wm.settings.panel.backgroundImage && wm.settings.panel.backgroundImage.attachToCanvas && bgSafeSrc ? (
+            {wm.settings.panel.backgroundImage &&
+            wm.settings.panel.backgroundImage.attachToCanvas &&
+            bgSafeSrc &&
+            bgBroken !== bgProbeKey ? (
               <image
                 href={bgSafeSrc}
+                // React listens for an SVG image's error event as it does an
+                // img's; the rule knows only the HTML tags.
+                // eslint-disable-next-line react/no-unknown-property
+                onError={() => setBgBroken(bgProbeKey)}
                 x={0}
                 y={0}
                 width={wm.settings.panel.panelSize.width}

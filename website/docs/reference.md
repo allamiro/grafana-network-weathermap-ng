@@ -170,7 +170,7 @@ Adds one rack of plain nodes and, with Outline on, a fixed zone; nothing else is
 | Field | Type | Description |
 |-------|------|-------------|
 | Toggle All as Percentage Throughput | `boolean` | Shows all link labels as percentages (but does not override individual link settings when turned off) |
-| Missing Data Shows As | `select` | Unknown, Down or Lowest threshold: how a failed query, no series or an all-null series is drawn. New maps: Unknown; maps saved before 1.8.0: Down |
+| Missing Data Shows As | `select` | Unknown, Down or Lowest threshold: how a failed query, no series or an all-null series is drawn. New maps: Unknown; maps saved before 1.8.0: Down while the panel's queries return data, Unknown when they return none at all |
 | Port Labels Outside Parallel Links | `boolean` | Puts the port labels of a link with a Link Offset on the side the offset moved it to, the outer side of a parallel pair. New maps: on; maps saved before the option: off |
 | Default Link Units | `Unit` | The default units used when no specific unit has yet been set on a link |
 | Base Color | `picker` | Link color displayed when no data is available |
@@ -423,7 +423,7 @@ The label is drawn at `max(12, settings.fontSizing.node + 2)` px, medium weight,
 | `animation?`      | object               | Traffic-particle defaults and pause/legend policy below; absent means disabled unless a link explicitly enables it.                                                                                                                                                   |
 | `layers?`         | LayerVisibility      | Optional `nodeLabels`, `valueLabels`, `portLabels`, `zones`, `typeMarkers` booleans. Each defaults to visible; hiding a layer does not remove its data or query bindings.                                                                                                                     |
 | `statusLegend?`   | object               | Optional status-color legend: `enabled` (boolean), `position` (Position in panel percent) and `items` (array). Each item has `color` and `label` strings and optional string `id`. Absent/disabled hides it. The editor starts one at `{x:1,y:1}` with up/down items. An enabled legend adds an Unknown row while something on the map is unknown, and a Degraded row while a link is degraded. Optional `linkTypes: true` lists the link types the map uses under the status rows; absent is off. |
-| `missingData?`    | string               | How a reading that isn't there is drawn: `unknown` (grey, `4 4` dash, "no data", `?` on nodes), `down` (a missing status is down, a missing value takes the color of 0) or `lowestThreshold` (the lowest threshold's color in the link's color scale, status up). Absent means `down`, so maps saved before 1.8.0 render unchanged; the new-map editor saves `unknown`. Links and nodes can override it. |
+| `missingData?`    | string               | How a reading that isn't there is drawn: `unknown` (grey, `4 4` dash, "no data", `?` on nodes), `down` (a missing status is down, a missing value takes the color of 0) or `lowestThreshold` (the lowest threshold's color in the link's color scale, status up). Absent means `down` while the panel's queries return any data, so maps saved before 1.8.0 render unchanged then; absent means `unknown` when the queries return no data at all (every query failed or came back with no frames, or only empty ones). A saved `down` is down either way. The new-map editor saves `unknown`. Links and nodes can override it. |
 
 #### Global link settings: `settings.link`
 
