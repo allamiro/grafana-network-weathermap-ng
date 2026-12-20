@@ -32,12 +32,19 @@ interface CompactColorScaleProps {
   avoid: Box[] | ((box?: Box) => Overlays);
   // Where the map is drawn, in panel pixels.
   map: Box;
+  // Whether a spot covers none of where the links turn: where a spot covers
+  // no node, it docks at one that covers no turn either (#722).
+  clear?: (box: Box) => boolean;
   // Kept clear at the bottom of the panel: the timeline bar.
   bottomReserve: number;
   // Behind the legend, a lone block or a stack of them, as behind the full
   // legend's stack (#469): the panel background color, made opaque. A lone
   // block's own background color, where one is set, wins.
   backing: string;
+  // On a small panel, where it covers a node wherever it docks: hidden
+  // behind the panel's Legend button, which names it by `id` (#722).
+  id?: string;
+  hidden?: boolean;
 }
 
 const lineHeight = (fontSize: number) => Math.ceil(fontSize * 1.3);
@@ -62,8 +69,11 @@ const CompactColorScale: React.FC<CompactColorScaleProps> = ({
   nodes,
   avoid,
   map,
+  clear,
   bottomReserve,
   backing,
+  id,
+  hidden = false,
 }) => {
   const theme = useTheme2();
   const styles = useStyles2(getStyles);
@@ -133,6 +143,7 @@ const CompactColorScale: React.FC<CompactColorScaleProps> = ({
     nodes,
     avoid,
     map,
+    clear,
     margin,
     bottomReserve,
     // A stack scrolls: it may be cut short above the overlays under it, to
@@ -145,6 +156,8 @@ const CompactColorScale: React.FC<CompactColorScaleProps> = ({
   const textColor = css`
     color: ${fontColor};
   `;
+  // Hidden, it keeps its place: where it docks is worked out as before.
+  const shown = hidden ? { visibility: 'hidden' as const } : {};
 
   const renderBlock = (block: (typeof blocks)[number], i: number) => {
     const { scale, thresholds, hasTitle, hasBar } = block;
@@ -160,10 +173,11 @@ const CompactColorScale: React.FC<CompactColorScaleProps> = ({
     );
     const geometry = stacked
       ? { width: blockWidth, height: block.height }
-      : { left: dock.left, top: dock.top, width: dock.width, height: dock.height };
+      : { left: dock.left, top: dock.top, width: dock.width, height: dock.height, ...shown };
     return (
       <div
         key={scale.key ?? `default-${i}`}
+        id={stacked ? undefined : id}
         data-testid="color-scale"
         className={cx(
           styles.block,
@@ -256,6 +270,7 @@ const CompactColorScale: React.FC<CompactColorScaleProps> = ({
     <div
       ref={stackRef}
       onScroll={markFade}
+      id={id}
       data-testid="color-scale-stack"
       role="group"
       aria-label={LEGEND_STACK_LABEL}
@@ -265,7 +280,7 @@ const CompactColorScale: React.FC<CompactColorScaleProps> = ({
           background: ${backing};
         `
       )}
-      style={{ left: dock.left, top: dock.top, width: dock.width, height: dock.height, gap: blockGap }}
+      style={{ left: dock.left, top: dock.top, width: dock.width, height: dock.height, gap: blockGap, ...shown }}
     >
       {blocks.map(renderBlock)}
     </div>

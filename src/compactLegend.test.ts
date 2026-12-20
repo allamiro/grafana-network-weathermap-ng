@@ -274,6 +274,19 @@ describe('dockLegend (#545)', () => {
     expect(overlap(d, node)).toBe(false);
   });
 
+  // Where the links turn (#722) is a preference, never a reason to cover a
+  // node: the compact scale is what every link's color is read by.
+  test('clear of the turns where a spot is, but never onto a node for it', () => {
+    const node = { left: 30, top: 20, width: 20, height: 10 };
+    // Only the top-left corner, over the node, covers no turn.
+    const d = dock({ nodes: [node], clear: (box) => box.left === 4 && box.top === 4 });
+    expect(overlap(d, node)).toBe(false);
+    expect(d.dock).toBe('left');
+    // Control: with spots clear of the node and the turns along the top, it
+    // takes the nearest of those, not the nearer left edge over a turn.
+    expect(dock({ nodes: [node], clear: (box) => box.top === 4 }).dock).toBe('top');
+  });
+
   test('nodes along the top and the left: past them to a free spot', () => {
     const nodes = [
       { left: 30, top: 20, width: 20, height: 10 },

@@ -329,7 +329,9 @@ describe('live status skips empty buckets at the end of the window', () => {
   });
 
   // With a mapping at 0 too: read as 0 instead of missing, the series would
-  // map there and lose its down state.
+  // map there and lose its down state. Beside a series with data: a
+  // response with nothing in it at all reads Unknown on a map saved before
+  // Missing Data (#722, below).
   test.each([
     ['all null', [null, null, null], false],
     ['empty', [], false],
@@ -342,11 +344,29 @@ describe('live status skips empty buckets at the end of the window', () => {
       if (mapped) {
         wm.nodes[0].statusValueMappings = [{ value: 0, color: '#00ff00' }];
       }
-      renderMap(wm, [frame('status', values)]);
+      renderMap(wm, [frame('status', values), frame('other', [1, 1])]);
       expect(badgeOf('Node A')).not.toBeNull();
       expect(nodeName('Node A')).toBe('Node A, down');
     }
   );
+
+  test('alone, an empty series is unknown on a map saved before Missing Data, and down on one set to Down (#722)', () => {
+    const { unmount } = renderMap(twoNodes('status', undefined), [frame('status', [])]);
+    expect(badgeOf('Node A')).toBeNull();
+    expect(nodeName('Node A')).toBe('Node A, unknown');
+    unmount();
+    const down = twoNodes('status', undefined);
+    down.settings.missingData = 'down';
+    renderMap(down, [frame('status', [])]);
+    expect(badgeOf('Node A')).not.toBeNull();
+    expect(nodeName('Node A')).toBe('Node A, down');
+  });
+
+  test('alone, an all-null series is data: down, as before (#722)', () => {
+    renderMap(twoNodes('status', undefined), [frame('status', [null, null, null])]);
+    expect(badgeOf('Node A')).not.toBeNull();
+    expect(nodeName('Node A')).toBe('Node A, down');
+  });
 
   test('a negative last real value resolves through the mappings, not clamped to 0', () => {
     const wm = twoNodes('status', undefined);

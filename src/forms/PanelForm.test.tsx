@@ -314,8 +314,9 @@ test('display timestamp toggle delivers a new weathermap (#233)', () => {
 });
 
 // Missing data shows as (#568): one panel option, next to Value Display Mode.
-// A map saved before it has no key, which reads as Down; the editor says so
-// and offers Unknown in one click, and changes nothing until someone does.
+// A map saved before it has no key, which reads as Down while its queries
+// return data, and as Unknown when they return none (#722); the editor says
+// so and offers Unknown in one click, and changes nothing until someone does.
 describe('Missing Data Shows As (#568)', () => {
   const pick = async (option: string) => {
     fireEvent.keyDown(screen.getByLabelText('Missing Data Shows As'), { key: 'ArrowDown' });
@@ -327,7 +328,11 @@ describe('Missing Data Shows As (#568)', () => {
     const spy = jest.fn();
     render(<Harness initial={getData(theme)} onChangeSpy={spy} />);
     expect(screen.getByText('Down')).toBeInTheDocument();
-    expect(screen.getByTestId('nwm-missing-data-hint')).toHaveTextContent(/shows as Down/);
+    // What the map draws (drawnMissingData): Down only while data comes back.
+    expect(screen.getByTestId('nwm-missing-data-hint')).toHaveTextContent(
+      'Saved before this option: a missing reading shows as Down while the queries return data, and as Unknown when they return none.'
+    );
+    expect(screen.getByTestId('nwm-missing-data-hint')).not.toHaveTextContent(/failed or empty query shows as Down/);
     expect(spy).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Use Unknown' }));

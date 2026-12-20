@@ -122,19 +122,6 @@ const labelsCleared = (baseline: unknown, actual: unknown) => {
   expect(withoutDigest(actual)).toEqual(withoutDigest(baseline));
   expect(actual).not.toEqual(baseline);
 };
-// v1.7.0-bgp-neighbors with no data: every link is down, and each draws up to
-// three ✕ badges, one in each third of the link that has a spot clear of the
-// value labels. The value labels of the parallel TRANSIT links, which covered
-// each other, are now apart along the links, and one third of one link has no
-// clear spot left: one badge fewer (its <g>, <circle> and <text>), the link
-// keeping two. Nothing else is added or removed.
-const labelsClearedOneBadgeFewer = (baseline: unknown, actual: unknown) => {
-  const [b, a] = [baseline, actual] as Array<Digest & { counts: Record<string, number> }>;
-  const badge = ['<circle>', '<g>', '<text>', 'link-down-marker'];
-  expect(a.counts).toEqual({ ...b.counts, ...Object.fromEntries(badge.map((k) => [k, b.counts[k] - 1])) });
-  expect(Object.keys(a).sort()).toEqual(Object.keys(b).sort());
-  expect(a.sha).not.toBe(b.sha);
-};
 // #722: icon paths into the original knightss27 plugin's folder are drawn
 // from this plugin's copy of the icon, and the panel editor saves them so.
 // The drawing differs only in those paths: the same elements and text, each
@@ -231,8 +218,32 @@ const labelsRecolored = (baseline: unknown, actual: unknown) => {
 const emptyScale = (textColor: string) =>
   `<div data-testid="color-scale" css="position: relative; padding: 10px; display: flex; flex-direction: column; color: ${textColor}; z-index: 2; width: fit-content; pointer-events: none; top: 0%; left: 0%;"><div css="font-weight: bold; padding: 5px 0px; font-size: 16px; color: #ffffff;"></div></div>`;
 const DARK_TEXT = 'rgb(204, 204, 220)';
-const LIGHT_TEXT = 'rgba(36, 41, 46, 1)';
-const emptyScaleGone = (textColor: string) => {
+// #722: the status legend's color swatches are dots on every Grafana, their
+// radius 100% where it was the theme's default, 2 px in these renders (and
+// on Grafana 11, where they were squares): one character longer each. The
+// same elements, counts and text. src/WeathermapPanel.legendCard.test.tsx
+// checks they are round at Grafana 11's radius and at Grafana 12's.
+const ROUND_DOT_BYTES = 'border-radius: 100%'.length - 'border-radius: 2px'.length;
+const dotsRound = (swatches: number) => {
+  const round = (baseline: unknown, actual: unknown): void => {
+    // editMode holds its render beside the writes, which stay as they were.
+    const editMode = (v: unknown) => typeof v === 'object' && v !== null && 'writes' in v;
+    if (editMode(baseline)) {
+      const [b, a] = [baseline, actual] as Array<{ render: Digest }>;
+      expect({ ...a, render: undefined }).toEqual({ ...b, render: undefined });
+      round(b.render, a.render);
+      return;
+    }
+    const [b, a] = [baseline, actual] as Digest[];
+    const rest = (d: Digest) => ({ ...d, sha: undefined, bytes: undefined });
+    expect(rest(a)).toEqual(rest(b));
+    expect(a.sha).not.toBe(b.sha);
+    expect(a.bytes - b.bytes).toBe(swatches * ROUND_DOT_BYTES);
+  };
+  return round;
+};
+// `grown`: what other changes listed with it add to the markup.
+const emptyScaleGone = (textColor: string, grown = 0) => {
   const gone = (baseline: unknown, actual: unknown): void => {
     // editMode holds its render beside the writes, which stay as they were.
     const editMode = (v: unknown) => typeof v === 'object' && v !== null && 'writes' in v;
@@ -248,7 +259,7 @@ const emptyScaleGone = (textColor: string) => {
     const rest = (d: Digest) => ({ ...d, sha: undefined, bytes: undefined });
     expect(rest(a)).toEqual({ ...rest(b), counts: others });
     expect(a.sha).not.toBe(b.sha);
-    expect(b.bytes - a.bytes).toBe(emptyScale(textColor).length);
+    expect(b.bytes - a.bytes).toBe(emptyScale(textColor).length - grown);
   };
   return gone;
 };
@@ -291,7 +302,160 @@ const tooltipOffersNothing = (fontSize: string) => (baseline: unknown, actual: u
     actual
   );
 };
+// #722: a map saved before Missing data shows as (#568), drawn with no data
+// at all, is drawn Unknown, not with every link and node DOWN: the ✕ badges
+// of down links and nodes go (with the <g>, <circle> and <text> each is drawn
+// with), and the links and nodes are drawn and named as unknown. The same
+// elements but for those, the markup different. A digest says no more than
+// that: src/upgradeCorpus.missingData.test.tsx draws each map with no data as
+// the panel drew it set to Unknown, and checks the two are the same, and
+// that with data each map is drawn exactly as before. `gone` names other
+// elements a change listed for the map took out.
+const DOWN_BADGES = ['link-down-marker', 'node-down-badge'];
+const BADGE_PARTS = ['<g>', '<circle>', '<text>'];
+const unknownWithNoData =
+  (gone: string[] = []) =>
+  (baseline: unknown, actual: unknown) => {
+    const [b, a] = [baseline, actual] as Array<Digest & { counts: Record<string, number> }>;
+    new Set([...Object.keys(b.counts), ...Object.keys(a.counts)]).forEach((name) => {
+      if (DOWN_BADGES.includes(name) || gone.includes(name)) {
+        expect([name, a.counts[name]]).toEqual([name, undefined]);
+      } else if (BADGE_PARTS.includes(name)) {
+        expect(a.counts[name] ?? 0).toBeLessThanOrEqual(b.counts[name] ?? 0);
+      } else {
+        expect([name, a.counts[name]]).toEqual([name, b.counts[name]]);
+      }
+    });
+    const rest = (d: Digest) => ({ ...d, sha: undefined, bytes: undefined, counts: undefined });
+    expect(rest(a)).toEqual(rest(b));
+    expect(a.sha).not.toBe(b.sha);
+  };
+// #722: in the light theme the status and animation legends on a dark map
+// are cards in the dark theme's colors, not white ones. The same elements,
+// counts and text, only their colors different; upgradeCorpus.missingData
+// checks that nothing else is drawn differently. `gone` as above.
+const cardsFollowTheMap =
+  (gone: string[] = []) =>
+  (baseline: unknown, actual: unknown) => {
+    const [b, a] = [baseline, actual] as Array<Digest & { counts: Record<string, number> }>;
+    expect((b.counts['status-legend'] ?? 0) + (b.counts['animation-legend'] ?? 0)).toBeGreaterThan(0);
+    const counts = Object.fromEntries(Object.entries(b.counts).filter(([name]) => !gone.includes(name)));
+    const rest = (d: Digest) => ({ ...d, sha: undefined, bytes: undefined });
+    expect(rest(a)).toEqual({ ...rest(b), counts });
+    expect(a.sha).not.toBe(b.sha);
+  };
 const CHANGES: Change[] = [
+  // A map saved before Missing data shows as is drawn Unknown when its
+  // queries return nothing at all (#722): every map in the corpus bound to a
+  // series, drawn with no data. These come first: some of these maps' no
+  // data renders were listed below for labels that moved clear (#722) or a
+  // recolored node label (#557), which change no element; drawn unknown, the
+  // ✕ badges those placed are gone too. hostile-strings' no data render is
+  // also listed just below, for its link that offers no click: its unknown
+  // check, which reads only elements and text, covers that too.
+  {
+    maps: [
+      'absolute-scale-bps',
+      'all-layers-hidden',
+      'all-options-non-default',
+      'background-embedded',
+      'background-linked',
+      'background-unsafe',
+      'duplicate-labels-queries',
+      'empty-panel-size',
+      'future-v15-complete',
+      'future-v99-partial',
+      'hostile-strings',
+      'issue-364',
+      'issue-375',
+      'link-missing-side',
+      'link-to-deleted-node',
+      'missing-font-sizing',
+      'missing-grid',
+      'missing-link-label',
+      'missing-panel',
+      'missing-scale-array',
+      'missing-scale-settings',
+      'missing-settings',
+      'missing-tooltip',
+      'node-icon-null',
+      'null-link',
+      'null-settings-leaves',
+      'partial-link-no-nodes',
+      'partial-link-one-node',
+      'scale-decimal-named-colors',
+      'scale-empty',
+      'scale-object-on-v14',
+      'scale-string-percents',
+      'scale-unsorted-duplicates',
+      'schema-v00-unversioned',
+      'schema-v01',
+      'schema-v02',
+      'schema-v03',
+      'schema-v04',
+      'schema-v05',
+      'schema-v06',
+      'schema-v07',
+      'schema-v08',
+      'schema-v09',
+      'schema-v10',
+      'schema-v11',
+      'schema-v12',
+      'schema-v13',
+      'schema-v14-upstream',
+      'signed-dbm',
+      'string-numbers',
+      'templated-queries',
+      'units-unusual',
+      'upstream-branch-2021-11-21-all_dashboards',
+      'upstream-v0.0.4-all_dashboards',
+      'upstream-v0.0.5-all_dashboards',
+      'upstream-v0.0.8-all_dashboards',
+      'upstream-v0.4.3-icons',
+      'v1.0.0-all_dashboards',
+      'v1.5.11-capacity-planning',
+      'v1.5.11-device-health',
+      'v1.5.11-floorplan',
+      'v1.5.11-global-backbone',
+      'v1.5.11-incident-replay',
+      'v1.5.11-multihop',
+      'v1.5.11-parallel-lag',
+      'v1.5.11-rack-ports',
+      'v1.5.11-wan-utilization',
+      'v1.5.12-rack-cabling',
+      'v1.5.12-rack-interactive',
+      'v1.6.0-animated-traffic',
+      'v1.6.0-bgp-neighbor-map.example',
+      'v1.6.0-bgp-neighbors',
+      'v1.6.21-tooltip-dashboard',
+      'v1.6.30-fttx-pon',
+      'v1.6.30-wan-elastic',
+      'v1.6.4-port-label-offset',
+      'v1.6.8-drag-arrange',
+      'v1.6.9-polyline-links',
+      'v1.6.9-polyline-offset',
+      'v1.7.0-bgp-neighbors',
+      'v1.7.0-global-backbone',
+      'v1.7.0-layer-visibility',
+      'v1.7.0-optical-levels',
+      'v1.7.0-rack-cabling',
+      'v1.7.0-rack-interactive',
+      'v1.7.1-dwdm-ring',
+      'version-fractional',
+      'version-string',
+      'via-chains',
+    ],
+    parts: ['render.noData'],
+    why: 'A map saved before Missing data shows as is drawn Unknown, not DOWN, when its queries return nothing (#722)',
+    verify: unknownWithNoData(),
+  },
+  {
+    // Its empty color scale isn't drawn either (#722, below).
+    maps: ['scale-cleared'],
+    parts: ['render.noData'],
+    why: 'A map saved before Missing data shows as is drawn Unknown, not DOWN, when its queries return nothing, and a color scale with no thresholds and no Scale Title is not drawn (#722)',
+    verify: unknownWithNoData(['color-scale']),
+  },
   {
     maps: ['hostile-strings'],
     parts: ['render.view', 'render.light', 'render.noData'],
@@ -310,6 +474,19 @@ const CHANGES: Change[] = [
     why: "A saved link the panel won't open offers no click: no Click to see more. (#722); each tooltip value stays on one line (#722) and the chart is Grafana's time series panel (#450)",
     verify: tooltipOffersNothing('9px'),
   },
+  // In the light theme the legend cards on a dark map are dark (#722).
+  {
+    maps: ['all-layers-hidden'],
+    parts: ['render.light'],
+    why: 'In the light theme the status and animation legends on a dark map are dark cards (#722)',
+    verify: cardsFollowTheMap(),
+  },
+  {
+    maps: ['scale-cleared'],
+    parts: ['render.light'],
+    why: 'In the light theme the status and animation legends on a dark map are dark cards, and a color scale with no thresholds and no Scale Title is not drawn (#722)',
+    verify: cardsFollowTheMap(['color-scale']),
+  },
   // Link labels keep clear of nodes, of each other and of other links' lines
   // and arrowheads (#722). These come first: a map listed again below for a
   // recolored node label (#557) changed in both ways. So did the renders in
@@ -326,15 +503,15 @@ const CHANGES: Change[] = [
     // The corpus map saved as Color Scale -> Clear All leaves one, with no
     // Scale Title. No other corpus map has a scale with nothing to show.
     maps: ['scale-cleared'],
-    parts: ['render.view', 'render.noData', 'editMode'],
-    why: 'A color scale with no thresholds and no Scale Title is not drawn (#722)',
-    verify: emptyScaleGone(DARK_TEXT),
+    parts: ['render.view', 'editMode'],
+    why: "A color scale with no thresholds and no Scale Title is not drawn, and the status legend's two swatches are dots (#722)",
+    verify: emptyScaleGone(DARK_TEXT, 2 * ROUND_DOT_BYTES),
   },
   {
-    maps: ['scale-cleared'],
-    parts: ['render.light'],
-    why: 'A color scale with no thresholds and no Scale Title is not drawn (#722)',
-    verify: emptyScaleGone(LIGHT_TEXT),
+    maps: ['all-layers-hidden'],
+    parts: ['render.view', 'editMode'],
+    why: "The status legend's two swatches are dots on every Grafana (#722)",
+    verify: dotsRound(2),
   },
   {
     maps: [
@@ -400,12 +577,6 @@ const CHANGES: Change[] = [
     verify: labelsCleared,
   },
   {
-    maps: ['v1.7.0-bgp-neighbors'],
-    parts: ['render.noData'],
-    why: 'Link labels with a problem move to the nearest clear spot, and a port label beside parallel links stays by its own line (#722); one ✕ badge has no clear spot left',
-    verify: labelsClearedOneBadgeFewer,
-  },
-  {
     // The renders these maps have besides: scrubbed on the timeline, or with null samples dropped.
     maps: ['all-options-non-default', 'v1.5.11-incident-replay'],
     parts: ['render.scrubbed'],
@@ -446,14 +617,6 @@ const CHANGES: Change[] = [
     // in eleven more demos, listed above: their link labels also move (#722).
     maps: ['v1.5.11-multihop', 'v1.5.11-parallel-lag', 'v1.6.9-polyline-links'],
     parts: ['render.view', 'render.light', 'render.noData', 'editMode'],
-    why: 'A node label on its status fill (Color Target = Both) takes a colour that reads on it (#557)',
-    verify: labelsRecolored,
-  },
-  {
-    // Color Target = Both: its nodes are down only with no data. So are
-    // v1.6.30-fttx-pon's, listed above: its link labels also move (#722).
-    maps: ['v1.7.0-optical-levels'],
-    parts: ['render.noData'],
     why: 'A node label on its status fill (Color Target = Both) takes a colour that reads on it (#557)',
     verify: labelsRecolored,
   },

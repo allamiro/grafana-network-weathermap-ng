@@ -416,14 +416,86 @@ describe('a series that ends early, filled with nulls to the end of the range', 
 });
 
 describe('maps saved without the option render as they always have', () => {
-  // The key is absent on every map saved before 1.8.0: that is Down.
+  // The key is absent on every map saved before 1.8.0: that is Down while
+  // the queries return data, nulls included. When they return nothing at all
+  // (#722: a query error with no frames, an empty response), a missing
+  // reading says nothing about the network: such a map is drawn as Unknown,
+  // not with every link DOWN and ✕ badges.
+  const NO_READINGS: Array<keyof typeof SHAPES> = ['none', 'errorNoFrames'];
   test.each(Object.keys(SHAPES) as Array<keyof typeof SHAPES>)('%s', (shapeKey) => {
     const saved = renderShape(SHAPES[shapeKey], undefined);
     const savedSvg = saved.container.querySelector('svg[id^="nw-"]')!.outerHTML;
     saved.unmount();
-    const down = renderShape(SHAPES[shapeKey], 'down');
-    expect(down.container.querySelector('svg[id^="nw-"]')!.outerHTML).toBe(savedSvg);
+    const as = NO_READINGS.includes(shapeKey) ? 'unknown' : 'down';
+    const chosen = renderShape(SHAPES[shapeKey], as);
+    expect(chosen.container.querySelector('svg[id^="nw-"]')!.outerHTML).toBe(savedSvg);
     expect(saved.wm.settings).not.toHaveProperty('missingData');
+  });
+
+  // The three ways a whole query comes back with nothing: no data, a query
+  // error, an empty frame (Prometheus answers an empty result with a frame
+  // with no fields). Each link is unknown, with no ✕ badges; each node too.
+  test.each([
+    ['no data', { series: [] }],
+    [
+      'a query error',
+      {
+        state: LoadingState.Error,
+        errors: [{ refId: 'A', message: 'Post "http://prometheus:9090": dial tcp: no such host' }],
+        series: [],
+      },
+    ],
+    ['an empty frame', { series: [toDataFrame({ refId: 'A', fields: [] })] }],
+  ] as Array<[string, Partial<PanelData>]>)('%s: links and nodes unknown, not DOWN (#722)', (_name, data) => {
+    const { container } = renderShape({ name: _name, data: () => data }, undefined);
+    expectLink('unknown');
+    expectNodes('unknown');
+    expectNames(container, { link: 'unknown', nodes: 'unknown' });
+  });
+
+  // Data, even with no reading in it, is data: the map reads Down, as it
+  // always has. Only a response with nothing in it at all is Unknown.
+  test.each([
+    ['an all-null series', SHAPES.allNull],
+    [
+      'an empty frame beside one with rows',
+      {
+        name: 'empty and all-null frames',
+        data: () => ({
+          series: [toDataFrame({ refId: 'B', fields: [] }), ...allFrames(FULL_TIMES, () => null)],
+        }),
+      },
+    ],
+  ] as Array<[string, Shape]>)('%s: DOWN, as before (#722)', (_name, shape) => {
+    renderShape(shape, undefined);
+    expectLink('down');
+    expectNodes('down');
+  });
+
+  // One series with a reading is data: the map reads Down for the rest, as
+  // it always has.
+  test('with one reading, the rest still read DOWN (#722)', () => {
+    const { container } = renderShape(
+      {
+        name: 'one reading',
+        data: () => ({
+          series: [
+            frame(
+              'core-status',
+              FULL_TIMES,
+              FULL_TIMES.map(() => 1)
+            ),
+          ],
+        }),
+      },
+      undefined
+    );
+    expectLink('down');
+    expect(names(container).filter((n) => n !== null && /^(Core|Edge)/.test(n))).toEqual([
+      'Core, up',
+      'Edge, down',
+      'Core to Edge, DOWN',
+    ]);
   });
 });
 
@@ -576,14 +648,14 @@ describe('a link or node can override the panel', () => {
     });
     expect(names(container).slice(0, 2)).toEqual(['Core, unknown', 'Edge, down']);
     unmount();
-    const again = renderShape(SHAPES.none, undefined, (wm) => {
+    const again = renderShape(SHAPES.none, 'down', (wm) => {
       wm.nodes[0].missingData = 'unknown';
     });
     expect(names(again.container).slice(0, 2)).toEqual(['Core, unknown', 'Edge, down']);
   });
 
   test('a node set to Unknown on a Down map gets the tooltip row and the legend its Unknown row', () => {
-    renderShape(SHAPES.none, undefined, (wm) => {
+    renderShape(SHAPES.none, 'down', (wm) => {
       wm.nodes[0].missingData = 'unknown';
       wm.settings.statusLegend = {
         enabled: true,
@@ -1523,8 +1595,13 @@ describe('the status legend', () => {
   });
 
   test('has no Unknown row on a Down map, whatever is missing', () => {
-    renderShape(SHAPES.none, undefined, withLegend([{ color: '#ff0000', label: 'Down' }]));
+    renderShape(SHAPES.none, 'down', withLegend([{ color: '#ff0000', label: 'Down' }]));
     expect(rows()).toEqual(['Down']);
+  });
+
+  test('gains an Unknown row on a map saved before the option when nothing has a reading (#722)', () => {
+    renderShape(SHAPES.none, undefined, withLegend([{ color: '#ff0000', label: 'Down' }]));
+    expect(rows()).toEqual(['Down', 'Unknown']);
   });
 
   test('an enabled legend with no rows of its own shows just Unknown; a disabled one stays hidden', () => {

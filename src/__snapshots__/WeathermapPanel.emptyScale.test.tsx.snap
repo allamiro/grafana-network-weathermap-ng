@@ -12,7 +12,7 @@ exports[`a color scale with no thresholds and no title is not drawn (#722) the c
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -21,7 +21,7 @@ exports[`a color scale with no thresholds and no title is not drawn (#722) the c
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -310,7 +310,7 @@ exports[`a color scale with no thresholds and no title is not drawn (#722) the f
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -319,7 +319,7 @@ exports[`a color scale with no thresholds and no title is not drawn (#722) the f
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -618,7 +618,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) in the 
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -627,7 +627,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) in the 
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -963,7 +963,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) in the 
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -972,7 +972,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) in the 
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -1457,7 +1457,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -1466,7 +1466,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -1872,7 +1872,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -1881,7 +1881,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -2281,7 +2281,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -2290,7 +2290,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -2591,7 +2591,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -2600,7 +2600,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -2974,7 +2974,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -2983,7 +2983,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -3357,7 +3357,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -3366,7 +3366,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the com
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -3768,7 +3768,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -3777,7 +3777,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -4139,7 +4139,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -4148,7 +4148,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -4508,7 +4508,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -4517,7 +4517,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -4816,7 +4816,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -4825,7 +4825,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -5161,7 +5161,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -5170,7 +5170,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -5506,7 +5506,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -5515,7 +5515,7 @@ exports[`a scale with a title or a band renders exactly as before (#722) the ful
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -5804,7 +5804,7 @@ exports[`with scale profiles, a block with nothing to show takes no row of the s
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -5813,7 +5813,7 @@ exports[`with scale profiles, a block with nothing to show takes no row of the s
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down
@@ -6102,7 +6102,7 @@ exports[`with scale profiles, a block with nothing to show takes no row of the s
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       up
@@ -6111,7 +6111,7 @@ exports[`with scale profiles, a block with nothing to show takes no row of the s
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       down

@@ -87,7 +87,7 @@ exports[`maps whose legends fit render exactly as on main (#620) both above the 
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       Link up
@@ -96,7 +96,7 @@ exports[`maps whose legends fit render exactly as on main (#620) both above the 
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       Link down
@@ -666,7 +666,7 @@ exports[`maps whose legends fit render exactly as on main (#620) color scale top
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       Link up
@@ -675,7 +675,7 @@ exports[`maps whose legends fit render exactly as on main (#620) color scale top
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       Link down
@@ -956,7 +956,7 @@ exports[`maps whose legends fit render exactly as on main (#620) status legend f
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       Link up
@@ -965,7 +965,7 @@ exports[`maps whose legends fit render exactly as on main (#620) status legend f
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       Link down
@@ -1246,7 +1246,7 @@ exports[`maps whose legends fit render exactly as on main (#620) the default spo
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       Link up
@@ -1255,7 +1255,7 @@ exports[`maps whose legends fit render exactly as on main (#620) the default spo
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       Link down
@@ -1536,7 +1536,7 @@ exports[`maps whose legends fit render exactly as on main (#620) the two legends
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       Link up
@@ -1545,7 +1545,7 @@ exports[`maps whose legends fit render exactly as on main (#620) the two legends
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       Link down
@@ -1826,7 +1826,7 @@ exports[`maps whose legends fit render exactly as on main (#620) with no layout 
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       Link up
@@ -1835,7 +1835,7 @@ exports[`maps whose legends fit render exactly as on main (#620) with no layout 
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       Link down
@@ -3283,7 +3283,7 @@ exports[`the overlays along the bottom keep off each other (#544) maps where not
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(115, 191, 105);"
       />
       Link up
@@ -3292,7 +3292,7 @@ exports[`the overlays along the bottom keep off each other (#544) maps where not
       css="display: flex; align-items: center; gap: 6px; line-height: 1.5;"
     >
       <span
-        css="width: 10px; height: 10px; border-radius: 2px; display: inline-block;"
+        css="width: 10px; height: 10px; border-radius: 100%; display: inline-block;"
         style="background-color: rgb(242, 73, 92);"
       />
       Link down

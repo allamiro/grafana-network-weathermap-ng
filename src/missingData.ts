@@ -45,16 +45,40 @@ export const missingDataLabel = (mode: MissingDataMode): string =>
  */
 export const panelMissingData = (setting: unknown): MissingDataMode => (isMissingDataMode(setting) ? setting : 'down');
 
+/**
+ * What the panel draws a missing reading as, given whether its queries
+ * returned nothing at all (#722). On a map saved before the option, a query
+ * that failed, came back empty or with empty frames said nothing about the
+ * network, yet every link was drawn down: then a missing reading is Unknown.
+ * Whenever data comes back, nulls and text included, and on a map that chose
+ * Down, it is Down, as it always was.
+ */
+export const drawnMissingData = (setting: unknown, returnedNothing: boolean): MissingDataMode =>
+  isMissingDataMode(setting) ? setting : returnedNothing ? 'unknown' : 'down';
+
+/**
+ * Whether a query response holds no data at all (#722): no frame, or only
+ * frames with no field or no row, as a failed query, an empty response or an
+ * empty frame leaves. A frame with rows holds data, whatever their values.
+ */
+export const returnedNothing = (series: ReadonlyArray<{ length: number; fields: readonly unknown[] }>): boolean =>
+  !series.some((frame) => frame.length > 0 && frame.fields.length > 0);
+
 // The choices of a link's or node's own Missing Data Shows As: "Panel
 // default" (no saved field), named after what it resolves to, or a choice.
+// Given the panel's saved setting: on a map saved before the option, Panel
+// default is Down only while the queries return data (drawnMissingData), and
+// says so.
 export const MISSING_DATA_PANEL_DEFAULT = 'panel-default';
 export const missingDataOverrideOptions = (
-  panel: MissingDataMode
+  setting: unknown
 ): Array<{ label: string; value: string; description: string }> => [
   {
-    label: `Panel default (${missingDataLabel(panel)})`,
+    label: `Panel default (${missingDataLabel(panelMissingData(setting))})`,
     value: MISSING_DATA_PANEL_DEFAULT,
-    description: 'Follow Panel Options → Missing Data Shows As',
+    description: isMissingDataMode(setting)
+      ? 'Follow Panel Options → Missing Data Shows As'
+      : 'Follow Panel Options → Missing Data Shows As: Down, or Unknown when the queries return no data',
   },
   ...MISSING_DATA_MODES,
 ];

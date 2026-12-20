@@ -30,7 +30,8 @@ label, blink.
 
 The plugin treats a Status Query as **below `1` = down, `1` or more = up**. No
 value at all follows [Missing Data Shows As](panel-options.md#missing-data-shows-as):
-down on maps saved before 1.8.0, grey **unknown** on new maps, and up with
+down on maps saved before 1.8.0 (unknown there too when the panel's queries
+return no data at all), grey **unknown** on new maps, and up with
 **Lowest threshold**.
 BGP state metrics are **enums** — `idle=1 … established=6` — so a session in
 `active` (3) would read as "up" if bound raw. A state reported as text doesn't

@@ -1,4 +1,4 @@
-import { tooltipFlips, tooltipNudge } from './tooltipPlacement';
+import { tooltipFlips, tooltipLeft, tooltipNudge, TOOLTIP_OFFSET_X } from './tooltipPlacement';
 
 // #572: a hover tooltip opens next to the cursor (right and below; left of it
 // in the right third of the panel, above it below the first 120 px), and is
@@ -42,13 +42,29 @@ describe('tooltipNudge', () => {
   });
 
   test('right edge: a tooltip opening right flips left when that fits', () => {
-    // x=350 (left of the 65% line) opens right: 364 .. 664 > 600. Left: 64 .. 364.
-    expect(nudge(350, 150, 300, 100)).toEqual({ dx: -300, dy: 0 });
+    // x=350 (left of the 65% line) opens right: 364 .. 664 > 600. Left of
+    // the cursor, 14 px from it (#722): 36 .. 336.
+    expect(nudge(350, 150, 300, 100)).toEqual({ dx: -328, dy: 0 });
   });
 
-  test('left edge: a tooltip opening left is moved back inside', () => {
-    // x=400 (> 390, the 65% line) opens left: 414 - 500 = -86. Right: 414 .. 914, no. Clamp to 0.
-    expect(nudge(400, 150, 500, 100)).toEqual({ dx: 86, dy: 0 });
+  test('left edge: a tooltip with no room beside the cursor opens above it, moved back inside', () => {
+    // x=400 (> 390, the 65% line) opens left: 386 - 500 = -114. Right: 414 .. 914, no.
+    // Over the cursor's column instead, clamped to 0 .. 500, and above it
+    // (40 .. 140, 10 px over the cursor at 150), not beside it at 140 (#722).
+    expect(nudge(400, 150, 500, 100)).toEqual({ dx: 114, dy: 0 });
+  });
+
+  test('near the top-right it opens left of the cursor, not over it (#722)', () => {
+    // x=550 (> 390) opens left, y=50 (< 120) opens down: 236 .. 536 across,
+    // 40 .. 140 down. It fits, so it is not moved, and the pointer is 14 px
+    // right of it. It used to open at 264 .. 564, over the pointer.
+    expect(tooltipLeft(550, W)).toBe(550 - TOOLTIP_OFFSET_X);
+    expect(nudge(550, 50, 300, 100)).toEqual({ dx: 0, dy: 0 });
+  });
+
+  test('top edge with no room beside the cursor: below it, clear of the arrow', () => {
+    // 500 wide at x=300: neither side fits. Above (y=60): -50, no. Below: 80 .. 180.
+    expect(nudge(300, 60, 500, 100)).toEqual({ dx: -214, dy: 30 });
   });
 
   test('wider than the panel: pinned to the left edge', () => {
@@ -57,5 +73,74 @@ describe('tooltipNudge', () => {
 
   test('no size measured yet (0 x 0) leaves the placement alone', () => {
     expect(nudge(590, 5, 0, 0)).toEqual({ dx: 0, dy: 0 });
+  });
+});
+
+// #722: wherever the pointer is, whatever the tooltip's size, in panels of
+// several sizes, the tooltip is never under the pointer (it keeps at least
+// 10 px from it), and it is inside the panel whenever there is room for it
+// beside, above or below the cursor. The tooltip's box is worked out as the
+// panel draws it: at tooltipLeft, flipped by its own size, then nudged.
+describe('the tooltip is never under the pointer (#722)', () => {
+  const PANELS = [
+    { w: 300, h: 200 },
+    { w: 470, h: 320 },
+    { w: 600, h: 400 },
+    { w: 900, h: 500 },
+    { w: 1400, h: 700 },
+  ];
+  const SIZES = [
+    { w: 120, h: 60 },
+    { w: 280, h: 180 },
+    { w: 330, h: 260 },
+    { w: 460, h: 300 },
+    { w: 700, h: 520 },
+  ];
+  const STEPS = 14;
+  const boxAt = (x: number, y: number, size: { w: number; h: number }, panel: { w: number; h: number }) => {
+    const flips = tooltipFlips(x, y, panel.w);
+    const { dx, dy } = tooltipNudge({
+      x,
+      y,
+      width: size.w,
+      height: size.h,
+      boundsWidth: panel.w,
+      boundsHeight: panel.h,
+    });
+    const left = tooltipLeft(x, panel.w) - (flips.left ? size.w : 0) + dx;
+    const top = y - 10 - (flips.up ? size.h : 0) + dy;
+    return { left, top, right: left + size.w, bottom: top + size.h };
+  };
+  const cases = PANELS.flatMap((panel) =>
+    SIZES.map((size) => [`${size.w}x${size.h} in ${panel.w}x${panel.h}`, panel, size] as const)
+  );
+
+  test.each(cases)('%s', (_name, panel, size) => {
+    const problems: string[] = [];
+    let inside = 0;
+    for (let i = 0; i <= STEPS; i++) {
+      for (let j = 0; j <= STEPS; j++) {
+        const x = (panel.w * i) / STEPS;
+        const y = (panel.h * j) / STEPS;
+        const box = boxAt(x, y, size, panel);
+        const from = Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
+        if (from < 10 - 1e-9) {
+          problems.push(`pointer ${x},${y}: ${from.toFixed(1)} px from the tooltip`);
+        }
+        const room =
+          (size.h <= panel.h && (x - 14 >= size.w || panel.w - x - 14 >= size.w)) ||
+          (size.w <= panel.w && (y - 10 >= size.h || panel.h - y - 20 >= size.h));
+        const within = box.left >= -0.5 && box.top >= -0.5 && box.right <= panel.w + 0.5 && box.bottom <= panel.h + 0.5;
+        if (room && !within) {
+          problems.push(`pointer ${x},${y}: room for it, but it runs out of the panel`);
+        }
+        inside += within ? 1 : 0;
+      }
+    }
+    expect(problems.slice(0, 5)).toEqual([]);
+    // Not vacuous: a tooltip smaller than the panel is inside it somewhere.
+    if (size.w < panel.w && size.h < panel.h) {
+      expect(inside).toBeGreaterThan(0);
+    }
   });
 });

@@ -36,7 +36,7 @@ Animation is **data-source-agnostic** — it reads whatever numeric series alrea
 Two rules that trip people up:
 
 - **Value and bandwidth must share a unit.** Utilization is a plain `value ÷ bandwidth` — no unit conversion. So a bits/sec value needs a bits/sec bandwidth; a packets/sec value needs a packets/sec capacity. If your query already returns a **utilization percentage** (e.g. `50`), set the side **Bandwidth # to `100`** so `50 ÷ 100 = 0.5`. Mixing units (a `50` percent value against a `10000000000` bit bandwidth) yields ≈0 and no dots.
-- **The status series must be `1` = up / `0` = down** (the plugin treats a value below `1` as down and `1` or more as up; the text [status words](links.md#link-status-up-down) `up` and `down` work too). No value at all follows [Missing Data Shows As](panel-options.md#missing-data-shows-as): down on maps saved before 1.8.0, a grey **unknown** link with no dots on new maps, and up with **Lowest threshold**. Enum metrics are **not** 1/0 — normalize them (see the SNMP note below the table).
+- **The status series must be `1` = up / `0` = down** (the plugin treats a value below `1` as down and `1` or more as up; the text [status words](links.md#link-status-up-down) `up` and `down` work too). No value at all follows [Missing Data Shows As](panel-options.md#missing-data-shows-as): down on maps saved before 1.8.0 (unknown there too when the panel's queries return no data at all), a grey **unknown** link with no dots on new maps, and up with **Lowest threshold**. Enum metrics are **not** 1/0 — normalize them (see the SNMP note below the table).
 
 | Data source | Traffic value (per side) | Status series → normalized to 1/0 |
 |---|---|---|

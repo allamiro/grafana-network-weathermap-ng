@@ -22,6 +22,14 @@
 // longer drawn. Only its nine hashes changed, and only by that element: the
 // render from before, with the element taken out, has the hashes recorded
 // now.
+//
+// And the two shapes where the queries return nothing at all (no series, a
+// query error with no frames) were taken out of the snapshot on purpose
+// (#722): then a missing reading says nothing about the network, so a map
+// saved without the option is drawn as Unknown there, not with every link
+// DOWN. Those renders are checked against the same map set to Unknown
+// instead; every shape with data in it, all null included, keeps its
+// recorded snapshot.
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
@@ -186,18 +194,31 @@ describe('saved maps without Missing data shows as render as before (#568)', () 
     maps.forEach(([, wm]) => expect(wm.settings).not.toHaveProperty('missingData'));
   });
 
+  const NO_READINGS = ['no series', 'query error, no frames'];
+  const drawn = (saved: Weathermap, shape: Shape, missingData?: 'unknown') => {
+    const wm: Weathermap = JSON.parse(JSON.stringify(saved));
+    if (shape.timeline) {
+      wm.settings.link.timeline = { enabled: true };
+    }
+    if (missingData) {
+      wm.settings.missingData = missingData;
+    }
+    const { container, unmount } = render(<WeathermapPanel {...props(wm, shape.data(bindings(wm)))} />);
+    if (shape.timeline) {
+      fireEvent.keyDown(screen.getByRole('slider'), { key: 'End', keyCode: 35 });
+    }
+    const drawnFacts = facts(container);
+    unmount();
+    return drawnFacts;
+  };
+
   describe.each(maps)('%s', (_name, saved) => {
-    test.each(Object.keys(SHAPES))('%s', (shapeName) => {
-      const shape = SHAPES[shapeName];
-      const wm: Weathermap = JSON.parse(JSON.stringify(saved));
-      if (shape.timeline) {
-        wm.settings.link.timeline = { enabled: true };
-      }
-      const { container } = render(<WeathermapPanel {...props(wm, shape.data(bindings(wm)))} />);
-      if (shape.timeline) {
-        fireEvent.keyDown(screen.getByRole('slider'), { key: 'End', keyCode: 35 });
-      }
-      expect(facts(container)).toMatchSnapshot();
+    test.each(Object.keys(SHAPES).filter((name) => !NO_READINGS.includes(name)))('%s', (shapeName) => {
+      expect(drawn(saved, SHAPES[shapeName])).toMatchSnapshot();
+    });
+
+    test.each(NO_READINGS)('%s: drawn as the map set to Unknown (#722)', (shapeName) => {
+      expect(drawn(saved, SHAPES[shapeName])).toEqual(drawn(saved, SHAPES[shapeName], 'unknown'));
     });
   });
 });

@@ -91,16 +91,69 @@ describe('hover tooltips stay inside the panel (#572)', () => {
   });
 
   test('near the right edge: a wide tooltip opens to the left of the cursor', () => {
-    // Right: 364 .. 664, past 600. Left: 64 .. 364.
+    // Right: 364 .. 664, past 600. Left, 14 px from the cursor (#722): 36 .. 336.
     const tip = linkTooltipAt(350, 50);
-    expect(tip.style.transform).toBe('translate(0%, 0%) translate(-300px, 0px)');
+    expect(tip.style.transform).toBe('translate(0%, 0%) translate(-328px, 0px)');
   });
 
-  test('near the left edge: a wide tooltip opening left is moved back inside', () => {
+  test('near the left edge: a wide tooltip with no room beside the cursor opens below it, inside', () => {
     tipSize = { width: 500, height: 100 };
-    // Left of the cursor: 414 - 500 = -86. Right: 414 .. 914. Clamped to 0.
+    // Left of the cursor: 386 - 500 = -114. Right: 414 .. 914. No room
+    // beside it, so over its column, clamped to 0 .. 500, and below the
+    // cursor (70 .. 170: there is no room above it), off the pointer (#722).
     const tip = linkTooltipAt(400, 50);
-    expect(tip.style.transform).toBe('translate(-100%, 0%) translate(86px, 0px)');
+    expect(tip.style.left).toBe('386px');
+    expect(tip.style.transform).toBe('translate(-100%, 0%) translate(114px, 30px)');
+  });
+
+  // #722: flipped to the cursor's left, the tooltip's right edge was 14 px
+  // past the cursor, so near the top-right of the map (where it also opens
+  // downwards) the pointer was inside it, and a link tooltip, which takes the
+  // pointer for its graph, kept the next link from being hovered.
+  const drawnBox = (tip: HTMLElement) => {
+    const [flipX, flipY, nudgeX = 0, nudgeY = 0] = Array.from(tip.style.transform.matchAll(/(-?[\d.]+)(%|px)/g), (m) =>
+      parseFloat(m[1])
+    );
+    const left = parseFloat(tip.style.left) + (flipX / 100) * tipSize.width + nudgeX;
+    const top = parseFloat(tip.style.top) + (flipY / 100) * tipSize.height + nudgeY;
+    return { left, top, right: left + tipSize.width, bottom: top + tipSize.height };
+  };
+  const pointerToBox = (x: number, y: number, box: ReturnType<typeof drawnBox>) =>
+    Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
+
+  test('near the top-right the link tooltip opens left of the pointer, not over it (#722)', () => {
+    tipSize = { width: 300, height: 100 };
+    const tip = linkTooltipAt(550, 50);
+    expect(tip.style.left).toBe('536px');
+    expect(tip.style.transform).toBe('translate(-100%, 0%)');
+    expect(pointerToBox(550, 50, drawnBox(tip))).toBeGreaterThanOrEqual(14);
+  });
+
+  test.each([
+    ['a link tooltip', { width: 300, height: 250 }],
+    ['a small link tooltip', { width: 180, height: 90 }],
+    ['a link tooltip wider than half the panel', { width: 420, height: 160 }],
+  ])('%s is never under the pointer, and stays inside the 600 x 400 panel (#722)', (_name, size) => {
+    tipSize = size;
+    render(<WeathermapPanel {...panelProps()} />);
+    const link = screen.getByTestId('link').firstChild!;
+    const problems: string[] = [];
+    for (let x = 0; x <= 600; x += 50) {
+      for (let y = 0; y <= 400; y += 50) {
+        fireEvent.mouseMove(link, { clientX: x, clientY: y });
+        const box = drawnBox(screen.getByTestId('weathermap-link-tooltip'));
+        if (pointerToBox(x, y, box) < 10) {
+          problems.push(`pointer at ${x},${y} is under the tooltip ${JSON.stringify(box)}`);
+        }
+        const room =
+          x - 14 >= size.width || 600 - x - 14 >= size.width || y - 10 >= size.height || 400 - y - 20 >= size.height;
+        const inside = box.left >= -0.5 && box.top >= -0.5 && box.right <= 600.5 && box.bottom <= 400.5;
+        if (room && !inside) {
+          problems.push(`pointer at ${x},${y}: the tooltip runs out of the panel ${JSON.stringify(box)}`);
+        }
+      }
+    }
+    expect(problems.slice(0, 4)).toEqual([]);
   });
 
   test('the node tooltip is kept inside too', () => {

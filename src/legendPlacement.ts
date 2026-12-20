@@ -1,7 +1,8 @@
 import { RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { WeathermapSettings } from 'types';
 import { safeCssNumber } from 'utils';
-import { clearOfContent, MapContent } from './legendContent';
+import { clearOfContent, coversContent, MapContent } from './legendContent';
+import { dockLegend } from './compactLegend';
 
 // The legends a user places (#620): the color scale and the status legend.
 // Each is placed at a saved position, a percentage of the panel, at its own
@@ -40,8 +41,9 @@ import { clearOfContent, MapContent } from './legendContent';
 // timestamp, another legend or the stack, and for the animation legend the
 // notice (legendContent.ts has how). With no such spot it stays where it is.
 // A color scale with no background paints nothing in its padding: only
-// content under what it paints moves it, and once it moves its whole box
-// keeps clear. The stack and the compact legend place themselves and aren't
+// content under what it paints, or less than the gap from it, moves it, and
+// once it moves its whole box keeps clear. (Content in the padding but nearer
+// what it paints than the gap left it wedged against a node, #722.) The stack and the compact legend place themselves and aren't
 // moved here.
 //
 // The stack of scale profile blocks (#469) fits itself into the panel and
@@ -53,6 +55,20 @@ import { clearOfContent, MapContent } from './legendContent';
 // render, each reading where the other last put things, they could chase
 // each other without end: the animation legend moved up off the stack, the
 // stack moved up off it, the animation legend dropped back, and so on.
+//
+// On a small panel, where the compact legend shows (#545), the map fills the
+// panel and there is seldom a spot clear of all it draws, so a legend stayed
+// over its nodes (#722). There, in view mode, a legend with no such spot
+// keeps clear of the nodes, their labels and where the links turn, over a
+// link's line where it runs straight at most, or else of the nodes and the
+// turns alone. Over a turn the line can't be followed: the rack demo's
+// status legend covered no node, but hid its cable runs where they turn
+// down the rack. One that still covers a node or a turn, wherever it goes,
+// is collapsed: hidden behind a small Legend button, docked where it covers
+// no node, that shows it. The compact legend's bar, which every link's color
+// is read by, docks clear of the turns where it can and is collapsed only
+// where it covers a node. A legend that covers neither is never collapsed,
+// and on a larger panel, or in edit mode, nothing here applies.
 //
 // Everything is worked out in the panel's CSS pixels, the pixels a left, top
 // or translate is given in. The boxes the browser reports are on screen, and
@@ -78,7 +94,18 @@ export type LegendSpots = {
    * where they are before anything is moved: see overlaysAround.
    */
   compactAround?: CompactAround;
+  /**
+   * On a small panel (#722), the legends that cover a node wherever they go:
+   * hidden until the legend button is pressed. `colorScale` is the compact
+   * legend. None where every legend shows.
+   */
+  collapsed?: Collapsed;
+  /** Where the legend button goes, while a legend is collapsed. */
+  legendButton?: { left: number; top: number };
 };
+
+/** The legends hidden behind the legend button on a small panel (#722). */
+export type Collapsed = { colorScale?: true; statusLegend?: true; animationLegend?: true };
 
 /**
  * The overlays the compact legend docks among (#545), where nothing has
@@ -146,6 +173,25 @@ const clearOfAll = (box: Box, others: Box[], room: Size, gap: number): Box | und
 // The same, clear of one other box; `box` itself if no such spot exists.
 const clearOf = (box: Box, other: Box, room: Size, gap: number): Box => clearOfAll(box, [other], room, gap) ?? box;
 
+// Less of the map's content, for a legend on a small panel with no spot
+// clear of all of it (#722): the nodes, value pills, port labels, ✕ badges
+// and where the links turn, without the links' lines, then the nodes and
+// the turns alone. The same objects for the same content, so what is worked
+// out for each is kept with it.
+const fewer = new WeakMap<MapContent, MapContent[]>();
+const lessOf = (content: MapContent): MapContent[] => {
+  let less = fewer.get(content);
+  if (!less) {
+    const turns = content.turns ?? [];
+    less = [
+      { boxes: [...content.boxes, ...turns], lines: [] },
+      { boxes: [...(content.nodes ?? []), ...turns], lines: [] },
+    ];
+    fewer.set(content, less);
+  }
+  return less;
+};
+
 // The sides of `placed` that differ from `saved`, or undefined if neither does.
 const moved = (saved: Box, placed: Box): Spot | undefined => {
   const spot: Spot = {};
@@ -161,7 +207,8 @@ const moved = (saved: Box, placed: Box): Spot | undefined => {
 /**
  * The overlays as measured, each in the panel's CSS pixels. `colorScalePadding`
  * is the unpainted padding around a color scale with no background: content
- * under that alone, which the legend hides none of, doesn't move it (#557).
+ * under that alone, which the legend hides none of, doesn't move it (#557),
+ * unless it is nearer what the legend paints than the gap (#722).
  * `noticeHome` is the notice where it is centered, before it moves beside the
  * color scale's title (#668): a legend moved off the map's content never
  * moves under it. It is that and not `notice`, where the notice shows, for
@@ -178,6 +225,12 @@ export interface Legends {
   timestamp?: Box;
   notice?: Box;
   noticeHome?: Box | (() => Box | undefined);
+  /**
+   * On a small panel in view mode (#722), the size of the legend button:
+   * given, a legend that covers a node wherever it goes is collapsed behind
+   * it (placeLegends).
+   */
+  legendButton?: Size;
 }
 
 /**
@@ -201,6 +254,14 @@ export interface Legends {
  * legend placed as above that still covers some of it moves the least
  * distance clear of it, and of the overlays it was clear of (clearOfContent).
  * Without it, or where a legend covers none of it, nothing changes.
+ * With `legends.legendButton` given as well (a small panel in view mode,
+ * #722), a legend with no spot clear of all the content keeps clear of its
+ * nodes, labels and turns, or else of its nodes and turns; one that covers a
+ * node or a turn even so is collapsed, and the compact legend (`scaleStack`)
+ * too where it covers a node (over a turn it shows),
+ * and the legend button is docked where it covers the least of the nodes and
+ * of the legends that show, and none of the links and labels where a dock
+ * does. The timestamp then keeps clear only of those.
  */
 export const placeLegends = (
   room: Size,
@@ -220,29 +281,43 @@ export const placeLegends = (
     }
     return home;
   };
+  // On a small panel in view mode (#722): whether a legend covers a node,
+  // or a link where it turns.
+  const small = content !== undefined && legends.legendButton !== undefined;
+  const nodes = content?.nodes?.filter((n) => n.width > 0 && n.height > 0) ?? [];
+  const onNode = (box: Box) => nodes.some((n) => overlaps(box, n));
+  const hides = (box: Box) => onNode(box) || coversTurn(box, content);
   // Off the map's content, and never onto an overlay it was clear of. The
   // overlays are asked for only when there is content to move off.
   const offContent = (box: Box, overlays: () => Array<Box | undefined>, padding = 0) => {
     if (!content || !inside(box, room)) {
       return box;
     }
+    // What it paints and the gap around that, as every legend keeps (#722).
+    const inset = padding - gap;
     const ink =
-      padding > 0 && box.width > 2 * padding && box.height > 2 * padding
+      inset > 0 && box.width > 2 * inset && box.height > 2 * inset
         ? {
-            left: box.left + padding,
-            top: box.top + padding,
-            width: box.width - 2 * padding,
-            height: box.height - 2 * padding,
+            left: box.left + inset,
+            top: box.top + inset,
+            width: box.width - 2 * inset,
+            height: box.height - 2 * inset,
           }
         : box;
-    return clearOfContent(
-      box,
-      () => overlays().filter((other): other is Box => other !== undefined && !overlaps(box, other)),
-      room,
-      gap,
-      content,
-      ink
-    );
+    const others = () => overlays().filter((other): other is Box => other !== undefined && !overlaps(box, other));
+    const placed = clearOfContent(box, others, room, gap, content, ink);
+    if (!small || !hides(placed)) {
+      return placed;
+    }
+    // With no spot clear of everything, one clear of the nodes, their labels
+    // and the turns, or else of the nodes and the turns (#722).
+    for (const less of lessOf(content)) {
+      const spot = clearOfContent(box, others, room, gap, less, ink);
+      if (!hides(spot)) {
+        return spot;
+      }
+    }
+    return placed;
   };
   const colorScale = legends.colorScale
     ? offContent(
@@ -290,15 +365,68 @@ export const placeLegends = (
       spots.animationLegend = shiftOf(animationLegend, animationPlaced);
     }
   }
+  // On a small panel, the legends that cover a node or a turn wherever they
+  // went are collapsed (#722): the status legend and the animation legend.
+  // The compact legend (the stack here) only where it covers a node: it is
+  // what every link's color is read by, and a thin strip over a bend costs
+  // less than a click to see it. It docks clear of the turns where it can.
+  const collapsed: Collapsed = {};
+  if (small) {
+    if (!legends.colorScale && colorScale && onNode(colorScale)) {
+      collapsed.colorScale = true;
+    }
+    if (statusLegend && hides(statusLegend)) {
+      collapsed.statusLegend = true;
+    }
+    if (animationPlaced && hides(animationPlaced)) {
+      collapsed.animationLegend = true;
+    }
+  }
+  const shown = [
+    collapsed.colorScale ? undefined : colorScale,
+    collapsed.statusLegend ? undefined : statusLegend,
+    collapsed.animationLegend ? undefined : animationPlaced,
+  ];
+  let timestampPlaced = timestamp;
   if (timestamp) {
-    const others = [colorScale, statusLegend, animationPlaced, notice].filter((box): box is Box => box !== undefined);
+    const others = [...shown, notice].filter((box): box is Box => box !== undefined);
     if (others.some((other) => overlaps(timestamp, other))) {
       const placed = clearOfAll(timestamp, others, room, gap);
       spots.timestamp = placed && shiftOf(timestamp, placed);
+      timestampPlaced = placed ?? timestamp;
     }
+  }
+  const hidden = [
+    collapsed.statusLegend && statusLegend,
+    collapsed.colorScale && colorScale,
+    collapsed.animationLegend && animationPlaced,
+  ].find((box): box is Box => box !== undefined);
+  if (hidden && legends.legendButton) {
+    // Docked where it covers the least of the nodes, then of what shows,
+    // then where it covers none of the links and labels if a spot does,
+    // nearest the first legend it shows.
+    const button = dockLegend({
+      panel: room,
+      size: legends.legendButton,
+      prefer: { x: hidden.left, y: hidden.top },
+      nodes,
+      avoid: [...shown, timestampPlaced, notice].filter((box): box is Box => box !== undefined),
+      clear: content && ((box) => !coversContent(box, content)),
+      margin: gap,
+      bottomReserve: 0,
+    });
+    spots.collapsed = collapsed;
+    spots.legendButton = { left: button.left, top: button.top };
   }
   return spots;
 };
+
+/**
+ * Whether a legend at `box` covers a link where it turns (#722): more than
+ * half a pixel of the box round a turn, as it covers a node.
+ */
+export const coversTurn = (box: Box, content?: MapContent) =>
+  content?.turns?.some((t) => t.width > 0 && t.height > 0 && overlaps(box, t)) ?? false;
 
 const shiftedBy = (home: Box | undefined, shift: Shift | undefined) =>
   home && shift ? { ...home, left: home.left + shift.x, top: home.top + shift.y } : home;
@@ -488,6 +616,10 @@ const MAX_PASSES = 6;
  * when there is such a legend, and is expected to hand back the same content
  * until the map changes, so nothing is worked out again for a render that
  * changes nothing.
+ *
+ * `legendButton`, given on a small panel in view mode (#722), is the size the
+ * legend button is drawn at: a legend that covers a node wherever it goes is
+ * collapsed behind it (placeLegends). Once drawn, its own size is read.
  */
 export const measureLegends = (
   panelEl: HTMLElement,
@@ -497,7 +629,8 @@ export const measureLegends = (
   timestampEl?: HTMLElement | null,
   fitStack?: FitStack,
   compact = false,
-  content?: () => MapContent | undefined
+  content?: () => MapContent | undefined,
+  legendButton?: Size
 ): LegendSpots => {
   const panelBox = panelEl.getBoundingClientRect();
   if (!panelBox.width || !panelBox.height) {
@@ -569,8 +702,22 @@ export const measureLegends = (
   if (animationEl instanceof HTMLElement && covers) {
     legends.animationLegend = inPanel(homeBoxOf(animationEl), panelBox, scale);
   }
-  // What the map draws: asked for only with a legend to keep clear of it.
-  const mapContent = legends.colorScale || legends.statusLegend || legends.animationLegend ? content?.() : undefined;
+  // On a small panel in view mode, the legend button's size (#722): as it
+  // is drawn, once it is.
+  if (legendButton) {
+    const buttonEl = panelEl.querySelector(':scope > [data-testid="legend-button-spot"]');
+    const drawn = buttonEl ? sizeOf(buttonEl, scale) : undefined;
+    legends.legendButton = drawn && shows({ left: 0, top: 0, ...drawn }) ? drawn : legendButton;
+  }
+  // What the map draws: asked for only with a legend to keep clear of it,
+  // or, on a small panel, a compact legend that may cover its nodes.
+  const mapContent =
+    legends.colorScale ||
+    legends.statusLegend ||
+    legends.animationLegend ||
+    (legends.legendButton && stackEl instanceof HTMLElement)
+      ? content?.()
+      : undefined;
   // And the notice where it is centered, which a legend moved off that
   // content must not move under: read only when one has content to move
   // off, not on each render (each hover renders the panel).
@@ -667,6 +814,9 @@ const sameAround = (a?: CompactAround, b?: CompactAround) =>
         )
       );
 
+const sameCollapsed = (a?: Collapsed, b?: Collapsed) =>
+  (['colorScale', 'statusLegend', 'animationLegend'] as const).every((key) => a?.[key] === b?.[key]);
+
 // A safety net: at most this many renders in a row set new spots. Past it
 // the spots are held until the next turn of the event loop, so a layout that
 // still doesn't settle can't render the panel without end.
@@ -679,7 +829,8 @@ const MAX_RENDERS_SETTING = 10;
  * profiles in use, `fitStack` fits their stack as the legends are placed.
  * While the compact legend shows (`compact`, #545), the spots carry what it
  * docks clear of. `content` gives what the map draws, for the legends to keep
- * clear of (#557): see measureLegends.
+ * clear of (#557): see measureLegends. `legendButton`, on a small panel in
+ * view mode, collapses a legend that covers a node wherever it goes (#722).
  */
 export const useLegendSpots = (
   panelRef: RefObject<HTMLElement | null>,
@@ -688,7 +839,8 @@ export const useLegendSpots = (
   timestampRef?: RefObject<HTMLElement | null>,
   fitStack?: FitStack,
   compact = false,
-  content?: () => MapContent | undefined
+  content?: () => MapContent | undefined,
+  legendButton?: Size
 ): LegendSpots => {
   const [spots, setSpots] = useState<LegendSpots>({});
   const renders = useRef(0);
@@ -700,14 +852,16 @@ export const useLegendSpots = (
     const panelEl = panelRef.current;
     const next =
       panelEl && settings
-        ? measureLegends(panelEl, settings, spots, gap, timestampRef?.current, fitStack, compact, content)
+        ? measureLegends(panelEl, settings, spots, gap, timestampRef?.current, fitStack, compact, content, legendButton)
         : {};
     if (
       sameSpot(spots.colorScale, next.colorScale) &&
       sameSpot(spots.statusLegend, next.statusLegend) &&
       sameShift(spots.animationLegend, next.animationLegend) &&
       sameShift(spots.timestamp, next.timestamp) &&
-      sameAround(spots.compactAround, next.compactAround)
+      sameAround(spots.compactAround, next.compactAround) &&
+      sameCollapsed(spots.collapsed, next.collapsed) &&
+      sameSpot(spots.legendButton, next.legendButton)
     ) {
       renders.current = 0;
       return;

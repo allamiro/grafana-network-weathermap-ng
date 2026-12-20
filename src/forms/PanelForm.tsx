@@ -522,10 +522,15 @@ export const PanelForm = ({ value, onChange }: Props) => {
           />
         </InlineField>
         {value.settings.missingData === undefined && (
-          // Maps saved before the option read missing data as Down. One click
-          // moves them to Unknown; nothing changes until someone does.
+          // Maps saved before the option read missing data as Down while
+          // their queries return data, and as Unknown when they return none
+          // (drawnMissingData, #722). One click moves them to Unknown;
+          // nothing changes until someone does.
           <div className={styles.savedBeforeHint} data-testid="nwm-missing-data-hint">
-            <span>Saved before this option, so a failed or empty query shows as Down.</span>
+            <span>
+              Saved before this option: a missing reading shows as Down while the queries return data, and as Unknown
+              when they return none.
+            </span>
             <Button
               size="sm"
               variant="secondary"
