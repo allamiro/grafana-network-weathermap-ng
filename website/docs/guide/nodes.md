@@ -34,6 +34,8 @@ Under a node's options you can choose an **icon**:
 - **Preset icons** — 13 bundled sets: Cisco, networking, optical, rack parts, cloud, vendors, aerospace, platforms, programming languages, computers & monitors, databases, and country flags (circle and square). See the [Icon Reference](../icons.md).
 - **Custom Icon** — choose *Custom Icon* and paste an image URL.
 
+The picker shows a small preview and a readable name for each icon. Type to search by that name or by the icon's file name; a search that names a vendor (`cisco`, `juniper`) lists the **Vendors** set first.
+
 !!! warning "Custom icon URLs are validated"
     Only safe relative Grafana paths (e.g. `public/img/...`) and `http`/`https` URLs are allowed. `javascript:`, `data:`, `file:`, and similar schemes are rejected for security.
 

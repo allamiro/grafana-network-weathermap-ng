@@ -782,7 +782,7 @@ describe('saved maps the panel draws open in the editor too (#582)', () => {
       'picking an icon',
       async (nodeId) => {
         fireEvent.change(document.getElementById(`nwm-node-icon-${nodeId}`)!, { target: { value: 'roadm' } });
-        fireEvent.click(await screen.findByText('roadm'));
+        fireEvent.click(await screen.findByText('ROADM'));
       },
       {
         name: 'optical/roadm',

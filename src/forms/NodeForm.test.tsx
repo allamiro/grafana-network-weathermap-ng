@@ -98,7 +98,7 @@ describe('optical icons in the picker (#467)', () => {
     expect(await screen.findByText('Optical Icons')).toBeInTheDocument();
     // the search narrows the list: other sets' groups are gone
     expect(screen.queryByText('Networking Icons')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('roadm'));
+    fireEvent.click(screen.getByText('ROADM'));
 
     const nodeA = spy.mock.calls[spy.mock.calls.length - 1][0].nodes.find(
       (n: { label: string }) => n.label === 'Node A'
@@ -115,7 +115,7 @@ describe('optical icons in the picker (#467)', () => {
     fireEvent.change(input, { target: { value: 'amplifier' } });
     expect(await screen.findByText('Optical Icons')).toBeInTheDocument();
     expect(screen.getByText('Cisco Icons')).toBeInTheDocument();
-    for (const name of ['amplifier', 'raman-amplifier', 'optical-amplifier']) {
+    for (const name of ['Amplifier', 'Raman amplifier', 'Optical amplifier']) {
       expect(screen.getByText(name)).toBeInTheDocument();
     }
   });

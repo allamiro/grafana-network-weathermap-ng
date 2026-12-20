@@ -13,6 +13,7 @@ import {
 } from 'generators/portGrid';
 import { autoOrigin, newNodeColors } from 'generators/shared';
 import { GeneratedBlockActions } from './generatedBatch';
+import { IconPicker } from './IconPicker';
 import { GenField, getGeneratorStyles, num, optionalNum, useFieldIssues } from './generatorFields';
 
 const ID = 'nwm-port-grid';
@@ -50,11 +51,10 @@ interface Props {
   onChange: (wm: Weathermap) => void;
   /** The series names a status query can bind to. */
   queryNames: string[];
-  iconOptions: Array<SelectableValue<string>>;
 }
 
 /** Generate Port Grid (#267): one block of port nodes, appended to the map. */
-export const PortGridForm = ({ value, onChange, queryNames, iconOptions }: Props) => {
+export const PortGridForm = ({ value, onChange, queryNames }: Props) => {
   const styles = useStyles2(getGeneratorStyles);
   const theme = useTheme2();
   const [form, setForm] = useState<FormState>({
@@ -185,14 +185,11 @@ export const PortGridForm = ({ value, onChange, queryNames, iconOptions }: Props
       </div>
       {grid?.enabled && <p className={styles.hint}>Positions and spacing snap to the {grid.size} px grid.</p>}
       <Field label="Icon" description="Optional, drawn with every port." className={styles.field}>
-        <Select<string>
+        <IconPicker
           inputId={`${ID}-icon`}
-          options={iconOptions}
-          value={form.icon || null}
-          onChange={(v) => set({ icon: v?.value ?? '' })}
+          value={form.icon}
+          onChange={(icon) => set({ icon: icon ?? '' })}
           placeholder="No icon"
-          isClearable
-          menuShouldPortal
         />
       </Field>
       <GenField
