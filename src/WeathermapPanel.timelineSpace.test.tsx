@@ -30,7 +30,7 @@ const mapWith = (opts: { timeline?: boolean } = {}) => {
 
 // A "now" range, so the bar's label stays "Live (latest)" whatever else
 // changes it.
-const propsFor = (weathermap: Weathermap, from = FROM): PanelProps<SimpleOptions> => {
+const propsFor = (weathermap: Weathermap, from = FROM, width = WIDTH): PanelProps<SimpleOptions> => {
   const timeRange = { from: dateTime(from), to: dateTime(T), raw: { from: 'now-1h', to: 'now' } };
   return {
     id: 1,
@@ -49,7 +49,7 @@ const propsFor = (weathermap: Weathermap, from = FROM): PanelProps<SimpleOptions
     timeRange,
     timeZone: 'utc',
     options: { weathermap },
-    width: WIDTH,
+    width,
     height: HEIGHT,
     onOptionsChange: jest.fn(),
   } as unknown as PanelProps<SimpleOptions>;
@@ -369,5 +369,201 @@ describe('the timeline handle says the time, not the step index', () => {
     stepBack(slider);
     fireEvent.click(getByRole('button', { name: 'Live' }));
     expect(getByRole('slider')).toHaveAttribute('aria-valuetext', 'Live (latest)');
+  });
+});
+
+// The handle is a 14 px dot: below the 24 px a pointer target needs (WCAG
+// 2.5.8), and far below the 44 px a finger needs. An invisible square centred
+// on it takes the pointer for it: 24 px, and 44 px where the pointer is
+// coarse. It must not reach the time label or the Live button beside the
+// track, whichever end the handle is at, and it must not change the look.
+//
+// jsdom lays nothing out, so this reads the rules themselves, those in
+// @media blocks included; tests/timelineHandle.spec.ts measures the target in
+// Grafana.
+describe('the timeline handle is big enough to hit', () => {
+  type Applied = { pseudo: string; media: string; style: CSSStyleDeclaration };
+  // The rules that apply to `el` or to one of its pseudo-elements, with the
+  // media query each sits in ('' for none).
+  const rulesFor = (el: Element): Applied[] => {
+    const found: Applied[] = [];
+    const walk = (rules: CSSRuleList, media: string) => {
+      for (const rule of Array.from(rules)) {
+        if (rule instanceof CSSMediaRule) {
+          walk(rule.cssRules, rule.media.mediaText);
+        } else if (rule instanceof CSSStyleRule) {
+          for (const selector of rule.selectorText.split(',')) {
+            const [, on, pseudo = ''] = selector.trim().match(/^(.*?)(::?(?:before|after))?$/)!;
+            try {
+              if (el.matches(on)) {
+                found.push({ pseudo: pseudo.replace(/^:+/, '::'), media, style: rule.style });
+              }
+            } catch {
+              // a selector jsdom cannot parse
+            }
+          }
+        }
+      }
+    };
+    Array.from(document.styleSheets).forEach((sheet) => walk(sheet.cssRules, ''));
+    return found;
+  };
+  // The last value a property is given for `el` (or its pseudo-element),
+  // with the rules for `media` over those for every pointer.
+  const valueOf = (el: Element, property: string, { pseudo = '', media = '' } = {}) => {
+    const rules = rulesFor(el).filter((r) => r.pseudo === pseudo);
+    const pick = (inMedia: string) =>
+      rules
+        .filter((r) => r.media === inMedia)
+        .map((r) => r.style.getPropertyValue(property))
+        .filter(Boolean)
+        .pop();
+    return (media && pick(media)) || pick('') || '';
+  };
+  const px = (value: string) => {
+    expect(value).toMatch(/^\d+(\.\d+)?px$/);
+    return parseFloat(value);
+  };
+  const parts = () => {
+    const { container, getByRole } = render(<WeathermapPanel {...propsFor(mapWith({ timeline: true }))} />);
+    return {
+      bar: container.querySelector('[data-testid="weathermap-timeline"]')!,
+      track: container.querySelector('[data-testid="weathermap-timeline-track"]')!,
+      handle: getByRole('slider'),
+    };
+  };
+  const COARSE = '(pointer: coarse)';
+
+  test.each([
+    { pointer: 'a mouse', media: '', least: 24 },
+    { pointer: 'a finger', media: COARSE, least: 44 },
+  ])('for $pointer, the handle takes the pointer in a square of $least px around it', ({ media, least }) => {
+    const { handle } = parts();
+    const hit = (property: string) => valueOf(handle, property, { pseudo: '::before', media });
+    expect(px(hit('width'))).toBeGreaterThanOrEqual(least);
+    expect(px(hit('height'))).toBeGreaterThanOrEqual(least);
+    // Drawn, and centred on the handle, whatever its size.
+    expect(hit('content')).not.toBe('');
+    expect(hit('position')).toBe('absolute');
+    expect([hit('left'), hit('top')]).toEqual(['50%', '50%']);
+    expect(hit('transform').replace(/\s/g, '')).toBe('translate(-50%,-50%)');
+  });
+
+  test.each([
+    { pointer: 'a mouse', media: '' },
+    { pointer: 'a finger', media: COARSE },
+  ])('for $pointer, the square stays clear of the time label and the Live button', ({ media }) => {
+    const { bar, track, handle } = parts();
+    const half = px(valueOf(handle, 'width', { pseudo: '::before', media })) / 2;
+    const gap = px(valueOf(bar, 'gap'));
+    // The handle's centre is on the track's content edge at the right end, and
+    // 7 px inside it at the left (Grafana's slider shifts its track by half a
+    // handle). Past the track's padding is the gap, then the label or Live.
+    const padding = valueOf(track, 'padding', { media }).split(/\s+/);
+    const [right, left] = [px(padding[1] ?? padding[0]), px(padding[3] ?? padding[1] ?? padding[0])];
+    expect(half).toBeLessThanOrEqual(right + gap);
+    expect(half).toBeLessThanOrEqual(left + 7 + gap);
+  });
+
+  test('the square is not seen: no fill, border or shadow', () => {
+    const { handle } = parts();
+    for (const media of ['', COARSE]) {
+      expect(valueOf(handle, 'content', { pseudo: '::before', media })).not.toBe('');
+      for (const property of ['background', 'background-color', 'border', 'box-shadow', 'outline']) {
+        expect(valueOf(handle, property, { pseudo: '::before', media })).toBe('');
+      }
+    }
+  });
+});
+
+// On a phone the bar was cramped (#722): the Live button was a 40 x 24 px
+// target, under the 44 px a finger needs, and "Live (latest)" with the button
+// left the track about 105 px of a 340 px bar. For a finger the button is now
+// 44 px tall and at least 48 px wide, and on a panel under 560 px wide the
+// time label has a line of its own above the track, so the track has most of
+// the bar. Wider panels keep the bar on one line, and for a mouse the button
+// stays 24 px tall; for both, it has 12 px beside its label, not Grafana's 8.
+// tests/timelineHandle.spec.ts measures the bar in Grafana.
+describe('the timeline bar on a phone', () => {
+  // The rules for `el` (or its pseudo-element) in `media` ('' for none), read
+  // as for the handle above; the last value one gives a property wins.
+  const rulesOf = (el: Element, media: string, pseudo = '') => {
+    const found: CSSStyleDeclaration[] = [];
+    const walk = (rules: CSSRuleList, inMedia: string) => {
+      for (const rule of Array.from(rules)) {
+        if (rule instanceof CSSMediaRule) {
+          walk(rule.cssRules, rule.media.mediaText);
+        } else if (rule instanceof CSSStyleRule && inMedia === media) {
+          for (const selector of rule.selectorText.split(',')) {
+            const [, on, its = ''] = selector.trim().match(/^(.*?)(::?(?:before|after))?$/)!;
+            try {
+              if (its.replace(/^:+/, '::') === pseudo && el.matches(on)) {
+                found.push(rule.style);
+              }
+            } catch {
+              // a selector jsdom cannot parse
+            }
+          }
+        }
+      }
+    };
+    Array.from(document.styleSheets).forEach((sheet) => walk(sheet.cssRules, ''));
+    return (property: string) =>
+      found
+        .map((style) => style.getPropertyValue(property))
+        .filter(Boolean)
+        .pop() ?? '';
+  };
+  const COARSE = '(pointer: coarse)';
+  const barAt = (width: number) => {
+    const { container, getByRole } = render(
+      <WeathermapPanel {...propsFor(mapWith({ timeline: true }), FROM, width)} />
+    );
+    const bar = container.querySelector('[data-testid="weathermap-timeline"]') as HTMLElement;
+    return {
+      bar,
+      label: bar.querySelector(':scope > span') as HTMLElement,
+      live: getByRole('button', { name: 'Live' }),
+    };
+  };
+
+  test('for a finger, the Live button is 44 px tall and 48 wide, with 12 px beside its label', () => {
+    const { live } = barAt(340);
+    const finger = rulesOf(live, COARSE);
+    expect(parseFloat(finger('height'))).toBeGreaterThanOrEqual(44);
+    expect(parseFloat(finger('min-width'))).toBeGreaterThanOrEqual(48);
+    // Grafana draws a 1 px border around its padding: 12 px beside the label.
+    expect(rulesOf(live, '')('padding')).toBe('0 11px');
+    expect(finger('padding')).toBe('');
+    expect(finger('justify-content')).toBe('center');
+    // Not given to its label or an invisible layer: the button itself.
+    expect(rulesOf(live, COARSE, '::before')('content')).toBe('');
+  });
+
+  test('for a mouse, the Live button keeps its 24 px height, with 12 px beside its label, and the bar its padding', () => {
+    const { bar, live } = barAt(1440);
+    const mouse = rulesOf(live, '');
+    expect(mouse('height')).toBe('24px');
+    expect(mouse('min-width')).toBe('');
+    // Grafana's 7 px and 1 px border left 8 px beside the label.
+    expect(mouse('padding')).toBe('0 11px');
+    expect(getComputedStyle(bar).padding).toBe('6px 10px');
+    expect(rulesOf(bar, COARSE)('padding')).toBe('');
+  });
+
+  test.each([340, 390, 559])('on a panel %i px wide, the time label has a line of its own above the track', (width) => {
+    const { bar, label } = barAt(width);
+    expect(getComputedStyle(bar).flexWrap).toBe('wrap');
+    expect(getComputedStyle(label).flexBasis).toBe('100%');
+    expect(getComputedStyle(label).minWidth).toBe('');
+    // First in the bar: the line above the track.
+    expect(bar.firstElementChild).toBe(label);
+  });
+
+  test.each([560, 600, 900, 1440])('on a panel %i px wide, the bar is one line, as before', (width) => {
+    const { bar, label } = barAt(width);
+    expect(getComputedStyle(bar).flexWrap).not.toBe('wrap');
+    expect(getComputedStyle(label).flexBasis).not.toBe('100%');
+    expect(getComputedStyle(label).minWidth).toBe('128px');
   });
 });

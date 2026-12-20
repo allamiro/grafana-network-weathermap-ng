@@ -30,7 +30,7 @@ import {
 import { isValueMappingMode } from 'valueDisplayModes';
 import { tooltipNudge, tooltipTransform } from './tooltipPlacement';
 import { css, cx, keyframes } from '@emotion/css';
-import { Button, Slider, useStyles2, useTheme2 } from '@grafana/ui';
+import { Button, useStyles2, useTheme2 } from '@grafana/ui';
 import { getTemplateSrv, locationService } from '@grafana/runtime';
 import {
   MAP_FONT_FAMILY,
@@ -151,6 +151,7 @@ import {
 import { withBundledPluginPaths } from './legacyPluginPaths';
 import MapNode from './components/MapNode';
 import { EditPanelButton } from './components/EditPanelButton';
+import { TimelineSlider } from './components/TimelineSlider';
 import { EDIT_ONLY, VIEW_ONLY, registerExportSvg, unregisterExportSvg } from './exportSvgRegistry';
 import { listenerRemover, useBound, useCallsLatest, useCallsLatestMethods } from './latestCall';
 import ColorScale, {
@@ -583,6 +584,12 @@ const setBackupRoles = (links: DrawnLink[], isVia: (n: DrawnNode) => boolean) =>
 // The Timeline Slider's steps from the start of the time range to its end
 // (see scrubToStep and where the slider is drawn).
 const TIMELINE_STEPS = 500;
+// Below this panel width the Timeline Slider bar's time label has a line of
+// its own, above the track (#722). On one line the label (at least 128 px),
+// the Live button, the gaps and the bar's padding take about 220 px: on a
+// phone the track was left a third of the bar. From 560 px up the track has
+// at least 60% of it on one line.
+const TIMELINE_ONE_LINE_FROM = 560;
 
 // The keyboard handlers the memoized layer is given (see a11yHandlers).
 const A11Y_HANDLERS = ['focus', 'blur', 'escape', 'activate'] as const;
@@ -593,20 +600,25 @@ function cancelProbe(probing: { cancelled: boolean }) {
   probing.cancelled = true;
 }
 
-// The panel's wrapper as last drawn, and the top of the tree it was in when
-// React last ran the panel's layout cleanup (see drawnWrapper). The top is a
-// DOM node; `Node` in this file is a node of the map.
+// The panel's wrapper as last drawn, and the elements it was in when React
+// last ran the panel's layout cleanup (see drawnWrapper): the wrapper itself,
+// its parent, and so on up to the top of the tree. These are DOM nodes;
+// `Node` in this file is a node of the map.
 interface DrawnWrapper {
   el: Element | null;
-  top: ReturnType<Element['getRootNode']> | null;
+  tree: globalThis.Node[];
 }
 
-// Notes the top of the tree the wrapper is in: the document, or the element
-// nothing is above when the panel is drawn off the page. A layout cleanup:
-// React runs those before it takes anything out of the page, so on an unmount
-// this is the tree the wrapper was in until then.
+// Notes the elements the wrapper is in, up to the top of the tree: the
+// document, or the element nothing is above when the panel is drawn off the
+// page. A layout cleanup: React runs those before it takes anything out of
+// the page, so on an unmount this is the tree the wrapper was in until then.
 function noteTopOfTree(drawn: { current: DrawnWrapper }) {
-  drawn.current.top = drawn.current.el?.getRootNode() ?? null;
+  const tree: globalThis.Node[] = [];
+  for (let at: globalThis.Node | null = drawn.current.el; at; at = at.parentNode) {
+    tree.push(at);
+  }
+  drawn.current.tree = tree;
 }
 
 // Empties the panel's wrapper when the panel was unmounted and its page was
@@ -619,11 +631,17 @@ function noteTopOfTree(drawn: { current: DrawnWrapper }) {
 // rendered into, or the target of a portal, is not attached yet. What tells
 // them apart is whether anything was taken out. An unmount removes the
 // topmost element it unmounts from its parent, so the wrapper is no longer
-// in the tree it was in; cleanups run on a mounted panel remove nothing.
-// And nothing that is on the page is emptied, whatever tree it was in.
+// in the tree it was in, and the top of its tree now is that element, one of
+// those it was in. Cleanups run on a mounted panel remove nothing. Other
+// code that moves the panel's page into an element of its own between
+// React's two rounds of cleanups leaves the wrapper under an element it was
+// not in, and that is not an unmount either (#722). And nothing that is on
+// the page is emptied, whatever tree it was in.
 function emptyOnceRemoved(drawn: { current: DrawnWrapper }) {
-  const { el, top } = drawn.current;
-  if (el && top && !el.isConnected && !top.contains(el)) {
+  const { el, tree } = drawn.current;
+  drawn.current.tree = [];
+  const top = el?.getRootNode();
+  if (el && top && !el.isConnected && top !== tree[tree.length - 1] && tree.includes(top)) {
     el.replaceChildren();
   }
 }
@@ -1124,10 +1142,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // same page kept none of its plot, because uPlot removes its own elements
   // when it is destroyed. The panel does the same. The wrapper last drawn is
   // remembered here, because React has already cleared wrapperRef by the time
-  // the unmount cleanup runs, and with it the top of the tree it was in, by
-  // which that cleanup knows an unmount from cleanups run on a panel that
+  // the unmount cleanup runs, and with it the elements it was in, by which
+  // that cleanup knows an unmount from cleanups run on a panel that
   // stays mounted (emptyOnceRemoved).
-  const drawnWrapper = useRef<DrawnWrapper>({ el: null, top: null });
+  const drawnWrapper = useRef<DrawnWrapper>({ el: null, tree: [] });
   const noteWrapperTree = useBound(noteTopOfTree, drawnWrapper);
   useLayoutEffect(() => {
     drawnWrapper.current.el = wrapperRef.current;
@@ -2078,19 +2096,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
   });
   const mapHeight = Math.max(0, height2 - timelineHeight);
-  // What the timeline handle says. The slider runs on a 0 to 500 step index
-  // (#277), so its handle's aria-valuenow is a step, and with the number box
-  // hidden a screen reader heard "250", not a time. The handle says the time
-  // label's text instead. Grafana's Slider has no prop for aria-valuetext, so
-  // it is set on the handle after each render, from the label itself.
-  const timelineTimeRef = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const handle = timelineRef.current?.querySelector('[role="slider"]');
-    const text = timelineTimeRef.current?.textContent;
-    if (handle && text && handle.getAttribute('aria-valuetext') !== text) {
-      handle.setAttribute('aria-valuetext', text);
-    }
-  });
 
   const aspectX = wm ? wm.settings.panel.panelSize.width / width2 : 1;
   const aspectY = wm ? wm.settings.panel.panelSize.height / mapHeight : 1;
@@ -6235,10 +6240,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             `
           )}
         >
-          {/* The end of the range in Grafana's own date format and the
-              dashboard's time zone, as the time picker and the timeline label
-              show times. */}
-          {wm.settings.panel.showTimestamp ? dateTimeFormat(timeRange.to.valueOf(), { timeZone }) : ''}
+          {/* The moment the map shows: the end of the range, or the time
+              the Timeline Slider is scrubbed to (#722). In Grafana's own date
+              format and the dashboard's time zone, as the time picker and the
+              timeline label show times. */}
+          {wm.settings.panel.showTimestamp ? dateTimeFormat(momentShown, { timeZone }) : ''}
         </Tag>
       );
     };
@@ -7979,6 +7985,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             // as before.
             const endsNow = timeRangeEndsNow(timeRange, data.request?.startTime ?? toMs);
             const position = Math.round(((current - fromMs) / span) * TIMELINE_STEPS);
+            const oneLine = width2 >= TIMELINE_ONE_LINE_FROM;
+            const timeText = useTimeline
+              ? dateTimeFormat(current, { timeZone })
+              : endsNow
+                ? 'Live (latest)'
+                : 'Latest in range';
             return (
               <div
                 ref={timelineRef}
@@ -7994,18 +8006,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   padding: ${theme.spacing(0.75, 1.25)};
                   background-color: ${theme.colors.background.secondary};
                   border-top: 1px solid ${theme.colors.border.weak};
+                  ${oneLine ? '' : `flex-wrap: wrap; row-gap: ${theme.spacing(0.5)};`}
                 `}
               >
                 <span
-                  ref={timelineTimeRef}
                   className={css`
                     font-size: ${theme.typography.bodySmall.fontSize};
                     white-space: nowrap;
                     flex-shrink: 0;
-                    min-width: ${theme.spacing(16)};
+                    ${oneLine ? `min-width: ${theme.spacing(16)};` : 'flex-basis: 100%;'}
                   `}
                 >
-                  {useTimeline ? dateTimeFormat(current, { timeZone }) : endsNow ? 'Live (latest)' : 'Latest in range'}
+                  {timeText}
                 </span>
                 <div
                   data-testid="weathermap-timeline-track"
@@ -8024,18 +8036,59 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     .rc-slider + div {
                       display: none;
                     }
+                    /* The handle is a 14 px dot, too small a target for a
+                       mouse (24 px, WCAG 2.5.8) and far too small for a
+                       finger (44 px). An invisible square centred on it takes
+                       the pointer for it; a press there grabs the handle, as
+                       one on the dot does, and the rest of the track still
+                       jumps to where it is pressed. The track's padding keeps
+                       the square clear of the label and Live. */
+                    .rc-slider-handle::before {
+                      content: '';
+                      position: absolute;
+                      left: 50%;
+                      top: 50%;
+                      width: 24px;
+                      height: 24px;
+                      transform: translate(-50%, -50%);
+                    }
+                    @media (pointer: coarse) {
+                      padding: 0 ${theme.spacing(2)};
+                      .rc-slider-handle::before {
+                        width: 44px;
+                        height: 44px;
+                      }
+                    }
                   `}
                 >
-                  <Slider
+                  <TimelineSlider
                     min={0}
                     max={TIMELINE_STEPS}
                     step={1}
                     value={position}
                     ariaLabelForHandle="Timeline"
+                    valueText={timeText}
                     onChange={onTimelineChange}
                   />
                 </div>
-                <Button variant="secondary" size="sm" disabled={!useTimeline} onClick={() => setScrubTime(null)}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={!useTimeline}
+                  onClick={() => setScrubTime(null)}
+                  // Grafana's small button leaves 8 px beside its label: 12,
+                  // with its 1 px border, at the same 24 px height. For a
+                  // finger it is 44 px tall and at least 48 wide; the bar
+                  // grows to hold it, and the handle's 44 px target with it.
+                  className={css`
+                    padding: 0 11px;
+                    @media (pointer: coarse) {
+                      height: 44px;
+                      min-width: 48px;
+                      justify-content: center;
+                    }
+                  `}
+                >
                   {endsNow ? 'Live' : 'Latest'}
                 </Button>
                 {cornerTimestamp(true)}
