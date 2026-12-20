@@ -143,8 +143,17 @@ test('label, padding, style, status and link edits land on the chosen zone only'
   expect(last().zones![1].showStatus).toBe(true);
   fireEvent.change(screen.getByLabelText('Zone dashboard link'), { target: { value: '/d/core' } });
   expect(last().zones![1].dashboardLink).toBe('/d/core');
-  // An unsafe link is not saved.
+  // An unsafe link is kept as typed and marked, not cleared on the keystroke
+  // (#722): the zone opens it only through sanitizeUrl.
   fireEvent.change(screen.getByLabelText('Zone dashboard link'), { target: { value: 'javascript:alert(1)' } });
+  expect(last().zones![1].dashboardLink).toBe('javascript:alert(1)');
+  expect(screen.getByLabelText('Zone dashboard link')).toHaveValue('javascript:alert(1)');
+  expect(screen.getByLabelText('Zone dashboard link')).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByLabelText('Zone dashboard link')).toHaveAccessibleDescription(
+    'Use an http(s) address or a path such as /d/site-overview.'
+  );
+  // Emptied, the key goes.
+  fireEvent.change(screen.getByLabelText('Zone dashboard link'), { target: { value: '' } });
   expect(last().zones![1]).not.toHaveProperty('dashboardLink');
   fireEvent.click(screen.getByLabelText('Open zone link in same tab'));
   expect(last().zones![1].openInSameTab).toBe(true);

@@ -55,6 +55,7 @@ import {
   resolveLinkChain,
   spreadLabels,
   LabelPlacement,
+  hasUsableLink,
   sanitizeUrl,
   sanitizeImageSource,
   safeCssColor,
@@ -174,6 +175,7 @@ import { mapOnScreen, mapShiftOf } from 'mapOnScreen';
 import CompactColorScale from 'components/CompactColorScale';
 import { mapBoxToPanel, showsCompactLegend } from 'compactLegend';
 import { flooredFont, labelFloor, mapScale, minLabelSize } from 'labelFloor';
+import { isUntouchedStarterMap, STARTER_HINT } from './forms/newItemDefaults';
 import { boxIndex, BoxIndex, boxShape, growLabels, GrowItem, nearestClearAlong, Shape, shapeBounds } from 'labelGrowth';
 import {
   arrowObstacle,
@@ -478,6 +480,12 @@ const valueLabelContent = (side: DrawnLinkSide, opacity: number): React.ReactNod
 // keeps the first clear of the title's text and the second clear of the
 // panel's far edge, and is never narrowed below the third.
 const NOTICE_TITLE_GAP = 8;
+
+// The notice's width rule. The starter hint (#722) runs on one line where the
+// panel has room, up to 560 px, and wraps on a narrow panel. Other notices
+// keep theirs, so a saved dashboard's notice is drawn as before.
+const noticeWidth = (level: 'error' | 'info' | 'hint') =>
+  level === 'hint' ? 'width: max-content; max-width: min(560px, 90%);' : 'max-width: 90%;';
 const NOTICE_EDGE_GAP = 8;
 const NOTICE_MIN_WIDTH = 160;
 // A notice line where the browser doesn't give one in px: 12 px text at 1.5.
@@ -6023,7 +6031,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Navigate to a user-provided dashboard link only if it passes URL validation.
   // Values may have been produced by template-variable substitution at runtime,
   // so they are re-sanitized here before ever reaching window.open.
-  const openDashboardLink = (rawLink: string, sameTab = false) => {
+  const openDashboardLink = (rawLink: string | undefined, sameTab = false) => {
     const safeLink = sanitizeUrl(rawLink);
     if (safeLink) {
       window.open(withGrafanaSubPath(safeLink), sameTab ? '_self' : '_blank', 'noopener,noreferrer');
@@ -6112,7 +6120,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       return target.side;
     }
     const chain = linkChainFrom(target.link, links, tempNodes);
-    return !target.link.sides.A.dashboardLink && chain[chain.length - 1].sides.Z.dashboardLink ? 'Z' : 'A';
+    return !hasUsableLink(target.link.sides.A.dashboardLink) &&
+      hasUsableLink(chain[chain.length - 1].sides.Z.dashboardLink)
+      ? 'Z'
+      : 'A';
   };
   useLayoutEffect(() => {
     a11yImpl.current = {
@@ -6149,7 +6160,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       activate: (target) => {
         if (target.kind === 'node') {
           const node = tempNodes[target.node.index] ?? target.node;
-          if (!node.dashboardLink) {
+          if (!hasUsableLink(node.dashboardLink)) {
             return false;
           }
           openDashboardLink(node.dashboardLink, node.openInSameTab);
@@ -6163,7 +6174,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           side === 'Z' && !target.side
             ? linkChainFrom(target.link, links, tempNodes).slice(-1)[0].sides.Z.dashboardLink
             : target.link.sides[side].dashboardLink;
-        if (!href) {
+        if (!hasUsableLink(href)) {
           return false;
         }
         openDashboardLink(href);
@@ -6193,7 +6204,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Build an in-panel notice for query errors or missing data so operators can
   // diagnose problems without opening the browser console. The map still renders
   // underneath; the notice is a non-interactive banner overlaid at the top.
-  const dataNotice: { level: 'error' | 'info'; message: string } | null = (() => {
+  const dataNotice: { level: 'error' | 'info' | 'hint'; message: string } | null = (() => {
     if (data.state === LoadingState.Error) {
       const message = data.error?.message || data.errors?.[0]?.message || 'A query returned an error.';
       return { level: 'error', message: `Query error: ${message}` };
@@ -6241,6 +6252,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             ? 'No data returned by the panel’s queries.'
             : 'Data returned, but none for this map’s series.',
       };
+    }
+    // A new panel's starter map, nothing bound yet (#557): say how to start,
+    // to whoever is editing it. Gone once a query is bound, and never on a
+    // map with nodes or links of its own.
+    if (isEditMode && isUntouchedStarterMap(wm)) {
+      return { level: 'hint', message: STARTER_HINT };
     }
     return null;
   })();
@@ -6342,14 +6359,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       >
         {dataNotice ? (
           <div
-            role="alert"
+            // A hint is no alarm: it is read out once, politely.
+            role={dataNotice.level === 'hint' ? 'status' : 'alert'}
             data-testid="weathermap-data-notice"
             className={css`
               position: absolute;
               top: ${theme.spacing(1)};
               left: 50%;
               transform: translateX(-50%);
-              max-width: 90%;
+              ${noticeWidth(dataNotice.level)}
               /*
                 Was a literal 9999. theme.zIndex.tooltip keeps the notice above
                 the map while staying below the hover tooltips (portal), which
@@ -6362,9 +6380,19 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               font-size: ${theme.typography.bodySmall.fontSize};
               text-align: center;
               box-shadow: ${theme.shadows.z1};
-              background-color: ${dataNotice.level === 'error' ? theme.colors.error.main : theme.colors.warning.main};
+              background-color: ${
+                dataNotice.level === 'error'
+                  ? theme.colors.error.main
+                  : dataNotice.level === 'hint'
+                    ? theme.colors.background.secondary
+                    : theme.colors.warning.main
+              };
               color: ${
-                dataNotice.level === 'error' ? theme.colors.error.contrastText : theme.colors.warning.contrastText
+                dataNotice.level === 'error'
+                  ? theme.colors.error.contrastText
+                  : dataNotice.level === 'hint'
+                    ? theme.colors.text.primary
+                    : theme.colors.warning.contrastText
               };
             `}
           >
@@ -6527,7 +6555,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 })}
               </div>
             )}
-            {hoveredLink.link.sides[hoveredLink.side].dashboardLink.length > 0 && (
+            {hasUsableLink(hoveredLink.link.sides[hoveredLink.side].dashboardLink) && (
               <div style={{ fontSize: wm.settings.tooltip.fontSize, paddingBottom: '4px' }}>Click to see more.</div>
             )}
             <LinkTooltipGraph
@@ -7216,7 +7244,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       }}
                       onMouseOut={handleLinkHoverLoss}
                       onClick={() => {
-                        if (!isEditMode && d.sides.A.dashboardLink.length > 0) {
+                        if (!isEditMode && hasUsableLink(d.sides.A.dashboardLink)) {
                           openDashboardLink(d.sides.A.dashboardLink);
                         }
                       }}
@@ -7224,7 +7252,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                       // blinks or keeps its 8 4 dash, never the moving flow
                       // dash of traffic. So does the Z half below.
                       style={{
-                        ...(d.sides.A.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}),
+                        ...(hasUsableLink(d.sides.A.dashboardLink) ? { cursor: 'pointer' } : {}),
                         ...(!reducedMotion && d.isDown && d.statusBlink
                           ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
                           : !reducedMotion &&
@@ -7276,11 +7304,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           }}
                           onMouseOut={handleLinkHoverLoss}
                           onClick={() => {
-                            if (!isEditMode && d.sides.A.dashboardLink.length > 0) {
+                            if (!isEditMode && hasUsableLink(d.sides.A.dashboardLink)) {
                               openDashboardLink(d.sides.A.dashboardLink);
                             }
                           }}
-                          style={d.sides.A.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}}
+                          style={hasUsableLink(d.sides.A.dashboardLink) ? { cursor: 'pointer' } : {}}
                         ></polygon>
                         {!d.singleDirection && (
                           <React.Fragment>
@@ -7311,12 +7339,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                               }}
                               onMouseOut={handleLinkHoverLoss}
                               onClick={() => {
-                                if (!isEditMode && d.sides.Z.dashboardLink.length > 0) {
+                                if (!isEditMode && hasUsableLink(d.sides.Z.dashboardLink)) {
                                   openDashboardLink(d.sides.Z.dashboardLink);
                                 }
                               }}
                               style={{
-                                ...(d.sides.Z.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}),
+                                ...(hasUsableLink(d.sides.Z.dashboardLink) ? { cursor: 'pointer' } : {}),
                                 ...(!reducedMotion && d.isDown && d.statusBlink
                                   ? { animation: `${linkBlinkAnimation} 1s ease-in-out infinite` }
                                   : !reducedMotion &&
@@ -7353,11 +7381,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                               }}
                               onMouseOut={handleLinkHoverLoss}
                               onClick={() => {
-                                if (!isEditMode && d.sides.Z.dashboardLink.length > 0) {
+                                if (!isEditMode && hasUsableLink(d.sides.Z.dashboardLink)) {
                                   openDashboardLink(d.sides.Z.dashboardLink);
                                 }
                               }}
-                              style={d.sides.Z.dashboardLink.length > 0 ? { cursor: 'pointer' } : {}}
+                              style={hasUsableLink(d.sides.Z.dashboardLink) ? { cursor: 'pointer' } : {}}
                             ></polygon>
                           </React.Fragment>
                         )}
@@ -7541,11 +7569,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     // The label sits on the line and takes its clicks, so it
                     // opens the side's drill-down as the line does (#567).
                     onClick={() => {
-                      if (!isEditMode && d.sides.A.dashboardLink.length > 0) {
+                      if (!isEditMode && hasUsableLink(d.sides.A.dashboardLink)) {
                         openDashboardLink(d.sides.A.dashboardLink);
                       }
                     }}
-                    style={!isEditMode && d.sides.A.dashboardLink.length > 0 ? { cursor: 'pointer' } : undefined}
+                    style={!isEditMode && hasUsableLink(d.sides.A.dashboardLink) ? { cursor: 'pointer' } : undefined}
                     onDoubleClick={(e) => handleAddVia(d.id, e)}
                     onContextMenu={(e) => handleAddWaypointAt(d, e)}
                     key={i}
@@ -7595,11 +7623,11 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                     // The label sits on the line and takes its clicks, so it
                     // opens the side's drill-down as the line does (#567).
                     onClick={() => {
-                      if (!isEditMode && d.sides.Z.dashboardLink.length > 0) {
+                      if (!isEditMode && hasUsableLink(d.sides.Z.dashboardLink)) {
                         openDashboardLink(d.sides.Z.dashboardLink);
                       }
                     }}
-                    style={!isEditMode && d.sides.Z.dashboardLink.length > 0 ? { cursor: 'pointer' } : undefined}
+                    style={!isEditMode && hasUsableLink(d.sides.Z.dashboardLink) ? { cursor: 'pointer' } : undefined}
                     onDoubleClick={(e) => handleAddVia(d.id, e)}
                     onContextMenu={(e) => handleAddWaypointAt(d, e)}
                     key={i}
@@ -7789,7 +7817,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                             // reference makes React skip selection re-renders (#225).
                             v.includes(clicked.id) ? v.filter((id) => id !== clicked.id) : [...v, clicked.id]
                           );
-                        } else if (!isEditMode && clicked.dashboardLink) {
+                        } else if (!isEditMode && hasUsableLink(clicked.dashboardLink)) {
                           openDashboardLink(clicked.dashboardLink, clicked.openInSameTab);
                         }
                         // No options write here: a click changes nothing that is

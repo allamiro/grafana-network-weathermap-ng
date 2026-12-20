@@ -6,7 +6,13 @@ import { LinkForm } from './LinkForm';
 import { ScaleProfilesForm } from './ScaleProfilesForm';
 import { ColorForm } from './ColorForm';
 import { PanelForm } from './PanelForm';
-import { DEFAULT_SCALE, NEW_LINK_ARROWS, NEW_MAP_VIEWBOX, STARTER_NODE_POSITIONS } from './newItemDefaults';
+import {
+  DEFAULT_SCALE,
+  NEW_LINK_ARROWS,
+  NEW_MAP_TOOLTIP_FONT_SIZE,
+  NEW_MAP_VIEWBOX,
+  STARTER_NODE_POSITIONS,
+} from './newItemDefaults';
 import { ZonesForm } from './ZonesForm';
 import { NEW_MAP_MIN_LABEL_SIZE } from 'labelFloor';
 import { v4 as uuidv4 } from 'uuid';
@@ -101,7 +107,10 @@ export const WeathermapBuilder = (props: Props) => {
         },
       },
       tooltip: {
-        fontSize: 9,
+        // New maps' tooltips use Grafana's small text size (#722): 9 px was
+        // hard to read. Saved maps keep the size they have; one saved
+        // without any is still given 9 by its migration (utils.ts).
+        fontSize: NEW_MAP_TOOLTIP_FONT_SIZE,
         // The text color that reads best on the default background, so a map
         // created in the light theme gets dark text instead of white (T1).
         textColor: theme.colors.getContrastText(theme.colors.background.canvas),

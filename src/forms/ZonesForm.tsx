@@ -19,7 +19,7 @@ import {
 import { GrafanaTheme2, SelectableValue, StandardEditorProps } from '@grafana/data';
 import { v4 as uuidv4 } from 'uuid';
 import { Link, Node, Weathermap, Zone } from 'types';
-import { finiteOrFallback, finitePosition, sanitizeUrl } from 'utils';
+import { finiteOrFallback, finitePosition } from 'utils';
 import {
   editorZoneBox,
   readZones,
@@ -36,6 +36,7 @@ import {
 } from 'zones';
 import { getTemplateSrv } from '@grafana/runtime';
 import { FormDivider } from './FormDivider';
+import { UrlField } from './UrlField';
 
 interface Props extends StandardEditorProps<Weathermap, { placeholder: string }> {}
 
@@ -288,13 +289,17 @@ export const ZonesForm = ({ value, onChange, context }: Props) => {
   // A field label with its explanation in a tooltip, as InlineField shows one.
   // The Tooltip makes the icon a tab stop, so keyboard users can open it; it
   // is named by the explanation itself, which a screen reader then reads on
-  // focus (and Tooltip doesn't add it again as a description).
+  // focus (and Tooltip doesn't add it again as a description). The tab stop
+  // is a 24 x 24 box round the 14 px icon, so it is a big enough target
+  // (#722, WCAG 2.5.8).
   const tipLabel = (text: string, tip: string, htmlFor?: string) => (
     <Label htmlFor={htmlFor}>
       <span className={styles.tipLabel}>
         {text}
         <Tooltip content={tip}>
-          <Icon name="info-circle" size="sm" role="img" aria-label={tip} />
+          <span className={styles.tipTarget} role="img" aria-label={tip}>
+            <Icon name="info-circle" size="sm" />
+          </span>
         </Tooltip>
       </span>
     </Label>
@@ -480,14 +485,19 @@ export const ZonesForm = ({ value, onChange, context }: Props) => {
         )}
 
         <ControlledCollapse label="Link">
-          <Field label="Dashboard Link" className={styles.field}>
-            <Input
-              aria-label="Zone dashboard link"
-              placeholder="/d/site-overview"
-              value={z.dashboardLink ?? ''}
-              onChange={(e) => update(z.id, { dashboardLink: sanitizeUrl(e.currentTarget.value) || undefined })}
-            />
-          </Field>
+          {/* Saved as typed (#722), so the field keeps it: the zone opens it
+              only through sanitizeUrl, and the field says when it can't. */}
+          <UrlField
+            stacked
+            id={`nwm-zone-link-${z.id}`}
+            label="Dashboard Link"
+            ariaLabel="Zone dashboard link"
+            className={styles.field}
+            placeholder="/d/site-overview"
+            example="/d/site-overview"
+            value={z.dashboardLink}
+            onChange={(raw) => update(z.id, { dashboardLink: raw === '' ? undefined : raw })}
+          />
           <Field label="Open in Same Tab" className={styles.field}>
             <InlineSwitch
               aria-label="Open zone link in same tab"
@@ -570,10 +580,21 @@ const getStyles = (theme: GrafanaTheme2) => ({
   field: css`
     margin-bottom: ${theme.spacing(1.5)};
   `,
+  // No gap: the target's own 5 px round the icon spaces it from the text.
   tipLabel: css`
     display: inline-flex;
     align-items: center;
-    gap: ${theme.spacing(0.5)};
+  `,
+  // 24 x 24 round the 14 px icon. It is taller than the label's line, so its
+  // margins keep the line, and the field under it, where they were.
+  tipTarget: css`
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin: -5px 0;
+    border-radius: ${theme.shape.radius.default};
   `,
   areaGrid: css`
     display: grid;

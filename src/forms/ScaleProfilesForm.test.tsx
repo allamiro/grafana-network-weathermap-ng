@@ -151,7 +151,8 @@ describe('Scale Profiles editor (#469)', () => {
     fireEvent.click(within(group()).getByRole('button', { name: 'Delete scale value -100%' }));
     expect(last(spy).scaleProfiles![0].thresholds).toEqual([
       { percent: -120, color: '#00ff00' },
-      { percent: -90, color: '#ffffff' },
+      // Between its neighbours' green and red (#722).
+      { percent: -110, color: '#D0A800' },
     ]);
     // The default scale and the links never change.
     expect(last(spy).scale).toBe(initial.scale);

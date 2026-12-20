@@ -4,10 +4,12 @@ import { DataFrame, GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 import { DrawnLink, DrawnNode, Position, Weathermap } from '../types';
 import {
+  hasUsableLink,
   linkDisplayName,
   mappedStatusText,
   nodeDrawnBoxes,
   nodeStatus,
+  sanitizeUrl,
   splitSecondReading,
   TimeAxisMemo,
 } from '../utils';
@@ -151,7 +153,7 @@ const MapA11yLayerInner = ({
             key: `node:${node.id}`,
             node,
             name: nodeName(node.label, status, mappedStatusText(status, wm.settings?.statusLegend?.items)),
-            isLink: Boolean(node.dashboardLink),
+            isLink: hasUsableLink(node.dashboardLink),
             box: { x: x1, y: y1, width: x2 - x1, height: y2 - y1 },
           },
         ];
@@ -177,8 +179,9 @@ const MapA11yLayerInner = ({
         const displayName = linkDisplayName(link);
         const degraded = chain.some((l) => l.statusDegraded);
         const role = isLinkRole(link.role) ? linkRoleText(link.role, link.backupActive) : undefined;
-        const aHref = link.sides.A.dashboardLink;
-        const zHref = end.sides.Z.dashboardLink;
+        // Only a link the panel will open counts (#722): an unsafe one is none.
+        const aHref = sanitizeUrl(link.sides.A.dashboardLink);
+        const zHref = sanitizeUrl(end.sides.Z.dashboardLink);
         if (twoWay && aHref && zHref && aHref !== zHref) {
           // A click opens the drill-down of the half it lands on. When the
           // halves open different pages, each half is a stop of its own, A's

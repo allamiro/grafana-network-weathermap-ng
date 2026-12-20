@@ -18,14 +18,14 @@ import { VALUE_DISPLAY_MODES } from 'valueDisplayModes';
 import { MISSING_DATA_MODES, panelMissingData } from 'missingData';
 import { MIN_LABEL_SIZE_MAX, minLabelSize, NEW_MAP_MIN_LABEL_SIZE } from 'labelFloor';
 import { v4 as uuidv4 } from 'uuid';
+import { UrlField } from './UrlField';
 import { FormDivider } from './FormDivider';
 import { NamedUnitPicker } from './NamedUnitPicker';
 import { EditorSlider } from './EditorSlider';
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import {
   finiteOrFallback,
   isLayerVisible,
-  sanitizeUrl,
   sanitizeImageSource,
   formatBytes,
   BG_IMAGE_MAX_BYTES,
@@ -55,6 +55,9 @@ const embeddedImageLabel = (raw: string) => {
   const bytes = Math.max(0, Math.floor((b64.length * 3) / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0));
   return `${type.replace('+xml', '').toUpperCase()}, ${formatBytes(bytes)}`;
 };
+
+const IMAGE_SOURCE_HELP =
+  'Link an image by URL, or upload one to embed it in the dashboard. Embedding makes the dashboard self-contained (it travels with exports and needs no image host) at the cost of dashboard size — prefer SVG, and keep files small.';
 
 export const PanelForm = ({ value, onChange }: Props) => {
   const styles = useStyles2(getStyles);
@@ -125,11 +128,11 @@ export const PanelForm = ({ value, onChange }: Props) => {
     return (
       <React.Fragment>
         <FormDivider title="Panel" />
-        <InlineField grow label="Background:" className={styles.inlineField}>
-          <React.Fragment></React.Fragment>
-        </InlineField>
-        <InlineLabel width={'auto'} style={{ marginBottom: '4px', marginLeft: '12px' }}>
-          - Color:
+        {/* One inset for every row (#722): these were an empty "Background:"
+            row with "- Color:" and "- Image:" indented 12 px under it, and
+            the image's own rows 24 px. */}
+        <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
+          Background Color:
           <ColorPicker
             color={
               value.settings.panel.backgroundColor.startsWith('image')
@@ -139,7 +142,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
             onChange={handleColorChange}
           />
         </InlineLabel>
-        <InlineField grow label={'- Image:'} style={{ marginBottom: '4px', marginLeft: '12px' }}>
+        <InlineField grow label="Background Image" className={styles.inlineField}>
           {value.settings.panel.backgroundImage ? (
             <Button
               variant="destructive"
@@ -178,38 +181,47 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         {value.settings.panel.backgroundImage ? (
           <>
-            <InlineField
-              grow
-              label="Image Source"
-              className={styles.inlineField}
-              style={{ marginLeft: '24px' }}
-              tooltip={
-                'Link an image by URL, or upload one to embed it in the dashboard. Embedding makes the dashboard self-contained (it travels with exports and needs no image host) at the cost of dashboard size — prefer SVG, and keep files small.'
-              }
-            >
-              <Input
-                value={
-                  isEmbeddedImage(value.settings.panel.backgroundImage.url)
-                    ? `Embedded image (${embeddedImageLabel(value.settings.panel.backgroundImage.url)})`
-                    : value.settings.panel.backgroundImage.url
-                }
-                readOnly={isEmbeddedImage(value.settings.panel.backgroundImage.url)}
+            {isEmbeddedImage(value.settings.panel.backgroundImage.url) ? (
+              <InlineField
+                grow
+                label="Image Source"
+                className={cx(styles.inlineField, styles.fullWidthControl)}
+                tooltip={IMAGE_SOURCE_HELP}
+              >
+                <Input
+                  id="nwm-bg-image-source"
+                  value={`Embedded image (${embeddedImageLabel(value.settings.panel.backgroundImage.url)})`}
+                  readOnly
+                  type={'text'}
+                  name={'bgImageURL'}
+                ></Input>
+              </InlineField>
+            ) : (
+              // Saved as typed (#722), so the field keeps it: the panel draws
+              // it only through sanitizeImageSource, and the field says when
+              // it can't be used.
+              <UrlField
+                id="nwm-bg-image-source"
+                label="Image Source"
+                className={cx(styles.inlineField, styles.fullWidthControl)}
+                tooltip={IMAGE_SOURCE_HELP}
                 placeholder={'https://example.com/background.jpg'}
-                type={'text'}
+                example="/public/img/background.png"
                 name={'bgImageURL'}
-                onChange={(e) => {
+                value={value.settings.panel.backgroundImage.url}
+                onChange={(raw) => {
                   // Typing a URL is a newer choice than any read still in
                   // flight — invalidate it so it cannot land on top.
                   resetUploads();
                   let options = structuredClone(value);
                   if (options.settings.panel.backgroundImage) {
-                    options.settings.panel.backgroundImage.url = sanitizeUrl(e.currentTarget.value);
+                    options.settings.panel.backgroundImage.url = raw;
                   }
                   onChange(options);
                 }}
-              ></Input>
-            </InlineField>
-            <InlineField grow label="Upload Image" className={styles.inlineField} style={{ marginLeft: '24px' }}>
+              />
+            )}
+            <InlineField grow label="Upload Image" className={styles.inlineField}>
               <div>
                 {/* Grafana's file picker: a button that Tab reaches and that
                     matches the editor, over the browser's own file input. Its
@@ -308,8 +320,9 @@ export const PanelForm = ({ value, onChange }: Props) => {
                 ) : null}
               </div>
             </InlineField>
-            <InlineField grow label="Image Fit" className={styles.inlineField} style={{ marginLeft: '24px' }}>
+            <InlineField grow label="Image Fit" className={styles.inlineField}>
               <Select
+                inputId="nwm-bg-image-fit"
                 onChange={(v) => {
                   let options = structuredClone(value);
                   if (options.settings.panel.backgroundImage) {
@@ -328,12 +341,12 @@ export const PanelForm = ({ value, onChange }: Props) => {
               grow
               label="Move With Map"
               className={styles.inlineField}
-              style={{ marginLeft: '24px' }}
               tooltip={
                 'Attach the background image to the map canvas so it pans and zooms with the nodes and links instead of staying fixed.'
               }
             >
               <InlineSwitch
+                id="nwm-bg-image-move-with-map"
                 value={value.settings.panel.backgroundImage.attachToCanvas ?? false}
                 onChange={(e) => {
                   let options = structuredClone(value);
@@ -350,6 +363,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         )}
         <InlineField grow label="Viewbox Width (px)" className={styles.inlineField}>
           <Input
+            id="nwm-viewbox-width"
             value={value.settings.panel.panelSize.width}
             placeholder={'Panel Width'}
             type={'number'}
@@ -366,6 +380,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Viewbox Height (px)" className={styles.inlineField}>
           <Input
+            id="nwm-viewbox-height"
             value={value.settings.panel.panelSize.height}
             placeholder={'Panel Height'}
             type={'number'}
@@ -382,6 +397,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Zoom Scale" className={styles.inlineField}>
           <Input
+            id="nwm-zoom-scale"
             value={value.settings.panel.zoomScale}
             placeholder={'Zoom Scale'}
             type={'number'}
@@ -394,6 +410,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="View Offset X" className={styles.inlineField}>
           <Input
+            id="nwm-offset-x"
             value={value.settings.panel.offset.x}
             placeholder={'Offset X'}
             type={'number'}
@@ -409,6 +426,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="View Offset Y" className={styles.inlineField}>
           <Input
+            id="nwm-offset-y"
             value={value.settings.panel.offset.y}
             placeholder={'Offset Y'}
             type={'number'}
@@ -424,6 +442,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label={'Display Timestamp'}>
           <InlineSwitch
+            id="nwm-show-timestamp"
             value={value.settings.panel.showTimestamp}
             onChange={(e) => {
               let wm = structuredClone(value);
@@ -435,6 +454,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         <FormDivider title="Link Options" />
         <InlineField grow label={'Toggle all as Percentage Throughput'}>
           <InlineSwitch
+            id="nwm-all-percentage"
             value={value.settings.link.showAllWithPercentage}
             onChange={(e) => {
               let wm = structuredClone(value);
@@ -451,6 +471,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           }
         >
           <InlineSwitch
+            id="nwm-signed-values"
             data-testid="nwm-signed-values"
             value={value.settings.link.signedValues ?? false}
             onChange={(e) => {
@@ -469,6 +490,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           }
         >
           <Select
+            inputId="nwm-value-display-mode"
             options={VALUE_DISPLAY_MODES}
             value={value.settings.link.valueMappingMode ?? 'last'}
             onChange={(selected) => {
@@ -521,6 +543,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           }
         >
           <InlineSwitch
+            id="nwm-timeline"
             value={value.settings.link.timeline?.enabled ?? false}
             onChange={(e) => {
               let wm = structuredClone(value);
@@ -548,6 +571,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           }
         >
           <Input
+            id="nwm-link-decimals"
             type="number"
             min={0}
             max={10}
@@ -661,6 +685,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           className={styles.inlineField}
         >
           <InlineSwitch
+            id="nwm-gradient-color"
             value={value.settings.link.gradientColor ?? false}
             onChange={(e) => {
               let options = structuredClone(value);
@@ -676,6 +701,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           className={styles.inlineField}
         >
           <InlineSwitch
+            id="nwm-flow-animation"
             value={value.settings.link.flowAnimation?.enabled ?? false}
             onChange={(e) => {
               let options = structuredClone(value);
@@ -718,6 +744,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           className={styles.inlineField}
         >
           <InlineSwitch
+            id="nwm-dynamic-stroke"
             value={value.settings.link.dynamicStroke?.enabled ?? false}
             onChange={(e) => {
               let options = structuredClone(value);
@@ -772,6 +799,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           }
         >
           <InlineSwitch
+            id="nwm-layer-node-labels"
             value={isLayerVisible(value, 'nodeLabels')}
             onChange={(e) => updateLayer('nodeLabels', e.currentTarget.checked)}
             data-testid="layer-nodeLabels"
@@ -786,6 +814,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           }
         >
           <InlineSwitch
+            id="nwm-layer-value-labels"
             value={isLayerVisible(value, 'valueLabels')}
             onChange={(e) => updateLayer('valueLabels', e.currentTarget.checked)}
             data-testid="layer-valueLabels"
@@ -798,6 +827,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           tooltip={'Hide the per-side interface names alongside each link.'}
         >
           <InlineSwitch
+            id="nwm-layer-port-labels"
             value={isLayerVisible(value, 'portLabels')}
             onChange={(e) => updateLayer('portLabels', e.currentTarget.checked)}
             data-testid="layer-portLabels"
@@ -810,6 +840,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           tooltip={'Hide the boxes drawn around groups of nodes, and their labels.'}
         >
           <InlineSwitch
+            id="nwm-layer-zones"
             value={isLayerVisible(value, 'zones')}
             onChange={(e) => updateLayer('zones', e.currentTarget.checked)}
             data-testid="layer-zones"
@@ -822,6 +853,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           tooltip={'Hide the letter marker on links that have a link type. Their line style and legend row stay.'}
         >
           <InlineSwitch
+            id="nwm-layer-type-markers"
             value={isLayerVisible(value, 'typeMarkers')}
             onChange={(e) => updateLayer('typeMarkers', e.currentTarget.checked)}
             data-testid="layer-typeMarkers"
@@ -831,6 +863,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         <InlineFieldRow className={styles.inlineRow}>
           <InlineField grow label="Enable Node Grid Snapping" className={styles.inlineField}>
             <InlineSwitch
+              id="nwm-grid"
               value={value.settings.panel.grid.enabled}
               onChange={(e) => {
                 let wm = structuredClone(value);
@@ -863,6 +896,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           <InlineFieldRow className={styles.inlineRow}>
             <InlineField grow label="Grid Guides" className={styles.inlineField}>
               <InlineSwitch
+                id="nwm-grid-guides"
                 value={value.settings.panel.grid.guidesEnabled}
                 onChange={(e) => {
                   let wm = structuredClone(value);
@@ -964,6 +998,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           }
         >
           <InlineSwitch
+            id="nwm-view-zoom-pan"
             data-testid="nwm-view-zoom-pan"
             value={value.settings.panel.viewZoomPan ?? false}
             onChange={(e) => {
@@ -978,6 +1013,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           tooltip={'Hovering a link highlights its whole path (including VIA segments) and fades unrelated links.'}
         >
           <InlineSwitch
+            id="nwm-hover-highlight"
             value={value.settings.link.hoverHighlight ?? false}
             onChange={(e) => {
               let options = structuredClone(value);
@@ -993,6 +1029,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           tooltip={'Nudge overlapping link value labels along their links so they stop covering each other.'}
         >
           <InlineSwitch
+            id="nwm-label-collision"
             value={value.settings.link.labelCollision ?? false}
             onChange={(e) => {
               let options = structuredClone(value);
@@ -1006,10 +1043,11 @@ export const PanelForm = ({ value, onChange }: Props) => {
           label="Port Labels Outside Parallel Links"
           className={styles.inlineField}
           tooltip={
-            'A link with a Link Offset draws its port labels on the side the offset moved it to, so the port labels of a parallel pair never land on the other link. New maps start with it on.'
+            'A link with a Link Offset draws its port labels on its offset side. A parallel pair’s port labels then never land on the other link. New maps start with it on.'
           }
         >
           <InlineSwitch
+            id="nwm-port-labels-outside"
             aria-label="Port Labels Outside Parallel Links"
             value={value.settings.link.portLabelsOutside ?? false}
             onChange={(e) => {
@@ -1052,6 +1090,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           tooltip={'A small legend explaining your status colors, positioned in panel percent coordinates.'}
         >
           <InlineSwitch
+            id="nwm-status-legend"
             value={value.settings.statusLegend?.enabled ?? false}
             onChange={(e) => {
               let options = structuredClone(value);
@@ -1110,6 +1149,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
               }
             >
               <InlineSwitch
+                id="nwm-status-legend-link-types"
                 value={value.settings.statusLegend.linkTypes ?? false}
                 onChange={(e) => {
                   let options = structuredClone(value);
@@ -1138,6 +1178,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
                 </InlineLabel>
                 <InlineField grow label="Label">
                   <Input
+                    id={`nwm-legend-item-label-${li}`}
                     value={item.label}
                     type={'text'}
                     onChange={(e) => {
@@ -1178,7 +1219,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         )}
         <FormDivider title="Tooltip Options" />
         <InlineLabel width={'auto'} style={{ marginBottom: '4px' }}>
-          Background Color:
+          Tooltip Background Color:
           <ColorPicker
             color={value.settings.tooltip.backgroundColor}
             onChange={(color) => {
@@ -1240,6 +1281,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineLabel>
         <InlineField grow label="Scale to Include Bandwidth" className={styles.inlineField}>
           <InlineSwitch
+            id="nwm-tooltip-scale-to-bandwidth"
             value={value.settings.tooltip.scaleToBandwidth}
             onChange={(e) => {
               let wm = structuredClone(value);
@@ -1251,6 +1293,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         <FormDivider title="Scale Options" />
         <InlineField grow label="Scale Title" className={styles.inlineField}>
           <Input
+            id="nwm-scale-title"
             value={value.settings.scale.title}
             placeholder={'Scale Title'}
             type={'text'}
@@ -1419,6 +1462,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           tooltip="Animated dots along links showing metric-derived direction and intensity. Individual links can also opt in or out in the link editor. Viewers whose system asks for reduced motion see no movement."
         >
           <InlineSwitch
+            id="nwm-animation-enabled"
             data-testid="nwm-animation-enabled"
             value={value.settings.animation?.enabled ?? false}
             onChange={(e) => {
@@ -1433,6 +1477,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Pause In Edit Mode" className={styles.inlineField}>
           <InlineSwitch
+            id="nwm-animation-pause-in-edit"
             value={value.settings.animation?.pauseInEditMode ?? true}
             onChange={(e) => {
               let options = structuredClone(value);
@@ -1452,6 +1497,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
           tooltip="Legend explaining the animation glyphs, on a panel with animation on. While animation is paused for reduced motion or the timeline, it shows only the ✕ row."
         >
           <InlineSwitch
+            id="nwm-animation-legend"
             value={value.settings.animation?.showLegend ?? true}
             onChange={(e) => {
               let options = structuredClone(value);
@@ -1466,6 +1512,7 @@ export const PanelForm = ({ value, onChange }: Props) => {
         </InlineField>
         <InlineField grow label="Max Animated Links" className={styles.inlineField}>
           <Input
+            id="nwm-max-animated-links"
             value={value.settings.animation?.maxAnimatedLinks ?? 100}
             type={'number'}
             min={0}
@@ -1495,8 +1542,13 @@ const getStyles = (theme: GrafanaTheme2) => {
     inlineField: css`
       flex: 1 0 auto;
     `,
+    // A column of fields: each runs to the column's right edge (#722).
     inlineRow: css`
       flex-flow: column;
+      & > div:has(> label + div),
+      & > label {
+        margin-right: 0;
+      }
     `,
     swatchWithState: css`
       display: inline-flex;
@@ -1508,14 +1560,32 @@ const getStyles = (theme: GrafanaTheme2) => {
       color: ${theme.colors.text.secondary};
       font-weight: ${theme.typography.fontWeightRegular};
     `,
-    // The note under an option a saved map predates (#568, #545).
+    // The note under an option a saved map predates (#568, #545): its text
+    // takes the row and its button goes under it, with 12 px each side
+    // (#722); beside the button the text wrapped to three short lines.
     savedBeforeHint: css`
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: ${theme.spacing(1)};
+      gap: ${theme.spacing(0.5, 1)};
       margin: ${theme.spacing(0, 0, 1, 0)};
       font-size: ${theme.typography.bodySmall.fontSize};
       color: ${theme.colors.text.secondary};
+      & > span {
+        flex: 1 1 100%;
+      }
+      & > button {
+        padding-left: ${theme.spacing(1.5)};
+        padding-right: ${theme.spacing(1.5)};
+      }
+    `,
+    // A field whose value is long (an image address) goes under its label,
+    // full width, so the address is not cut at 126 px (#722). Important over
+    // fitOptionsPane's 140 px rule for inputs, whose selector is longer.
+    fullWidthControl: css`
+      & > label + div {
+        flex-basis: 100% !important;
+      }
     `,
   };
 };

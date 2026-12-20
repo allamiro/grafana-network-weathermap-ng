@@ -275,15 +275,19 @@ describe('background image upload (#344)', () => {
     expect(field.readOnly).toBe(false);
   });
 
-  // #133 (d8a582d): a javascript: URL typed into the image source is dropped
-  // at input; a safe URL is stored verbatim.
-  test('a typed unsafe URL is refused and a safe one is stored', () => {
+  // #133 (d8a582d), #722: a javascript: URL typed into the image source is
+  // kept as typed and marked, and the panel draws it only through
+  // sanitizeImageSource; a safe URL is stored verbatim.
+  test('a typed unsafe URL is kept and marked, and a safe one is stored', () => {
     const spy = jest.fn();
     render(<Harness initial={withBackground()} onChangeSpy={spy} />);
     const field = document.querySelector('input[name="bgImageURL"]')!;
 
     fireEvent.change(field, { target: { value: 'javascript:alert(1)' } });
-    expect(lastValue(spy).settings.panel.backgroundImage!.url).toBe('');
+    expect(lastValue(spy).settings.panel.backgroundImage!.url).toBe('javascript:alert(1)');
+    expect(field).toHaveValue('javascript:alert(1)');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription('Use an http(s) address or a path such as /public/img/background.png.');
 
     fireEvent.change(field, { target: { value: 'https://grafana.example/bg.png' } });
     expect(lastValue(spy).settings.panel.backgroundImage!.url).toBe('https://grafana.example/bg.png');

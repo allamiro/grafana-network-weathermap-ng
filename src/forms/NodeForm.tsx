@@ -40,15 +40,11 @@ import {
 } from './iconOptions';
 import { EditorSlider } from './EditorSlider';
 import { NamedUnitPicker } from './NamedUnitPicker';
+import { UrlField } from './UrlField';
+import { SMALL_BUTTON_SIDES } from './FormDivider';
+import { MiddleCut, nodePickerNames } from './pickerNames';
 import { DecimalsField, ValueMappingsField } from './TooltipMetricFields';
-import {
-  buildQueryOptions,
-  collectQueryBindings,
-  finiteOrFallback,
-  finitePosition,
-  sanitizeUrl,
-  withLiveLinkEnds,
-} from 'utils';
+import { buildQueryOptions, collectQueryBindings, finiteOrFallback, finitePosition, withLiveLinkEnds } from 'utils';
 import { isValueMappingMode, VALUE_DISPLAY_MODES, valueDisplayModeLabel } from '../valueDisplayModes';
 import { ConfirmDeleteButton, countOf } from './ConfirmDeleteButton';
 import {
@@ -129,9 +125,11 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
     onChange({ ...value, nodes: value.nodes.map((n, ni) => (ni === i ? node : n)) });
   };
 
-  const handleDashboardLinkChange = (e: React.FormEvent<HTMLInputElement>, i: number) => {
+  const handleDashboardLinkChange = (raw: string, i: number) => {
     let weathermap: Weathermap = structuredClone(value);
-    weathermap.nodes[i].dashboardLink = sanitizeUrl(e.currentTarget.value);
+    // Saved as typed (#722), so the field keeps it: the panel opens it only
+    // through sanitizeUrl, and the field says when it can't be used.
+    weathermap.nodes[i].dashboardLink = raw;
     onChange(weathermap);
   };
 
@@ -389,12 +387,14 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
     singleFieldFrames: true,
     bound: collectQueryBindings(value),
   });
+  // A VIA point and an unlabelled node get a name, and repeats a number (#722).
+  const pickerNames = nodePickerNames(value);
 
   return (
     <React.Fragment>
       <h6
         style={{
-          padding: '10px 0px 5px 5px',
+          padding: '10px 0px 5px 0px',
           marginTop: '10px',
           borderTop: '1px solid var(--in-content-button-background)',
         }}
@@ -406,13 +406,16 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
         // context assigns every bare control the options-item id, producing
         // duplicate form field ids (#167).
         inputId="nwm-node-picker"
+        aria-label="Node to edit"
         onChange={(v) => {
           setCurrentNode(v as unknown as Node);
           lastAdded.current = null;
         }}
         value={selectedNode}
         options={value.nodes as unknown as Array<SelectableValue<Node>>}
-        getOptionLabel={(node) => node.label}
+        getOptionLabel={(node) => pickerNames.get(node.id) ?? node.label ?? ''}
+        // A long name is cut in the middle, with the whole name on hover (#722).
+        formatOptionLabel={(node) => <MiddleCut text={pickerNames.get(node.id) ?? node.label ?? ''} />}
         getOptionValue={(node) => node.id}
         className={styles.nodeSelect}
         placeholder={'Select a node'}
@@ -427,6 +430,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
               <InlineFieldRow className={styles.inlineRow}>
                 <InlineField grow label={'X'}>
                   <Input
+                    id={`nwm-node-x-${i}`}
                     value={finitePosition(node.position)[0]}
                     onChange={(e) => handleChange(e, i)}
                     placeholder={'Position X'}
@@ -437,6 +441,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                 </InlineField>
                 <InlineField grow label={'Y'}>
                   <Input
+                    id={`nwm-node-y-${i}`}
                     value={finitePosition(node.position)[1]}
                     onChange={(e) => handleChange(e, i)}
                     placeholder={'Position Y'}
@@ -453,6 +458,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                   }
                 >
                   <Input
+                    id={`nwm-node-z-index-${i}`}
                     value={node.zIndex ?? ''}
                     onChange={(e) => handleChange(e, i)}
                     placeholder={'0'}
@@ -463,6 +469,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                 </InlineField>
                 <InlineField grow label={'Label'}>
                   <Input
+                    id={`nwm-node-label-${i}`}
                     value={node.label ?? ''}
                     onChange={(e) => handleChange(e, i)}
                     placeholder={'Node Label'}
@@ -471,16 +478,16 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                     name={'label'}
                   />
                 </InlineField>
-                <InlineField grow label={'Dashboard Link'}>
-                  <Input
-                    value={node.dashboardLink ?? ''}
-                    onChange={(e) => handleDashboardLinkChange(e, i)}
-                    placeholder={'Node Dashboard Link'}
-                    type={'text'}
-                    className={styles.nodeLabel}
-                    name={'Dashboard link'}
-                  />
-                </InlineField>
+                <UrlField
+                  id={`nwm-node-dashboard-link-${i}`}
+                  label={'Dashboard Link'}
+                  value={node.dashboardLink}
+                  onChange={(raw) => handleDashboardLinkChange(raw, i)}
+                  example="/d/abc"
+                  placeholder={'Node Dashboard Link'}
+                  inputClassName={styles.nodeLabel}
+                  name={'Dashboard link'}
+                />
                 <InlineField
                   grow
                   label={'Open Link in Same Tab'}
@@ -488,6 +495,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                   tooltip={'When enabled, the dashboard link opens in the current tab instead of a new one.'}
                 >
                   <InlineSwitch
+                    id={`nwm-node-same-tab-${i}`}
                     value={node.openInSameTab === true}
                     onChange={(e) => {
                       let options = structuredClone(value);
@@ -498,6 +506,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                 </InlineField>
                 <InlineField grow label={'Show Label'} className={styles.inlineField}>
                   <InlineSwitch
+                    id={`nwm-node-show-label-${i}`}
                     value={node.showLabel !== false}
                     onChange={(e) => {
                       let options = structuredClone(value);
@@ -513,6 +522,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                     // Explicit inputId: avoids Grafana 13 options-pane id
                     // collisions on bare controls (#167).
                     inputId={`nwm-node-icon-${node.id}`}
+                    aria-label="Icon"
                     onChange={(v) => {
                       handleIconChange(v ? v.value : undefined, i);
                     }}
@@ -523,39 +533,38 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                     isClearable
                   ></Select>
                   {node.nodeIcon && node.nodeIcon.name === 'custom_icon' ? (
-                    <>
-                      <InlineField
-                        grow
-                        label="Custom Icon Source"
-                        className={styles.inlineField}
-                        style={{ marginLeft: '24px' }}
-                      >
-                        <Input
-                          value={node.nodeIcon.src}
-                          placeholder={'https://example.com/icon.svg'}
-                          type={'text'}
-                          name={'iconImageURL'}
-                          onChange={(e) => {
-                            let options = structuredClone(value);
-                            if (options.nodes[i].nodeIcon) {
-                              options.nodes[i].nodeIcon!.src = sanitizeUrl(e.currentTarget.value);
-                            }
-                            onChange(options);
-                          }}
-                        ></Input>
-                      </InlineField>
-                    </>
+                    <UrlField
+                      id={`nwm-node-icon-src-${i}`}
+                      label="Custom Icon Source"
+                      className={styles.inlineField}
+                      value={node.nodeIcon.src}
+                      example="/public/img/icon.svg"
+                      placeholder={'https://example.com/icon.svg'}
+                      name={'iconImageURL'}
+                      checkImage
+                      onChange={(raw) => {
+                        let options = structuredClone(value);
+                        if (options.nodes[i].nodeIcon) {
+                          // Saved as typed (#722): the panel draws it only
+                          // through sanitizeUrl.
+                          options.nodes[i].nodeIcon!.src = raw;
+                        }
+                        onChange(options);
+                      }}
+                    />
                   ) : (
                     ''
                   )}
                   <InlineField grow label={'Lock Aspect Ratio'}>
                     <InlineSwitch
+                      id={`nwm-node-lock-aspect-${i}`}
                       value={lockAspectRatio}
                       onChange={(e) => setLockAspectRatio(e.currentTarget.checked)}
                     />
                   </InlineField>
                   <InlineField grow label={'Width'}>
                     <Input
+                      id={`nwm-node-icon-width-${i}`}
                       value={nodeIcon.size.width}
                       onChange={(e) => handleIconSizeChange(e.currentTarget.valueAsNumber, i, 'width')}
                       placeholder={'Width'}
@@ -567,6 +576,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                   </InlineField>
                   <InlineField grow label={'Height'}>
                     <Input
+                      id={`nwm-node-icon-height-${i}`}
                       value={nodeIcon.size.height}
                       onChange={(e) => handleIconSizeChange(e.currentTarget.valueAsNumber, i, 'height')}
                       placeholder={'Height'}
@@ -598,12 +608,14 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                   </InlineField>
                   <InlineField grow label={'Draw Inside'}>
                     <InlineSwitch
+                      id={`nwm-node-icon-inside-${i}`}
                       value={nodeIcon.drawInside}
                       onChange={(e) => handleIconDrawChange(e.currentTarget.checked, i)}
                     />
                   </InlineField>
                   <InlineField grow label={'Attach Links to Icon Boundary'}>
                     <InlineSwitch
+                      id={`nwm-node-icon-boundary-${i}`}
                       value={node.useIconBoundaryForLinks ?? false}
                       onChange={(e) => {
                         let weathermap: Weathermap = structuredClone(value);
@@ -805,7 +817,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                       ];
                       onChange(weathermap);
                     }}
-                    style={{ marginTop: '4px' }}
+                    style={{ marginTop: '4px', ...SMALL_BUTTON_SIDES }}
                   >
                     Add Mapping
                   </Button>
@@ -821,6 +833,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                       <InlineFieldRow>
                         <InlineField grow label={`Metric ${mi + 1} Label`} style={{ width: '100%' }}>
                           <Input
+                            id={`nwm-node-metric-label-${i}-${mi}`}
                             value={metric.label}
                             onChange={(e) => {
                               let weathermap: Weathermap = structuredClone(value);
@@ -920,7 +933,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                             weathermap.nodes[i].tooltipMetrics!.splice(mi, 1);
                             onChange(weathermap);
                           }}
-                          style={{ marginBottom: '8px' }}
+                          style={{ marginBottom: '8px', ...SMALL_BUTTON_SIDES }}
                         >
                           Remove Metric {mi + 1}
                         </Button>
@@ -939,7 +952,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                       ];
                       onChange(weathermap);
                     }}
-                    style={{ marginBottom: '8px' }}
+                    style={{ marginBottom: '8px', ...SMALL_BUTTON_SIDES }}
                   >
                     Add Metric
                   </Button>
@@ -949,7 +962,11 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                 <ControlledCollapse label="Advanced">
                   <InlineFieldRow className={styles.inlineRow}>
                     <InlineField grow label={'Constant Spacing'}>
-                      <InlineSwitch value={node.useConstantSpacing} onChange={(e) => handleSpacingChange(e, i)} />
+                      <InlineSwitch
+                        id={`nwm-node-constant-spacing-${i}`}
+                        value={node.useConstantSpacing}
+                        onChange={(e) => handleSpacingChange(e, i)}
+                      />
                     </InlineField>
                     <InlineField
                       grow
@@ -957,6 +974,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                       tooltip={'Overrides the global Node Font Size for this node only. 0 resets to the global size.'}
                     >
                       <Input
+                        id={`nwm-node-font-size-${i}`}
                         value={node.fontSize ?? 0}
                         type={'number'}
                         min={0}
@@ -970,6 +988,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                     </InlineField>
                     <InlineField grow label={'Bold Label'}>
                       <InlineSwitch
+                        id={`nwm-node-bold-${i}`}
                         value={node.fontBold ?? false}
                         onChange={(e) => {
                           let weathermap: Weathermap = structuredClone(value);
@@ -979,10 +998,18 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
                       />
                     </InlineField>
                     <InlineField grow label={'Compact Vertical Links'}>
-                      <InlineSwitch value={node.compactVerticalLinks} onChange={(e) => handleCompactChange(e, i)} />
+                      <InlineSwitch
+                        id={`nwm-node-compact-${i}`}
+                        value={node.compactVerticalLinks}
+                        onChange={(e) => handleCompactChange(e, i)}
+                      />
                     </InlineField>
                     <InlineField grow label={'Use As Connection (BETA)'}>
-                      <InlineSwitch value={node.isConnection} onChange={(e) => handleConnectionChange(e, i)} />
+                      <InlineSwitch
+                        id={`nwm-node-connection-${i}`}
+                        value={node.isConnection}
+                        onChange={(e) => handleConnectionChange(e, i)}
+                      />
                     </InlineField>
                   </InlineFieldRow>
                 </ControlledCollapse>
@@ -1013,7 +1040,13 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
               {/* Delete is small and outlined, at the far end from Duplicate and
                   spaced away from Add Node below, and it asks first. */}
               <div className={styles.nodeActions}>
-                <Button variant="secondary" icon="copy" size="sm" onClick={() => duplicateNode(i)}>
+                <Button
+                  variant="secondary"
+                  icon="copy"
+                  size="sm"
+                  onClick={() => duplicateNode(i)}
+                  style={SMALL_BUTTON_SIDES}
+                >
                   Duplicate
                 </Button>
                 <ConfirmDeleteButton
@@ -1116,8 +1149,13 @@ const getStyles = () => {
     inlineField: css`
       flex: 1 0 auto;
     `,
+    // A column of fields: each runs to the column's right edge (#722).
     inlineRow: css`
       flex-flow: column;
+      & > div:has(> label + div),
+      & > label {
+        margin-right: 0;
+      }
     `,
     // One status mapping per line: threshold, color, remove. The section
     // style above stacks its children, which stretched the remove button

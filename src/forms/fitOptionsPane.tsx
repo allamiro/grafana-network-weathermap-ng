@@ -29,6 +29,13 @@ export function fitOptionsPane<P extends object>(Editor: React.ComponentType<P>)
 const getStyles = (theme: GrafanaTheme2) => ({
   fit: css`
     min-width: 0;
+    /* One column, one right edge (#722): a field or a color row in the column
+       runs to its edge, as the headings and buttons do. Grafana gives each a
+       4 px right margin, for fields side by side in a row. */
+    & > div:has(> label + div),
+    & > label {
+      margin-right: 0;
+    }
     /* An InlineField (a label, then the box holding its control) may put its
        control on a line of its own, under the label. */
     div:has(> label + div) {
@@ -49,6 +56,13 @@ const getStyles = (theme: GrafanaTheme2) => ({
     label + div:has(input:not([type='checkbox']):not([type='radio'])):not(:has([role='combobox'], .rc-slider)) {
       flex-grow: 1;
       flex-basis: 140px;
+    }
+    /* A slider needs a track to drag: beside a long label ("Minimum Label
+       Size (px)", "A Port Label Offset %") it had 34 to 48 px, so there it
+       moves under its label and takes the whole row (#722). */
+    label + div:has(.rc-slider) {
+      flex-grow: 1;
+      flex-basis: 128px;
     }
     /* Long placeholders end in an ellipsis instead of being cut mid-word
        (not in a slider's number box, where it would hide the digits). */

@@ -4,6 +4,7 @@ import { GrafanaTheme2 } from '@grafana/data';
 import { Button, Icon, IconButton, InlineField, Input, Tooltip, useStyles2 } from '@grafana/ui';
 import { TooltipValueMapping } from '../types';
 import { finiteOrFallback, MAX_DECIMALS } from '../utils';
+import { SMALL_BUTTON_SIDES } from './FormDivider';
 
 // Fields shared by the link and node editors' tooltip metrics.
 
@@ -114,6 +115,7 @@ export const ValueMappingsField = ({
         size="sm"
         aria-label={`Add value mapping to ${metric}`}
         onClick={() => onChange([...list, { value: 0, text: '' }])}
+        style={SMALL_BUTTON_SIDES}
       >
         Add Value Mapping
       </Button>

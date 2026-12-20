@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { StandardEditorProps } from '@grafana/data';
+import { createTheme, StandardEditorProps } from '@grafana/data';
 import { ColorForm } from './ColorForm';
 import { Weathermap } from 'types';
 import { getData, theme } from '../testData';
 import { deepFreeze } from '../test/deepFreeze';
 import { richMap, sweepEditor } from '../test/editorSweep';
 import { cancelDelete, confirmDelete } from '../test/confirmDelete';
+import { emotionRuleTexts, emotionStyle } from '../test/renderSnapshot';
+import { DEFAULT_SCALE } from './newItemDefaults';
+import { sameColor, toOklab } from './scaleColor';
 
 // Stateful harness: the editor only re-renders when onChange delivers a new
 // options object, which is exactly the behavior under test (#162).
@@ -305,4 +308,100 @@ test('the Scale Unit picker is named by its label, not by its placeholder', () =
   render(<Harness initial={wm} onChangeSpy={jest.fn()} />);
   expect(screen.getByRole('textbox', { name: 'Scale Unit' })).toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: 'Choose' })).toBeNull();
+});
+
+// Add Scale Value appended 105, 115 and 125% to the default scale, all white,
+// so the legend showed three identical white bands above 100% (#722). Each
+// new value now splits the top band, below 100, in a color between its two
+// neighbours', so the legend still runs from cool to hot, and never the same
+// as either, so its band shows.
+describe('Add Scale Value', () => {
+  const addThree = () => {
+    const spy = jest.fn();
+    const initial = getData(theme);
+    initial.scale = DEFAULT_SCALE.map((t) => ({ ...t }));
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+    const add = screen.getByRole('button', { name: /Add Scale Value/ });
+    fireEvent.click(add);
+    fireEvent.click(add);
+    fireEvent.click(add);
+    return spy.mock.calls[spy.mock.calls.length - 1][0].scale as Array<{ percent: number; color: string }>;
+  };
+
+  test('three new values on the default scale stay below 100, in order and all different', () => {
+    const scale = addThree();
+    const percents = scale.map((t) => t.percent);
+    expect(percents).toHaveLength(8);
+    expect(percents.every((p) => p < 100)).toBe(true);
+    expect(percents).toEqual([...percents].sort((a, b) => a - b));
+    expect(new Set(percents).size).toBe(8);
+  });
+
+  test("the three new values are reds between 80's and 95's, darker as they go, and no band repeats its neighbour", () => {
+    const scale = addThree();
+    const L = (color: string) => toOklab(color)!.L;
+    const reds = scale.slice(3, 8).map((t) => L(t.color));
+    // 80, 88, 92, 94, 95: lightness falls all the way, as from 80 to 95.
+    expect(reds).toEqual([...reds].sort((a, b) => b - a));
+    expect(new Set(reds).size).toBe(5);
+    for (let k = 1; k < scale.length; k++) {
+      expect(sameColor(scale[k].color, scale[k - 1].color)).toBe(false);
+    }
+    expect(scale.map((t) => t.color.toLowerCase())).not.toContain('#ffffff');
+  });
+
+  // A saved scale may name its colors as Grafana does ("red", "dark-red"):
+  // the new value is blended from the colors the theme draws for them.
+  test('between two named colors it blends the colors the theme draws', () => {
+    const spy = jest.fn();
+    const initial = getData(theme);
+    initial.scale = [
+      { percent: 0, color: 'red' },
+      { percent: 100, color: 'dark-red' },
+    ];
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+    fireEvent.click(screen.getByRole('button', { name: /Add Scale Value/ }));
+    const added = (spy.mock.calls[spy.mock.calls.length - 1][0].scale as Array<{ percent: number; color: string }>)[1];
+    // The editor's theme: Grafana's default, as useTheme2 gives it here.
+    const drawn = createTheme().visualization;
+    const L = (c: string) => toOklab(drawn.getColorByName(c))!.L;
+    const l = toOklab(added.color)!.L;
+    expect(added.percent).toBe(50);
+    expect(l).toBeLessThan(L('red'));
+    expect(l).toBeGreaterThan(L('dark-red'));
+  });
+
+  test('the boxes show the new values in order', () => {
+    addThree();
+    const boxes = Array.from(document.querySelectorAll<HTMLInputElement>('[id^="nwm-scale-threshold-"]'));
+    expect(boxes.map((b) => Number(b.value))).toEqual([0, 40, 60, 80, 88, 92, 94, 95]);
+  });
+});
+
+// The swatch and the delete button were 16 x 16 targets (#722): both are now
+// 24 x 24, the swatch keeping its 16 px dot inside a clear ring.
+describe('the scale value targets are 24 x 24', () => {
+  const oneValue = () => {
+    const wm = getData(theme);
+    wm.scale = [{ percent: 50, color: '#C4162A' }];
+    return wm;
+  };
+
+  test('the color swatch button', () => {
+    render(<Harness initial={oneValue()} onChangeSpy={jest.fn()} />);
+    const swatch = screen.getByRole('button', { name: /color$|Pick a color/ });
+    // The size comes from the wrapper's `& button` rule (Grafana sets 16 px).
+    const wrapper = swatch.closest('div')!.parentElement!;
+    const rule = emotionRuleTexts(wrapper).find((r) => /button\s*\{/.test(r)) ?? '';
+    expect(rule).toMatch(/width:\s*24px/);
+    expect(rule).toMatch(/height:\s*24px/);
+    expect(rule).toMatch(/border:\s*4px solid transparent/);
+  });
+
+  test('the delete button', () => {
+    render(<Harness initial={oneValue()} onChangeSpy={jest.fn()} />);
+    const style = emotionStyle(screen.getByRole('button', { name: 'Delete scale value 50%' }));
+    expect(style['min-width']).toBe('24px');
+    expect(style['min-height']).toBe('24px');
+  });
 });

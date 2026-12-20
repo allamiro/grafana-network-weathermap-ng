@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { css } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
 import { Slider, useStyles2 } from '@grafana/ui';
@@ -49,8 +49,21 @@ export const sliderValueChars = ({
  */
 export const EditorSlider = (props: EditorSliderProps) => {
   const styles = useStyles2(getStyles, sliderValueChars(props));
+  // The number box beside the track is Grafana's own <input>, with no id or
+  // label prop before 12.x (inputId), so a field label doesn't reach it and a
+  // screen reader read it as an unnamed text box (#722). It is named here,
+  // after every render, with the handle's name.
+  const ref = useRef<HTMLDivElement>(null);
+  const name = props.ariaLabelForHandle;
+  useLayoutEffect(() => {
+    ref.current?.querySelectorAll('input').forEach((input) => {
+      if (input.getAttribute('aria-label') !== name) {
+        input.setAttribute('aria-label', name);
+      }
+    });
+  });
   return (
-    <div className={styles.slider}>
+    <div ref={ref} className={styles.slider}>
       <Slider {...props} />
     </div>
   );

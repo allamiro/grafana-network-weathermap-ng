@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { StandardEditorProps, toDataFrame } from '@grafana/data';
 import { LinkForm } from './LinkForm';
 import { Anchor, Node, Weathermap } from 'types';
-import { addViaToLink, generateBasicNode } from 'utils';
+import { addViaToLink, generateBasicLink, generateBasicNode } from 'utils';
 import { getData, theme } from '../testData';
 import { deepFreeze } from '../test/deepFreeze';
 import { openSections, pickOption, richMap, sweepInParts, SWEEP_PART_TIMEOUT } from '../test/editorSweep';
@@ -423,20 +423,29 @@ test('changing the A-side anchor updates the link and moves the anchor count (#2
   expect(updated.nodes[0].anchors[Anchor.Top].numLinks).toBe(1);
 });
 
-// #133 (d8a582d): a link's dashboard URL is a navigation target, so an unsafe
-// scheme is refused (stored as '') while a normal https URL is kept verbatim.
-test('an unsafe link dashboard URL is refused (#133)', async () => {
+// #133 refused an unsafe dashboard URL by saving '' on every keystroke, which
+// erased the field mid-typing (#722). The field keeps the text, marks it
+// invalid and says why; the panel sanitizes it where the link is opened
+// (WeathermapPanel.hostile.test.tsx).
+test('a link dashboard URL keeps what is typed, and says when the panel will not use it (#133, #722)', async () => {
   const spy = jest.fn();
   const { container } = render(<Harness initial={getData(theme)} onChangeSpy={spy} frames={[]} />);
   await selectFirstLink();
   const lastValue = (): Weathermap => spy.mock.calls[spy.mock.calls.length - 1][0];
 
   const input = container.querySelector('input[name="AdashboardLink"]')!;
-  fireEvent.change(input, { target: { value: 'javascript:alert(1)' } });
-  expect(lastValue().links[0].sides.A.dashboardLink).toBe('');
+  for (const typed of ['localhost:3000/d/x', 'javascript:alert(1)', 'data:text/html,hi', '//evil.example/x']) {
+    fireEvent.change(input, { target: { value: typed } });
+    expect(lastValue().links[0].sides.A.dashboardLink).toBe(typed);
+    expect(input).toHaveValue(typed);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('Use an http(s) address or a path such as /d/abc.');
+  }
 
   fireEvent.change(input, { target: { value: 'https://grafana.example/d/x' } });
   expect(lastValue().links[0].sides.A.dashboardLink).toBe('https://grafana.example/d/x');
+  expect(input).not.toHaveAttribute('aria-invalid');
+  expect(screen.queryByText(/^Use an http\(s\) address/)).toBeNull();
 });
 
 // #392: hand-edited or partially provisioned dashboards can carry links with
@@ -461,7 +470,7 @@ describe('partial saved links (#392)', () => {
     const spy = jest.fn();
     render(<Harness initial={withPartialLinks()} onChangeSpy={spy} frames={[]} />);
     openSelectShowing('Select a link');
-    fireEvent.click(await screen.findByText('Node A <> undefined'));
+    fireEvent.click(await screen.findByText('Node A <> No node'));
     fireEvent.click(screen.getByRole('button', { name: /Delete Link/ }));
     await confirmDelete();
 
@@ -486,7 +495,7 @@ describe('partial saved links (#392)', () => {
     const before = initial.nodes[1].anchors[zAnchor].numLinks;
     render(<Harness initial={initial} onChangeSpy={spy} frames={[]} />);
     openSelectShowing('Select a link');
-    fireEvent.click(await screen.findByText('Node A <> undefined'));
+    fireEvent.click(await screen.findByText('Node A <> No node'));
     // The missing Z endpoint shows the side picker's placeholder.
     openSelectAt('Select Z Side');
     fireEvent.click((await screen.findAllByRole('option')).find((o) => o.textContent === 'Node B')!);
@@ -760,7 +769,7 @@ describe('every LinkForm control delivers new state without mutating props.value
     // Pinned exactly: a control that stops delivering moves into `silent`, a
     // removed one lowers the count, and a new one has to be classified here.
     // The link picker only chooses which link to edit; the section button only expands.
-    expect(silent).toEqual(['select "nwm-link-picker"', 'button "Stroke and Arrow"']);
+    expect(silent).toEqual(['select "Link to edit"', 'button "Stroke and Arrow"']);
     // 52, plus the Status Value Display Mode and Metric 1 Value Display Mode
     // selects, plus the A and Z second reading selects, the second reading
     // units picker with its clear button and the second reading label (#470),
@@ -1000,6 +1009,74 @@ describe('editing one VIA segment leaves the other alone (#679)', () => {
     fireEvent.change(field.querySelector('input')!, { target: { value: '20' } });
     expect(lastValue(spy).links[1].arrows.width).toBe(20);
     expect(lastValue(spy).links[0].arrows.width).toBe(8);
+  });
+});
+
+// #722: a VIA (connection) node takes one link in and one link out. The A
+// Side and Z Side selects hid a VIA only once it had both, so a VIA with its
+// link in was still offered as another link's Z Side, and as its own link's
+// other end. Each side now offers a VIA only where it has room: the A Side
+// one no other link starts at, the Z Side one no other link ends at, never the
+// link's other end. The side's own node is always offered, so a saved map
+// shows its ends as saved.
+describe('the A Side and Z Side selects keep a VIA to one link in and one out (#722)', () => {
+  // Node A -> C0 -> Node B (C0 added with Add VIA), and Node C -> V1, a VIA
+  // with its link in but none out yet.
+  const viaMap = () => {
+    const base = getData(theme);
+    const wm = addViaToLink(structuredClone(base), base.links[0].id, theme);
+    const c = generateBasicNode('Node C', [100, 450], theme);
+    const v1 = { ...generateBasicNode('V1', [400, 450], theme), isConnection: true };
+    wm.nodes.push(c, v1);
+    wm.links.push(generateBasicLink([c, v1]));
+    return wm;
+  };
+  const sideOptions = async (side: 'A' | 'Z') => {
+    const input = document.getElementById(`nwm-link-side-${side}`)!;
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    const names = (await screen.findAllByRole('option')).map((o) => o.textContent);
+    fireEvent.keyDown(input, { key: 'Escape' });
+    return names;
+  };
+  const sideShows = (side: 'A' | 'Z') => {
+    let el: HTMLElement | null = document.getElementById(`nwm-link-side-${side}`);
+    while (el && !el.textContent) {
+      el = el.parentElement;
+    }
+    return el?.textContent;
+  };
+  const openLink = async (wm: Weathermap, name: string) => {
+    render(<Harness initial={wm} onChangeSpy={jest.fn()} frames={[]} />);
+    openSelectShowing('Select a link');
+    fireEvent.click(await screen.findByText(name));
+  };
+
+  test("a VIA with its link in is offered as a link's A Side, never its Z Side", async () => {
+    await openLink(viaMap(), 'Node A <> C0');
+    expect(await sideOptions('A')).toEqual(['Node A', 'Node B', 'Node C', 'V1']);
+    // C0 is the side's own node; V1 already has its link in.
+    expect(await sideOptions('Z')).toEqual(['Node A', 'Node B', 'C0', 'Node C']);
+  });
+
+  test("a link's own VIA end is not offered as its other end", async () => {
+    await openLink(viaMap(), 'Node C <> V1');
+    // V1 is this link's Z Side, and C0 already has its link out.
+    expect(await sideOptions('A')).toEqual(['Node A', 'Node B', 'Node C']);
+    // C0 already has its link in; V1 is the side's own node.
+    expect(await sideOptions('Z')).toEqual(['Node A', 'Node B', 'Node C', 'V1']);
+  });
+
+  // A saved map that already starts a third link at C0: the link shows C0 as
+  // saved, and no VIA without room is offered.
+  test('a saved link that already starts at a full VIA keeps it, and no full VIA is offered', async () => {
+    const wm = viaMap();
+    const c0 = wm.nodes.find((n) => n.label === 'C0')!;
+    const c = wm.nodes.find((n) => n.label === 'Node C')!;
+    wm.links.push(generateBasicLink([c0, c]));
+    await openLink(wm, 'C0 <> Node C');
+    expect([sideShows('A'), sideShows('Z')]).toEqual(['C0', 'Node C']);
+    expect(await sideOptions('A')).toContain('C0');
+    expect(await sideOptions('Z')).toEqual(['Node A', 'Node B', 'Node C']);
   });
 });
 
