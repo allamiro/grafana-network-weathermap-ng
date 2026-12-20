@@ -76,7 +76,7 @@ Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
 !!! tip "Background image hosting"
     **Upload Image** embeds the picture in the dashboard: nothing to host, and it travels with exports. Or link it: any `http://` or `https://` URL works, or drop the file in Grafana's `public/` folder and reference it as `public/img/<name>` (air-gap friendly). The **Image Source** field rejects `data:` URLs; upload the file instead. Details: [Panel Options → Background](panel-options.md#background).
 
-1. **Panel Options → Background → Image**: **Upload Image**, or paste the floor-plan image URL into **Image Source**; set **Image Fit** to `contain`.
+1. **Panel Options → Background Image**: **Upload Image**, or paste the floor-plan image URL into **Image Source**; set **Image Fit** to `contain`.
 2. Enable **Move With Map** so the image scales and pans with the nodes.
 3. Place nodes on top of the plan at their physical locations; turn on **Grid Options → Enable Node Grid Snapping** to align them.
 4. Add links to show inter-rack or inter-room traffic: select a node and **Add Link** starts a link from it.
@@ -122,7 +122,7 @@ Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
 ![Parallel LAG links demo](../img/use-cases/wm-parallel-lag.png)
 
 1. Add multiple links between the same two nodes.
-2. Give each a different **Link Offset (parallel links)** value (e.g. `-14`, `0`, `14`, as the demo uses) so they spread apart. Smaller offsets such as `-8`/`8` let the value labels of neighbouring members overlap. The link dropdown lists every member as `AGG-A <> AGG-B`; set each member's query or **Port Label** right after adding it, so you can tell them apart.
+2. Give each a different **Link Offset (parallel links)** value (e.g. `-14`, `0`, `14`, as the demo uses) so they spread apart. Smaller offsets such as `-8`/`8` let the value labels of neighbouring members overlap. The link dropdown tells members with the same name apart by their **Port Label** (`AGG-A <> AGG-B (TenGigE0/0/1)`), or numbers them (`#1`, `#2`) until each member has a different one.
 3. Set each link's own query so the members are individually visible.
 
 **Demo:** *WAN Demo — Parallel Links (LAG members)* — a three-member LAG with per-member queries, port labels, and utilization percentages; unequal hashing shows one member running hot.
@@ -483,7 +483,7 @@ Every SFP, SFP+ and QSFP optic with digital optical monitoring (DOM, SFF-8472) r
 3. **Value Display Mode** = `Min`, so each receiver shows the least margin it had in the window, and the **Timeline Slider** to scrub back to when it happened (see [use case 16](#16-dwdm-transport-ring-span-loss-osnr-los)).
 4. Give each link a **Status Query** that compares the receive power at both ends with each optic's DOM **low-alarm** threshold: `1` while both are above it, `0` once either falls below. Loss of signal (the receiver reads its `-40 dBm` floor) is the extreme case. The link then reads **DOWN**, dashed, with ✕ badges. A margin below `0 dB` is a warning; below the alarm threshold the link is down. With **Enable Traffic Animation** on, turn **Show Animation Legend** off, since there is no traffic for it to explain.
 5. Add **Tooltip Extra Metrics**, one series per transceiver: **Rx power (min)** and **Tx power (min)** (`dBm`), the DOM **Rx low warning** and **Rx low alarm** thresholds (`dBm`), **Laser bias (max)** (`mamp`, *Milliampere*) and **Temperature (max)** (`celsius`). For bias and temperature the worst is the highest value, so, as for span loss in use case 16, set their **Metric N Value Display Mode** to `Max`.
-6. A link without DOM, such as a passive copper DAC, has no readings: it shows **n/a** in the plain link color. Leave its **Status Query** empty, since no reading is not a fault. A **Status Query** whose series is missing reads **DOWN**.
+6. A link without DOM, such as a passive copper DAC, has no readings: it shows **n/a** in the plain link color. Leave its **Status Query** empty, since no reading is not a fault. A **Status Query** whose series is missing follows **Missing Data Shows As**. On new maps that draws the link grey and dashed as **Unknown**; set it to **Down** to read **DOWN** ([Link status](links.md#link-status-up-down)).
 
 The Prometheus queries, each with its **Legend** so the link fields can pick the series by name:
 
