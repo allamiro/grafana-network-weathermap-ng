@@ -16,12 +16,12 @@ Panel-level options apply to the whole weathermap. Open the panel options sideba
     Uploading is the simplest choice for a one-off image; linking is better for large files or art shared across several dashboards. See [Linked vs embedded](#linked-vs-embedded-background-images).
 
 !!! warning "Sources are validated"
-    The **Image Source** field accepts only relative Grafana paths and `http`/`https` URLs. `data:`, `file:`, `javascript:` and other schemes are **rejected** — pasting a base64 data URL into that box will not work.
+    The panel loads an **Image Source** only when it is a relative Grafana path or an `http`/`https` URL. `data:`, `file:`, `javascript:` and other schemes are **rejected**, and the panel draws no image from them. The field keeps what you typed and says under it to use an `http(s)` address or a path. Pasting a base64 data URL into that box will not work.
 
     To embed an image, use **Upload Image** instead. That is deliberate rather than an inconsistency: the upload path is where the type and [size limits](#size-limits-for-embedded-images) are enforced, so pasting cannot be used to slip an oversized or unsupported image past them.
 
-- **Color** — the canvas background color.
-- **Image** — set a background image (floor plan, geographic map, building outline, rack elevation). Choose an **Image Fit** (contain / cover / auto). You can either **link** it by URL or **upload** it to embed it in the dashboard — see [Linked vs embedded](#linked-vs-embedded-background-images) below.
+- **Background Color** — the canvas background color.
+- **Background Image** — set a background image (floor plan, geographic map, building outline, rack elevation). Choose an **Image Fit** (contain / cover / auto). You can either **link** it by URL or **upload** it to embed it in the dashboard — see [Linked vs embedded](#linked-vs-embedded-background-images) below.
 - **Move With Map** — when enabled, the background image is drawn *inside* the map canvas so it **pans and zooms together** with the nodes and links. When off (default), the image stays fixed like a wallpaper.
 
 ### Zones: dashed boxes that group nodes

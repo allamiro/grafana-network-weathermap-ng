@@ -169,17 +169,16 @@ Adds one rack of plain nodes and, with Outline on, a fixed zone; nothing else is
 
 | Field | Type | Description |
 |-------|------|-------------|
-| Toggle All as Percentage Throughput | `boolean` | Shows all link labels as percentages (but does not override individual link settings when turned off) |
+| Toggle all as Percentage Throughput | `boolean` | Shows all link labels as percentages (but does not override individual link settings when turned off) |
 | Missing Data Shows As | `select` | Unknown, Down or Lowest threshold: how a failed query, no series or an all-null series is drawn. New maps: Unknown; maps saved before 1.8.0: Down while the panel's queries return data, Unknown when they return none at all |
 | Port Labels Outside Parallel Links | `boolean` | Puts the port labels of a link with a Link Offset on the side the offset moved it to, the outer side of a parallel pair. New maps: on; maps saved before the option: off |
 | Default Link Units | `Unit` | The default units used when no specific unit has yet been set on a link |
 | Base Color | `picker` | Link color displayed when no data is available |
-| Spacing Horizontal | `number` | Constant spacing used between links on `Top` or `Bottom` anchors |
-| Spacing Vertical | `number` | Constant spacing used betwene links on `Left` or `Right` anchors |
-| **Label:** |
-| - Background Color | `picker` |
-| - Border Color | `picker` |
-| - Font Color | `picker` |
+| Link Spacing Horizontal | `number` | Constant spacing used between links on `Top` or `Bottom` anchors |
+| Link Spacing Vertical | `number` | Constant spacing used between links on `Left` or `Right` anchors |
+| Label Background Color | `picker` | Fill of the value labels |
+| Label Border Color | `picker` | Outline of the value labels |
+| Label Font Color | `picker` | Text of the value labels |
 
 ### Layers
 
@@ -213,9 +212,9 @@ Show or hide a whole category of map content. All default to **on**; an absent s
 
 | Field | Type | Description |
 |-------|------|-------------|
-| Background Color | `picker` |
+| Tooltip Background Color | `picker` |
 | Text Color | `picker` |
-| Font Size | `number` |
+| Tooltip Font Size | `number` |
 | A Side Graph Color | `picker` |
 | Z Side Graph Color | `picker` |
 
@@ -535,7 +534,7 @@ JSON retains configured URLs; it does not fetch and embed all remote resources.
 
 | Field              | Type    | Meaning / default                                                                                                                                                  |
 | ------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `fontSize`         | number  | Pixels, default `9`.                                                                                                                                               |
+| `fontSize`         | number  | Pixels. New maps: `12`; a saved map without one gets `9`.                                                                                                          |
 | `textColor`        | string  | CSS text/graph-axis color. New maps choose contrast text against the tooltip background; saved explicit colors are retained. Legacy migration defaults can differ. |
 | `backgroundColor`  | string  | Tooltip CSS background; defaults to Grafana's canvas background when created/migrated.                                                                             |
 | `inboundColor`     | string  | Z side graph line and legend color (**Z Side Graph Color**), default `#00cf00`.                                                                                                                     |
