@@ -476,9 +476,10 @@ describe('dropping times costs no render', () => {
     expect(storedNames(container)).toEqual([...BOUND, 'pod-same'].sort());
     // The same series again in a new response: nothing to drop.
     const keeping = rendersFor([...bound, same]);
-    // The panel renders twice for new data (it sets state that follows its
-    // props while rendering, and React runs it again), and so calls the hook
-    // twice at least.
+    // The panel and each component it draws call the hook once a render:
+    // twice at least, then. (The panel itself rendered twice for new data
+    // before #722: it set the times as state while rendering, and React ran
+    // it again. WeathermapPanel.singlePass.test.tsx counts its passes.)
     expect(keeping).toBeGreaterThanOrEqual(2);
     expect(dropping).toBe(keeping);
   });

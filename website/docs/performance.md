@@ -188,13 +188,14 @@ stay put. Nothing grows.
 zones in Jest on every pull request and fails on a regression. It counts work
 rather than timing it, so it is stable on a slow CI runner:
 
-- links and nodes are generated once per refresh, and links once per drag
-  move;
+- the panel runs once per refresh and once per drag move, and in that one
+  pass links and nodes are generated once per refresh, and links once per
+  drag move;
 - the panel works out each series name a fixed number of times, however many
   nodes there are;
-- zones are laid out once per pass, and with Minimum Label Size the labels
-  are grown once per data update (on the same map with link types, names and
-  port labels on every link);
+- zones are laid out once per refresh and per drag move, and with Minimum
+  Label Size the labels are grown once per data update (on the same map with
+  link types, names and port labels on every link);
 - on that map, the labels are tested against fewer than 500 boxes per link:
   those near each label, not every node and value label of the map;
 - the DOM node count does not grow across refreshes;

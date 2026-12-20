@@ -436,6 +436,13 @@ function generateDrawnNodes(wm: Weathermap | undefined, interpolate: (s: string)
   return wm ? wm.nodes.map((d, i) => generateDrawnNode(d, i, wm, interpolate)) : [];
 }
 
+// Where a drag has put nodes, by node index, and the options it was made on
+// (movedNodes in the panel).
+interface MovedNodes {
+  on: object;
+  at: Map<number, Position>;
+}
+
 // One template string through the panel's replaceVariables, or the global
 // template service on hosts without one: the same lookup as the panel's
 // `interpolate`, usable outside the component (#566).
@@ -1113,23 +1120,56 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     [mapTemplates, props]
   );
 
-  // The initial drawn nodes are built lazily, on the mount render only.
-  // Passed as a value, the argument was evaluated on every render, so each
-  // render (each mouse move of a drag) generated every node again and threw
-  // the result away (#553).
-  const [nodesState, setNodes] = useState(() => generateDrawnNodes(wm, interpolate));
-  // The drawn nodes and links this render draws. They are the state, except
-  // in the render that rebuilds them (below), which draws what it just built.
-  let nodes = nodesState;
+  // The drawn nodes and links are worked out while rendering, from what they
+  // are built from, and kept until one of those changes (#722). They were
+  // state before, set while rendering when the options, the data or a
+  // dragged node changed. React answers a state change made in a render by
+  // throwing that pass of the panel away and running it again, so every data
+  // refresh and every move of a drag laid the zones out, cleared the labels'
+  // boxes and placed the down markers twice.
+  //
+  // The nodes as saved: built again when the options, the data or the
+  // resolved template variables (variablesKey, #566) change, and on no other
+  // render (a hover, a pan, a move of a drag: #553).
+  const savedNodes = useMemo(
+    () => generateDrawnNodes(wm, interpolate),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- wm follows the options and the data; interpolate is new on every render, and what it resolves to is variablesKey
+    [options, data, variablesKey]
+  );
+  // Where a drag has put nodes since the options were saved, by node index,
+  // on top of the saved positions: until the drop is saved the options still
+  // hold the old ones. It applies to the options it was made on (`on`, new
+  // each time the options change), so the positions of the next options are
+  // drawn as soon as they arrive, with nothing to clear here. A data refresh
+  // rebuilds the saved nodes and leaves it alone: the node stays under the
+  // pointer.
+  //
+  // movedNodesRef is what the handlers read and add to (two moves can arrive
+  // between two renders, and a drop before the render of the last move); the
+  // state is what a render draws.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new object for each options object, which is all it is for
+  const optionsEpoch = useMemo(() => ({}), [options]);
+  const [movedNodes, setMovedNodes] = useState<MovedNodes | null>(null);
+  const movedNodesRef = useRef<MovedNodes | null>(null);
+  const nodes = useMemo(() => {
+    const at = movedNodes && movedNodes.on === optionsEpoch ? movedNodes.at : null;
+    return at
+      ? savedNodes.map((n) => {
+          const moved = at.get(n.index);
+          return moved ? { ...n, x: moved.x, y: moved.y } : n;
+        })
+      : savedNodes;
+  }, [savedNodes, movedNodes, optionsEpoch]);
 
   // To be used to calculate how many links we've drawn
-  let tempNodes = nodes.slice();
+  const tempNodes = nodes.slice();
 
-  // The drawn links start empty: the mount render always builds them below
-  // (linksBuiltFrom starts null), with the resolved values. An initial value
-  // built here was evaluated, and thrown away, on every render (#553).
-  const [linksState, setLinks] = useState<DrawnLink[]>([]);
-  let links = linksState;
+  // A waypoint drag's preview (#336): the waypoints of one link as dragged,
+  // drawn in place of its saved ones, from the first move until the options
+  // change (the drop saves them) or the drag is canceled. Kept apart from
+  // wpDrag, which ends with the drag: the dropped line stays where it was
+  // dropped until the saved one arrives.
+  const [wpPreview, setWpPreview] = useState<{ on: object; linkId: string; wps: Position[] } | null>(null);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   // When the panel is unmounted, its elements are taken out of the page that
@@ -1855,9 +1895,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     [canBeUnknown, data, momentShown]
   );
   // The latest real sample of each binding in any response so far, so a data
-  // source that goes down while the map is open still says since when.
-  // Updated while rendering, as other state that follows props here is, once
-  // per data snapshot (a refresh may reuse the series list, #707).
+  // source that goes down while the map is open still says since when. Read
+  // once per data snapshot (a refresh may reuse the series list, #707).
   //
   // A time is carried over to the next snapshot only for a series that can
   // still be asked about (#722): one in that snapshot, one the map is bound
@@ -1881,11 +1920,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // update, in the middle of a run of edits, dropped the times of whatever
   // was unbound at that moment: "No data since 14:32" was lost after Missing
   // data was set to Down, a link unbound, and both put back.
-  const [lastSeen, setLastSeen] = useState<{ readFrom: WeakSet<object>; times: Map<string, number> }>(() => ({
+  //
+  // The times are kept in one object for as long as the panel is mounted,
+  // and brought up to date in it once the render that read new data is
+  // drawn (#722): a render with new data works the times out and goes on
+  // with them. They were state set in that render, and React ran the whole
+  // panel again for it, on every refresh of a map that can show Unknown.
+  const [seenSoFar] = useState<{ readFrom: WeakSet<object>; times: Map<string, number> }>(() => ({
     readFrom: new WeakSet(),
     times: new Map(),
   }));
-  if (canBeUnknown && !lastSeen.readFrom.has(data)) {
+  let lastSeen = seenSoFar;
+  if (canBeUnknown && !seenSoFar.readFrom.has(data)) {
     const now = realSampleTimes(data.series, Infinity, timeAxisMemo(data));
     const inTooltip: unknown[] = [
       hoveredLink?.link?.statusQuery,
@@ -1894,7 +1940,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       hoveredNode?.node?.statusQuery,
     ];
     const times = new Map<string, number>();
-    lastSeen.times.forEach((seen, name) => {
+    seenSoFar.times.forEach((seen, name) => {
       if (now.has(name) || boundSeries.names.has(name) || inTooltip.includes(name)) {
         times.set(name, seen);
       }
@@ -1904,8 +1950,14 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         times.set(name, last);
       }
     });
-    setLastSeen({ readFrom: new WeakSet([data]), times });
+    lastSeen = { readFrom: new WeakSet([data]), times };
   }
+  // Before the browser paints and before anything can render the panel
+  // again, so the next render finds this data read.
+  useLayoutEffect(() => {
+    seenSoFar.readFrom = lastSeen.readFrom;
+    seenSoFar.times = lastSeen.times;
+  });
   // What the tooltip of an unknown link or node says about one binding: since
   // when it has had no data, or, for a series that came back with samples of
   // which none is a reading (text that is no status word, NaN), what it holds.
@@ -1925,38 +1977,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     );
   };
 
-  // Rebuild the drawn nodes when the options, the data or the resolved
-  // template variables (variablesKey, #566) change. Done while
-  // rendering (React's pattern for state that follows props), not in an
-  // effect, so no frame is committed with nodes from the previous options.
-  // The mount render already built them in useState above.
-  //
-  // This render goes on with the nodes it built, not the state it replaces:
-  // the links below are built from `nodes`, and each drawn link addresses its
-  // ends by index into that list. Links built from the old list and drawn
-  // against the new one (React re-runs the render with the new state) point
-  // one node off after a removed node, and past the end of the list for the
-  // last node, which crashed the panel on Remove Node.
-  const [nodesBuiltFrom, setNodesBuiltFrom] = useState({ options, data, variablesKey });
-  if (
-    nodesBuiltFrom.options !== options ||
-    nodesBuiltFrom.data !== data ||
-    nodesBuiltFrom.variablesKey !== variablesKey
-  ) {
-    setNodesBuiltFrom({ options, data, variablesKey });
-    if (wm) {
-      nodes = generateDrawnNodes(wm, interpolate);
-      setNodes(nodes);
-      // The selection keeps only nodes that still exist (#576), so a node
-      // removed and later restored (an undo, a reload) is not selected again.
-      const kept = selectedNodeIds.filter((id) => wm.nodes.some((n) => n.id === id));
-      if (kept.length !== selectedNodeIds.length) {
-        setSelectedNodeIds(kept);
-      }
+  // The selection keeps only nodes that still exist (#576), so a node
+  // removed and later restored (an undo, a reload) is not selected again.
+  // State that follows the options, set while rendering: React runs the
+  // panel again for it, only when a selected node has gone.
+  if (wm && selectedNodeIds.length > 0) {
+    const kept = selectedNodeIds.filter((id) => wm.nodes.some((n) => n.id === id));
+    if (kept.length !== selectedNodeIds.length) {
+      setSelectedNodeIds(kept);
     }
   }
-
-  tempNodes = nodes.slice();
 
   // Whether a node's status is unknown (#568), for its tooltip and the
   // legend. Worked out only where asked: for the node under the pointer, and
@@ -1968,33 +1998,42 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const nodeIsUnknown = (node: DrawnNode) =>
     canBeUnknown && nodeStatus(node, data.series, nodeScrub, nodeStatusOptions).state === 'unknown';
 
-  // Rebuild the drawn links when the options, data, nodes or resolved values
-  // (and which of them have a reading, #568) change, the same way, and draw
-  // them in this render too. A template variable change rebuilds the nodes
-  // above, so it rebuilds the links too. The mount render built them before
-  // any values were resolved, so the first pass always rebuilds.
+  // The drawn links: built again when the options, data, nodes or resolved
+  // values (and which of them have a reading, #568) change, or a waypoint
+  // drag's preview does, in the render that draws them. Each drawn link
+  // addresses its ends by index into `nodes`, so links and nodes are always
+  // of the same render: links of an old node list drawn against a new one
+  // point one node off after a removed node, and past the end of the list
+  // for the last node, which crashed the panel on Remove Node. A template
+  // variable change rebuilds the nodes above, so it rebuilds the links too.
   // The zones' status roll-up (src/zones.ts) caches its answers per `links`
   // array, so it relies on this rebuild happening on every data, timeline
-  // scrub, options and node change: keep those in linkInputs.
+  // scrub, options and node change: keep those in the list below.
   //
-  // Values only, no function made in a render (#722): linksBuiltFrom keeps
-  // these for the next render, and a function made in a render keeps that
-  // render's whole scope alive, linksBuiltFrom included, so each render held
-  // the one before and every data update stayed in memory (45 MB a refresh
-  // on a 500-node map). hasReading comes from the same memo as the value
-  // maps, so a new dataFrameMap stands for it.
-  const linkInputs = { options, data, nodes, dataFrameMap, signedFrameMap };
-  const [linksBuiltFrom, setLinksBuiltFrom] = useState<typeof linkInputs | null>(null);
-  if (
-    !linksBuiltFrom ||
-    (Object.keys(linkInputs) as Array<keyof typeof linkInputs>).some((k) => linksBuiltFrom[k] !== linkInputs[k])
-  ) {
-    setLinksBuiltFrom(linkInputs);
-    if (wm) {
-      links = generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode, hasReading);
-      setLinks(links);
-    }
-  }
+  // Values only in that list, no function made in a render (#722): React
+  // keeps the list for the next render, and a function made in a render
+  // keeps that render's whole scope alive, so each render held the one
+  // before and every data update stayed in memory (45 MB a refresh on a
+  // 500-node map). hasReading comes from the same memo as the value maps, so
+  // a new dataFrameMap stands for it.
+  const wpPreviewed = wpPreview && wpPreview.on === optionsEpoch ? wpPreview : null;
+  const links = useMemo(
+    (): DrawnLink[] => {
+      if (!wm) {
+        return [];
+      }
+      // A waypoint drag's preview is built as the saved links are, with
+      // what has a reading: without it a series with no reading read n/a
+      // on every link while a waypoint was dragged, not as Missing Data
+      // Shows As says.
+      const shown = wpPreviewed
+        ? wm.links.map((l) => (l.id === wpPreviewed.linkId ? { ...l, waypoints: wpPreviewed.wps } : l))
+        : wm.links;
+      return generateDrawnLinks(shown, dataFrameMap, signedFrameMap, valueWithMode, hasReading);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above: the values the links are built from, and no function
+    [options, data, nodes, dataFrameMap, signedFrameMap, wpPreviewed]
+  );
 
   const zoom = (e: WheelEvent) => {
     // Use the dominant scroll axis so macOS Shift+scroll (which the OS remaps to
@@ -7678,28 +7717,34 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
 
                         // Otherwise set our currently dragged node and manage scaling and grid settings.
                         setDraggedNode(d);
-                        setNodes((prevState) =>
-                          prevState.map((val, index) => {
-                            if (val.id === d.id || selectedNodeIds.includes(val.id)) {
-                              const scaledPos = getScaledMousePos({ x: position.deltaX, y: position.deltaY });
-                              // Saved position is read back here, so an unreadable
-                              // one would otherwise write NaN into the options the
-                              // moment a broken node is dragged (#339).
-                              const [savedX, savedY] = finitePosition(wm.nodes[index].position);
-                              val.x = Math.round(
+                        // Each moved node goes on from where the drag has
+                        // put it so far, or from its saved position.
+                        const moved = movedNodesRef.current;
+                        const at = new Map(moved && moved.on === optionsEpoch ? moved.at : []);
+                        const scaledPos = getScaledMousePos({ x: position.deltaX, y: position.deltaY });
+                        savedNodes.forEach((val, index) => {
+                          if (val.id === d.id || selectedNodeIds.includes(val.id)) {
+                            const from = at.get(index) ?? val;
+                            // Saved position is read back here, so an unreadable
+                            // one would otherwise write NaN into the options the
+                            // moment a broken node is dragged (#339).
+                            const [savedX, savedY] = finitePosition(wm.nodes[index].position);
+                            at.set(index, {
+                              x: Math.round(
                                 wm.settings.panel.grid.enabled
-                                  ? savedX + (val.x + scaledPos.x - savedX)
-                                  : val.x + scaledPos.x
-                              );
-                              val.y = Math.round(
+                                  ? savedX + (from.x + scaledPos.x - savedX)
+                                  : from.x + scaledPos.x
+                              ),
+                              y: Math.round(
                                 wm.settings.panel.grid.enabled
-                                  ? savedY + (val.y + scaledPos.y - savedY)
-                                  : val.y + scaledPos.y
-                              );
-                            }
-                            return val;
-                          })
-                        );
+                                  ? savedY + (from.y + scaledPos.y - savedY)
+                                  : from.y + scaledPos.y
+                              ),
+                            });
+                          }
+                        });
+                        movedNodesRef.current = { on: optionsEpoch, at };
+                        setMovedNodes(movedNodesRef.current);
                         // The links follow on the next render, which rebuilds
                         // them whenever the nodes change.
                       },
@@ -7710,7 +7755,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                         // wm.nodes[..] hands Grafana the same references (#225).
                         // The dragged node and the selection, by id (#576).
                         const movedIds = new Set<string>([d.id, ...selectedNodeIds]);
-                        const snappedPosition = (drawn: DrawnNode): [number, number] => [
+                        const snappedPosition = (drawn: Position): [number, number] => [
                           wm.settings.panel.grid.enabled
                             ? nearestMultiple(drawn.x, wm.settings.panel.grid.size)
                             : drawn.x,
@@ -7718,11 +7763,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                             ? nearestMultiple(drawn.y, wm.settings.panel.grid.size)
                             : drawn.y,
                         ];
+                        // Where the drag has put them: from the handlers' own
+                        // record, which has the last move even when the drop
+                        // comes before the render that draws it.
+                        const moved = movedNodesRef.current;
+                        const at = moved && moved.on === optionsEpoch ? moved.at : null;
                         const current: Weathermap = {
                           ...wm,
                           nodes: wm.nodes.map((n) => {
                             const drawn = movedIds.has(n.id) ? nodes.find((dn) => dn.id === n.id) : undefined;
-                            return drawn ? { ...n, position: snappedPosition(drawn) } : n;
+                            return drawn ? { ...n, position: snappedPosition(at?.get(drawn.index) ?? drawn) } : n;
                           }),
                         };
 
@@ -7856,14 +7906,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           const next = base.map((q, idx) => (idx === wi ? { x: snap(p.accX), y: snap(p.accY) } : q));
                           wpDragRef.current = { linkId: d.id, wps: next };
                           setWpDrag(wpDragRef.current);
-                          setLinks(
-                            generateDrawnLinks(
-                              wm.links.map((l) => (l.id === d.id ? { ...l, waypoints: next } : l)),
-                              dataFrameMap,
-                              signedFrameMap,
-                              valueWithMode
-                            )
-                          );
+                          // The next render draws the link through them.
+                          setWpPreview({ on: optionsEpoch, linkId: d.id, wps: next });
                         }}
                         onPointerUp={(e) => {
                           if (!isActivePointer(e)) {
@@ -7889,9 +7933,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                           wpPointerRef.current = null;
                           wpDragRef.current = null;
                           setWpDrag(null);
-                          setLinks(
-                            generateDrawnLinks(wm.links, dataFrameMap, signedFrameMap, valueWithMode, hasReading)
-                          );
+                          setWpPreview(null);
                         }}
                         onContextMenu={(e) => {
                           e.preventDefault();

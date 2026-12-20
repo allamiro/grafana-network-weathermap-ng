@@ -1,4 +1,5 @@
 import { FullConfig, request } from '@playwright/test';
+import nodeDragDashboard from './fixtures/node-drag-dashboard';
 import slidersDashboard from './fixtures/sliders-dashboard.json';
 import timelineDashboard from './fixtures/timeline-dashboard';
 import tooltipDashboard from './fixtures/tooltip-dashboard.json';
@@ -28,6 +29,7 @@ const DASHBOARDS = [
   slidersDashboard,
   touchDashboard,
   timelineDashboard,
+  nodeDragDashboard,
 ];
 
 export default async function globalSetup(config: FullConfig) {
