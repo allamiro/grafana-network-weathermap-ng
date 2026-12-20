@@ -42,20 +42,58 @@ jest.mock('@grafana/ui', () => ({
 }));
 // The step, counted: the passes of a layout and the second look, apart.
 // `off`: the second look moves nothing, which is the map as it was drawn.
+// `found`: the labels a pass looked for a spot for or found as they were,
+// and `gathered`, those it went through everything round again for: what
+// such a label met is not what the memo had for it, nor the other
+// layout's pass it looks in (#722, ClearMemo).
 const step = {
   off: false,
-  layout: { passes: 0, tests: 0 },
-  again: { passes: 0, tests: 0, labels: 0, looked: 0, moved: 0 },
+  layout: { passes: 0, tests: 0, found: 0, gathered: 0 },
+  again: { passes: 0, tests: 0, labels: 0, looked: 0, moved: 0, found: 0, gathered: 0 },
+};
+type Memo = {
+  work: number;
+  spared: number;
+  passes: number;
+  when: number[];
+  found: Array<{ met: number[] } | undefined>;
+};
+// Runs a pass on `memo`, looking in `also`, and counts into `into` the labels it found and gathered for.
+const gathering = <T,>(
+  memo: Memo,
+  also: Memo | null,
+  count: number,
+  into: { found: number; gathered: number },
+  pass: () => T
+): T => {
+  const kept = memo.found.slice();
+  const out = pass();
+  for (let i = 0; i < count; i++) {
+    if (memo.when[i] === memo.passes) {
+      const { met } = memo.found[i]!;
+      into.found++;
+      into.gathered += met !== kept[i]?.met && met !== also?.found[i]?.met ? 1 : 0;
+    }
+  }
+  return out;
 };
 jest.mock('./labelClearance', () => {
   const actual = jest.requireActual('./labelClearance');
-  type Memo = { work: number; spared: number } | null;
   return {
     ...actual,
-    clearLabels: (labels: unknown, obstacles: unknown, region: unknown, budget: unknown, memo: Memo, also: unknown) => {
+    clearLabels: (
+      labels: unknown[],
+      obstacles: unknown,
+      region: unknown,
+      budget: unknown,
+      memo: Memo,
+      also: Memo | null
+    ) => {
       const counted = memo ?? actual.clearMemo();
       const before = counted.work - counted.spared;
-      const out = actual.clearLabels(labels, obstacles, region, budget, counted, also);
+      const out = gathering(counted, also, labels.length, step.layout, () =>
+        actual.clearLabels(labels, obstacles, region, budget, counted, also)
+      );
       step.layout.passes++;
       step.layout.tests += counted.work - counted.spared - before;
       return out;
@@ -72,7 +110,9 @@ jest.mock('./labelClearance', () => {
       }
       const counted = memo ?? actual.clearMemo();
       const before = counted.work - counted.spared;
-      const out: unknown[] = actual.clearLabelsAgain(labels, obstacles, region, budget, counted);
+      const out: unknown[] = gathering(counted, null, labels.length, step.again, () =>
+        actual.clearLabelsAgain(labels, obstacles, region, budget, counted)
+      );
       step.again.passes++;
       step.again.tests += counted.work - counted.spared - before;
       step.again.labels += labels.length;
@@ -127,11 +167,15 @@ const props = (data: PanelData, map: Weathermap): PanelProps<SimpleOptions> =>
 
 type Work = { layout: typeof step.layout; again: typeof step.again; ms: number };
 const counting = (run: () => void): Work => {
-  step.layout = { passes: 0, tests: 0 };
-  step.again = { passes: 0, tests: 0, labels: 0, looked: 0, moved: 0 };
+  step.layout = { passes: 0, tests: 0, found: 0, gathered: 0 };
+  step.again = { passes: 0, tests: 0, labels: 0, looked: 0, moved: 0, found: 0, gathered: 0 };
   const from = performance.now();
   run();
-  return { layout: { ...step.layout }, again: { ...step.again }, ms: Math.round(performance.now() - from) };
+  return {
+    layout: { ...step.layout },
+    again: { ...step.again },
+    ms: Math.round(performance.now() - from),
+  };
 };
 const report = (name: string, work: Work) => {
   if (process.env.SCALE_REPORT) {
@@ -206,6 +250,15 @@ describe(`the second look at the port labels of a ${NODES}-node, ${LINKS}-link m
     expect(refresh.layout.passes).toBeGreaterThan(0);
     expect(refresh.again.passes).toBe(1);
     expect(refresh.again.tests).toBeLessThan(first.again.tests / 10);
+    // And it goes through what is round a label again only by those three:
+    // each label it finds as it was, it has without that (#722). In the
+    // second look, and in every pass of the layout, whether it goes on from
+    // the pass before or looks in that pass the time before: a twentieth at most.
+    // Guard: those passes do find many labels.
+    expect(refresh.layout.found).toBeGreaterThan(1000);
+    expect(refresh.again.found).toBeGreaterThan(100);
+    expect(refresh.layout.gathered).toBeLessThan(refresh.layout.found / 20);
+    expect(refresh.again.gathered).toBeLessThan(refresh.again.found / 20);
     expect(same.layout.passes + same.again.passes).toBe(0);
   });
 

@@ -185,6 +185,7 @@ import {
   clearMemo,
   ClearMemo,
   memoFrom,
+  nearAnyOf,
   workBudget,
   labelTrouble,
   lineObstacles,
@@ -4746,6 +4747,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // same for what that leaves worse off, each time from further around,
     // until nothing is. No label is looked for a new spot.
     const spots = pass.spots.slice();
+    // Where the labels were laid out, looked up by place: the labels near
+    // one are found in grids, not by going through all of them (#722).
+    let laidOutIndex: { pills: BoxIndex; all: BoxIndex } | null = null;
     for (let reach = 0; after.worse.length > 0;) {
       if (reach === LABEL_REACH.length) {
         return asLaidOut;
@@ -4762,16 +4766,23 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           undone++;
         }
       };
+      laidOutIndex ??= { pills: boxIndex(asLaidOut.pills), all: boxIndex(before.bounds) };
+      const nowIndex = { pills: boxIndex(pass.pills), all: boxIndex(after.bounds) };
       for (const k of after.worse) {
         const where = [after.bounds[k], before.bounds[k]];
-        spots.forEach((spot, j) => {
+        for (const j of nearAnyOf(k, where, within, [nowIndex.pills, laidOutIndex.pills])) {
+          const spot = spots[j];
           if (spot && (j === k || where.some((b) => near(pass.pills[j], b) || near(asLaidOut.pills[j], b)))) {
             spots[j] = null;
             undone++;
           }
-        });
-        for (let m = pillCount; m < after.bounds.length; m++) {
-          if (m === k || where.some((b) => near(after.bounds[m], b) || near(before.bounds[m], b))) {
+        }
+        for (const m of nearAnyOf(k, where, within, [nowIndex.all, laidOutIndex.all])) {
+          if (
+            m >= pillCount &&
+            m < after.bounds.length &&
+            (m === k || where.some((b) => near(after.bounds[m], b) || near(before.bounds[m], b)))
+          ) {
             putBack(m);
           }
         }

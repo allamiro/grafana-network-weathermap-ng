@@ -11,7 +11,8 @@
 //   step counts it): a map with one pair out of order is not laid out twice;
 // - a pair the rule is left out for is laid out twice, once with the rule
 //   and once without, and the second time looks only at the labels by the
-//   pair (each pass looks in what that pass of the first layout found);
+//   pair (each pass looks in what that pass of the first layout found, and
+//   goes through what is round a label again only there);
 // - a refresh that changes the width of a few labels looks at the labels by
 //   those, in every pass (each looks in what it found the time before);
 // - the port labels are placed off the value labels (#480) once, and only
@@ -51,23 +52,43 @@ jest.mock('@grafana/ui', () => ({
 // goes by (`counted`). A pass given nothing to go on from is given an empty
 // memo, which changes no spot (labelClearance.ts) and counts its looking.
 // With `blind`, no pass is given another layout's passes to look in.
-const step = { passes: 0, tests: 0, counted: 0, blind: false };
+// `lookedIn`: in the passes given another layout's pass to look in, the
+// labels found a spot for or found as they were (`found`), and those gone
+// through everything round again for (`gathered`): what such a label met
+// is not what either memo had for it (#722, ClearMemo).
+type Memo = {
+  work: number;
+  spared: number;
+  pass: number;
+  passes: number;
+  when: number[];
+  found: Array<{ met: number[] } | undefined>;
+};
+const step = { passes: 0, tests: 0, counted: 0, blind: false, lookedIn: { found: 0, gathered: 0 } };
 jest.mock('./labelClearance', () => {
   const actual = jest.requireActual('./labelClearance');
   return {
     ...actual,
     clearLabels: (
-      labels: unknown,
+      labels: unknown[],
       obstacles: unknown,
       region: unknown,
       budget: unknown,
-      memo: { work: number; spared: number } | null,
-      also: unknown
+      memo: Memo | null,
+      also: Memo | null
     ) => {
-      const counted = memo ?? actual.clearMemo();
+      const counted: Memo = memo ?? actual.clearMemo();
       const before = counted.work - counted.spared;
       const work = counted.work;
+      const kept = counted.found.slice();
       const out = actual.clearLabels(labels, obstacles, region, budget, counted, step.blind ? null : also);
+      for (let i = 0; also && !step.blind && i < labels.length; i++) {
+        if (counted.when[i] === counted.passes) {
+          const { met } = counted.found[i]!;
+          step.lookedIn.found++;
+          step.lookedIn.gathered += met !== kept[i]?.met && met !== also.found[i]?.met ? 1 : 0;
+        }
+      }
       step.passes++;
       step.tests += counted.work - counted.spared - before;
       step.counted += counted.work - work + counted.pass;
@@ -159,6 +180,7 @@ interface Work {
   passes: number;
   tests: number;
   counted: number;
+  lookedIn: { found: number; gathered: number };
   // every move of a port label off the value labels that was tried (clearOfBoxes)
   placements: number;
   // and of those, the ones the rule tried: only it lifts a label off its
@@ -173,12 +195,13 @@ const fontSize = (() => {
 })();
 const counting = (run: () => void): Work => {
   step.passes = step.tests = step.counted = 0;
+  step.lookedIn = { found: 0, gathered: 0 };
   (clearOfBoxes as jest.Mock).mockClear();
   run();
-  const { passes, tests, counted } = step;
+  const { passes, tests, counted, lookedIn } = step;
   const { calls } = (clearOfBoxes as jest.Mock).mock;
   const ruled = calls.filter(([, , from, , , most]) => from > 0 && Math.abs(most - from - 4 * fontSize()) < 1e-9);
-  return { passes, tests, counted, placements: calls.length, ruled: ruled.length };
+  return { passes, tests, counted, lookedIn: { ...lookedIn }, placements: calls.length, ruled: ruled.length };
 };
 const report = (name: string, work: Work) => {
   if (process.env.SCALE_REPORT) {
@@ -271,6 +294,11 @@ describe(`a ${NODES}-node, ${LINKS}-link map with port labels and one pair of li
       // within a hundredth, and what the pair's own eight labels may look.
       expect(snug[when].tests).toBeLessThanOrEqual(apart[when].tests * 1.01 + 8 * LABEL_WORK);
       expect(snug[when].placements).toBeLessThanOrEqual(apart[when].placements + 40);
+      // And it goes through what is round a label again only by the pair:
+      // each label it finds as the first layout's pass found it, it has
+      // without that (#722, ClearMemo). Guard: those passes find thousands.
+      expect(snug[when].lookedIn.found).toBeGreaterThan(4000);
+      expect(snug[when].lookedIn.gathered).toBeLessThan(snug[when].lookedIn.found / 50);
     }
   });
 
