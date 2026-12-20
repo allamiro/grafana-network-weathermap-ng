@@ -144,6 +144,66 @@ describe('corner timestamp with the Timeline Slider', () => {
 // in the past, where nothing on the map is live (#619). They say "Live" only
 // when the range runs up to now. Each case renders the bar at rest (not
 // scrubbing), which is where the label used to claim "Live (latest)".
+// The corner timestamp said when the map's values are from, but it gave the
+// end of the range even while the Timeline Slider was scrubbed to another time
+// (#722): scrubbed back an hour, the bar said 11:00:00 and the map 12:00:00.
+// It now gives the moment the map shows: the time picked while scrubbed, the
+// end of the range otherwise.
+describe('the corner timestamp gives the moment the map shows', () => {
+  const stepBack = () => fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowLeft', keyCode: 37 });
+  const label = () => screen.getByTestId('weathermap-timeline').querySelector(':scope > span')!.textContent;
+
+  test('live, the end of the range, as before', () => {
+    render(<WeathermapPanel {...panelProps({ timeline: true })} />);
+    expect(timestamp().textContent).toBe('2026-03-01 12:00:00');
+  });
+
+  test('scrubbed, the time picked, as the timeline label gives it', () => {
+    render(<WeathermapPanel {...panelProps({ timeline: true })} />);
+    const stamp = timestamp();
+    stepBack();
+    expect(label()).toBe('2026-03-01 11:59:52');
+    expect(stamp.textContent).toBe('2026-03-01 11:59:52');
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'Home', keyCode: 36 });
+    expect(stamp.textContent).toBe('2026-03-01 11:00:00');
+  });
+
+  test('Live gives the end of the range again', () => {
+    render(<WeathermapPanel {...panelProps({ timeline: true })} />);
+    const stamp = timestamp();
+    stepBack();
+    fireEvent.click(screen.getByRole('button', { name: 'Live' }));
+    expect(stamp.textContent).toBe('2026-03-01 12:00:00');
+  });
+
+  test('a new range that starts after the time picked gives its start, as the label does', () => {
+    const { rerender } = render(<WeathermapPanel {...panelProps({ timeline: true })} />);
+    const stamp = timestamp();
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'Home', keyCode: 36 });
+    expect(stamp.textContent).toBe('2026-03-01 11:00:00');
+    rerender(<WeathermapPanel {...panelProps({ timeline: true, from: FROM + 1_800_000, to: T + 1_800_000 })} />);
+    expect(label()).toBe('2026-03-01 11:30:00');
+    expect(stamp.textContent).toBe('2026-03-01 11:30:00');
+  });
+
+  test('turning the timeline off while scrubbed gives the end of the range again', () => {
+    const { rerender } = render(<WeathermapPanel {...panelProps({ timeline: true })} />);
+    stepBack();
+    rerender(<WeathermapPanel {...panelProps()} />);
+    expect(screen.queryByTestId('weathermap-timeline')).toBeNull();
+    expect(timestamp().textContent).toBe('2026-03-01 12:00:00');
+  });
+
+  test('a refresh while scrubbed keeps the time picked; the range moves on', () => {
+    const { rerender } = render(<WeathermapPanel {...panelProps({ timeline: true })} />);
+    const stamp = timestamp();
+    stepBack();
+    rerender(<WeathermapPanel {...panelProps({ timeline: true, from: FROM + 30_000, to: T + 30_000 })} />);
+    expect(stamp.textContent).toBe('2026-03-01 11:59:52');
+    expect(label()).toBe('2026-03-01 11:59:52');
+  });
+});
+
 describe('the timeline says live only when the range runs up to now (#619)', () => {
   const HOUR = 3_600_000;
   // "Now" is when the panel's data was requested.

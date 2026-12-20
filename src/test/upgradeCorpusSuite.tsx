@@ -356,6 +356,22 @@ const CHANGES: Change[] = [
     verify: labelsCleared,
   },
   {
+    // Scrubbed back on the timeline, the map's corner timestamp gives the time
+    // picked, not the end of the range (#722): one digit of the stamp, past
+    // where the digest's text is cut, so the same elements, counts, text and
+    // markup length, only the digest different. The stamp itself is pinned in
+    // WeathermapPanel.renderControl.test.tsx ("a signed dBm map scrubbed back
+    // on the timeline") and WeathermapPanel.timestampTimeline.test.tsx.
+    maps: ['v1.7.1-dwdm-ring'],
+    parts: ['render.scrubbed'],
+    why: 'The corner timestamp gives the scrubbed time, not the end of the range (#722)',
+    verify: (baseline, actual) => {
+      const [b, a] = [baseline, actual] as Digest[];
+      expect({ ...a, sha: undefined }).toEqual({ ...b, sha: undefined });
+      expect(a.sha).not.toBe(b.sha);
+    },
+  },
+  {
     maps: ['malformed-positions'],
     parts: ['render.nullsDropped'],
     why: 'Link labels with a problem move to the nearest clear spot (#722)',

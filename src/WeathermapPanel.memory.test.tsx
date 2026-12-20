@@ -432,6 +432,124 @@ describe('a page removed with the panel on it', () => {
     wrapper.remove();
   });
 
+  // Other code moves the page into an element of its own between React's two
+  // rounds of cleanups on a panel that stays mounted (StrictMode's here; a
+  // tree React 19 hides with <Activity> gets the same two rounds). The
+  // wrapper was then off the page and out of the tree it had been in, which
+  // an unmount does too, and the mounted panel was emptied: blank, and the
+  // next update that put the query-error notice in front of the map threw
+  // NotFoundError. An unmount leaves the wrapper under the element it removed,
+  // one the wrapper was in; this one is under an element it was never in.
+  test('a mounted panel whose page other code moves away between the two rounds of cleanups keeps its map (StrictMode)', () => {
+    const elsewhere = document.createElement('div');
+    const moves = { left: 1 };
+    const MovesThePage = () => {
+      useLayoutEffect(
+        () => () => {
+          const page = document.querySelector('[data-testid="page"]');
+          if (page && moves.left-- > 0) {
+            elsewhere.appendChild(page);
+          }
+        },
+        []
+      );
+      return null;
+    };
+    const weathermap = saved();
+    const ui = (data: PanelData) => (
+      <StrictMode>
+        <Page panelProps={props(data, weathermap)} />
+        <MovesThePage />
+      </StrictMode>
+    );
+    const { container, rerender } = render(ui(update(0)));
+    const page = elsewhere.firstElementChild!;
+    // What the cleanups left, read before the page goes back where React
+    // has it, so the unmount after the test can take it out.
+    const left = { moved: !container.contains(page), map: page.lastElementChild!.contains(mapIn(page)) };
+    const value = valueIn(page);
+    container.appendChild(page);
+    expect(moves.left).toBe(0);
+    expect(left).toEqual({ moved: true, map: true });
+    expect(value).toContain('1');
+    // Back on the page, it takes that update.
+    rerender(ui(failed()));
+    expect(noticeIn(container)?.parentElement).toBe(wrapperIn(container));
+    expect(wrapperIn(container).contains(mapIn(container))).toBe(true);
+  });
+
+  // The tree is noted in the layout cleanup, the last moment before an
+  // unmount takes anything out, not after the panel is drawn: here the page
+  // is taken out of the document after the panel's layout effect has run and
+  // before StrictMode's cleanups. Noted when drawn, the wrapper's tree would
+  // have been the document's, and the page taken out of it read as an unmount.
+  test('a mounted panel whose page was taken out after it was drawn keeps its map (StrictMode)', () => {
+    const took: { page: Element | null } = { page: null };
+    const TakesThePageOut = () => {
+      useLayoutEffect(() => {
+        const page = document.querySelector('[data-testid="page"]');
+        if (page && !took.page) {
+          took.page = page;
+          page.remove();
+        }
+      }, []);
+      return null;
+    };
+    const { container } = render(
+      <StrictMode>
+        <Page panelProps={props(update(0), saved())} />
+        <TakesThePageOut />
+      </StrictMode>
+    );
+    const page = took.page!;
+    const left = { onPage: page.isConnected, map: page.lastElementChild!.contains(mapIn(page)) };
+    const value = valueIn(page);
+    container.appendChild(page);
+    expect(left).toEqual({ onPage: false, map: true });
+    expect(value).toContain('1');
+  });
+
+  // The other way an unmount can go: the panel alone is taken off a page that
+  // stays. The wrapper is then the element removed, the top of its own tree.
+  test('a panel taken off a page that stays has its wrapper emptied', () => {
+    const { getByTestId, rerender } = render(<Page panelProps={props(update(0), saved())} />);
+    const page = getByTestId('page');
+    const wrapper = page.lastElementChild!;
+    expect(wrapper.contains(mapIn(page))).toBe(true);
+    rerender(<Page panelProps={null} />);
+    expect(page.isConnected).toBe(true);
+    expect(wrapper.parentElement).toBeNull();
+    expect(wrapper.childNodes.length).toBe(0);
+  });
+
+  // In Grafana many elements stand between the panel's wrapper and the page
+  // React removes with it: the element removed is far above the wrapper, and
+  // the wrapper is emptied all the same.
+  test('a removed page with the panel deep inside it has the wrapper emptied', () => {
+    const Nested = ({ levels, children }: { levels: number; children: React.ReactNode }) =>
+      levels === 0 ? (
+        <div data-testid="slot">{children}</div>
+      ) : (
+        <div>
+          <Nested levels={levels - 1}>{children}</Nested>
+        </div>
+      );
+    const { getByTestId, unmount } = render(
+      <div data-testid="dashboard">
+        <Nested levels={6}>
+          <WeathermapPanel {...props(update(0), saved())} />
+        </Nested>
+      </div>
+    );
+    const dashboard = getByTestId('dashboard');
+    const wrapper = getByTestId('slot').lastElementChild!;
+    expect(wrapper.contains(mapIn(dashboard))).toBe(true);
+    unmount();
+    expect(dashboard.isConnected).toBe(false);
+    expect(dashboard.contains(wrapper)).toBe(true);
+    expect(wrapper.childNodes.length).toBe(0);
+  });
+
   // The same cleanups, run while the panel is not on the page yet: drawn into
   // an element that is attached afterwards. "Off the page" is then true of a
   // panel that is mounted, and it was emptied: a blank panel, and the next

@@ -1200,7 +1200,7 @@ exports[`render control: existing maps render exactly as before (#469, #470) a s
     <span
       css="position: absolute; bottom: 100%; right: 0; pointer-events: none; color: #000000; padding: 5px 10px; font-size: 0.8571428571428571rem;"
     >
-      1970-01-01 00:00:02
+      1970-01-01 00:00:01
     </span>
   </div>
 </div>
