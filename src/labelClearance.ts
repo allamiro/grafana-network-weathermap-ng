@@ -29,7 +29,12 @@
 // never takes a spot as near another link's line or arrowhead as its own
 // line, and is never lifted over another label (over its own link's it may
 // stay as far off the line as it is laid out, no further). With no such
-// spot it stays where it is laid out.
+// spot it stays where it is laid out. On a link that runs through VIA
+// points, a label given its segment of the link (`segment`, the panel's
+// last look) has that segment for its own line: the link's other segments
+// are in its way as another link's lines are, at home and wherever it moves
+// (#722). They are still its own link's, so the rules above for being read
+// with its line do not count them.
 //
 // With no clear spot that near, a pill may go further (`far`, `farRanges`):
 // on over its own arrowhead to the end of its half of the link, and, on a
@@ -262,6 +267,7 @@ const thingNumbers = (o: Obstacle): number[] => {
   }
   const s = o.shape;
   const out = [KINDS.indexOf(o.kind), o.link ?? -1, o.soft ? 1 : 0, s.cx, s.cy, s.hw, s.hh, s.ux, s.uy];
+  out.push(o.segment ?? -1);
   for (const p of o.outline ?? []) {
     out.push(p.x, p.y);
   }
@@ -288,6 +294,7 @@ const labelNumbers = (l: Label): number[] => {
     l.ranges.length,
     l.clearOnly ? 1 : 0,
     l.back ?? NaN,
+    l.segment ?? NaN,
   ];
   for (const p of l.path) {
     out.push(p.x, p.y);
@@ -333,6 +340,12 @@ export interface Obstacle {
   outline?: Point[];
   /** The link a line or an arrowhead is part of; a VIA chain's segments share one. */
   link?: number;
+  /**
+   * The segment of its link a line or an arrowhead is part of: of a VIA
+   * chain, one segment with any link drawn on one and the same line as it.
+   * A port label keeps clear of its own link's other segments (Label.segment).
+   */
+  segment?: number;
   /** Not a problem for a label at home, but a moved label takes a spot clear of it when there is one. */
   soft?: boolean;
 }
@@ -347,6 +360,13 @@ export interface Label {
   fixed?: boolean;
   /** Its own link, whose lines and arrowheads are never in its way. */
   link: number;
+  /**
+   * A port label: the segment of its link it is the label of
+   * (Obstacle.segment). The other segments of a link through VIA points are
+   * in its way as another link's lines and arrowheads are (#722); it is
+   * read with all of them.
+   */
+  segment?: number;
   /** Half its width and height, and the unit vector its width runs along. */
   hw: number;
   hh: number;
@@ -755,9 +775,17 @@ const gridOf = (obstacles: Obstacle[]): Grid => {
 
 const cosAlong = Math.cos((ALONG_DEGREES * Math.PI) / 180);
 
+/** Whether a line or an arrowhead is a label's own: of its link, and for a port label of its segment of it. */
+const ownLine = (label: Pick<Label, 'link' | 'segment'>, o: Obstacle): boolean =>
+  o.link === label.link && (label.segment === undefined || o.segment === undefined || o.segment === label.segment);
+
 /** What a thing on the map is to a label: in its way, to be avoided when it moves, or nothing to it. */
-const weightOf = (label: Pick<Label, 'kind' | 'link'>, along: Point, o: Obstacle): 'hard' | 'soft' | null => {
-  if ((o.kind === 'line' || o.kind === 'arrow') && o.link === label.link) {
+const weightOf = (
+  label: Pick<Label, 'kind' | 'link' | 'segment'>,
+  along: Point,
+  o: Obstacle
+): 'hard' | 'soft' | null => {
+  if ((o.kind === 'line' || o.kind === 'arrow') && ownLine(label, o)) {
     return null;
   }
   if (o.soft) {
@@ -1626,6 +1654,8 @@ export function clearLabelsAgain(
 export interface PlacedLabel {
   kind: 'value' | 'port';
   link: number;
+  /** A port label's segment of its link (Label.segment). */
+  segment?: number;
   shape: Shape;
   along: Point;
 }
@@ -1691,8 +1721,8 @@ export const worseOff = (now: Trouble, was: Trouble): boolean =>
   now.covered > was.covered + TOUCH ||
   COVERED_COST * now.covered + now.crossed > COVERED_COST * was.covered + was.crossed + TOUCH;
 
-/** A line's stroke as obstacles: one for each straight piece of it. */
-export const lineObstacles = (points: Point[], width: number, link: number): Obstacle[] => {
+/** A line's stroke as obstacles: one for each straight piece of it. `segment`: see Obstacle. */
+export const lineObstacles = (points: Point[], width: number, link: number, segment?: number): Obstacle[] => {
   const out: Obstacle[] = [];
   for (let i = 1; i < points.length; i++) {
     const [p, q] = [points[i - 1], points[i]];
@@ -1703,6 +1733,7 @@ export const lineObstacles = (points: Point[], width: number, link: number): Obs
     out.push({
       kind: 'line',
       link,
+      ...(segment !== undefined ? { segment } : {}),
       shape: {
         cx: (p.x + q.x) / 2,
         cy: (p.y + q.y) / 2,
@@ -1716,8 +1747,8 @@ export const lineObstacles = (points: Point[], width: number, link: number): Obs
   return out;
 };
 
-/** An arrowhead as an obstacle: its outline, and the box round it. */
-export const arrowObstacle = (tip: Point, p1: Point, p2: Point, link: number): Obstacle | null => {
+/** An arrowhead as an obstacle: its outline, and the box round it. `segment`: see Obstacle. */
+export const arrowObstacle = (tip: Point, p1: Point, p2: Point, link: number, segment?: number): Obstacle | null => {
   const base = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
   const len = Math.hypot(tip.x - base.x, tip.y - base.y);
   const wide = Math.hypot(p2.x - p1.x, p2.y - p1.y);
@@ -1727,6 +1758,7 @@ export const arrowObstacle = (tip: Point, p1: Point, p2: Point, link: number): O
   return {
     kind: 'arrow',
     link,
+    ...(segment !== undefined ? { segment } : {}),
     outline: [tip, p1, p2],
     shape: {
       cx: (tip.x + base.x) / 2,
