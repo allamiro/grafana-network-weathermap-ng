@@ -208,7 +208,7 @@ Hovering the link shows usage, bandwidth, throughput %, and a mini graph.
 
     ![Hover highlight tracing one cable](../img/use-cases/wm-rack-interactive-hover.png)
 
-2. **Panel Options → Label Collision Avoidance** — overlapping value labels nudge themselves apart along their own links automatically, replacing hand-tuned label offsets.
+2. **Panel Options → Label Collision Avoidance** — overlapping value labels nudge themselves apart along their own links automatically, replacing hand-tuned label offsets. With or without it, a label under a node, on another label or on another link's arrowhead [moves to a clear spot beside its own link](links.md#labels-that-move-clear-on-their-own).
 3. **Panel Options → Hide Labels When Zoomed Out** — value labels disappear once you zoom out past the configured number of scroll steps and return as you zoom in, keeping the overview clean.
 4. **Panel Options → Status Legend** — turn on **Show Status Legend** and use **Add Legend Item**: a built-in legend with your own color+label rows (it starts with *up* and *down*) (visible top-left in the screenshots), positioned in panel percent coordinates.
 5. **Per link: Single Direction (A → Z)** — flows that physically go one way (power feeds, one-way replication) render as one full-length line with a single arrow into the destination and one value label, instead of the two-sided default.
