@@ -16,7 +16,7 @@ Network Weathermap NG goes well beyond the classic weathermap. It animates traff
 - **Layer switches.** Show or hide port labels, value labels and node labels separately, and hide labels automatically when the map is zoomed out, so dense maps stay readable.
 - **Labels that keep out of the way.** Port and value labels are placed clear of nodes and of each other.
 - **Polyline links and VIA points.** Route a link around other nodes, and run parallel links (LAG members) between the same pair.
-- **1,084 icons in 13 sets, served locally.** Cisco, networking, optical, rack parts, vendors, cloud, databases, platforms and country flags. No internet access is needed.
+- **1,133 icons in 13 sets, served locally.** Cisco, networking, optical, rack parts, vendors, cloud, databases, platforms and country flags. No internet access is needed.
 - **View-mode zoom and pan,** with one-click SVG export of the map.
 
 ![Link tooltip: both directions, bandwidth, errors and a live graph](https://raw.githubusercontent.com/allamiro/grafana-network-weathermap-ng/main/src/img/link-tooltip-graph.png)

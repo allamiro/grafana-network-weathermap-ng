@@ -26,7 +26,7 @@ End-to-end recipes that combine the options into real dashboards. Each assumes y
    - **Z Side Query** = the reverse direction Z→A. Use either `BKB-CARPINA`'s *bits sent* **or** `SW-CORE`'s *bits received* (both represent Z→A) — not `BKB-CARPINA`'s *bits received*, which is the same A→Z direction as the A side; **Z Bandwidth #** = same capacity.
 3. Set **A Direction Label** = `Outbound`, **Z Direction Label** = `Inbound`.
 4. Add **Port Labels** (e.g. `Eth-Trunk12`) so the physical interface is visible.
-5. Give each node an **Icon** — the plugin bundles 1084 icons in 13 sets, including Cisco, networking, **optical** (ROADM, amplifier, transponder, OLT, ONU, splitter and more), vendors, cloud, database, computer, **country flags** (ISO 3166, circle and square) and **rack parts** (faceplates, PSU, fans, PDU, ports), plus custom icon URLs. Pick one in the node's **Icon** section; search by set and name, e.g. `cisco/router`. See the [Icon Reference](../icons.md).
+5. Give each node an **Icon** — the plugin bundles 1133 icons in 13 sets, including Cisco, networking, **optical** (ROADM, amplifier, transponder, OLT, ONU, splitter and more), vendors, cloud, database, computer, **country flags** (ISO 3166, circle and square) and **rack parts** (faceplates, PSU, fans, PDU, ports), plus custom icon URLs. Pick one in the node's **Icon** section; search by set and name, e.g. `cisco/router`. See the [Icon Reference](../icons.md).
 6. Color scale: **Color Scale → Scale Mode** = *Percentage* (the default), with `0→green, 50→yellow, 80→orange, 95→red`. A new panel has five stops (`0`, `40`, `60`, `80`, `95`): edit four and delete the fifth.
 
 Hovering the link shows usage, bandwidth, throughput %, and a mini graph.

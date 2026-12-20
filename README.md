@@ -86,7 +86,7 @@ Classic weathermap design language, so teams migrating from the old tooling feel
 </td>
 <td valign="top">
 
-**🖼️ 1084 bundled icons**<br>
+**🖼️ 1133 bundled icons**<br>
 Thirteen icon sets served by the plugin itself — no external image hosting, air-gap friendly.
 
 </td>
@@ -149,12 +149,12 @@ Thirteen icon sets served by the plugin itself — no external image hosting, ai
 <img src="src/icons/flags/us.svg" width="42" alt="us flag">&nbsp;
 <img src="src/icons/flags/de.svg" width="42" alt="de flag">
 
-**1084 icons · 13 sets** — every one served by the plugin itself
+**1133 icons · 13 sets** — every one served by the plugin itself
 
 ![Cisco](https://img.shields.io/badge/Cisco-289-1BA0D7?style=flat-square)
 ![Flags](https://img.shields.io/badge/Country_Flags-522-4E9F3D?style=flat-square)
 ![Networking](https://img.shields.io/badge/Networking-72-5C7CFA?style=flat-square)
-![Vendors](https://img.shields.io/badge/Vendors-52-E8590C?style=flat-square)
+![Vendors](https://img.shields.io/badge/Vendors-101-E8590C?style=flat-square)
 ![Databases](https://img.shields.io/badge/Databases-48-B197FC?style=flat-square)
 ![Languages](https://img.shields.io/badge/Languages-22-F59F00?style=flat-square)
 ![Cloud](https://img.shields.io/badge/Cloud-18-FF9900?style=flat-square)

@@ -51,12 +51,19 @@ try {
 
 // 3. Every icon set in src/icons must reach dist/icons with exactly the same
 // files — filename comparison, not just counts, so a swapped or missing icon
-// is caught too (guards the webpack CopyPlugin config).
-const svgsIn = (dir) =>
+// is caught too (guards the webpack CopyPlugin config). Folders inside a set
+// (the vendor logos' light-map variants in vendors/onlight/, #722) count too.
+const svgsIn = (dir, rel = '') =>
   fs.existsSync(dir)
     ? fs
-        .readdirSync(dir)
-        .filter((f) => f.endsWith('.svg'))
+        .readdirSync(dir, { withFileTypes: true })
+        .flatMap((e) =>
+          e.isDirectory()
+            ? svgsIn(path.join(dir, e.name), `${rel}${e.name}/`)
+            : e.name.endsWith('.svg')
+              ? [`${rel}${e.name}`]
+              : []
+        )
         .sort()
     : [];
 const srcIcons = path.join(ROOT, 'src', 'icons');

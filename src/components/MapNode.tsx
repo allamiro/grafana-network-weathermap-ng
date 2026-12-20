@@ -22,6 +22,7 @@ import { DragHandler, useNodeDrag } from './useNodeDrag';
 import { EDIT_ONLY, VIEW_STROKE } from '../exportSvgRegistry';
 import { PanelData } from '@grafana/data';
 import { StatusOptions, UNKNOWN_DASH, unknownColor } from '../missingData';
+import { iconBackground, nodeIconHref } from '../vendorLogos';
 
 interface NodeProps {
   node: DrawnNode;
@@ -286,7 +287,12 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
           y={calculateIconY(node, wm)}
           width={node.nodeIcon.size.width}
           height={node.nodeIcon.size.height}
-          href={sanitizeUrl(node.nodeIcon.src)}
+          href={nodeIconHref(
+            sanitizeUrl(node.nodeIcon.src),
+            // An icon drawn inside the box sits on the box's fill (#722).
+            iconBackground(wm.settings.panel.backgroundColor, node.nodeIcon.drawInside ? boxFill : undefined, theme),
+            theme
+          )}
         />
       ) : (
         ''
