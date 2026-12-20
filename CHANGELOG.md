@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.16](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.16) (2026-12-20)
+
+Nothing on the map moves when a refresh changes only the digits of its values, a value label moved off its arrowhead stays in view, and the icon picker lists a vendor's icons first, each with a preview and a readable name. No dashboard migration or new setting is needed.
+
+### Fixed
+
+* **A refresh that changes only digits no longer moves a port label, a type marker, a down badge, a zone label or a legend** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #785](https://github.com/allamiro/grafana-network-weathermap-ng/pull/785)). The label layout takes every value label at a steady width, as wide as its text with every digit as wide as the widest, so that a value going from "1.1 K" to "8.8 K" moves nothing. The port labels were laid out against the value labels at their drawn width instead, as were the value labels spread by **Label Collision Avoidance** and the labels of a link while its node is dragged. In a browser whose sans-serif font has a 1 narrower than its other digits, a port label beside a value label could move on every refresh: on the layer-visibility demo, "eth1" by 13 px. The type markers, ✕ and ! badges, zone labels and legends kept clear of the value labels at their drawn width too: on the rack-interactive demo a "P" marker moved with the digits of the "142.7 W" beside it. All of them now use the steady width; a value label is still drawn at its real width. With a font whose digits are one width, the default on macOS, Windows and Linux, nothing changes.
+* **A value label moved back from its arrowhead stays inside the visible map** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #785](https://github.com/allamiro/grafana-network-weathermap-ng/pull/785)). Since 1.8.15 a value label laid out on its own link's arrowhead after a bend is laid out back along its piece of the link. Near the edge of a map shown panned or zoomed, that could leave a label partly out of view where it was whole. It now moves there only where it is cut off no more than where it was laid out. Maps shown whole are drawn as before.
+
+### Features
+
+* **The icon picker lists a vendor's icons first, each with a preview and a readable name** ([#557](https://github.com/allamiro/grafana-network-weathermap-ng/issues/557), [PR #787](https://github.com/allamiro/grafana-network-weathermap-ng/pull/787)). Typing "cisco" listed the whole Cisco Icons set by file name ("100baset-hub", "7500ars7513") before the Vendors logos. A search that names a vendor ("ci", "cisco", "palo alto") now lists the Vendors set first, and every option shows a small preview of the icon and a readable name ("100BaseT hub", "Cisco 7500 ARS 7513", "Germany (DE)" for a flag). A search by file name still finds the icon. Previews are drawn only for the rows on screen, so the picker opens and types as fast as before. Saved maps keep their icons: the saved value is unchanged.
+
+### Documentation
+
+* **The documentation website is up to date with 1.8.15** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #784](https://github.com/allamiro/grafana-network-weathermap-ng/pull/784)): the Minimum label size rules and example sizes, a new section on labels that move clear on their own, 1.8.14 and 1.8.15 columns in the 500-node timing table, and 39 screenshots retaken on the 1.8.15 build. Measured again on the published builds, the 1.8.15 slowdown on a 500-node map with a port label on every link end and Minimum Label Size on is about twice 1.8.14's time (1.9 times on a refresh, 2.3 times on a drag move), more than the 1.7 times the 1.8.15 notes gave. Making it faster is planned for 1.8.17.
+
+### Tests
+
+* **Scheduled mutation testing for the label placement code** ([#557](https://github.com/allamiro/grafana-network-weathermap-ng/issues/557), [PR #773](https://github.com/allamiro/grafana-network-weathermap-ng/pull/773)). StrykerJS changes the eight label placement modules one small piece at a time and checks that their unit tests notice, in 13 CI jobs run weekly and on pull requests that touch them, each held to a score floor. 78 new unit tests catch changes the existing tests let through.
+
 ## [1.8.15](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.15) (2026-12-20)
 
 With **Minimum Label Size** on, grown labels keep clear of other links' arrowheads, link ends and lines, a link's two values read as one size, and a short link keeps a piece of its line showing between them. A value label after a bend no longer sits on its link's arrowhead, and a refresh that changes only digits no longer moves a value label. No dashboard migration or new setting is needed.
