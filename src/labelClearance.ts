@@ -148,6 +148,26 @@ export const AGAIN_NEARER_PX = 5;
 export const AGAIN_NEARER_SHARE = 0.15;
 
 /**
+ * The boxes that may be within `within` of any of `where`, by their place in
+ * the lists of these lookups (BoxIndex), and `k`, in order: every box a test
+ * of the whole of each list finds, and some further off (the panel's settled
+ * layout, #722).
+ */
+export const nearAnyOf = (
+  k: number,
+  where: Box[],
+  within: number,
+  lookups: Array<{ near: (query: Box) => number[] }>
+): number[] => {
+  const found = new Set<number>([k]);
+  for (const b of where) {
+    const around = { x1: b.x1 - within, y1: b.y1 - within, x2: b.x2 + within, y2: b.y2 + within };
+    lookups.forEach((lookup) => lookup.near(around).forEach((j) => found.add(j)));
+  }
+  return [...found].sort((a, b) => a - b);
+};
+
+/**
  * What a pass found for each label, kept for the next pass: the panel clears
  * the labels again when a move leaves a label worse off, with a few of them
  * held, and again when the map changes. A label that is as it was, and meets
@@ -159,18 +179,30 @@ export const AGAIN_NEARER_SHARE = 0.15;
  * is as that pass had it, and a label it did not look at may have met
  * something else when it was last looked at (#722).
  *
+ * Telling that a label meets what it met is itself work: gathering
+ * everything round it. A pass first notes where on the map anything is not
+ * as the pass before had it: a thing or a label that changed, where it was
+ * and where it is, and a label this pass puts elsewhere than that pass did
+ * (`homes`, `spots`, `boxes`: where each label starts and where it was
+ * drawn). A label that is as it was, with nothing changed in any bucket of
+ * the grids it looks in, meets exactly what it met, so it has what it had
+ * without that gathering: the spot that pass found, or, when nothing was in
+ * its way then (`calm`), nothing in its way now.
+ *
  * A pass may be given a second one to look in (`also`, clearLabels): what a
  * pass of another layout of the same labels found, for the labels that are
  * and meet there exactly what they do here; again only what its last pass
- * found. Nothing is written to it, and what it knows is counted as looked
- * for (`work`), so the count is the one the pass has without it; `spared`
- * is how much of that was not done.
+ * found, and again without gathering for a label with nothing round it
+ * marked as not as that pass had it. Nothing is written to it, and what it
+ * knows is counted as looked for (`work`), so the count is the one the pass
+ * has without it; `spared` is how much of that was not done.
  */
 export interface ClearMemo {
   region: number[];
   things: number[][];
   labels: number[][];
-  found: Array<{ met: number[]; spot: Spot | null; spent: number; allowed: number } | undefined>;
+  /** For each label the pass found a spot for or none: what it met, what it found, what that took, and the box it looked in. */
+  found: Array<{ met: number[]; spot: Spot | null; spent: number; allowed: number; reach: Box } | undefined>;
   /** The looking done so far, in every pass, not counting what was known. */
   work: number;
   /** The looking the last pass came to, what was known counted as when it was found: what a pass without this does. */
@@ -180,6 +212,12 @@ export interface ClearMemo {
   /** How many passes it has been through, and for each label the pass that found what `found` has. */
   passes: number;
   when: number[];
+  /** For each label, the pass that found nothing in its way, so it stayed where it is laid out. */
+  calm: number[];
+  /** In the last pass: the box round each label where it is laid out, its spot (null: it stayed), and the box round it there. */
+  homes: Box[];
+  spots: Array<Spot | null>;
+  boxes: Array<Box | null>;
 }
 export const clearMemo = (): ClearMemo => ({
   region: [],
@@ -191,6 +229,10 @@ export const clearMemo = (): ClearMemo => ({
   spared: 0,
   passes: 0,
   when: [],
+  calm: [],
+  homes: [],
+  spots: [],
+  boxes: [],
 });
 /** What a pass found, to go on from in the passes after it while it is kept as it is. */
 export const memoFrom = (memo: ClearMemo): ClearMemo => ({
@@ -203,14 +245,27 @@ export const memoFrom = (memo: ClearMemo): ClearMemo => ({
   spared: 0,
   passes: memo.passes,
   when: memo.when.slice(),
+  calm: memo.calm.slice(),
+  homes: memo.homes.slice(),
+  spots: memo.spots.slice(),
+  boxes: memo.boxes.slice(),
 });
 const KINDS = ['node', 'line', 'arrow', 'label'];
+// A thing's numbers, worked out once for it: a thing is not changed once it
+// is made (gridOf takes it so too), and the passes of a drawing give the
+// same things again and again.
+const numbersOfThings = new WeakMap<Obstacle, number[]>();
 const thingNumbers = (o: Obstacle): number[] => {
+  const kept = numbersOfThings.get(o);
+  if (kept) {
+    return kept;
+  }
   const s = o.shape;
   const out = [KINDS.indexOf(o.kind), o.link ?? -1, o.soft ? 1 : 0, s.cx, s.cy, s.hw, s.hh, s.ux, s.uy];
   for (const p of o.outline ?? []) {
     out.push(p.x, p.y);
   }
+  numbersOfThings.set(o, out);
   return out;
 };
 const labelNumbers = (l: Label): number[] => {
@@ -242,8 +297,32 @@ const labelNumbers = (l: Label): number[] => {
   }
   return out;
 };
-const sameNumbers = (a: number[] | undefined, b: number[]): boolean =>
-  a !== undefined && a.length === b.length && a.every((v, k) => Object.is(v, b[k]));
+const sameNumbers = (a: number[] | undefined, b: number[]): boolean => {
+  if (a === b) {
+    return true;
+  }
+  if (a === undefined || a.length !== b.length) {
+    return false;
+  }
+  for (let k = 0; k < a.length; k++) {
+    if (!Object.is(a[k], b[k])) {
+      return false;
+    }
+  }
+  return true;
+};
+// Whether two passes met the same, as clearLabels tells it.
+const sameMet = (a: number[], b: number[]): boolean => {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let k = 0; k < a.length; k++) {
+    if (a[k] !== b[k]) {
+      return false;
+    }
+  }
+  return true;
+};
 
 /** Something on the map a label keeps clear of. */
 export interface Obstacle {
@@ -529,6 +608,28 @@ const homeShape = (label: Label, pieces: Piece[]): Shape => {
   return shapeAt(label, piece ? centreOn(piece, label.at, label.across) : (label.path[0] ?? { x: 0, y: 0 }));
 };
 
+// The bucket of the grids below a coordinate is in, and a bucket's key.
+const cellAt = (v: number) => {
+  const c = Math.floor(v / CELL);
+  return c < -(1 << 14) ? -(1 << 14) : c > 1 << 14 ? 1 << 14 : c;
+};
+const cellKey = (i: number, j: number) => (i + (1 << 15)) * (1 << 16) + (j + (1 << 15));
+// The boxes a shape is put in the grids by: the box round it, or for a long
+// thin shape turned off the level (a link's line), the boxes along it.
+const piecesOfShape = (s: Shape, each: (b: Box) => void) => {
+  if (s.uy === 0 || s.ux === 0 || s.hw <= CELL || !Number.isFinite(s.hw)) {
+    each(shapeBounds(s));
+    return;
+  }
+  // Along its length, a piece at a time.
+  const n = Math.ceil((2 * s.hw) / CELL);
+  const piece = s.hw / n;
+  for (let m = 0; m < n; m++) {
+    const at = piece * (2 * m + 1) - s.hw;
+    each(shapeBounds({ ...s, cx: s.cx + s.ux * at, cy: s.cy + s.uy * at, hw: piece }));
+  }
+};
+
 // A grid of buckets CELL a side: which things are near a box. A long thin
 // shape turned off the level (a link's line) goes in the buckets along it,
 // not in every bucket of the box round it. Things can be added as a pass
@@ -538,18 +639,14 @@ class Grid {
   private seen: number[] = [];
   private tick = 0;
   private found: number[] = [];
-  private static at = (v: number) => {
-    const c = Math.floor(v / CELL);
-    return c < -(1 << 14) ? -(1 << 14) : c > 1 << 14 ? 1 << 14 : c;
-  };
   addBox(k: number, b: Box) {
     if (!(b.x1 <= b.x2) || !(b.y1 <= b.y2)) {
       return;
     }
-    const [i1, i2, j1, j2] = [Grid.at(b.x1), Grid.at(b.x2), Grid.at(b.y1), Grid.at(b.y2)];
+    const [i1, i2, j1, j2] = [cellAt(b.x1), cellAt(b.x2), cellAt(b.y1), cellAt(b.y2)];
     for (let i = i1; i <= i2; i++) {
       for (let j = j1; j <= j2; j++) {
-        const key = (i + (1 << 15)) * (1 << 16) + (j + (1 << 15));
+        const key = cellKey(i, j);
         const list = this.cells.get(key);
         if (!list) {
           this.cells.set(key, [k]);
@@ -560,17 +657,7 @@ class Grid {
     }
   }
   add(k: number, s: Shape) {
-    if (s.uy === 0 || s.ux === 0 || s.hw <= CELL || !Number.isFinite(s.hw)) {
-      this.addBox(k, shapeBounds(s));
-      return;
-    }
-    // Along its length, a piece at a time.
-    const n = Math.ceil((2 * s.hw) / CELL);
-    const each = s.hw / n;
-    for (let m = 0; m < n; m++) {
-      const at = each * (2 * m + 1) - s.hw;
-      this.addBox(k, shapeBounds({ ...s, cx: s.cx + s.ux * at, cy: s.cy + s.uy * at, hw: each }));
-    }
+    piecesOfShape(s, (b) => this.addBox(k, b));
   }
   /** The things in the buckets a box touches. The list is reused: read it before the next call. */
   near(b: Box): number[] {
@@ -579,10 +666,10 @@ class Grid {
       return this.found;
     }
     this.tick++;
-    const [i1, i2, j1, j2] = [Grid.at(b.x1), Grid.at(b.x2), Grid.at(b.y1), Grid.at(b.y2)];
+    const [i1, i2, j1, j2] = [cellAt(b.x1), cellAt(b.x2), cellAt(b.y1), cellAt(b.y2)];
     for (let i = i1; i <= i2; i++) {
       for (let j = j1; j <= j2; j++) {
-        const list = this.cells.get((i + (1 << 15)) * (1 << 16) + (j + (1 << 15)));
+        const list = this.cells.get(cellKey(i, j));
         if (list) {
           for (let m = 0; m < list.length; m++) {
             const k = list[m];
@@ -595,6 +682,59 @@ class Grid {
       }
     }
     return this.found;
+  }
+}
+
+// The buckets of the grids in which something is not as a pass before had
+// it (ClearMemo): marked with the boxes the grids put it in, where it was
+// and where it is. A box that covers more buckets than this marks them all.
+const MANY_CELLS = 4096;
+class Dirt {
+  private cells = new Set<number>();
+  private all = false;
+  /** Marks the buckets a box is put in (Grid.addBox); none for no box. */
+  box(b: Box | null | undefined) {
+    if (!b || this.all || !(b.x1 <= b.x2) || !(b.y1 <= b.y2)) {
+      return;
+    }
+    const [i1, i2, j1, j2] = [cellAt(b.x1), cellAt(b.x2), cellAt(b.y1), cellAt(b.y2)];
+    if ((i2 - i1 + 1) * (j2 - j1 + 1) > MANY_CELLS) {
+      this.all = true;
+      return;
+    }
+    for (let i = i1; i <= i2; i++) {
+      for (let j = j1; j <= j2; j++) {
+        this.cells.add(cellKey(i, j));
+      }
+    }
+  }
+  /** Marks the buckets a thing is put in (Grid.add), from its numbers (thingNumbers). */
+  thing(numbers: number[] | undefined) {
+    if (numbers) {
+      const s = { cx: numbers[3], cy: numbers[4], hw: numbers[5], hh: numbers[6], ux: numbers[7], uy: numbers[8] };
+      piecesOfShape(s, (b) => this.box(b));
+    }
+  }
+  /** Whether every bucket a box looks in (Grid.near) is as it was. */
+  clean(b: Box | undefined): boolean {
+    if (!b || this.all || !(b.x1 <= b.x2) || !(b.y1 <= b.y2)) {
+      return false;
+    }
+    if (this.cells.size === 0) {
+      return true;
+    }
+    const [i1, i2, j1, j2] = [cellAt(b.x1), cellAt(b.x2), cellAt(b.y1), cellAt(b.y2)];
+    if ((i2 - i1 + 1) * (j2 - j1 + 1) > MANY_CELLS) {
+      return false;
+    }
+    for (let i = i1; i <= i2; i++) {
+      for (let j = j1; j <= j2; j++) {
+        if (this.cells.has(cellKey(i, j))) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 }
 
@@ -660,21 +800,43 @@ export function clearLabels(
   const labelThere: boolean[] = [];
   const edge = region ? [region.x1, region.y1, region.x2, region.y2] : [];
   const other = also && also !== memo && sameNumbers(also.region, edge) ? also : null;
+  // Where anything is not as the pass before had it (`memo`): a label with
+  // nothing marked round it is found as that pass found it (ClearMemo).
+  // `there`: the same for the pass of the other layout (`other`).
+  let dirt: Dirt | null = null;
+  let there: Dirt | null = null;
   if (memo || other) {
     if (memo && !sameNumbers(memo.region, edge)) {
       memo.region = edge;
       memo.found = [];
+      memo.calm = [];
     }
+    dirt = memo && memo.passes > 0 ? new Dirt() : null;
+    there = other && other.passes > 0 ? new Dirt() : null;
     obstacles.forEach((o, k) => {
       const numbers = thingNumbers(o);
       if (other) {
         thingThere[k] = sameNumbers(other.things[k], numbers);
+        if (there && !thingThere[k]) {
+          there.thing(other.things[k]);
+          there.thing(numbers);
+        }
       }
       if (memo) {
         sameThing[k] = sameNumbers(memo.things[k], numbers);
+        if (dirt && !sameThing[k]) {
+          dirt.thing(memo.things[k]);
+          dirt.thing(numbers);
+        }
         memo.things[k] = numbers;
       }
     });
+    for (let k = obstacles.length; dirt && k < memo!.things.length; k++) {
+      dirt.thing(memo!.things[k]);
+    }
+    for (let k = obstacles.length; there && k < other!.things.length; k++) {
+      there.thing(other!.things[k]);
+    }
     labels.forEach((l, i) => {
       const numbers = labelNumbers(l);
       if (other) {
@@ -700,6 +862,25 @@ export function clearLabels(
   const homeBounds = homes.map(shapeBounds);
   const homeIndex = new Grid();
   homeBounds.forEach((b, i) => homeIndex.addBox(i, b));
+  if (dirt) {
+    // A label that is not as it was: where it starts, and where it started and was drawn then.
+    for (let i = 0; i < Math.max(labels.length, memo!.homes.length); i++) {
+      if (!sameLabel[i]) {
+        dirt.box(homeBounds[i]);
+        dirt.box(memo!.homes[i]);
+        dirt.box(memo!.boxes[i]);
+      }
+    }
+  }
+  if (there) {
+    for (let i = 0; i < Math.max(labels.length, other!.homes.length); i++) {
+      if (!labelThere[i]) {
+        there.box(homeBounds[i]);
+        there.box(other!.homes[i]);
+        there.box(other!.boxes[i]);
+      }
+    }
+  }
   // How deep a shape is in a thing on the map: in an arrowhead, its outline.
   const depthIn = (shape: Shape, outline: () => Point[], k: number) => {
     const depth = shapeDepth(shape, obstacles[k].shape);
@@ -708,9 +889,43 @@ export function clearLabels(
   // The labels that moved, where they are now.
   const moved = new Grid();
   const drawn: Shape[] = homes.slice();
+  // The box round each label that moved, where it is now.
+  const drawnBoxes: Array<Box | null> = labels.map(() => null);
   let anyMoved = false;
+  const place = (i: number, label: Label, spot: Spot) => {
+    out[i] = spot;
+    drawn[i] = shapeAt(label, spot.centre);
+    drawnBoxes[i] = shapeBounds(drawn[i]);
+    moved.addBox(i, drawnBoxes[i]!);
+    anyMoved = true;
+  };
+  // Whether label `i`, or anything it meets (`met`, as a pass notes it), is
+  // not as the pass before had it: the things, then the labels at home with
+  // how each is to it (after -2), then the labels moved, with where (after -3).
+  const changedSince = (met: number[], i: number): boolean => {
+    if (!memo || !sameLabel[i]) {
+      return true;
+    }
+    let p = 0;
+    for (; met[p] !== -2; p++) {
+      if (!sameThing[met[p]]) {
+        return true;
+      }
+    }
+    for (p++; met[p] !== -3; p += 2) {
+      if (!sameLabel[met[p]]) {
+        return true;
+      }
+    }
+    for (p++; p < met.length; p += 3) {
+      if (!sameLabel[met[p]]) {
+        return true;
+      }
+    }
+    return false;
+  };
 
-  labels.forEach((label, i) => {
+  const look = (label: Label, i: number) => {
     const pieces = paths[i];
     const homePiece = pieceAt(pieces, label.at);
     if (!homePiece || label.fixed) {
@@ -721,6 +936,66 @@ export function clearLabels(
     // A second look that has looked all it may looks for no more labels: they stay.
     if (label.clearOnly && !(allowed > 0)) {
       return;
+    }
+    // As it was in the pass before, with nothing round it otherwise: what
+    // that pass found, as that pass found it, with no gathering. It had
+    // nothing in its way, or it meets what it met with as much to spend.
+    if (dirt && sameLabel[i] && dirt.clean(homeBounds[i])) {
+      if (memo!.calm[i] === memo!.passes - 1) {
+        memo!.calm[i] = memo!.passes;
+        return;
+      }
+      const before = memo!.when[i] === memo!.passes - 1 ? memo!.found[i] : undefined;
+      if (
+        before &&
+        (before.allowed === allowed || (before.spent < before.allowed && before.spent < allowed)) &&
+        dirt.clean(before.reach)
+      ) {
+        memo!.found[i] = { ...before, allowed };
+        memo!.when[i] = memo!.passes;
+        total += before.spent;
+        if (before.spot) {
+          place(i, label, before.spot);
+        }
+        return;
+      }
+    }
+    // The same with the other layout's pass: what it found, unless the pass
+    // before this one found it too (that is taken first, and not counted).
+    if (there && labelThere[i] && there.clean(homeBounds[i])) {
+      if (other!.calm[i] === other!.passes) {
+        if (memo) {
+          memo.calm[i] = memo.passes;
+        }
+        return;
+      }
+      const before = other!.when[i] === other!.passes ? other!.found[i] : undefined;
+      if (
+        before &&
+        (before.allowed === allowed || (before.spent < before.allowed && before.spent < allowed)) &&
+        there.clean(before.reach)
+      ) {
+        const was = memo && memo.when[i] === memo.passes - 1 ? memo.found[i] : undefined;
+        const mine =
+          was &&
+          (was.allowed === allowed || (was.spent < was.allowed && was.spent < allowed)) &&
+          sameMet(was.met, before.met) &&
+          !changedSince(before.met, i)
+            ? was
+            : null;
+        const known = mine ?? before;
+        if (memo) {
+          memo.found[i] = { met: before.met, spot: known.spot, spent: known.spent, allowed, reach: before.reach };
+          memo.when[i] = memo.passes;
+          memo.work += mine ? 0 : known.spent;
+          memo.spared += mine ? 0 : known.spent;
+        }
+        total += known.spent;
+        if (known.spot) {
+          place(i, label, known.spot);
+        }
+        return;
+      }
     }
     let spent = 0;
     const along = homePiece.dir;
@@ -755,6 +1030,9 @@ export function clearLabels(
     const comesBack =
       !troubled && label.back !== undefined && Math.abs(label.across - label.back) > 2 * label.hh + 1e-9;
     if (!troubled && !comesBack) {
+      if (memo) {
+        memo.calm[i] = memo.passes;
+      }
       return;
     }
 
@@ -1276,20 +1554,53 @@ export function clearLabels(
       }
     }
     if (memo) {
-      memo.found[i] = { met, spot: found, spent, allowed };
+      memo.found[i] = { met, spot: found, spent, allowed, reach };
       memo.when[i] = memo.passes;
       memo.work += mine ? 0 : spent;
       memo.spared += known && !mine ? spent : 0;
     }
     total += spent;
     if (found) {
-      out[i] = found;
-      drawn[i] = shapeAt(label, found.centre);
-      moved.addBox(i, shapeBounds(drawn[i]));
-      anyMoved = true;
+      place(i, label, found);
     }
+  };
+
+  labels.forEach((label, i) => {
+    look(label, i);
+    // The same for the other layout's pass.
+    const thereWas = other?.spots[i];
+    if (
+      there &&
+      (thereWas === undefined ||
+        (out[i] === null) !== (thereWas === null) ||
+        (out[i] !== null && (out[i]!.centre.x !== thereWas!.centre.x || out[i]!.centre.y !== thereWas!.centre.y)))
+    ) {
+      there.box(homeBounds[i]);
+      there.box(other!.boxes[i]);
+      there.box(drawnBoxes[i]);
+    }
+    if (!memo) {
+      return;
+    }
+    // A label drawn elsewhere than in the pass before, or not in it: where
+    // it starts, since whether it stayed changed, and where it was and is.
+    const [now, was] = [out[i], memo.spots[i]];
+    if (
+      dirt &&
+      (was === undefined ||
+        (now === null) !== (was === null) ||
+        (now !== null && (now.centre.x !== was!.centre.x || now.centre.y !== was!.centre.y)))
+    ) {
+      dirt.box(homeBounds[i]);
+      dirt.box(memo.boxes[i]);
+      dirt.box(drawnBoxes[i]);
+    }
+    memo.homes[i] = homeBounds[i];
+    memo.spots[i] = now;
+    memo.boxes[i] = drawnBoxes[i];
   });
   if (memo) {
+    memo.homes.length = memo.spots.length = memo.boxes.length = labels.length;
     memo.pass = total;
   }
   return out;
