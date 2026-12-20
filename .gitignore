@@ -46,3 +46,8 @@ test-results/
 # Python bytecode
 __pycache__/
 *.py[cod]
+
+# Mutation testing (stryker.config.mjs): the sandbox copy of the repo and
+# the reports, including the incremental file CI caches.
+.stryker-tmp/
+reports/

@@ -37,6 +37,7 @@ Grafana will be available at `http://localhost:3000` (admin / admin).
 | `npm run test:ci`                        | Run unit tests                                                                                                 |
 | `npm run test:corpus`                    | Run the upgrade corpus: every saved map from every release must load as the last release loaded it (see below) |
 | `npm run upgrade-corpus:record -- <tag>` | Re-record the upgrade corpus baseline from a release                                                           |
+| `npm run test:mutation`                  | Mutation-test the label placement code; `MUTATE=<module>` runs one module (see below)                          |
 | `npm run e2e`                            | Run Playwright E2E tests (`GRAFANA_URL` targets any instance)                                                  |
 | `npm run e2e:local`                      | E2E against the anonymous-admin `testing/` stack on :3101                                                      |
 | `npm run lint`                           | ESLint check                                                                                                   |
@@ -81,6 +82,16 @@ The suite runs in Chromium, Firefox and WebKit (Safari's engine), one Playwright
 `src/test/upgrade-corpus/` holds saved maps from every release (demo dashboards and fixtures of every tag, the original knightss27 plugin's maps, panel JSON from issues, and hand-made edge cases), with `manifest.json` saying where each comes from. `npm run test:corpus` renders every one with the real panel and compares it with `baseline.json`, what the last release did with it: rendering in both themes, tooltips, the timeline, what is written back on load, the editor, Export JSON and a save/reload round trip. It is a jest project of its own (`corpus`), kept out of `npm run test:ci` because it adds about 1,900 tests; the Test workflow runs both.
 
 A difference is either a bug, or an intended change: list it in `CHANGES` in `src/test/upgradeCorpusSuite.tsx` with the PR that makes it. Known bugs are listed in `KNOWN_BUGS` with their issue. A listed entry that stops applying fails, so remove it when the bug is fixed. When a release ships, re-record the baseline from its tag in a commit of its own and drop the `CHANGES` entries it made: `npm run upgrade-corpus:record -- vX.Y.Z`.
+
+## Mutation testing
+
+`npm run test:mutation` runs [StrykerJS](https://stryker-mutator.io/) on the label placement modules listed in `stryker.config.mjs`: label clearance and growth, the label size floor, the legends, the tooltip and the on-screen check. Stryker changes the code one small way at a time, such as a `<` for a `<=` or a dropped condition, and runs the module's unit tests against each change. A change that no test notices is a survivor: a way the placement code could break without a test failing. Only the unit tests of these modules run against it (`src/<module>.test.ts` and `src/<module>.*.test.ts`, those that import the mutated module), not the panel tests, so a test that should catch a survivor goes in one of those files.
+
+Run one module at a time: `MUTATE=labelFloor npm run test:mutation` (or a comma-separated list). labelClearance and legendContent run in parts, each a range of the file's lines (`PARTS` in `stryker.config.mjs`): `MUTATE=legendContent-2` runs the second part of legendContent. Each part takes under 20 minutes on an M-series Mac, where legendContent as a whole, in one run, takes hours: Stryker slows down the code it mutates, and its grid search runs hundreds of thousands of times a test. `reports/mutation/mutation.html` shows each survivor in the source, with the change that survived.
+
+Each mutant runs every test that reaches its code, so a slow test there costs its time once for every mutant it reaches. In a test of many random layouts, work out the expected answer once, not again for every spot it checks.
+
+The Mutation workflow runs each module, and each part, as a job of its own: weekly in full, and on pull requests that touch these modules. A pull request re-tests only the mutants its change affects, starting from the results of the last run on `main`. With nothing cached, as in the weekly run, each job takes under an hour on a 4-core runner, and one that runs for 90 minutes is stopped: when a job nears an hour, split its module into parts, or a part into two, with a floor for each. A job fails when its score drops below its floor in `FLOORS` in `stryker.config.mjs`, set 2 points under its measured score (the comment there says how). When it fails, download the job's report and add a test that catches the survivor. A survivor that changes nothing anyone could see (an equivalent mutant, such as a `>` for a `>=` where the two values can never be equal) needs no test: lower the floor in the same pull request and say why. When a change raises a module's score, raise its floor with it.
 
 ## Submitting changes
 
@@ -131,6 +142,7 @@ Problems should fail in CI, not in review or in the Grafana catalog check after 
 | `scripts/plugin-validator.sh`         | anything Grafana's plugin validator, which the catalog runs, warns or errors on   | pull requests that touch `package.json` (every release PR); on the signed zip in the release workflow |
 | `src/labelOverlap.test.tsx`           | a new label overlap, or a label cut off at the map edge, on any saved or demo map | every pull request (`npm run test:ci`)                                                                |
 | `src/WeathermapPanel.memory.test.tsx` | a panel that keeps earlier data updates in memory                                 | every pull request (`npm run test:ci`)                                                                |
+| `npm run test:mutation`               | a change to the label placement code that no unit test notices                    | weekly; pull requests that touch the label placement modules (Mutation workflow)                      |
 
 The label-overlap check keeps a baseline of overlaps that saved maps already have. It fails on a new one, and also when a recorded one disappears, so fix the baseline in the same change. Run the release-gate checks locally before tagging; each script explains its output.
 

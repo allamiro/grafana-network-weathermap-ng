@@ -1,0 +1,138 @@
+name: Mutation
+
+# Mutation testing (StrykerJS) of the label placement code: stryker.config.mjs
+# says what is mutated, which tests run against it, and each module's floor.
+# Stryker changes the code one small way at a time and runs the tests against
+# each change; a change no test notices is a survivor. A module's job fails
+# when its score drops below its floor, so a change that leaves part of the
+# placement code untested shows up here before it ships as a regression.
+#
+# Each module is a job of its own, run side by side, and labelClearance and
+# legendContent are split into parts by line range, a job each (PARTS in
+# stryker.config.mjs), so that every job takes under an hour with nothing
+# cached. Runs are incremental: Stryker keeps what it found in
+# reports/stryker-incremental.json, cached per module or part, and tests
+# again only the mutants whose code or tests changed since. The weekly run on
+# main tests every mutant again (--force), so nothing reused can go stale for
+# long. Pushes to main refresh the cache; pull requests start from it, so a
+# pull request that touches one function re-tests only what it changed.
+on:
+  schedule:
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    # The mutated modules and their tests (src/<module>*.ts), and this setup.
+    paths:
+      - 'src/labelClearance*.ts'
+      - 'src/labelFloor*.ts'
+      - 'src/labelGrowth*.ts'
+      - 'src/legendPlacement*.ts'
+      - 'src/tooltipPlacement*.ts'
+      - 'src/compactLegend*.ts'
+      - 'src/legendContent*.ts'
+      - 'src/mapOnScreen*.ts'
+      - 'stryker.config.mjs'
+      - 'scripts/mutation-*.js'
+      - '.github/workflows/mutation.yml'
+  pull_request:
+    paths:
+      - 'src/labelClearance*.ts'
+      - 'src/labelFloor*.ts'
+      - 'src/labelGrowth*.ts'
+      - 'src/legendPlacement*.ts'
+      - 'src/tooltipPlacement*.ts'
+      - 'src/compactLegend*.ts'
+      - 'src/legendContent*.ts'
+      - 'src/mapOnScreen*.ts'
+      - 'stryker.config.mjs'
+      - 'scripts/mutation-*.js'
+      - '.github/workflows/mutation.yml'
+
+# One run per pull request (#660): a new push cancels the run for the commit
+# it replaced. Every other run (main, schedule, manual) gets a group of its
+# own, so it is never cancelled, nor held behind another run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  mutation:
+    name: Mutation (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    # With nothing cached (the weekly run, or a module's first run), each job
+    # takes under an hour on a 4-core runner; an incremental one, minutes. A
+    # job still running at 90 minutes has gone wrong, a test grown slow under
+    # Stryker or a part grown too large: split its module or part again
+    # (PARTS in stryker.config.mjs) rather than raise this.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # A module, or a part of one (PARTS in stryker.config.mjs).
+        module:
+          - labelClearance-1
+          - labelClearance-2
+          - legendContent-1
+          - legendContent-2
+          - legendContent-3
+          - legendContent-4
+          - legendContent-5
+          - labelGrowth
+          - legendPlacement
+          - compactLegend
+          - labelFloor
+          - tooltipPlacement
+          - mapOnScreen
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      # The last run's results for this module or part: from main, or from
+      # this pull request's last push. The key is new on every run, so each
+      # run saves its own; restore-keys takes the newest. Its version (v2)
+      # leaves behind the results of runs that counted survivors as timed out
+      # (`projects` in stryker.config.mjs): raise it whenever a change makes
+      # the results kept so far wrong.
+      - name: Restore the incremental results
+        uses: actions/cache/restore@v6
+        with:
+          path: reports/stryker-incremental.json
+          key: mutation-v2-${{ matrix.module }}-${{ github.run_id }}
+          restore-keys: mutation-v2-${{ matrix.module }}-
+      - name: Mutation test ${{ matrix.module }}
+        env:
+          MUTATE: ${{ matrix.module }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          # The weekly run tests every mutant again.
+          if [ "$EVENT" = schedule ]; then
+            npm run test:mutation -- --incremental --force
+          else
+            npm run test:mutation -- --incremental
+          fi
+      - name: Save the incremental results
+        if: ${{ !cancelled() && hashFiles('reports/stryker-incremental.json') != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: reports/stryker-incremental.json
+          key: mutation-v2-${{ matrix.module }}-${{ github.run_id }}
+      - name: Score table
+        if: ${{ !cancelled() }}
+        run: node scripts/mutation-summary.js >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-report-${{ matrix.module }}
+          path: reports/mutation/
+          retention-days: 14
