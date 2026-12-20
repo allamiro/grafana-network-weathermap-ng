@@ -2977,7 +2977,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // What link labels keep clear of (labelClearance.ts, #722): every node's
   // box and icon, and every link's lines and arrowheads as laid out. The
   // segments of a VIA chain are one link: a label is never in the way of its
-  // own. Built on first use, once per render.
+  // own; but for the last look at the port labels, where the others are in
+  // its way (lookedOffOwnChain). Built on first use, once per render.
   type PortSpots = Array<{ A?: PortLabelSpot; Z?: PortLabelSpot } | null>;
   // This panel's own entry in labelLayoutCache: the same object for as long as the panel is mounted.
   const [labelLayoutOwner] = useState(() => ({}));
@@ -3009,11 +3010,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   }
   const clearanceCache: {
     chains: number[] | null;
+    segments: number[] | null;
     obstacles: Obstacle[] | null;
     stepObstacles: Obstacle[] | null;
     pills: { labels: ClearLabel[]; owners: PillOwner[] } | null;
     layout: LabelPass | null;
-  } = { chains: null, obstacles: null, stepObstacles: null, pills: null, layout: null };
+  } = { chains: null, segments: null, obstacles: null, stepObstacles: null, pills: null, layout: null };
   const linkChains = (): number[] => {
     if (!clearanceCache.chains) {
       const chain = resolvedLinks.map((_, i) => i);
@@ -3033,7 +3035,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       );
       // Links drawn on one and the same line are one line to a label: on its
       // own link it is on the others too, and no spot along it is clear of them.
+      // Each such line is one segment of its chain (linkSegments).
       const onLine = new Map<string, number>();
+      const segment = resolvedLinks.map((_, i) => i);
       resolvedLinks.forEach((d, i) => {
         if (d.nodes[0].id === d.nodes[1].id) {
           return;
@@ -3047,15 +3051,27 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           onLine.set(key, i);
         } else {
           chain[top(i)] = top(first);
+          segment[i] = first;
         }
       });
       clearanceCache.chains = chain.map((_, i) => top(i));
+      clearanceCache.segments = segment;
     }
     return clearanceCache.chains;
+  };
+  // The segment of its chain each link is, by link index: of a VIA chain,
+  // one segment with any link drawn on one and the same line as it. A port
+  // label keeps clear of its chain's other segments as of another link's
+  // lines (#722): the next segment past a VIA point runs on another way, and
+  // can cross it. It is still read as the chain's label (linkChains).
+  const linkSegments = (): number[] => {
+    linkChains();
+    return clearanceCache.segments!;
   };
   const clearanceObstacles = (): Obstacle[] => {
     if (!clearanceCache.obstacles) {
       const chains = linkChains();
+      const segments = linkSegments();
       const out: Obstacle[] = tempNodes.flatMap((n) =>
         boxesOf(n).map((b): Obstacle => ({ kind: 'node', shape: boxShape(b) }))
       );
@@ -3067,19 +3083,21 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         lineObstacles(
           d.pathPointsA ?? [d.lineStartA, d.lineEndA],
           getLinkStroke(d.sides.A.currentValue, d.sides.A.bandwidth, d.stroke),
-          chains[i]
+          chains[i],
+          segments[i]
         ).forEach(push);
         if (tempNodes[d.target.index]?.isConnection) {
           return;
         }
-        push(arrowObstacle(d.arrowCenterA, d.arrowPolygonA.p1, d.arrowPolygonA.p2, chains[i]));
+        push(arrowObstacle(d.arrowCenterA, d.arrowPolygonA.p1, d.arrowPolygonA.p2, chains[i], segments[i]));
         if (!d.singleDirection) {
           lineObstacles(
             d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ],
             getLinkStroke(d.sides.Z.currentValue, d.sides.Z.bandwidth, d.stroke),
-            chains[i]
+            chains[i],
+            segments[i]
           ).forEach(push);
-          push(arrowObstacle(d.arrowCenterZ, d.arrowPolygonZ.p1, d.arrowPolygonZ.p2, chains[i]));
+          push(arrowObstacle(d.arrowCenterZ, d.arrowPolygonZ.p1, d.arrowPolygonZ.p2, chains[i], segments[i]));
         }
       });
       clearanceCache.obstacles = out;
@@ -3792,13 +3810,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // the labels of links that run side by side: those are placed in the
   // order of their lines (portLabelsInOrder), and a spot is weighed there
   // against that order, not only for being clear.
+  //
+  // `wider.ownChain`: the last look (lookedOffOwnChain), at a label another
+  // segment of its own link runs through (`sought`), with those segments in
+  // its way: as near as the first look goes (`near`), or as far as the
+  // second (`far`).
   const clearPortLabels = (
     placed: PortSpots,
     pills: Box[],
     kept: Map<string, PortLabelSpot>,
     memo: ClearMemo | null = null,
     also: ClearMemo | null = null,
-    wider: { sought: Set<string>; movedPills: boolean[] } | null = null
+    wider: { sought: Set<string>; movedPills: boolean[]; ownChain?: 'near' | 'far' } | null = null
   ): { moved: Set<string>; sought: Set<string> } => {
     const movedHere = new Set<string>();
     const sought = new Set<string>(kept.keys());
@@ -3807,6 +3830,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       return { moved: movedHere, sought };
     }
     const chains = linkChains();
+    const segments = linkSegments();
     const homes = portLabelHomes();
     const labels: ClearLabel[] = [];
     const owners: Array<{ i: number; side: 'A' | 'Z'; spot: PortLabelSpot; turn: number; from: number }> = [];
@@ -3838,7 +3862,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         // go and how far back, how near its own line the text, and where it
         // comes back toward.
         let more: { on: number; back: number; nearest: number; home?: number } | null = null;
-        if (wider && linksBeside()[i].length === 0) {
+        if (wider && wider.ownChain !== 'near' && linksBeside()[i].length === 0) {
           // Lifted more than its own height off where it starts, with a value
           // label that moved laid out on its way back: where it starts.
           let home: number | undefined;
@@ -3899,6 +3923,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         labels.push({
           kind: 'port',
           link: chains[i],
+          ...(wider?.ownChain ? { segment: segments[i] } : {}),
           hw: half.hw,
           hh: half.hh,
           ux: cos,
@@ -3921,7 +3946,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 ...(more.home !== undefined ? { back: more.home } : {}),
               }
             : {}),
-          ...(kept.has(`${i}:${side}`) || (wider && !more) ? { fixed: true } : {}),
+          ...(kept.has(`${i}:${side}`) ||
+          (wider && !more && !(wider.ownChain === 'near' && wider.sought.has(`${i}:${side}`)))
+            ? { fixed: true }
+            : {}),
         });
         owners.push({ i, side, spot, turn, from: back });
       })
@@ -3936,7 +3964,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       shape: boxShape(b),
       link: chains[pillOwners[k].i],
     }));
-    (wider
+    (wider && wider.ownChain !== 'near'
       ? clearLabelsAgain(labels, [...clearanceObstacles(), ...onPills], clearanceRegion(), undefined, memo)
       : clearLabels(labels, [...clearanceObstacles(), ...onPills], clearanceRegion(), undefined, memo, also)
     ).forEach((moved, k) => {
@@ -4045,7 +4073,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // does not run through the text, unless it is as far in where #480 alone
   // puts the label (`plain`). Links to one connection node are one chain,
   // and a line of the chain through a label is no problem to the clearance
-  // step, nor is any line to #480: nothing else keeps a label off these.
+  // step but in its last look (lookedOffOwnChain), nor is any line to #480:
+  // nothing else keeps a label off these.
   const byItsOwnLine = (i: number, side: 'A' | 'Z', spot: PortLabelSpot, plain?: PortLabelSpot): boolean => {
     const home = portLabelHomes()[i]?.[side];
     if (!home) {
@@ -4411,7 +4440,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       rounds,
     });
     const wider = kept?.worked.wider ?? clearMemo();
-    const pass = lookedWider(cleared, wider);
+    const pass = lookedOffOwnChain(lookedWider(cleared, wider));
     labelLayoutCache.set(labelLayoutOwner, {
       key,
       pass,
@@ -4430,6 +4459,118 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
     const ports: PortSpots = pass.ports.map((p) => p && { ...p });
     const { moved } = clearPortLabels(ports, pass.pills, new Map(), memo, null, pass);
+    return moved.size === 0 ? pass : { ...pass, ports, movedPorts: new Set([...pass.movedPorts, ...moved]) };
+  };
+  // The last look at the port labels (#722): at the ones another segment of
+  // their own link runs through where the layout leaves them. A link through
+  // VIA points turns there, and its next segment can come back across its
+  // own port label. To the looks before, the whole link is the label's own,
+  // and a spot on it is clear: so they take it over a spot on another link's
+  // line, which misleads about whose label it is. Each such label is looked
+  // for once more, with the other segments of its link in its way
+  // (linkSegments), and moves only to a spot with less of them through it
+  // where it is no worse off for anything else, and no label it comes onto
+  // is the worse for it; or stays exactly where it is. Every other label is
+  // exactly where the layout has it: none moves for it, and the looks before
+  // are as they were, with nothing more to do.
+  const lookedOffOwnChain = (pass: LabelPass): LabelPass => {
+    if (!showPortLabels || !tempNodes.some((n) => n?.isConnection)) {
+      return pass;
+    }
+    const segments = linkSegments();
+    // The links through VIA points, by chain: those with more than one segment.
+    const firstSegment = new Map<number, number>();
+    const turning = new Set<number>();
+    linkChains().forEach((c, i) => {
+      const first = firstSegment.get(c);
+      if (first === undefined) {
+        firstSegment.set(c, segments[i]);
+      } else if (first !== segments[i]) {
+        turning.add(c);
+      }
+    });
+    const labels = placedLabels(pass);
+    const pillCount = pass.pills.length;
+    const only = labels.ports.map((_, n) => pillCount + n).filter((k) => turning.has(labels.placed[k].link));
+    if (only.length === 0) {
+      return pass;
+    }
+    // How deep the lines and arrowheads of those links are in each label:
+    // with the label's own segment its own, and with the whole link.
+    const lines = clearanceObstacles().filter((o) => o.link !== undefined && turning.has(o.link));
+    const bySegment = labels.placed.map((p, k) =>
+      k < pillCount ? p : { ...p, segment: segments[+labels.ports[k - pillCount].split(':')[0]] }
+    );
+    const [own, whole] = [labelTrouble(bySegment, lines, only), labelTrouble(labels.placed, lines, only)];
+    const sought = new Set(
+      only.filter((k) => own[k].crossed > whole[k].crossed).map((k) => labels.ports[k - pillCount])
+    );
+    if (sought.size === 0) {
+      return pass;
+    }
+    // All of them at once, with every other label where it is now: first as
+    // near as the first look goes, then, for those still where they were, as
+    // far as the second. Each spot found is taken only where less of the
+    // label's own link runs through it and it is no worse off for anything
+    // else (another link's line or arrowhead, a node, another label), no
+    // label it comes onto is the worse for it, and it is not out of the
+    // order of the lines beside its own; judged one label at a time, in
+    // order, with the spots taken before it.
+    const obstacles = stepObstacles();
+    const ports: PortSpots = pass.ports.map((p) => p && { ...p });
+    const moved = new Set<string>();
+    const noPill = pass.pills.map(() => false);
+    // How much of a label's own link runs through it, as it is drawn there.
+    const ownIn = (k: number, shape: Shape) => {
+      const [mine, plain] = [
+        { ...bySegment[k], shape },
+        { ...labels.placed[k], shape },
+      ];
+      return labelTrouble([mine], lines, [0])[0].crossed - labelTrouble([plain], lines, [0])[0].crossed;
+    };
+    let left = [...sought];
+    for (const reach of ['near', 'far'] as const) {
+      if (left.length === 0) {
+        break;
+      }
+      const trial: PortSpots = ports.map((p) => p && { ...p });
+      const look = { sought: new Set(left), movedPills: noPill, ownChain: reach };
+      const found = clearPortLabels(trial, pass.pills, new Map(), null, null, look).moved;
+      left = left.filter((key) => {
+        if (!found.has(key)) {
+          return true;
+        }
+        const k = pillCount + labels.ports.indexOf(key);
+        const [i, side] = key.split(':') as [string, 'A' | 'Z'];
+        const spot = trial[+i]![side]!;
+        const { half, center, cos, sin } = portLabelShape(spot);
+        const shape = { cx: center.x, cy: center.y, hw: half.hw, hh: half.hh, ux: cos, uy: sin };
+        const box = shapeBounds(shape);
+        // The labels it comes onto: none may be the worse for it.
+        const by = labels.bounds.flatMap((b, n) =>
+          n !== k && b.x1 < box.x2 && box.x1 < b.x2 && b.y1 < box.y2 && box.y1 < b.y2 ? [n] : []
+        );
+        const at = labels.placed.map((p, n) => (n === k ? { ...p, shape } : p));
+        const [now, was] = [
+          labelTrouble(at, obstacles, [k, ...by]),
+          labelTrouble(labels.placed, obstacles, [k, ...by]),
+        ];
+        if (
+          !(ownIn(k, shape) < ownIn(k, labels.placed[k].shape)) ||
+          now[k].crossed > was[k].crossed ||
+          now[k].covered > was[k].covered ||
+          by.some((n) => worseOff(now[n], was[n])) ||
+          (outOfLineOrder(+i, side, spot, ports) && !outOfLineOrder(+i, side, ports[+i]![side]!, ports))
+        ) {
+          return true;
+        }
+        ports[+i]![side] = spot;
+        labels.placed[k] = at[k];
+        labels.bounds[k] = box;
+        moved.add(key);
+        return false;
+      });
+    }
     return moved.size === 0 ? pass : { ...pass, ports, movedPorts: new Set([...pass.movedPorts, ...moved]) };
   };
   // The line a link is drawn on, as numbers: its labels keep their spots
