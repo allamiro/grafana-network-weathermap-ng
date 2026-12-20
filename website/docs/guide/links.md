@@ -74,7 +74,7 @@ A side can show a second value after its first, on the same label: `-23.1 dBm, 4
 
 The second reading is text only, drawn a little dimmer than the first (never below 4.5:1 contrast against the label). The color, the sign and the `n/a` look of a side all come from its first reading, through the link's [color scale](#color-scale-scale-profiles). The second reading always keeps its sign, is never shown as a percentage, and shows `n/a` on its own when its series has no data. The tooltip lists it in its own row (`Traffic - at CORE-A: 4.2 Gb/s, at CORE-B: 1.5 Gb/s`), and on the [timeline slider](panel-options.md#timeline-slider) both readings follow the scrubbed time. A down link still reads `DOWN`. Clear **Second reading** to go back to one value; clearing the last one also clears its unit and label.
 
-Two readings make each label's pill wider, so on a dense map neighbouring labels can overlap: turn on **Panel Options → Label Collision Avoidance**, or move labels apart with each side's [Label Offset](#labels-and-label-offset).
+Two readings make each label's pill wider, so on a dense map neighbouring labels crowd each other. A label that lands on another one [moves to a clear spot on its own](#labels-that-move-clear-on-their-own), which can be further along the link than you want it. To spread the labels along their links first, turn on **Panel Options → Label Collision Avoidance**, or place them yourself with each side's [Label Offset](#labels-and-label-offset).
 
 !!! tip "A reading worked out from two series (span loss = Tx at A − Rx at Z)"
     Build it as a query and pick the result as the second reading. Grafana's server-side Expressions (`$A - $B`) work with any backend data source, and the **Add field from calculation → Binary operation** transformation works with every data source. The result is an ordinary series, so it also follows the [Value Display Mode](panel-options.md#value-display-mode) and the timeline. Subtracting point by point before the panel reduces the series is what gives the true worst span loss under **Min**, **Max** or **95th Percentile**.
@@ -100,7 +100,7 @@ Port labels on [parallel links](#parallel-links-link-offset) don't need a Port L
 3. **Save** the dashboard — the label sits where you placed it.
 
 !!! tip "Label overlapping a node?"
-    Port labels sit ~25% from each endpoint. A port or value label that would be drawn under its own node's box or icon is moved along the link where there's room, on bent [waypoint](#waypoints-polyline-links) links too, only as far as it takes to clear that node; a label already clear keeps its place. On a dense map a label can still overlap another node, an arrow or a parallel link. Nudge **Offset %** positive (toward the midpoint, away from the node) and/or **Distance** to lift it off.
+    Port labels sit ~25% from each endpoint. A port or value label that would be drawn under its own node's box or icon is moved along the link where there's room, on bent [waypoint](#waypoints-polyline-links) links too, only as far as it takes to clear that node; a label already clear keeps its place. A label under another node, on another label or on another link's arrowhead or line [moves clear too](#labels-that-move-clear-on-their-own), where a clear spot is near. On a dense map with no such spot it can still overlap: nudge **Offset %** positive (toward the midpoint, away from the node) and/or **Distance** to lift it off.
 
 !!! tip "Too many labels to place individually?"
     On a really dense map, positioning every label one by one is the wrong tool. **Panel Options → [Layers](panel-options.md#layers-hide-what-you-dont-need-right-now)** switches whole categories — port labels, value labels, node labels — off for the panel and back on again, without deleting anything.
@@ -108,6 +108,25 @@ Port labels on [parallel links](#parallel-links-link-offset) don't need a Port L
 ![WAN map with port labels and direction labels on links](../img/use-cases/wm-wan-utilization.png)
 
 *Port labels (interface names near each endpoint) and value labels on a live WAN map — from the [demo dashboards](use-cases.md).*
+
+### Labels that move clear on their own
+
+A label is drawn where its settings put it unless something there would hide it. Since 1.8.9 the panel looks at every value label and port label, and moves only the ones that are:
+
+- under a node's box or icon;
+- on another label;
+- on another link's arrowhead;
+- on another link's line. A value label is drawn over the lines, so for it only a line that runs alongside its own link counts, not one that crosses it.
+
+Such a label moves the least distance to a clear spot, along its own link first and then beside it. A label that is clear stays exactly where it was. There is no setting for this, and it is separate from **Panel Options → Label Collision Avoidance**, which only spreads overlapping value labels along their links.
+
+- **A moved value label stays by its own link (1.8.14).** The nearest clear spot can be well away from the line: on a short link it is often straight out from the node, where the value reads as a neighbour's. A value label that would end more than one label height from its own line, or nearer another link's line or arrowhead than its own, looks again for a clear spot within that distance and nearer its own line than any other. With no clear spot there it takes the spot it overlaps least, if that covers no node and no other label; otherwise it keeps the clear spot further off. So where a node, an icon and other labels take every spot beside a link, its value can still sit a little more than a label height from its line ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #781](https://github.com/allamiro/grafana-network-weathermap-ng/pull/781)).
+- **A port label stays by its own line.** It is read as the label of the line it is nearest, so it never crosses another link's line to get clear and never takes a spot as near another link's line or arrowhead as its own. With no such spot it stays where it is.
+- **After a bend (1.8.15).** On a link through [waypoints](#waypoints-polyline-links) or [VIAs](#vias-waypoints), the value label after the bend is laid out back from the link's own arrowhead, along its own piece of the link, where there is room.
+- **A refresh that changes only digits moves no value label.** A value label's place is worked out with every digit taken as wide as a 0, so new digits leave it where it was, as long as there are as many of them. From 1.8.15 that also holds for a value label that was moved off its own node.
+- **While you drag** a node or a waypoint in the editor the labels hold still. They are cleared when you drop it.
+
+To put a label somewhere else, use its **Label Offset** or the port label sliders above: a label you place in a clear spot stays there.
 
 ---
 

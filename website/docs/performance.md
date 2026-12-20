@@ -20,7 +20,9 @@ costs.
   It is the slowest first render here; stepping through it is fast once loaded.
 - **Port labels with Minimum Label Size** cost the most of the label options
   on a big map drawn small: Minimum Label Size grows every label, keeping it
-  clear of all the others (see [Label options](#label-options)).
+  clear of all the others and, from 1.8.15, of the other links' lines,
+  arrowheads and ends, which made the two together take about twice as long
+  as in 1.8.14 (see [Label options](#label-options)).
 
 Version 1.8.2 fixed three problems these measurements found (#722):
 
@@ -120,29 +122,74 @@ link tooltip. Drag is in edit mode, moving a node 60 times.
 
 ## Label options
 
-What the label and link options add to the 500-node map with zones, in 1.8.3:
-a refresh, and one move of a node drag in edit mode. These were timed in Jest
-(jsdom) rather than in a browser, so read them against each other: the first
-row is a refresh whose longest task is about 0.3 s in Chromium.
+What the label and link options add to the 500-node map with zones: a
+refresh, and one move of a node drag in edit mode, in 1.8.3, 1.8.14 and
+1.8.15. These were timed in Jest (jsdom) rather than in a browser, so read
+them against each other: the first row is a refresh whose longest task is
+about 0.3 s in Chromium.
 
-| Options on the 500-node map | Refresh | Drag move |
-|---|---|---|
-| none | 0.2 s | 0.16 s |
-| link types (a marker on each link) | 0.26 s | 0.21 s |
-| Minimum Label Size 9 px | 0.65 s | 0.63 s |
-| port labels on every link end | 0.42 s | 0.35 s |
-| port labels and Minimum Label Size 9 px | 2.2 s | 1.9 s |
-| all of them, link names too | 2.0 s | 1.6 s |
+| Options on the 500-node map | Refresh: 1.8.3 | 1.8.14 | 1.8.15 | Drag move: 1.8.3 | 1.8.14 | 1.8.15 |
+|---|---|---|---|---|---|---|
+| none | 0.2 s | 0.25 s | 0.28 s | 0.16 s | 0.19 s | 0.19 s |
+| link types (a marker on each link) | 0.26 s | 0.27 s | 0.27 s | 0.21 s | 0.21 s | 0.21 s |
+| Minimum Label Size 9 px | 0.65 s | 0.99 s | 1.1 s | 0.63 s | 0.82 s | 0.87 s |
+| port labels on every link end | 0.42 s | 0.45 s | 0.43 s | 0.35 s | 0.28 s | 0.25 s |
+| port labels and Minimum Label Size 9 px | 2.2 s | 1.9 s | 3.5 s | 1.9 s | 1.6 s | 3.6 s |
+| all of them, link names too | 2.0 s | 1.6 s | 2.8 s | 1.6 s | 1.3 s | 2.5 s |
+
+The 1.8.14 and 1.8.15 columns were measured together: the two versions took
+turns for ten rounds, and each figure is the median of the ten. The machine
+was shared with other jobs (load average 8 to 30), and the same row's time
+varied by a third or more from round to round. The 1.8.3 columns were
+measured on 1.8.3, at another time and under another load. So compare 1.8.14
+with 1.8.15, and read a small difference as noise.
+
+**From 1.8.15, port labels with Minimum Label Size take about twice as long
+as in 1.8.14.** With both on, a refresh of this map took 1.9 times as long
+and a drag move 2.3 times as long (single rounds ran from 1.6 to 3.3 times),
+and the first render twice as long. With every option on, a refresh and a
+drag move took 1.8 and 1.9 times as long. Minimum Label Size without port
+labels, and port labels without Minimum Label Size, cost what they did in
+1.8.14: the differences in those rows are within the noise between rounds.
 
 Before 1.8.3 each port label, and each ✕ badge, was checked against every
 node and value label on the map: port labels alone took 0.85 s a refresh and
-0.9 s a drag move. They are now checked only against what is near them (#722).
+0.9 s a drag move. They are now checked only against what is near them
+([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722)).
+
+What changed in the label layout between the columns:
+
+- **1.8.9** moves a link label that is under a node, on another label or on
+  another link's arrowhead or line to a clear spot, on every map (see
+  [Labels that move clear on their own](guide/links.md#labels-that-move-clear-on-their-own)).
+  On a very large map that step costs time on each load and refresh.
+- **1.8.11** keeps the port labels beside parallel links in the order of
+  their lines. Where it placed a label again, it laid the labels out a second
+  time to compare.
+- **1.8.13** made the port label layout cheaper without moving a label: a
+  port label's move is checked only against the labels in its way, and the
+  comparison weighs only the labels that can differ. The gain is largest on a map with many pairs of
+  parallel links a few pixels apart, and it shows on large maps in general
+  ([PR #779](https://github.com/allamiro/grafana-network-weathermap-ng/pull/779)).
+- **1.8.14** has a value label that was moved well off its line look once
+  more for a spot beside it. Few labels need it: on a large generated test
+  map the time it adds is within the noise between runs
+  ([PR #781](https://github.com/allamiro/grafana-network-weathermap-ng/pull/781)).
+- **1.8.15** keeps a label that Minimum Label Size grows clear of the other
+  links' lines, arrowheads and ends as well, so each growing label has more
+  to look at. With port labels on every link end there are twice as many
+  labels on the links, and that is where the 1.8.15 columns are slower
+  ([PR #761](https://github.com/allamiro/grafana-network-weathermap-ng/pull/761)).
 
 Minimum Label Size grows labels only on a map drawn smaller than they can be
 read. This map is 3,600 map units wide in a 1,600-pixel panel, so it is drawn
 at 0.44, and every one of its 4,500 labels grows. On a map drawn at full size
-it grows none and costs nothing. On a big map shrunk to fit, with port
-labels, turn it off or give the map its own panel.
+it grows none and costs nothing. The time goes with the number of labels
+that grow, so it is the large maps this matters for. On a big map shrunk to
+fit, with port labels on its links, turn Minimum Label Size off for that
+panel (set it to `0`) or give the map its own, larger panel: from 1.8.15 that
+matters more than before, because each refresh holds the page about twice as
+long.
 
 ## Animation and the timeline
 
@@ -198,6 +245,8 @@ rather than timing it, so it is stable on a slow CI runner:
   link types, names and port labels on every link);
 - on that map, the labels are tested against fewer than 500 boxes per link:
   those near each label, not every node and value label of the map;
+- on that map, from 1.8.15, the labels look up what is near them fewer than
+  48 times a label as they grow, on a first render and on a refresh;
 - the DOM node count does not grow across refreshes;
 - after a garbage collection, no earlier refresh's data is still in memory.
 
