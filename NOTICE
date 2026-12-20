@@ -23,7 +23,69 @@ src/icons/languages) are from the devicon project
 Network and server vendor logos (src/icons/vendors) and cloud provider
 logos (src/icons/cloud) are from the Simple Icons project
 (https://github.com/simple-icons/simple-icons), released under
-CC0 1.0 Universal.
+CC0 1.0 Universal, except the vendor logos listed below.
+
+These vendor logos are from Wikimedia Commons, where each file page marks
+the logo public domain (the licence template is given), and were retrieved
+on 2026-12-20. Where noted, the vector is the vendor's own copy of the same
+logo, or only the logo's symbol or wordmark is used.
+
+  src/icons/vendors/arista.svg: Arista Networks,
+    https://commons.wikimedia.org/wiki/File:Arista-networks-logo.svg
+    ({{PD-textlogo}}). Trademark of Arista Networks.
+  src/icons/vendors/aruba.svg: Aruba (HPE Aruba Networking),
+    https://commons.wikimedia.org/wiki/File:Aruba_Networks_logo.svg
+    ({{PD-text}}); the wordmark without its tagline. Trademark of Hewlett
+    Packard Enterprise.
+  src/icons/vendors/cambium.svg: Cambium Networks,
+    https://commons.wikimedia.org/wiki/File:Cambium_Networks_logo.svg
+    ({{PD-textlogo}}); the symbol. Trademark of Cambium Networks.
+  src/icons/vendors/checkpoint.svg: Check Point,
+    https://commons.wikimedia.org/wiki/File:Check_Point_logo_2022.svg
+    ({{PD-textlogo}}); the symbol, vector from
+    https://www.checkpoint.com/wp-content/themes/checkpoint-theme-v2/images/checkpoint-logo.svg.
+    Trademark of Check Point Software Technologies.
+  src/icons/vendors/extreme.svg: Extreme Networks,
+    https://commons.wikimedia.org/wiki/File:Extreme_Networks_logo_-_new.png
+    ({{PD-logo}}); the symbol, vector from the logo on
+    https://www.extremenetworks.com/. Trademark of Extreme Networks.
+  src/icons/vendors/forcepoint.svg: Forcepoint,
+    https://commons.wikimedia.org/wiki/File:Forcepoint_Logo.svg
+    ({{PD-shape}}); the symbol. Trademark of Forcepoint.
+  src/icons/vendors/meraki.svg: Cisco Meraki,
+    https://commons.wikimedia.org/wiki/File:Meraki_Logo_2016.svg
+    ({{PD-logo}}); the lettering without its green background. Trademark of
+    Cisco Systems.
+  src/icons/vendors/sophos.svg: Sophos,
+    https://commons.wikimedia.org/wiki/File:Sophos_logo2.svg
+    ({{PD-textlogo}}). Trademark of Sophos.
+  src/icons/vendors/watchguard.svg: WatchGuard,
+    https://commons.wikimedia.org/wiki/File:Watchguard_logo.svg
+    ({{PD-textlogo}}); the circled W mark. Trademark of WatchGuard
+    Technologies.
+  src/icons/vendors/zyxel.svg: Zyxel,
+    https://commons.wikimedia.org/wiki/File:Zyxel_2016_logo.svg
+    ({{PD-shape}}). Trademark of Zyxel.
+
+These vendor logos have no public-domain or freely licensed source that we
+could find. They were taken from the vendor's own website on 2026-12-20,
+reduced to plain shapes, and are included only to identify each vendor's
+equipment on network diagrams.
+
+  src/icons/vendors/dynfi.svg: DynFi, https://dynfi.com/img/logo.svg; the
+    symbol. Trademark of DynFi; included to identify DynFi equipment on
+    network diagrams.
+  src/icons/vendors/ruckus.svg: RUCKUS Networks, the logo on
+    https://www.ruckusnetworks.com/; the symbol. Trademark of RUCKUS
+    Networks (a Belden brand); included to identify RUCKUS equipment on
+    network diagrams.
+  src/icons/vendors/stormshield.svg: Stormshield, the logo on
+    https://www.stormshield.com/. Trademark of Stormshield; included to
+    identify Stormshield equipment on network diagrams.
+
+The vendor device icons (src/icons/vendors/<vendor>-<device>.svg) combine a
+shape from the bundled Networking set with one of these logos as a badge
+(scripts/generate-vendor-icons.js).
 
 Product names and logos are trademarks of their respective owners and are
 used for identification only.

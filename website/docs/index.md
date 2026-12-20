@@ -40,7 +40,7 @@ Every capability below is driven entirely by the metrics you already query — n
 - **Layer switches** — show or hide port labels, value labels and node labels separately, and hide labels automatically when zoomed out, so dense rack and topology views stay readable.
 - **Optical networks** — 17 optical icons and signed link values, so Rx power in dBm colors correctly and never gets an SI prefix.
 - **Richer nodes & labels** — larger node sizing, scalable font color with an optional background box, and per-side port-label positioning to keep labels clear of icons and parallel links.
-- **1084 bundled icons across 13 sets** — networking, optical, cloud, vendors, platforms, databases, country flags and more, all served by the plugin itself (air-gap friendly). Browse the [Icon Reference](icons.md).
+- **1133 bundled icons across 13 sets** — networking, optical, cloud, vendors, platforms, databases, country flags and more, all served by the plugin itself (air-gap friendly). Browse the [Icon Reference](icons.md).
 - **Runnable demos** — a Docker demo stack provisions every scenario (WAN utilization, incident replay, rack boards, the world-map backbone) against Prometheus, InfluxDB, Graphite, Elasticsearch, MySQL, PostgreSQL and Zabbix. Explore them in the [Use Cases guide](guide/use-cases.md).
 - **Dashboard backup/restore utility** — a dependency-free tool to snapshot your existing Grafana dashboards, queries, and data sources before installing or upgrading.
 

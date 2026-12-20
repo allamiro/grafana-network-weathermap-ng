@@ -1027,18 +1027,46 @@ export const LanguageIcons = [
 export const AerospaceIcons = ['airplane', 'drone', 'helicopter', 'satellite', 'satellite-dish'];
 
 // Network and server hardware vendor icons. Plain names ('juniper') are the
-// brand logo (Simple Icons, CC0), filled with the brand color — or a light
-// neutral where the brand color is too dark to read on dark dashboards.
-// '<vendor>-<device>' names ('juniper-router') are composites: a bundled
-// device shape from the Networking set with the vendor logo as a badge.
+// brand logo (from Simple Icons, Wikimedia Commons or the vendor's own site,
+// see NOTICE), filled with the brand color, or a light neutral where the brand
+// color is too dark to read on dark dashboards; on a light map the panel draws
+// a darker variant where needed (VendorLogosOnLight). '<vendor>-<device>' names
+// ('juniper-router') are composites drawn by scripts/generate-vendor-icons.js:
+// a bundled device shape from the Networking set with the vendor logo as a
+// badge.
 export const VendorIcons = [
+  'arista',
+  'arista-router',
+  'arista-switch',
+  'aruba',
+  'aruba-switch',
+  'aruba-wireless',
+  'cambium',
+  'cambium-wireless',
+  'checkpoint',
+  'checkpoint-firewall',
+  'cisco',
+  'cisco-aci',
+  'cisco-firewall',
+  'cisco-router',
+  'cisco-switch',
+  'citrix',
+  'citrix-load-balancer',
   'dell',
   'dell-server',
   'dell-switch',
+  'dynfi',
+  'dynfi-firewall',
   'ericsson',
   'ericsson-router',
+  'extreme',
+  'extreme-firewall',
+  'extreme-router',
+  'extreme-switch',
   'f5',
   'f5-load-balancer',
+  'forcepoint',
+  'forcepoint-firewall',
   'fortinet',
   'fortinet-firewall',
   'fortinet-switch',
@@ -1056,6 +1084,10 @@ export const VendorIcons = [
   'juniper-switch',
   'lenovo',
   'lenovo-server',
+  'meraki',
+  'meraki-firewall',
+  'meraki-switch',
+  'meraki-wireless',
   'mikrotik',
   'mikrotik-router',
   'mikrotik-switch',
@@ -1064,6 +1096,11 @@ export const VendorIcons = [
   'netgear-switch',
   'nokia',
   'nokia-router',
+  'nutanix',
+  'nutanix-server',
+  'nvidia',
+  'nvidia-server',
+  'nvidia-switch',
   'openwrt',
   'openwrt-router',
   'opnsense',
@@ -1072,8 +1109,17 @@ export const VendorIcons = [
   'paloalto-firewall',
   'pfsense',
   'pfsense-firewall',
+  'proxmox',
+  'proxmox-server',
+  'ruckus',
+  'ruckus-switch',
+  'ruckus-wireless',
   'sonicwall',
   'sonicwall-firewall',
+  'sophos',
+  'sophos-firewall',
+  'stormshield',
+  'stormshield-firewall',
   'supermicro',
   'supermicro-server',
   'tplink',
@@ -1084,6 +1130,44 @@ export const VendorIcons = [
   'ubiquiti-wireless',
   'vmware',
   'vmware-server',
+  'watchguard',
+  'watchguard-firewall',
+  'zyxel',
+  'zyxel-firewall',
+  'zyxel-switch',
+  'zyxel-wireless',
+];
+
+// The plain vendor logos that have a light-map variant in vendors/onlight/,
+// written by scripts/generate-vendor-icons.js (#722): a darker version of a
+// logo whose colour fades into a light map. The panel draws it on a light map
+// in place of the logo; the picker lists only the logo itself.
+export const VendorLogosOnLight = [
+  'arista',
+  'aruba',
+  'cambium',
+  'cisco',
+  'citrix',
+  'dynfi',
+  'extreme',
+  'forcepoint',
+  'juniper',
+  'meraki',
+  'mikrotik',
+  'netgear',
+  'nokia',
+  'nutanix',
+  'nvidia',
+  'openwrt',
+  'pfsense',
+  'proxmox',
+  'ruckus',
+  'sonicwall',
+  'stormshield',
+  'supermicro',
+  'tplink',
+  'ubiquiti',
+  'zyxel',
 ];
 
 // Cloud provider set (#215): CC0 brand logos from Simple Icons plus

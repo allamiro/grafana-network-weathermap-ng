@@ -170,6 +170,21 @@ export const mapBackgroundColor = (theme: GrafanaTheme2, mapBackground: string |
   rgb(mapBackgroundRgba(mapBackground, theme));
 
 /**
+ * A fill as it shows on the map, as one opaque color: its own color, laid
+ * over the map's background (mapBackgroundColor) where it is see-through.
+ * Null for a fill that is no color at all or fully transparent, where the map
+ * shows through. What an icon drawn inside a node's box sits on (#722).
+ */
+export const fillOnMapColor = (
+  theme: GrafanaTheme2,
+  fill: string | undefined,
+  mapBackground: string | undefined
+): string | null => {
+  const c = toRgba(fill) ?? toRgba(normalizeColor(fill));
+  return c && c[3] > 0 ? rgb(over(c, mapBackgroundRgba(mapBackground, theme))) : null;
+};
+
+/**
  * The grey unknown links, nodes and the legend row are drawn in: the theme's
  * disabled-text color over the map background. Where that doesn't reach 3:1
  * against the background (a dark map in the light theme, say), the disabled

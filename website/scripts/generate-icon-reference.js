@@ -207,14 +207,31 @@ ${grid('cloud', sets.cloud, { dark: true })}
 
 ## Vendors (${sets.vendors.length})
 
-Network and server hardware vendors — Juniper, F5, Fortinet, Palo Alto,
-MikroTik, Ubiquiti, Huawei, Dell, HP, Lenovo, Supermicro, VMware, Fujitsu, and more. Plain
-names (\`vendors/juniper\`) are brand logos (from the CC0-licensed
-[Simple Icons](https://github.com/simple-icons/simple-icons) project, filled
-with the brand color); \`vendors/<vendor>-<device>\` names
-(\`vendors/juniper-router\`) combine a device shape from the Networking set
-with the vendor logo as a corner badge. Product names and logos are
-trademarks of their respective owners, used for identification only.
+Logos and device icons for network, security and server vendors:
+
+- **Networking:** Cisco, Juniper, Arista, Aruba, Extreme Networks, Huawei,
+  Nokia, Ericsson, MikroTik, Ubiquiti, Ruckus, Cambium, Meraki, Zyxel,
+  NETGEAR, TP-Link, OpenWrt.
+- **Firewalls and load balancers:** Fortinet, Palo Alto, Check Point, Sophos,
+  WatchGuard, Forcepoint, Stormshield, SonicWall, pfSense, OPNsense, DynFi,
+  F5, Citrix.
+- **Servers and virtualization:** Dell, HP, Lenovo, Supermicro, Fujitsu,
+  NVIDIA, Nutanix, Proxmox, VMware.
+
+Plain names (\`vendors/juniper\`) are brand logos in the brand color. Where
+that color is too dark for dark maps, the logo is light grey. On a light map,
+the panel draws a darker version of any logo that would be hard to see there.
+Wide wordmarks, such as Arista's, are small at the default 40 px icon size.
+Give such a node a larger icon, or use the vendor's device icon. Most logos
+come from the CC0-licensed
+[Simple Icons](https://github.com/simple-icons/simple-icons) project. The
+others come from Wikimedia Commons or the vendor's own website, and the
+plugin's NOTICE file names each one's source.
+
+Names like \`vendors/juniper-router\` combine a device shape from the
+Networking set with the vendor logo as a corner badge. \`vendors/cisco-aci\`
+is a Cisco ACI fabric, drawn as the crossbar switch. Product names and logos
+are trademarks of their respective owners, used for identification only.
 
 ${grid('vendors', sets.vendors, { dark: true })}
 
