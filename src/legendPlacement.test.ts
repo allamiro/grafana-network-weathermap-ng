@@ -1227,10 +1227,32 @@ describe('placeLegends: the corner timestamp keeps clear of the map content (#72
   // where they overlap.
   const gapBetween = (a: Box, b: Box) =>
     Math.max(a.left - b.left - b.width, b.left - a.left - a.width, a.top - b.top - b.height, b.top - a.top - a.height);
+  // A line's points every 2000th of the way along it that lie between two
+  // heights, left to right: worked out once for each line and row, as the
+  // test asks about the same row at every quarter pixel along it.
+  const samples = new WeakMap<MapContent['lines'][number], Map<string, number[]>>();
+  const samplesBetween = (l: MapContent['lines'][number], y1: number, y2: number) => {
+    const rows = samples.get(l) ?? new Map<string, number[]>();
+    samples.set(l, rows);
+    const key = `${y1},${y2}`;
+    let xs = rows.get(key);
+    if (!xs) {
+      xs = [];
+      for (let k = 0; k <= 2000; k++) {
+        const t = k / 2000;
+        const y = l.y1 + (l.y2 - l.y1) * t;
+        if (y >= y1 && y <= y2) {
+          xs.push(l.x1 + (l.x2 - l.x1) * t);
+        }
+      }
+      xs.sort((a, b) => a - b);
+      rows.set(key, xs);
+    }
+    return xs;
+  };
   // How far a line's centre is from a box: 0 where they meet.
   const lineApart = (l: MapContent['lines'][number], b: Box) => {
     const [x1, y1, x2, y2] = [b.left, b.top, b.left + b.width, b.top + b.height];
-    const inBox = (x: number, y: number) => x >= x1 && x <= x2 && y >= y1 && y <= y2;
     const toPoint = (px: number, py: number) => {
       const dx = l.x2 - l.x1;
       const dy = l.y2 - l.y1;
@@ -1239,10 +1261,11 @@ describe('placeLegends: the corner timestamp keeps clear of the map content (#72
     };
     const toBox = (px: number, py: number) => Math.hypot(Math.max(x1 - px, 0, px - x2), Math.max(y1 - py, 0, py - y2));
     // Crossing one of the box's sides: by sampling finely, against the exact
-    // distances below.
-    const crosses = Array.from({ length: 2001 }, (_, k) => k / 2000).some((t) =>
-      inBox(l.x1 + (l.x2 - l.x1) * t, l.y1 + (l.y2 - l.y1) * t)
-    );
+    // distances below. A sample at the box's heights is in it where the first
+    // at or right of its left side is at or left of its right side.
+    const xs = samplesBetween(l, y1, y2);
+    const first = xs.findIndex((x) => x >= x1);
+    const crosses = first >= 0 && xs[first] <= x2;
     return crosses
       ? 0
       : Math.min(

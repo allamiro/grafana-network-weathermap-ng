@@ -15,8 +15,10 @@ const base = {
     '<rootDir>/jest-console-guard.js',
   ],
   // Agent tooling. .claude/worktrees/ holds whole checkouts of the repo, whose
-  // package.json and vendor/ packages collide in Jest's haste map.
-  modulePathIgnorePatterns: ['<rootDir>/.claude/', '<rootDir>/.agents/'],
+  // package.json and vendor/ packages collide in Jest's haste map. So does
+  // the copy mutation testing works in (.stryker-tmp/, stryker.config.mjs)
+  // while it runs, or after a run that was stopped.
+  modulePathIgnorePatterns: ['<rootDir>/.claude/', '<rootDir>/.agents/', '<rootDir>/.stryker-tmp/'],
 };
 
 // The upgrade corpus (#559, src/test/upgradeCorpusSuite.tsx) renders every

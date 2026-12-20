@@ -16,6 +16,7 @@
     "test": "jest --selectProjects unit --watch --onlyChanged",
     "test:ci": "jest --selectProjects unit --passWithNoTests --maxWorkers 4",
     "test:corpus": "jest --selectProjects corpus --ci --maxWorkers 4",
+    "test:mutation": "stryker run",
     "typecheck": "tsc --noEmit",
     "upgrade-corpus:record": "bash scripts/upgrade-corpus-record.sh"
   },
@@ -33,6 +34,8 @@
     "@grafana/plugin-e2e": "^4.2.0",
     "@grafana/tsconfig": "^2.2.0",
     "@playwright/test": "^1.66.0",
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/jest-runner": "^10.2.0",
     "@stylistic/eslint-plugin": "^6.1.0",
     "@swc/core": "^1.16.30",
     "@swc/helpers": "^0.5.24",
@@ -148,6 +151,9 @@
       "minimatch": "^11.0.10"
     },
     "fork-ts-checker-webpack-plugin": {
+      "minimatch": "^11.0.10"
+    },
+    "@stryker-mutator/core": {
       "minimatch": "^11.0.10"
     }
   }
