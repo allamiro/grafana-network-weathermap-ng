@@ -3133,6 +3133,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // How far a pill slides from where it is laid out: further and it would no
   // longer be read where its side of the link is looked for.
   const MAX_PILL_SLIDE = 120;
+  // How far across a pushed pill's centre may be from its line and still be
+  // read as its link's (#722, labelClearance.ts `near`): a pill's height
+  // between it and the edge of the line. `across`: half the pill across the
+  // line; `hh`: half its height.
+  const pillNear = (across: number, stroke: number, hh: number) =>
+    across + (Number.isFinite(stroke) ? stroke : 0) / 2 + 2 * hh;
   // The value labels as the clearance step takes them (labelClearance.ts,
   // #722): one under a node, on another pill, on another link's arrowhead or
   // on a parallel neighbour's line slides along its own link, or steps
@@ -3204,6 +3210,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             ...(short ? { farRanges: [[-beside - nodeAcross, beside + nodeAcross]] as Array<[number, number]> } : {}),
             across: 0,
             ranges: [[-beside, beside]],
+            near: pillNear(acrossLink, stroke, hh),
           });
           const drawnHw = (measureText(`${d.sides[side].currentText}`, fs).width + fs * 1.5) / 2 + 1;
           owners.push({ i, side, home, dir, hw: drawnHw, hh });

@@ -295,6 +295,7 @@ const labelNumbers = (l: Label): number[] => {
     l.clearOnly ? 1 : 0,
     l.back ?? NaN,
     l.segment ?? NaN,
+    l.near ?? NaN,
   ];
   for (const p of l.path) {
     out.push(p.x, p.y);
@@ -385,6 +386,12 @@ export interface Label {
   far?: [number, number];
   /** And the stretches across it may then be drawn at: a pill on a link too short to hold it, beside the node the link ends under. */
   farRanges?: Array<[number, number]>;
+  /**
+   * A pill: the furthest across its centre may be from its line and still be
+   * read as its link's (the panel: a pill's height between the pill and the
+   * line's edge). See withinNear.
+   */
+  near?: number;
   /**
    * How far its centre is from its point, to the left of the path's direction
    * as drawn on screen (y down; negative: to the right), and the stretches of
@@ -797,6 +804,46 @@ const weightOf = (
   return 'hard';
 };
 
+// A pill read with its own link (`near`, #722). A pill pushed off home takes
+// the clear spot nearest home, as any label does; but one that spot leaves
+// further off its line than `near` (a pill's height between them), or nearer
+// another link's line than its own, gives way to a clear spot within `near`
+// nearer its own line than any other
+// link's: beside the line, half way to `near` or at `near`, along as far as
+// it may go. With none, a pill further off than that takes the spot within
+// `near` in its way least that covers no node and no label (only crossed by
+// other links' lines and arrowheads), or home when home is that and in its
+// way no more. Further off, beside a node, it is read with that node's other
+// links: a short link's pill beside the node it ends under (farRanges).
+
+/** The stretches across of `ranges` within `near` of the line. */
+export const withinNear = (ranges: Array<[number, number]>, near: number): Array<[number, number]> =>
+  ranges.flatMap(([from, to]): Array<[number, number]> =>
+    Math.max(from, -near) <= Math.min(to, near) ? [[Math.max(from, -near), Math.min(to, near)]] : []
+  );
+
+// How far a point is from a straight piece of a path, and from the middle of
+// a line or arrowhead, end to end.
+const fromPiece = (c: Point, p: Piece): number => {
+  const t = (c.x - p.from.x) * p.dir.x + (c.y - p.from.y) * p.dir.y;
+  const on = t < 0 ? 0 : t > p.len ? p.len : t;
+  return Math.hypot(c.x - p.from.x - p.dir.x * on, c.y - p.from.y - p.dir.y * on);
+};
+const fromMiddle = (c: Point, l: Shape): number => {
+  const along = (c.x - l.cx) * l.ux + (c.y - l.cy) * l.uy;
+  const on = along < -l.hw ? -l.hw : along > l.hw ? l.hw : along;
+  return Math.hypot(c.x - l.cx - l.ux * on, c.y - l.cy - l.uy * on);
+};
+
+/** Whether a label centred at `c` is nearer its own line (`pieces`) than any line or arrowhead of another link (`others`). */
+const nearerOwnLine = (c: Point, pieces: Piece[], others: Shape[]): boolean => {
+  let own = Infinity;
+  for (const p of pieces) {
+    own = Math.min(own, fromPiece(c, p));
+  }
+  return others.every((l) => fromMiddle(c, l) > own + 1e-6);
+};
+
 /**
  * Where each label is drawn: null for one that stays where it is laid out
  * (every label with no problem there, and one with no better spot), or the
@@ -1096,6 +1143,8 @@ export function clearLabels(
     const hardOthers: boolean[] = [];
     const hardNodes: boolean[] = [];
     const soft: Shape[] = [];
+    // The labels among them: where a label starts that may move for this one.
+    const softLabels: Shape[] = [];
     const otherLines: Shape[] = [];
     // The lines and arrowheads of other links: where those links are.
     const otherLinks: Shape[] = [];
@@ -1123,6 +1172,9 @@ export function clearLabels(
         hardNodes.push(o.kind === 'node');
       } else if (weight === 'soft') {
         soft.push(o.shape);
+        if (o.kind === 'label') {
+          softLabels.push(o.shape);
+        }
       }
       if (o.kind === 'line' && o.link !== label.link) {
         otherLines.push(o.shape);
@@ -1147,6 +1199,7 @@ export function clearLabels(
         hardNodes.push(false);
       } else if (j > i) {
         soft.push(homes[j]);
+        softLabels.push(homes[j]);
       }
     }
     met.push(-3);
@@ -1210,9 +1263,20 @@ export function clearLabels(
       const nearLine = label.staysOnItsSide
         ? Math.min(...label.ranges.flat().map(Math.abs), Math.abs(label.across))
         : 0;
+      // Beside its line: as far off it as its own stretches go.
+      const besideLine = Math.max(Math.abs(label.across), ...label.ranges.flat().map(Math.abs));
+      // While a pill that has to move is looked for a spot read with its own
+      // line (`near`), a spot is taken only where it is nearer its own line
+      // than any other link's: a pill is read with the line it is nearest.
+      let readsOwn = false;
       const reachable = (c: Point, onPath: Point) => {
         if (!label.staysOnItsSide) {
-          return true;
+          if (!readsOwn) {
+            return true;
+          }
+          // A distance to each line, as cheap as a test of its box.
+          spent += (otherLinks.length + pieces.length) / 8;
+          return nearerOwnLine(c, pieces, otherLinks);
         }
         const len = Math.hypot(c.x - onPath.x, c.y - onPath.y);
         if (!(len > 0)) {
@@ -1438,6 +1502,111 @@ export function clearLabels(
           .filter((a) => a !== label.across)
           .sort((x, y) => Math.abs(x - label.across) - Math.abs(y - label.across) || x - y);
       let acrossSteps = stepsAcross();
+      // The distances across a pill (`near`) is looked for at within `near`
+      // of its line, nearest it first: beside it, half way to `near`, and at
+      // `near`, on either side, as far as `within` (its stretches there) go.
+      const nearAcross = (within: Array<[number, number]>) =>
+        [besideLine, (besideLine + label.near!) / 2, label.near!]
+          .flatMap((a) => [a, -a])
+          .filter((a) => a !== label.across && within.some(([from, to]) => a >= from - 1e-9 && a <= to + 1e-9));
+
+      // How deep a spot is in the things in its way, each counted by what it
+      // costs (being covered: COVERED_COST), and how deep in the labels
+      // (`onLabels`) and under the nodes (`onNodes`) among them.
+      let things: { outlines: Point[][]; boxes: Box[] } | null = null;
+      let onLabels = 0;
+      let onNodes = 0;
+      // `bare`: only a spot under no node and on no label is wanted, so one
+      // that is stops being looked at there (Infinity).
+      const overlapAt = (c: Point, bare = false) => {
+        if (!things) {
+          const outlines = hardOutlines.map((o, k) => o ?? corners(hard[k]));
+          things = {
+            outlines,
+            boxes: outlines.map((o) => ({
+              x1: Math.min(...o.map((p) => p.x)),
+              y1: Math.min(...o.map((p) => p.y)),
+              x2: Math.max(...o.map((p) => p.x)),
+              y2: Math.max(...o.map((p) => p.y)),
+            })),
+          };
+        }
+        const { outlines, boxes } = things;
+        const outline = corners(shapeAt(label, c));
+        let sum = 0;
+        onLabels = 0;
+        onNodes = 0;
+        spent += 1 + outlines.length / 8;
+        for (let k = 0; k < outlines.length; k++) {
+          const b = boxes[k];
+          if (c.x + rx > b.x1 && c.x - rx < b.x2 && c.y + ry > b.y1 && c.y - ry < b.y2) {
+            const depth = overlapDepth(outline, outlines[k]);
+            sum += hardCosts[k] * depth;
+            onLabels += hardLabels[k] ? depth : 0;
+            onNodes += hardNodes[k] ? depth : 0;
+            // One of these is about four of the tests the rest of the looking does.
+            spent += 4;
+            if (bare && (onLabels > TOUCH || onNodes > TOUCH)) {
+              return Infinity;
+            }
+          }
+        }
+        return sum;
+      };
+      // A pill (`near`) with no clear spot within `near` of its line: the spot
+      // there in its way least, near home along its link as the spot it
+      // overlaps least is looked for (below), that is under no node and on
+      // no label, nor where a label starts that would have to move for it
+      // (only crossed by other links' lines and arrowheads); home, when home
+      // is that too and in its way no more. Undefined when neither is: the
+      // pill then looks further off.
+      const leastNear = (within: Array<[number, number]>): Spot | null | undefined => {
+        readsOwn = true;
+        const atHome = overlapAt({ x: home.cx, y: home.cy });
+        spent += softLabels.length;
+        const homeIsNear =
+          onLabels <= TOUCH && onNodes <= TOUCH && !softLabels.some((l) => shapeDepth(home, l) > TOUCH);
+        let best: Spot | undefined;
+        let least = Infinity;
+        // Along its link as far as its own length and height either way of
+        // home, every half its length.
+        const reach = label.hw + label.hh;
+        const step = Math.max(2 * coarse, label.hw / 2);
+        const from = Math.max(farLo, homePiece.start, label.at - reach);
+        const to = Math.min(farHi, homePiece.start + homePiece.len, label.at + reach);
+        const alongs: number[] = [];
+        for (let k = 0; k * step <= reach + 1e-9; k++) {
+          alongs.push(...(k === 0 ? [label.at] : [label.at - k * step, label.at + k * step]));
+        }
+        for (const across of [label.across, ...nearAcross(within)]) {
+          for (const t of alongs) {
+            if (t < from - 1e-9 || t > to + 1e-9 || spent >= allowed) {
+              continue;
+            }
+            const c = centreOn(homePiece, t, across);
+            if (!inside(c) || !reachable(c, centreOn(homePiece, t, 0))) {
+              continue;
+            }
+            // Nor on a label that starts there and would have to move for it.
+            spent += softLabels.length;
+            const shape = shapeAt(label, c);
+            if (softLabels.some((l) => shapeDepth(shape, l) > TOUCH)) {
+              continue;
+            }
+            const sum = overlapAt(c, true);
+            if (sum === Infinity) {
+              continue;
+            }
+            const spot = { at: t, across, centre: c };
+            if (sum < least - 1e-6 || (best && sum < least + 1e-6 && costOf(spot) < costOf(best) - 1e-9)) {
+              least = sum;
+              best = spot;
+            }
+          }
+        }
+        readsOwn = false;
+        return homeIsNear && atHome <= least + 1e-6 ? null : best;
+      };
 
       const tiers = label.clearOnly ? [true] : soft.length > 0 ? [true, false] : [false];
       // A port label keeps beside its line, on either side of it and anywhere
@@ -1469,23 +1638,11 @@ export function clearLabels(
           found = { at: label.at, across: a, centre: centreOn(homePiece, label.at, a) };
         }
       }
-      // Within its own stretch first; then, with no clear spot there, as far
-      // as it may go at all. A label that takes a clear spot or none
-      // (`clearOnly`) looks that far at once: it has been looked for within
-      // its own stretch, by the look before this one.
-      const reaches = comesBack ? [] : !further ? [false] : label.clearOnly ? [true] : [false, true];
-      for (const [softToo, far] of reaches.flatMap((f) => tiers.map((t) => [t, f] as const))) {
-        if (far && !wide) {
-          wide = true;
-          [lo, hi] = [farLo, farHi];
-          if (label.farRanges) {
-            ranges = label.farRanges;
-            acrossSteps = stepsAcross();
-          }
-          if (beside) {
-            beside = each([label.across, ...beside, ...nearEnds(ranges)]);
-          }
-        }
+      // The clear spot nearest home within the stretches it is looked for in
+      // now (`ranges`, `lo`, `hi`): along its link at its own distance and
+      // straight across; with neither, sliding along at each distance across.
+      const clearSpot = (softToo: boolean): Spot | null => {
+        let found: Spot | null = null;
         const direct = (
           beside
             ? beside.map((across) => nearestAlong(across, softToo))
@@ -1511,8 +1668,73 @@ export function clearLabels(
             }
           }
         }
+        return found;
+      };
+      // Within its own stretch first; then, with no clear spot there, as far
+      // as it may go at all. A label that takes a clear spot or none
+      // (`clearOnly`) looks that far at once: it has been looked for within
+      // its own stretch, by the look before this one.
+      const reaches = comesBack ? [] : !further ? [false] : label.clearOnly ? [true] : [false, true];
+      // Whether the spot found is clear of the soft things too.
+      let foundSoft = false;
+      for (const [softToo, far] of reaches.flatMap((f) => tiers.map((t) => [t, f] as const))) {
+        if (far && !wide) {
+          wide = true;
+          [lo, hi] = [farLo, farHi];
+          if (label.farRanges) {
+            ranges = label.farRanges;
+            acrossSteps = stepsAcross();
+          }
+          if (beside) {
+            beside = each([label.across, ...beside, ...nearEnds(ranges)]);
+          }
+        }
+        found = clearSpot(softToo);
+        foundSoft = softToo;
         if (found || spent >= allowed) {
           break;
+        }
+      }
+
+      // A pill read with its line (`near`): a spot found further off its line
+      // than beside it, and further than `near` or nearer another link's line
+      // than its own, gives way to a clear spot within `near` that is read
+      // with its own line, beside the line first; with none, to the spot
+      // there in its way least, or home (leastNear). With neither it stands.
+      let settled = false;
+      const farOff = (spot: Spot) => label.near !== undefined && Math.abs(spot.across) > label.near + 1e-6;
+      if (
+        found &&
+        label.near !== undefined &&
+        Math.abs(found.across) > besideLine + 1e-6 &&
+        (farOff(found) || !nearerOwnLine(found.centre, pieces, otherLinks))
+      ) {
+        spent += (otherLinks.length + pieces.length) / 8;
+        const within = withinNear(ranges, label.near);
+        const [wasRanges, wasSteps] = [ranges, acrossSteps];
+        let near: Spot | null | undefined = null;
+        readsOwn = true;
+        // Along its link beside the line, half way to `near` and at `near`,
+        // on either side, and straight across within `near`; clear of the
+        // soft things too when the spot found is (a spot where a later
+        // label starts is that label's to take first).
+        ranges = within;
+        acrossSteps = nearAcross(within);
+        for (const softToo of tiers.filter((t) => t || !foundSoft)) {
+          near ??= spent < allowed ? clearSpot(softToo) : null;
+        }
+        readsOwn = false;
+        [ranges, acrossSteps] = [wasRanges, wasSteps];
+        // With none: when the spot found is further off than `near`, the spot
+        // within `near` in its way least, or home (leastNear). One within
+        // `near` that is nearer another link's line stands: there is no
+        // spot read with its own line.
+        if (!near) {
+          near = farOff(found) && spent < allowed ? leastNear(within) : undefined;
+        }
+        if (near !== undefined) {
+          found = near;
+          settled = near === null;
         }
       }
 
@@ -1521,35 +1743,7 @@ export function clearLabels(
       // does: those come first, and this label's trouble is not to be theirs.
       // Nor one further under a node than home is: a node is drawn over the
       // label, and home is already as clear of its own node as it gets (#476).
-      if (!found && spent < allowed && !label.clearOnly && !comesBack) {
-        const outlines = hardOutlines.map((o, k) => o ?? corners(hard[k]));
-        const boxes = outlines.map((o) => ({
-          x1: Math.min(...o.map((c) => c.x)),
-          y1: Math.min(...o.map((c) => c.y)),
-          x2: Math.max(...o.map((c) => c.x)),
-          y2: Math.max(...o.map((c) => c.y)),
-        }));
-        const overlapAt = (c: Point) => {
-          const outline = corners(shapeAt(label, c));
-          let sum = 0;
-          onLabels = 0;
-          onNodes = 0;
-          spent += 1 + outlines.length / 8;
-          for (let k = 0; k < outlines.length; k++) {
-            const b = boxes[k];
-            if (c.x + rx > b.x1 && c.x - rx < b.x2 && c.y + ry > b.y1 && c.y - ry < b.y2) {
-              const depth = overlapDepth(outline, outlines[k]);
-              sum += hardCosts[k] * depth;
-              onLabels += hardLabels[k] ? depth : 0;
-              onNodes += hardNodes[k] ? depth : 0;
-              // One of these is about four of the tests the rest of the looking does.
-              spent += 4;
-            }
-          }
-          return sum;
-        };
-        let onLabels = 0;
-        let onNodes = 0;
+      if (!found && !settled && spent < allowed && !label.clearOnly && !comesBack) {
         let least = overlapAt({ x: home.cx, y: home.cy }) - TOUCH;
         const onLabelsAtHome = onLabels;
         const onNodesAtHome = onNodes;
