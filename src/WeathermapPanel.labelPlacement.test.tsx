@@ -1293,28 +1293,58 @@ describe('the placement rules hold with Minimum Label Size raising the labels (#
       .getAllByTestId('link-value-label')
       .map((g) => parseFloat(g.querySelector('text')!.getAttribute('font-size')!));
 
-  test.each(shapes)('$name: port labels are not drawn inside their node (#476)', ({ positions, links }) => {
+  // The widths utils remembers are emptied first (it empties them itself at
+  // 500 texts): the real-font tests above leave "n/a" 40 wide at 9 px, a
+  // size the labels are measured at here as they grow, and the sizes pinned
+  // below are then the same run alone or after those tests.
+  beforeEach(() => {
+    for (let k = 0; k <= 500; k++) {
+      measureText(`not a label ${k}`, 1);
+    }
+  });
+
+  // A port label is drawn no larger than 1.25 times the pill at its end
+  // while that grows, and then grows on as far as it has room (#722): on
+  // each of these shapes every port label reaches the floor (held to 1.25
+  // times the pills for good, they stayed at 8.75 and 10 on the short links).
+  test.each(shapes)('$name: port labels are not drawn inside their node (#476)', ({ name, positions, links }) => {
     render(<WeathermapPanel {...panelProps(raised(buildMap(positions, links)), SIZE, SIZE)} />);
-    const fonts: number[] = [];
+    const fonts: number[][] = [];
     for (const [a, z] of links) {
       const [fa, fz] = [fontOf(`${a}>${z}`), fontOf(`${z}<${a}`)];
-      fonts.push(fa, fz, fontOf(a));
+      fonts.push([fa, fz]);
       expect(nodeBoxes(a).filter((b) => textHitsBox(portLabelCorners(`${a}>${z}`, fa), b))).toEqual([]);
       expect(nodeBoxes(z).filter((b) => textHitsBox(portLabelCorners(`${z}<${a}`, fz), b))).toEqual([]);
     }
-    // The guard: the minimum applies, and a label grew (most reach it).
-    expect(Math.max(...fonts)).toBe(FLOOR);
+    // The guard: the minimum applies, and the port labels themselves grew.
+    expect(fonts).toEqual(links.map(() => [FLOOR, FLOOR]));
   });
 
-  test.each(shapes)('$name: value labels are not drawn inside their node (#476)', ({ positions, links }) => {
+  test.each(shapes)('$name: value labels are not drawn inside their node (#476)', ({ name, positions, links }) => {
     render(<WeathermapPanel {...panelProps(raised(buildMap(positions, links)), SIZE, SIZE)} />);
     const labels = valueLabelBoxes();
     expect(labels).toHaveLength(links.length * 2);
     // A pill is two fonts high, at the font it is drawn in.
     const fonts = valueFonts();
     labels.forEach((l, i) => expect(l.y2 - l.y1).toBe(2 * fonts[i]));
-    // The guard: they grew (as far as there is room, up to the floor).
-    expect(Math.max(...fonts)).toBeGreaterThan(7);
+    // The guard: the minimum applies. On the hub the pills grew (as far as
+    // there is room, up to the floor). On the vertical short links the pill
+    // at the lower node is between that node's icon and the arrowheads, and
+    // over its own arrowhead as deep as on main: it grows there (#722), to
+    // 11 (main left it at 7), and the one at the upper node to the floor,
+    // within 1 / 0.85 times it (GROUP_SPREAD). On the diagonal one both
+    // reach the floor. The upper node's box grew too, and the pills are not
+    // in it.
+    const grown = Math.max(...Object.keys(positions).map(fontOf), ...fonts);
+    expect(grown).toBe(FLOOR);
+    if (name.includes('diagonal')) {
+      expect(fonts).toEqual([FLOOR, FLOOR]);
+    } else if (name.includes('short')) {
+      expect([...fonts].sort((a, b) => a - b)).toEqual([11, FLOOR]);
+      expect(fonts.indexOf(FLOOR)).toBe(links[0].indexOf('UP'));
+    } else {
+      expect(Math.max(...fonts)).toBeGreaterThan(7);
+    }
     expect(Math.max(...fonts)).toBeLessThanOrEqual(FLOOR);
     links.forEach(([a, z], i) => {
       expect(nodeBoxes(a).filter((b) => overlaps(labels[i], b))).toEqual([]);

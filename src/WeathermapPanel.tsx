@@ -180,13 +180,26 @@ import CompactColorScale from 'components/CompactColorScale';
 import { mapBoxToPanel, showsCompactLegend } from 'compactLegend';
 import { flooredFont, labelFloor, mapScale, minLabelSize } from 'labelFloor';
 import { isUntouchedStarterMap, STARTER_HINT } from './forms/newItemDefaults';
-import { boxIndex, BoxIndex, boxShape, growLabels, GrowItem, nearestClearAlong, Shape, shapeBounds } from 'labelGrowth';
+import {
+  Around,
+  boxIndex,
+  BoxIndex,
+  boxShape,
+  growLabels,
+  GrowItem,
+  nearestClearAlong,
+  Shape,
+  shapeBounds,
+  shapeBoxes,
+  shapesOverlap,
+} from 'labelGrowth';
 import {
   arrowObstacle,
   clearLabels,
   clearLabelsAgain,
   GAP as CLEAR_GAP,
   TOUCH as CLEAR_TOUCH,
+  inTheWayOf,
   Label as ClearLabel,
   clearMemo,
   ClearMemo,
@@ -196,8 +209,11 @@ import {
   labelTrouble,
   lineObstacles,
   Obstacle,
+  overlapDepth,
   PlacedLabel,
+  shapeDepth,
   Trouble,
+  uncoveredStretches,
   worseOff,
 } from 'labelClearance';
 import { LinkTooltipGraph } from './components/LinkTooltipGraph';
@@ -383,6 +399,20 @@ function pathFractionOf(path: Position[], p: Position): number {
   }
   return walked > 0 ? best.at / walked : 0;
 }
+
+// Minimum Label Size (#545): a port label a value label grows into moves
+// from its line by up to this many times its font size, the most #480 moves
+// one with the option off.
+const PORT_LIFT_EMS = 4;
+
+// Minimum Label Size (#722): a link's value labels grown leave at least this
+// many screen pixels of its line showing in one piece, or an arrowhead's
+// length where that is more (see showsItsLine).
+const LINE_SHOWS_PX = 6;
+// The one lookup a port label makes as it settles at a size (lookupWithin,
+// #722) is this share of the gap wider than where it can go, so that a box
+// worked out to the same edge another way falls within it.
+const LOOK_SLACK = 1e-6;
 
 // The last growth worked out (labelGrowth in the panel), by the drawn-nodes
 // array it was worked out for: a panel's nodes are a new array whenever they
@@ -2700,9 +2730,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const boxes = nodeBoxGrid.boxes;
     return nodeBoxGrid.index.near(query).map((k) => boxes[k]);
   };
+  // A pill's width for keeping clear: of its text with every digit as wide
+  // as a 0, so a refresh that changes the digits, not how many there are,
+  // moves nothing; never narrower than it is drawn.
+  const steadyPillWidth = (text: string, fs: number) =>
+    Math.max(measureText(text, fs).width, measureText(text.replace(/[0-9]/g, '0'), fs).width) + fs * 1.5;
   // Where a value label sits, as a fraction of the way from `start` (its
   // node's end) to `end`: `fraction`, moved further along the link only as
-  // far as it takes to clear `node`, and never past `maxFraction`.
+  // far as it takes to clear `node`, and never past `maxFraction`. Its pill
+  // is taken as wide as the clearance step takes it (steadyPillWidth): one
+  // pushed off its node stays where it is when only its digits change.
   const valueLabelFraction = (
     node: DrawnNode,
     start: Position,
@@ -2724,7 +2761,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       start,
       dir,
       from,
-      { hw: (measureText(text, fs).width + fs * 1.5) / 2 + pad, hh: fs + pad },
+      { hw: steadyPillWidth(text, fs) / 2 + pad, hh: fs + pad },
       grown?.boxes ?? boxesOf(node),
       Math.max(fraction, maxFraction) * length
     );
@@ -2749,7 +2786,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
     const fs = grown?.fs ?? wm.settings.fontSizing.link;
     const pad = grown?.pad ?? 0;
-    const half = { hw: (measureText(text, fs).width + fs * 1.5) / 2 + pad, hh: fs + pad };
+    const half = { hw: steadyPillWidth(text, fs) / 2 + pad, hh: fs + pad };
     const nodeBoxes = grown?.boxes ?? boxesOf(node);
     const from = (percent / 100) * length;
     let t = from;
@@ -2844,6 +2881,310 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return dist;
   };
 
+  // A link drawn through VIA points, or bent through waypoints (#722). A
+  // value label is laid out a set way along its link. On such a link the
+  // arrowheads are on one piece of it, which may be short, and the piece a
+  // label is on may start at a VIA point or a bend, with no node to keep the
+  // label off: where it is laid out can be on the link's own arrowhead, or on
+  // the point between its arrowheads where its two colours meet. The pill is
+  // opaque, and hides which way the traffic runs and where each side's colour
+  // ends. A label laid out on them is laid out back along its piece, toward
+  // its own end of the link, at the nearest spot clear of them, when that
+  // piece has one that is clear of every node, of every other value label
+  // where that is laid out, and of every other link's line and arrowhead: it
+  // never goes round a bend or past a VIA point for it, never under a node,
+  // and never from its own arrowhead onto something else. With no such spot
+  // it stays where it is. So does a label that is on another value label
+  // where it is laid out (which of the two moves, and where, is the
+  // clearance step's to say, as it was), every label that is not on its
+  // arrowheads, and every label of a straight link between two nodes: that
+  // is drawn as it always was, its labels where Label Offset puts them.
+  //
+  // So is a link with a Label Offset that is not from 0 to 100, every piece
+  // of it. The editor's slider stops at 100; dashboard JSON can hold any
+  // number, and one over 100 lays a label out in the other label's half of
+  // the link, or past the end of a straight piece. There the clearance step
+  // moves labels a long way, into the room this would have given another
+  // label, and a label ends on a node or on its arrowheads that was clear
+  // of both.
+  //
+  // Worked out once for every label, in link order, A before Z, so a label
+  // keeps clear of where an earlier one went.
+  type LaidOutSide = { path: Position[]; whole: number; along: number; text: string };
+  const laidOutOn = (d: DrawnLink, side: 'A' | 'Z'): LaidOutSide => {
+    const bent = d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : undefined;
+    const text = `${d.sides[side].currentText}`;
+    if (side === 'A') {
+      const node = tempNodes[d.source.index] ?? d.source;
+      const pct = (tempNodes[d.target.index].isConnection ? 1 : 0.5) * d.sides.A.labelOffset;
+      return bent
+        ? { path: bent, whole: 100, along: polylineValueLabelPercent(node, bent, pct, text, 50), text }
+        : {
+            path: [d.lineStartA, d.lineStartZ],
+            whole: 1,
+            along: valueLabelFraction(node, d.lineStartA, d.lineStartZ, pct / 100, text, 0.5),
+            text,
+          };
+    }
+    const node = tempNodes[d.target.index] ?? d.target;
+    const pct = 0.5 * d.sides.Z.labelOffset;
+    const back = bent ? [...bent].reverse() : undefined;
+    return back
+      ? { path: back, whole: 100, along: polylineValueLabelPercent(node, back, pct, text, 50), text }
+      : {
+          path: [d.lineStartZ, d.lineStartA],
+          whole: 1,
+          along: valueLabelFraction(node, d.lineStartZ, d.lineStartA, pct / 100, text, 0.5),
+          text,
+        };
+  };
+  // The pill as the clearance step takes it: as drawn, border included,
+  // every digit as wide as a 0.
+  const steadyPillHalf = (text: string, fs: number): LabelHalf => ({
+    hw: steadyPillWidth(text, fs) / 2 + 1,
+    hh: fs + 1,
+  });
+  const pillCorners = (at: Position, half: LabelHalf): Position[] => [
+    { x: at.x - half.hw, y: at.y - half.hh },
+    { x: at.x + half.hw, y: at.y - half.hh },
+    { x: at.x + half.hw, y: at.y + half.hh },
+    { x: at.x - half.hw, y: at.y + half.hh },
+  ];
+  // Whether a link is drawn through VIA points or bent through waypoints,
+  // and ends in arrowheads of its own.
+  const routedToArrowheads = (d: DrawnLink): boolean => {
+    const target = tempNodes[d.target.index];
+    return (
+      ((d.pathPoints !== undefined && d.pathPoints.length > 2) ||
+        tempNodes[d.source.index]?.isConnection === true ||
+        target?.isConnection === true) &&
+      // A link that ends at a VIA point has no arrowheads, and one to itself is not drawn.
+      !!target &&
+      !target.isConnection &&
+      d.nodes[0].id !== d.nodes[1].id
+    );
+  };
+  // Where a label laid out on its own arrowheads has room behind them on its
+  // piece, clear of them and of every node: null when it is not on them, or
+  // has no such room.
+  const spotOffOwnArrowheads = (
+    d: DrawnLink,
+    { path, whole, along, text }: LaidOutSide
+  ): { to: number; home: Position; spot: Position; half: LabelHalf } | null => {
+    const fs = wm.settings.fontSizing.link;
+    const length = pathTotalLength(path);
+    if (!(length > 0) || !(fs > 0) || !Number.isFinite(fs) || !Number.isFinite(along)) {
+      return null;
+    }
+    const at = (Math.min(whole, Math.max(0, along)) / whole) * length;
+    const home = pointAtPathLength(path, at);
+    const half = steadyPillHalf(text, fs);
+    const pill = pillCorners(home, half);
+    // The arrowheads' own outlines, and the line between their tips, a unit either side of it.
+    const marks: Position[][] = [[d.arrowCenterA, d.arrowPolygonA.p1, d.arrowPolygonA.p2]];
+    if (!d.singleDirection) {
+      marks.push([d.arrowCenterZ, d.arrowPolygonZ.p1, d.arrowPolygonZ.p2]);
+      const [p, q] = [d.arrowCenterA, d.arrowCenterZ];
+      const apart = Math.hypot(q.x - p.x, q.y - p.y);
+      if (apart > 0) {
+        const n = { x: -(q.y - p.y) / apart, y: (q.x - p.x) / apart };
+        marks.push([
+          { x: p.x + n.x, y: p.y + n.y },
+          { x: q.x + n.x, y: q.y + n.y },
+          { x: q.x - n.x, y: q.y - n.y },
+          { x: p.x - n.x, y: p.y - n.y },
+        ]);
+      }
+    }
+    if (!marks.every((m) => m.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)))) {
+      return null;
+    }
+    const boxes = marks.map((m) => ({
+      x1: Math.min(...m.map((p) => p.x)),
+      y1: Math.min(...m.map((p) => p.y)),
+      x2: Math.max(...m.map((p) => p.x)),
+      y2: Math.max(...m.map((p) => p.y)),
+    }));
+    // On one of them as a label is on another link's arrowhead
+    // (labelClearance.ts): looked at closely only where their boxes meet.
+    const near = (b: Box) =>
+      home.x - half.hw < b.x2 && home.x + half.hw > b.x1 && home.y - half.hh < b.y2 && home.y + half.hh > b.y1;
+    if (!marks.some((m, k) => near(boxes[k]) && overlapDepth(pill, m) > CLEAR_TOUCH)) {
+      return null;
+    }
+    // The straight piece of the path the label is on, and how far back along
+    // it the label may go: never round the bend, or past the VIA point.
+    let from = 0;
+    let dir: Position | null = null;
+    for (let i = 1; i < path.length; i++) {
+      const len = Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+      if (len > 0 && at <= from + len) {
+        dir = { x: (path[i - 1].x - path[i].x) / len, y: (path[i - 1].y - path[i].y) / len };
+        break;
+      }
+      from += len;
+    }
+    const room = at - from;
+    if (!dir || !(room > 0)) {
+      return null;
+    }
+    // As far off them as a label is moved off its node (#476).
+    const back = clearOfBoxes(home, dir, 0, half, boxes, room);
+    const spot = { x: home.x + dir.x * back, y: home.y + dir.y * back };
+    const offNodes = { hw: half.hw + 2, hh: half.hh + 2 };
+    if (
+      !(back > 0) ||
+      labelHitsBoxes(spot, half, boxes) ||
+      labelHitsBoxes(spot, offNodes, nodeBoxesNear(labelReach(spot, offNodes)))
+    ) {
+      return null;
+    }
+    return { to: (whole * (at - back)) / length, home, spot, half };
+  };
+  // How far along its path each label that moves is laid out instead.
+  type MovedOffArrowheads = Map<DrawnLink, Partial<Record<'A' | 'Z', number>>>;
+  const offArrowheadsCache: { moved: MovedOffArrowheads | null } = { moved: null };
+  const movedOffOwnArrowheads = (): MovedOffArrowheads => {
+    if (offArrowheadsCache.moved) {
+      return offArrowheadsCache.moved;
+    }
+    const moved: MovedOffArrowheads = new Map();
+    offArrowheadsCache.moved = moved;
+    const fs = wm.settings.fontSizing.link;
+    const shown = (d: DrawnLink, side: 'A' | 'Z') =>
+      !hideValueLabels &&
+      d.presentation?.valueLabels !== false &&
+      d.nodes[0].id !== d.nodes[1].id &&
+      (side === 'A' || (!tempNodes[d.target.index].isConnection && !d.singleDirection));
+    const sides = resolvedLinks.flatMap((d) =>
+      (['A', 'Z'] as const).filter((side) => shown(d, side)).map((side) => ({ d, side }))
+    );
+    // The links with a label whose Label Offset is not from 0 to 100, and
+    // the other pieces of each through its VIA points: none of their labels moves.
+    const asSaved = new Set<DrawnLink>();
+    const viaOf = (d: DrawnLink) => [d.source.index, d.target.index].filter((n) => tempNodes[n]?.isConnection === true);
+    const piecesAt = new Map<number, DrawnLink[]>();
+    resolvedLinks.forEach((d) => viaOf(d).forEach((n) => piecesAt.set(n, [...(piecesAt.get(n) ?? []), d])));
+    const keepAsSaved = (d: DrawnLink) => {
+      if (!asSaved.has(d)) {
+        asSaved.add(d);
+        viaOf(d).forEach((n) => piecesAt.get(n)!.forEach(keepAsSaved));
+      }
+    };
+    sides.forEach(({ d, side }) => {
+      const offset = d.sides[side].labelOffset;
+      if (!(offset >= 0 && offset <= 100)) {
+        keepAsSaved(d);
+      }
+    });
+    // Where each label of a link that can have one on its arrowheads is laid out, worked out once.
+    const laidOut = new Map<number, LaidOutSide>();
+    const wanted = sides.flatMap(({ d, side }, k) => {
+      if (!routedToArrowheads(d) || asSaved.has(d)) {
+        return [];
+      }
+      const laid = laidOutOn(d, side);
+      laidOut.set(k, laid);
+      const spot = spotOffOwnArrowheads(d, laid);
+      return spot ? [{ k, d, side, ...spot }] : [];
+    });
+    if (wanted.length === 0) {
+      return moved;
+    }
+    // Every value label's pill where it is laid out, then where it went. A
+    // straight link's is laid out a fraction of the way along its line, and
+    // a Label Offset over 100 can make that more than all of it: the label
+    // is then drawn past the line's end, and that is where it is in the way.
+    // On a bent path it stops at the end.
+    const pills = sides.map(({ d, side }, k): Box => {
+      const { path, whole, along, text } = laidOut.get(k) ?? laidOutOn(d, side);
+      const at =
+        whole === 1
+          ? { x: path[0].x + (path[1].x - path[0].x) * along, y: path[0].y + (path[1].y - path[0].y) * along }
+          : pointAtPathLength(path, (Math.min(whole, Math.max(0, along)) / whole) * pathTotalLength(path));
+      return labelReach(at, steadyPillHalf(text, fs));
+    });
+    // Every link's lines and arrowheads, as outlines, each in its box.
+    const ink: Array<{ d: DrawnLink; outline: Position[]; box: Box }> = [];
+    const outlined = (d: DrawnLink, outline: Position[]) => {
+      if (outline.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))) {
+        const [xs, ys] = [outline.map((p) => p.x), outline.map((p) => p.y)];
+        ink.push({
+          d,
+          outline,
+          box: { x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) },
+        });
+      }
+    };
+    const lines = (d: DrawnLink, points: Position[], width: number) => {
+      for (let i = 1; i < points.length; i++) {
+        const [p, q] = [points[i - 1], points[i]];
+        const len = Math.hypot(q.x - p.x, q.y - p.y);
+        if (len > 0 && width > 0) {
+          const n = { x: ((-(q.y - p.y) / len) * width) / 2, y: (((q.x - p.x) / len) * width) / 2 };
+          outlined(d, [
+            { x: p.x + n.x, y: p.y + n.y },
+            { x: q.x + n.x, y: q.y + n.y },
+            { x: q.x - n.x, y: q.y - n.y },
+            { x: p.x - n.x, y: p.y - n.y },
+          ]);
+        }
+      }
+    };
+    resolvedLinks.forEach((d) => {
+      if (d.nodes[0].id === d.nodes[1].id) {
+        return;
+      }
+      lines(
+        d,
+        d.pathPointsA ?? [d.lineStartA, d.lineEndA],
+        getLinkStroke(d.sides.A.currentValue, d.sides.A.bandwidth, d.stroke)
+      );
+      if (tempNodes[d.target.index]?.isConnection) {
+        return;
+      }
+      outlined(d, [d.arrowCenterA, d.arrowPolygonA.p1, d.arrowPolygonA.p2]);
+      if (!d.singleDirection) {
+        lines(
+          d,
+          d.pathPointsZ ?? [d.lineStartZ, d.lineEndZ],
+          getLinkStroke(d.sides.Z.currentValue, d.sides.Z.bandwidth, d.stroke)
+        );
+        outlined(d, [d.arrowCenterZ, d.arrowPolygonZ.p1, d.arrowPolygonZ.p2]);
+      }
+    });
+    // The pieces of one link through VIA points meet at them: a label by a
+    // VIA point is on its own link there, whichever piece that is.
+    const meetsAt = (o: DrawnLink, n: number) =>
+      tempNodes[n]?.isConnection === true && (o.source.index === n || o.target.index === n);
+    const ownLink = (d: DrawnLink, o: DrawnLink) => o === d || meetsAt(o, d.source.index) || meetsAt(o, d.target.index);
+    const meet = (a: Box, b: Box) =>
+      Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) > CLEAR_TOUCH &&
+      Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) > CLEAR_TOUCH;
+    for (const w of wanted) {
+      // On another label where it is laid out, it is the clearance step's
+      // to move, as it always was: which of the two goes, and where.
+      const box = labelReach(w.spot, w.half);
+      if (pills.some((pill, k) => k !== w.k && (meet(box, pill) || meet(pills[w.k], pill)))) {
+        continue;
+      }
+      const there = pillCorners(w.spot, w.half);
+      const onAnother = ink.some(
+        (o) => meet(box, o.box) && !ownLink(w.d, o.d) && overlapDepth(there, o.outline) > CLEAR_TOUCH
+      );
+      if (onAnother) {
+        continue;
+      }
+      pills[w.k] = box;
+      moved.set(w.d, { ...moved.get(w.d), [w.side]: w.to });
+    }
+    return moved;
+  };
+  // How far along its path a label is laid out: `along`, where it is laid
+  // out before this, or back off its own arrowheads.
+  const offOwnArrowheads = (d: DrawnLink, side: 'A' | 'Z', along: number): number =>
+    movedOffOwnArrowheads().get(d)?.[side] ?? along;
+
   // Label collision avoidance (#179): opt-in greedy pass that nudges value
   // labels along their own link until they stop overlapping each other.
   let collisionOffsets: Map<string, number> | null = null;
@@ -2874,8 +3215,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         segment: { x1: d.lineStartA.x, y1: d.lineStartA.y, x2: d.lineStartZ.x, y2: d.lineStartZ.y },
         path: pts,
         offsetPercent: pts
-          ? polylineValueLabelPercent(source, pts, aPct, aText, 50)
-          : 100 * valueLabelFraction(source, d.lineStartA, d.lineStartZ, aPct / 100, aText, 0.5),
+          ? offOwnArrowheads(d, 'A', polylineValueLabelPercent(source, pts, aPct, aText, 50))
+          : 100 *
+            offOwnArrowheads(d, 'A', valueLabelFraction(source, d.lineStartA, d.lineStartZ, aPct / 100, aText, 0.5)),
         width: measureText(aText, fs).width + fs * 1.5,
         height: fs * 2,
         avoid: boxesOf(source),
@@ -2888,8 +3230,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           segment: { x1: d.lineStartZ.x, y1: d.lineStartZ.y, x2: d.lineStartA.x, y2: d.lineStartA.y },
           path: pts ? [...pts].reverse() : undefined,
           offsetPercent: pts
-            ? polylineValueLabelPercent(target, [...pts].reverse(), zPct, zText, 50)
-            : 100 * valueLabelFraction(target, d.lineStartZ, d.lineStartA, zPct / 100, zText, 0.5),
+            ? offOwnArrowheads(d, 'Z', polylineValueLabelPercent(target, [...pts].reverse(), zPct, zText, 50))
+            : 100 *
+              offOwnArrowheads(d, 'Z', valueLabelFraction(target, d.lineStartZ, d.lineStartA, zPct / 100, zText, 0.5)),
           width: measureText(zText, fs).width + fs * 1.5,
           height: fs * 2,
           avoid: boxesOf(target),
@@ -2902,7 +3245,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // Where each value label is drawn: measured from its own node along the
   // drawn path (#332), at the collision solver's spot when it has one (that
   // spot already clears the node), otherwise moved off its node (#476, and
-  // on a polyline #625).
+  // on a polyline #625), and on a link through VIA points or waypoints back
+  // off the link's own arrowheads (offOwnArrowheads).
   // `grown` (#545): where it is drawn at another font size, kept clear of
   // other boxes for its node.
   const valueLabelHome = (d: DrawnLink, side: 'A' | 'Z', grown?: GrownValueLabel): Position => {
@@ -2915,13 +3259,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             d.pathPoints!,
             (solved !== undefined
               ? pct
-              : polylineValueLabelPercent(
-                  tempNodes[d.source.index] ?? d.source,
-                  d.pathPoints!,
-                  pct,
-                  `${d.sides.A.currentText}`,
-                  50,
-                  grown
+              : offOwnArrowheads(
+                  d,
+                  'A',
+                  polylineValueLabelPercent(
+                    tempNodes[d.source.index] ?? d.source,
+                    d.pathPoints!,
+                    pct,
+                    `${d.sides.A.currentText}`,
+                    50,
+                    grown
+                  )
                 )) / 100
           )
         : getPercentPoint(
@@ -2929,14 +3277,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             d.lineStartA,
             solved !== undefined
               ? pct / 100
-              : valueLabelFraction(
-                  tempNodes[d.source.index] ?? d.source,
-                  d.lineStartA,
-                  d.lineStartZ,
-                  pct / 100,
-                  `${d.sides.A.currentText}`,
-                  0.5,
-                  grown
+              : offOwnArrowheads(
+                  d,
+                  'A',
+                  valueLabelFraction(
+                    tempNodes[d.source.index] ?? d.source,
+                    d.lineStartA,
+                    d.lineStartZ,
+                    pct / 100,
+                    `${d.sides.A.currentText}`,
+                    0.5,
+                    grown
+                  )
                 )
           );
     }
@@ -2948,13 +3300,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           1 -
             (solved !== undefined
               ? pct
-              : polylineValueLabelPercent(
-                  tempNodes[d.target.index] ?? d.target,
-                  [...d.pathPoints!].reverse(),
-                  pct,
-                  `${d.sides.Z.currentText}`,
-                  50,
-                  grown
+              : offOwnArrowheads(
+                  d,
+                  'Z',
+                  polylineValueLabelPercent(
+                    tempNodes[d.target.index] ?? d.target,
+                    [...d.pathPoints!].reverse(),
+                    pct,
+                    `${d.sides.Z.currentText}`,
+                    50,
+                    grown
+                  )
                 )) /
               100
         )
@@ -2963,14 +3319,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           d.lineStartZ,
           solved !== undefined
             ? pct / 100
-            : valueLabelFraction(
-                tempNodes[d.target.index] ?? d.target,
-                d.lineStartZ,
-                d.lineStartA,
-                pct / 100,
-                `${d.sides.Z.currentText}`,
-                0.5,
-                grown
+            : offOwnArrowheads(
+                d,
+                'Z',
+                valueLabelFraction(
+                  tempNodes[d.target.index] ?? d.target,
+                  d.lineStartZ,
+                  d.lineStartA,
+                  pct / 100,
+                  `${d.sides.Z.currentText}`,
+                  0.5,
+                  grown
+                )
               )
         );
   };
@@ -3125,11 +3485,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     );
     return { x1: -shift.x, y1: -shift.y, x2: mapUnitsWide * zoom - shift.x, y2: mapUnitsHigh * zoom - shift.y };
   };
-  // A pill's width for keeping clear: of its text with every digit as wide
-  // as a 0, so a refresh that changes the digits, not how many there are,
-  // moves nothing; never narrower than it is drawn.
-  const steadyPillWidth = (text: string, fs: number) =>
-    Math.max(measureText(text, fs).width, measureText(text.replace(/[0-9]/g, '0'), fs).width) + fs * 1.5;
   // How far a pill slides from where it is laid out: further and it would no
   // longer be read where its side of the link is looked for.
   const MAX_PILL_SLIDE = 120;
@@ -5429,6 +5784,40 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const boxes = portBoxCache.boxes;
     return portBoxCache.index.near(query).map((k) => boxes[k]);
   };
+  // An arrowhead with its tip `tipAt` along a path.
+  const arrowAt = (d: DrawnLink, path: Position[], tipAt: number) => {
+    const base = pointAtPathLength(path, Math.max(0, tipAt - d.arrows.height));
+    const tip = pointAtPathLength(path, tipAt);
+    return { base, tip, polygon: getArrowPolygon(base, tip, d.arrows.height, d.arrows.width) };
+  };
+  // Where along its path a one-way link's arrowhead tip is drawn when its Z
+  // node, laid out covering `own`, is drawn covering `grown`: as near the
+  // node as takes `grown` to cover no more of the arrowhead than `own`
+  // covers of it at the end of the path (see oneWayTipAt).
+  const oneWayTipClearOf = (d: DrawnLink, path: Position[], own: Box[], grown: Box[]): number => {
+    const length = pathTotalLength(path);
+    const cover = (boxes: Box[], at: number) => {
+      const { tip, polygon } = arrowAt(d, path, at);
+      return boxes.reduce((sum, b) => sum + polygonAreaInBox([tip, polygon.p1, polygon.p2], b), 0);
+    };
+    const covered = cover(own, length);
+    const fits = (at: number) => cover(grown, at) <= covered + 1e-9;
+    // Never back past the arrowhead's own length from the A end.
+    const least = Math.min(length, d.arrows.height);
+    if (fits(length)) {
+      return length;
+    }
+    if (!fits(least)) {
+      return least;
+    }
+    // The nearest spot to the node that fits, to well under a pixel.
+    let [lo, hi] = [least, length];
+    for (let k = 0; k < 40; k++) {
+      const mid = (lo + hi) / 2;
+      [lo, hi] = fits(mid) ? [mid, hi] : [lo, mid];
+    }
+    return lo;
+  };
   // Minimum Label Size (#545): each label as large as it can be drawn, up to
   // the floor, without adding an overlap or a clip the map has with the
   // option off (labelGrowth.ts). The map is laid out first, every label at
@@ -5436,6 +5825,15 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // there is room. Worked out on first use, and again only when what it
   // depends on changes (the map, its data, a dragged node, the panel's size,
   // the zoom), so a hover or a tooltip never works it out again.
+  //
+  // The link labels grow from where the clearance step left them
+  // (labelLayout, #722): that step runs first, on the labels at their own
+  // sizes, and knows nothing of the option, so its layout, what is kept of
+  // it and what is held of it during a drag are those of the map with the
+  // option off. The growth is worked out again whenever that layout is
+  // another one (a waypoint let go changes the layout and nothing else
+  // here), and takes from it only where the labels are: what a label says
+  // is read from its link.
   const labelGrowth = (): LabelGrowth | null => {
     if (!wm || !(labelFloorUnits > 0)) {
       return null;
@@ -5454,6 +5852,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       isEditMode,
       draggedNode,
       selectedNodeIds,
+      hideValueLabels && !showPortLabels ? null : labelLayout(),
     ];
     const cached = labelGrowthCache.get(nodes);
     if (cached && cached.key.length === key.length && cached.key.every((v, k) => v === key[k])) {
@@ -5464,7 +5863,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // A label that grows or moves keeps a screen pixel from everything else.
     const gap = 1 / labelScale;
     type Spot = { pos: Position; textY: number } | null;
-    type Kind = { node: number } | { value: string } | { port: string };
+    type Kind = { node: number } | { value: string } | { port: string } | { arrow: number };
     const items: Array<GrowItem<Spot>> = [];
     const kinds: Kind[] = [];
     const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -5473,6 +5872,12 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // draws it. Every other node is in the way, at its size.
     const nodeItem = new Map<number, number>();
     const nodeLabelsShown = isLayerVisible(wm, 'nodeLabels');
+    // What a node covers at a size, as drawn.
+    const nodeShapesAt = new Map<number, (size: number) => Shape[]>();
+    // The lines of its links a node, grown, must leave showing (#722): the
+    // value labels' rule (showsItsLine, below), which they keep as they
+    // grow, and a node that grows after them keeps too.
+    const nodeLines = new Map<number, Array<(k: number, shapes: Shape[], around: Around) => boolean>>();
     tempNodes.forEach((n) => {
       const boxes = boxesOf(n);
       if (boxes.length === 0) {
@@ -5488,160 +5893,613 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         ...wm,
         links: wm.links.filter((l) => isDrawableLink(l) && (l.nodes[0].id === n.id || l.nodes[1].id === n.id)),
       };
+      const k = items.length;
+      const shapesAt = (size: number) =>
+        nodeDrawnBoxes(atDrawnPosition(grownNode(tempNodes[n.index] ?? n, size)), nodeWm).map(boxShape);
+      nodeShapesAt.set(k, shapesAt);
       items.push({
         own,
         max: grows ? flooredFont(own, floor) : own,
         kind: 'node',
+        first: true,
         start: { shapes: boxes.map(boxShape), spot: null },
-        place: (size) => ({
-          shapes: nodeDrawnBoxes(atDrawnPosition(grownNode(tempNodes[n.index] ?? n, size)), nodeWm).map(boxShape),
-          spot: null,
-        }),
+        place: (size, around) => {
+          const shapes = shapesAt(size);
+          return nodeLines.get(k)?.some((shows) => !shows(k, shapes, around)) ? null : { shapes, spot: null };
+        },
         carries: [],
       });
     });
 
     // Value labels: each takes the spot nearest its own, along its half of
     // its link, clear of everything around it (it moves off its node as #476
-    // moves it, and round anything else in its way). Its node, and the port
-    // label at its end, carry it when they grow. A label the collision pass
-    // placed (#179) keeps that spot.
+    // moves it, and round anything else in its way), so one with room where
+    // it is laid out grows there. Its node carries it when it grows. The
+    // port label at its end is not in its way: that one moves from the line
+    // for it, as #480 moves it with the option off, and the value label
+    // carries it; where it has nowhere it still reads with its link, the
+    // value label moves on along its link past it, last (labelGrowth.ts,
+    // tryGrow). A link's two value labels grow together, to one size,
+    // while each has room; where one has none, the other grows on after,
+    // within GROUP_SPREAD of it (#722, labelGrowth.ts). A label the collision
+    // pass placed (#179) keeps that spot.
     const valueItem = new Map<string, number>();
-    if (!hideValueLabels && finite(linkFont)) {
-      resolvedLinks.forEach((d, i) =>
-        (['A', 'Z'] as const)
-          .filter((side) => showsValueLabel(d, side))
-          .forEach((side) => {
-            const text = `${d.sides[side].currentText}`;
-            const shapeAt = (at: Position, size: number): Shape => ({
-              cx: at.x,
-              cy: at.y,
-              hw: (measureText(text, size).width + size * 1.5) / 2 + 1,
-              hh: size + 1,
-              ux: 1,
-              uy: 0,
-            });
-            const own = valueLabelPoint(d, side);
-            const nodeK = nodeItem.get(side === 'A' ? d.source.index : d.target.index);
-            const solved = collisionOffsets?.has(`${d.id}:${side}`) ?? false;
-            const path = d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : [d.lineStartA, d.lineStartZ];
-            const length = pathTotalLength(path);
-            const home = pathFractionOf(path, own) * length;
-            const onPath = length > 0 ? pointAtPathLength(path, home) : own;
-            const offItsLine = Math.hypot(own.x - onPath.x, own.y - onPath.y) > 1e-6;
-            const [lo, hi] = side === 'A' ? [0, length / 2] : [length / 2, length];
-            const place = (size: number, around: (b: Box) => Shape[]) => {
-              const ownShape = shapeAt(own, size);
-              if (solved || !(length > 0)) {
-                return { shapes: [ownShape], spot: { pos: own, textY: 0 } };
-              }
-              // One moved off its line to be clear (#722) grows away from the
-              // line: the edge it turns to what it moved clear of stays.
-              if (offItsLine) {
-                const dir = directionAtPathLength(path, home);
-                const reachAcross = (s: Shape) => s.hw * Math.abs(dir.y) + s.hh * Math.abs(dir.x);
-                const off = Math.hypot(own.x - onPath.x, own.y - onPath.y);
-                const more = (reachAcross(ownShape) - reachAcross(shapeAt(own, linkFont))) / off;
-                const at = { x: own.x + (own.x - onPath.x) * more, y: own.y + (own.y - onPath.y) * more };
-                return { shapes: [shapeAt(at, size)], spot: { pos: at, textY: 0 } };
-              }
-              const reach = {
-                x1: Math.min(...path.map((p) => p.x)) - ownShape.hw,
-                y1: Math.min(...path.map((p) => p.y)) - ownShape.hh,
-                x2: Math.max(...path.map((p) => p.x)) + ownShape.hw,
-                y2: Math.max(...path.map((p) => p.y)) + ownShape.hh,
-              };
-              const t = nearestClearAlong(
-                path,
-                home,
-                lo,
-                hi,
-                ownShape.hw,
-                ownShape.hh,
-                around(reach).map(shapeBounds),
-                gap
-              );
-              const at = t === null ? own : t === home ? own : pointAtPathLength(path, t);
-              return { shapes: [shapeAt(at, size)], spot: { pos: at, textY: 0 } };
-            };
-            const k = items.length;
-            valueItem.set(`${i}:${side}`, k);
-            kinds.push({ value: `${i}:${side}` });
-            items.push({
-              own: linkFont,
-              max: flooredFont(linkFont, floor),
-              kind: 'value',
-              start: { shapes: [shapeAt(own, linkFont)], spot: { pos: own, textY: 0 } },
-              place,
-            });
-            if (nodeK !== undefined) {
-              items[nodeK].carries!.push(k);
-            }
-          })
+    const portItem = new Map<string, number>();
+    // The nodes that move a port label of another link's, by item (below).
+    const portPushers = new Map<number, Set<number>>();
+    // The marks (below): first those the value labels keep clear of, the
+    // arrowheads and colour splits (`marksFor.pills` of them, each with the
+    // labels it is in the way of: `pillMarkOf`); then the lines and
+    // arrowheads of every link as the clearance step has them (`linkMarks`),
+    // each in the way of the labels it is a problem for by that step's rule
+    // (inTheWayOf): the labels grow from where it cleared them, and do not
+    // grow or move back onto what it cleared them of. And the one-way
+    // arrowheads that move: items, each by the link it is on, the ones
+    // value labels keep clear of in `movingArrowOf`.
+    const chains = linkChains();
+    const segments = linkSegments();
+    const linkMarks: Obstacle[] = clearanceObstacles().filter((o) => o.kind === 'line' || o.kind === 'arrow');
+    const marksFor = { pills: 0 };
+    const movingArrowItem = new Map<number, number>();
+    // An arrowhead (`part` 1) and a colour split (`part` 0), the point where
+    // a link's two colours meet, are in the way of the value labels of every
+    // other link. Not of its own link's (#722): a value label grows over
+    // them as it did before labels kept clear of marks, and is drawn no
+    // smaller for them. At its own size, moved by its node as that grows, a
+    // pill may cover any part of its own arrowheads but all of one
+    // (coversWhole): its node is not held back for them.
+    const marks: Shape[] = [];
+    const pillMarkOf: Array<{ chain: number; part: number }> = [];
+    const pillMarkIndex: { index: BoxIndex | null } = { index: null };
+    const pillMarksNear = (query: Box): number[] =>
+      (pillMarkIndex.index ??= boxIndex(marks.slice(0, marksFor.pills).map(shapeBounds))).near(query);
+    const movingArrowOf = new Map<number, { chain: number; part: number }>();
+    const inPillsWay = (of: { chain: number; part: number } | undefined, chain: number) =>
+      of !== undefined && of.chain !== chain;
+    // Whether a pill covers all of an arrowhead (the shape of all of it):
+    // its tip and both corners of its base.
+    const coversWhole = (pill: Shape, head: Shape): boolean => {
+      const [bx, by] = [head.cx - head.ux * head.hw, head.cy - head.uy * head.hw];
+      return [
+        { x: head.cx + head.ux * head.hw, y: head.cy + head.uy * head.hw },
+        { x: bx - head.uy * head.hh, y: by + head.ux * head.hh },
+        { x: bx + head.uy * head.hh, y: by - head.ux * head.hh },
+      ].every(
+        (p) =>
+          Math.abs((p.x - pill.cx) * pill.ux + (p.y - pill.cy) * pill.uy) <= pill.hw &&
+          Math.abs((p.y - pill.cy) * pill.ux - (p.x - pill.cx) * pill.uy) <= pill.hh
       );
-    }
-
-    // Port labels: each keeps its end at its node and its edge along the
-    // link where they are, so it grows along the link away from the node and
-    // away from the line. It moves on along the link out of anything's way,
-    // by no more than its own length, so it stays by its node. Its node
-    // carries it when it grows.
-    if (showPortLabels && finite(linkFont)) {
-      portLabelLayout().forEach((spots, i) => {
-        (['A', 'Z'] as const).forEach((side) => {
-          const spot = spots?.[side];
-          if (!spot) {
-            return;
+    };
+    // The link each value label is on, by item.
+    const valueChain = new Map<number, number>();
+    // The value labels laid out off their link's line as near another
+    // link's line or arrowhead, by item: read with that link.
+    const strayValues = new Set<number>();
+    // Each port label's own line, by item: a point on it, the way it runs,
+    // and the link it is on.
+    const portLine = new Map<number, { on: Position; along: Position; chain: number }>();
+    // The furthest any port label's text has been from its line, as laid
+    // out or placed in a step tried: its room reaches no further than that
+    // from its text (a spot it is not read with its link at is not placed). A
+    // pill looks that much further round it for the rooms it may reach
+    // into, as the text can be well clear of it while the room is not.
+    const portRoomReach = { most: 0 };
+    const widenBox = (b: Box, by: number): Box => ({ x1: b.x1 - by, y1: b.y1 - by, x2: b.x2 + by, y2: b.y2 + by });
+    const boxesMeet = (a: Box, b: Box) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+    const boxWithin = (a: Box, b: Box) => a.x1 >= b.x1 && a.y1 >= b.y1 && a.x2 <= b.x2 && a.y2 <= b.y2;
+    // The room between a port label's text and its own line (#722): bare
+    // text is read with the line it is by, and with what lies between the
+    // two. Null for a label on its line.
+    const roomToItsLine = (text: Shape, line: { on: Position; along: Position }): Shape | null => {
+      const run = (text.cx - line.on.x) * line.along.x + (text.cy - line.on.y) * line.along.y;
+      const foot = { x: line.on.x + line.along.x * run, y: line.on.y + line.along.y * run };
+      const off = Math.hypot(text.cx - foot.x, text.cy - foot.y);
+      const half = (off - text.hh) / 2;
+      if (!(half > 0)) {
+        return null;
+      }
+      return {
+        cx: foot.x + ((text.cx - foot.x) / off) * half,
+        cy: foot.y + ((text.cy - foot.y) / off) * half,
+        hw: text.hw,
+        hh: half,
+        ux: text.ux,
+        uy: text.uy,
+      };
+    };
+    // The lines and arrowheads near a box, looked up in a grid of them.
+    const linkMarkIndex: { index: BoxIndex | null } = { index: null };
+    const otherLinksNear = (query: Box): Obstacle[] =>
+      (linkMarkIndex.index ??= boxIndex(linkMarks.map((o) => shapeBounds(o.shape))))
+        .near(query)
+        .map((k) => linkMarks[k]);
+    // Whether a line or arrowhead of a link other than `chain` is as near
+    // `at` as `own`: text there is read with that link (#722). For a port
+    // label, given its segment of a link through VIA points, the link's
+    // other segments count as another link's lines, as for the clearance
+    // step (linkSegments): the next one past a VIA point runs on another way.
+    const nearAnotherLink = (at: Position, own: number, chain: number, segment?: number): boolean =>
+      otherLinksNear({ x1: at.x - own, y1: at.y - own, x2: at.x + own, y2: at.y + own }).some((o) => {
+        if (o.link === chain && (segment === undefined || o.segment === undefined || o.segment === segment)) {
+          return false;
+        }
+        const l = o.shape;
+        const along = (at.x - l.cx) * l.ux + (at.y - l.cy) * l.uy;
+        const on = Math.max(-l.hw, Math.min(l.hw, along));
+        return Math.hypot(at.x - l.cx - l.ux * on, at.y - l.cy - l.uy * on) <= own + 1e-6;
+      });
+    // A link drawn through VIA points is several drawn links, one a piece:
+    // its pieces' value labels are one group, under its first piece.
+    const pieceInto = new Map<string, number>();
+    resolvedLinks.forEach((d, i) => {
+      if (tempNodes[d.target.index]?.isConnection && !pieceInto.has(d.target.id)) {
+        pieceInto.set(d.target.id, i);
+      }
+    });
+    const wholeLink = (i: number): number => {
+      let first = i;
+      for (let hops = 0; hops < resolvedLinks.length; hops++) {
+        const before = pieceInto.get(resolvedLinks[first].source.id);
+        if (before === undefined || before === first || !tempNodes[resolvedLinks[first].source.index]?.isConnection) {
+          break;
+        }
+        first = before;
+      }
+      return first;
+    };
+    // The room between a port label's text and its line, once a shape of
+    // that label's text: every pill near it asks for it, and boxesOfShape
+    // cuts the same room once.
+    const roomsOfText = new WeakMap<Shape, Shape | null>();
+    const roomOfText = (text: Shape, line: { on: Position; along: Position }): Shape | null => {
+      let room = roomsOfText.get(text);
+      if (room === undefined) {
+        room = roomToItsLine(text, line);
+        roomsOfText.set(text, room);
+      }
+      return room;
+    };
+    // A turned shape cut into level boxes (shapeBoxes), once: a mark keeps
+    // its shape through the pass, and is asked for by every label near it.
+    const cutShapes = new WeakMap<Shape, Box[]>();
+    const boxesOfShape = (s: Shape): Box[] => {
+      let boxes = cutShapes.get(s);
+      if (!boxes) {
+        boxes = shapeBoxes(s);
+        cutShapes.set(s, boxes);
+      }
+      return boxes;
+    };
+    // All a node covers at its largest, by item.
+    const nodeReaches = new Map<number, Shape[]>();
+    const nodeReach = (k: number): Shape[] => {
+      let shapes = nodeReaches.get(k);
+      if (!shapes) {
+        shapes = nodeShapesAt.get(k)?.(items[k].max) ?? items[k].start.shapes;
+        nodeReaches.set(k, shapes);
+      }
+      return shapes;
+    };
+    if (!hideValueLabels && finite(linkFont)) {
+      resolvedLinks.forEach((d, i) => {
+        const shown = (['A', 'Z'] as const).filter((side) => showsValueLabel(d, side));
+        const path = d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : [d.lineStartA, d.lineStartZ];
+        const length = pathTotalLength(path);
+        // Where each label is as the growth starts: how far along the link.
+        const homes = shown.map((side) => pathFractionOf(path, valueLabelPoint(d, side)) * length);
+        // What of its line shows between its nodes (#722). Grown, its value
+        // labels together leave LINE_SHOWS_PX of it in one piece, or an
+        // arrowhead's length where that is more: two pills over all of a
+        // short link hide its colour, what a weathermap is for. A link they
+        // leave less of as laid out, at their own size, is too short for
+        // that: there they grow as before. A piece of a link through VIA
+        // points that ends at one has no arrowheads, and is not looked at;
+        // the last piece, from one to the far node, has the link's
+        // arrowheads and colour split, and is.
+        const linePills: Array<{ k: number; shapeAt: (at: Position, size: number) => Shape }> = [];
+        const endNodes = [d.source.index, d.target.index]
+          .map((n) => nodeItem.get(n))
+          .filter((k): k is number => k !== undefined);
+        const between = length > 0 && !tempNodes[d.target.index]?.isConnection;
+        let line: { need: number; free: number[]; box: Box } | undefined;
+        const origin = { x: 0, y: 0 };
+        // Whether it shows as much with item `k`, a value label of the link
+        // or a node at its end, drawn as `shapes`, and the rest where they
+        // are. A node that grows after the labels keeps to it too, while one
+        // of them is grown: at their own size they are laid out as before
+        // the option.
+        const showsItsLine = (k: number, shapes: Shape[], around: Around): boolean => {
+          if (!between) {
+            return true;
           }
-          const d = resolvedLinks[i];
-          const nodeK = nodeItem.get(side === 'A' ? d.source.index : d.target.index);
-          const shapeAt = (at: PortLabelSpot, size: number): Shape => {
-            const { half, center, cos, sin } = portLabelShape(at, size);
-            return { cx: center.x, cy: center.y, hw: half.hw, hh: half.hh, ux: cos, uy: sin };
+          const ofLink = linePills.some((p) => p.k === k);
+          const want = Math.max(LINE_SHOWS_PX * gap, d.arrows.height);
+          line ??= {
+            need:
+              Math.max(
+                0,
+                ...uncoveredStretches(path, [
+                  ...endNodes.flatMap((n) => items[n].start.shapes),
+                  ...linePills.map((p) => items[p.k].start.shapes[0]),
+                ])
+              ) >=
+              want - 1e-6
+                ? want
+                : 0,
+            // With its nodes at their largest.
+            free: uncoveredStretches(path, endNodes.flatMap(nodeReach)),
+            box: widenBox(
+              {
+                x1: Math.min(...path.map((p) => p.x)),
+                y1: Math.min(...path.map((p) => p.y)),
+                x2: Math.max(...path.map((p) => p.x)),
+                y2: Math.max(...path.map((p) => p.y)),
+              },
+              gap +
+                Math.max(0, ...linePills.map((p) => Math.max(p.shapeAt(origin, items[p.k].max).hw, items[p.k].max + 1)))
+            ),
           };
-          const ownWidth = measureText(spot.text, linkFont).width;
-          // Above the line (as drawn), its bottom edge stays; below, its top.
-          const above = spot.textY - 0.3 * linkFont < 0;
-          const place = (size: number, around: (b: Box) => Shape[]) => {
-            const shift = (measureText(spot.text, size).width - ownWidth) / 2;
-            const grow = size - linkFont;
-            let at: PortLabelSpot = {
-              ...spot,
-              pos: { x: spot.pos.x + spot.along.x * shift, y: spot.pos.y + spot.along.y * shift },
-              textY: above ? spot.textY - 0.2 * grow : spot.textY + 0.8 * grow,
-            };
-            const s = shapeAt(at, size);
-            const room = Math.max(0, Math.min(spot.room - shift, 2 * s.hw));
-            const from = shapeBounds(s);
-            const reach = {
-              x1: Math.min(from.x1, from.x1 + spot.along.x * room),
-              y1: Math.min(from.y1, from.y1 + spot.along.y * room),
-              x2: Math.max(from.x2, from.x2 + spot.along.x * room),
-              y2: Math.max(from.y2, from.y2 + spot.along.y * room),
-            };
-            const t = clearOfBoxes(
-              { x: s.cx, y: s.cy },
-              spot.along,
-              0,
-              { hw: s.hw + gap, hh: s.hh + gap, u: { x: s.ux, y: s.uy } },
-              around(reach).map(shapeBounds),
-              room
-            );
-            if (t > 0) {
-              at = { ...at, pos: { x: at.pos.x + spot.along.x * t, y: at.pos.y + spot.along.y * t } };
+          if (!(line.need > 0)) {
+            return true;
+          }
+          // A pill covers no more of a line than its diagonal, and leaves
+          // one piece more at most: what is left shows in one of them.
+          const across = (sh: Shape) => 2 * Math.hypot(sh.hw, sh.hh);
+          const left = linePills.reduce(
+            (sum, p) => sum - (p.k === k ? across(shapes[0]) : across(p.shapeAt(origin, items[p.k].max))),
+            line.free.reduce((sum, piece) => sum + piece, 0)
+          );
+          if (left / (line.free.length + 2) >= line.need) {
+            return true;
+          }
+          const over = [...shapes];
+          let grown = ofLink;
+          around(
+            line.box,
+            (item, _inWay, found) => {
+              const pill = linePills.some((p) => p.k === item);
+              if (pill || endNodes.includes(item)) {
+                over.push(...found);
+                grown ||= pill && found[0].hh > items[item].start.shapes[0].hh + 1e-6;
+              }
+              return false;
+            },
+            true
+          );
+          return !grown || Math.max(0, ...uncoveredStretches(path, over)) >= line.need - 1e-6;
+        };
+        if (shown.length > 0) {
+          endNodes.forEach((n) => nodeLines.set(n, [...(nodeLines.get(n) ?? []), showsItsLine]));
+        }
+        // A label's part of the link. A piece that ends at a VIA point has
+        // no arrowheads, and one label: all of it. Else the half it is laid
+        // out in, which Label Offset can make either, and in that half the
+        // side it is laid out on of the point where the link's two colours
+        // meet, which Arrow Meet Point moves off the middle: grown, it still
+        // reads as the value of the direction it is by. One laid out on the
+        // middle, or on that point, is on its own side of it.
+        const middle = length / 2;
+        const meet = d.singleDirection ? middle : (Math.min(95, Math.max(5, d.arrowMeetPercent ?? 50)) / 100) * length;
+        const parts = shown.map((side, s): [number, number] => {
+          const before = (at: number) => (Math.abs(homes[s] - at) > 1e-6 ? homes[s] < at : side === 'A');
+          const [from, to] = before(middle) ? [0, middle] : [middle, length];
+          return tempNodes[d.target.index]?.isConnection
+            ? [0, length]
+            : before(meet)
+              ? [from, Math.min(to, meet)]
+              : [Math.max(from, meet), to];
+        });
+        // Both labels laid out in one part (Label Offset puts them where it
+        // says): each has its side of the point midway between them, and
+        // they stay in the order they are laid out in. Neither moves past
+        // the other, or to the far side of it.
+        if (parts.length === 2 && Math.max(parts[0][0], parts[1][0]) < Math.min(parts[0][1], parts[1][1]) - 1e-6) {
+          const between = (homes[0] + homes[1]) / 2;
+          const first = homes[0] <= homes[1] ? 0 : 1;
+          parts[first][1] = Math.min(parts[first][1], between);
+          parts[1 - first][0] = Math.max(parts[1 - first][0], between);
+        }
+        shown.forEach((side, s) => {
+          const text = `${d.sides[side].currentText}`;
+          // As wide as the clearance step takes it (steadyPillWidth): a
+          // refresh that changes the digits, not how many there are, gives
+          // the same shapes, so the same sizes and spots, and nothing jumps.
+          // Its width at a size is asked for at every spot it is tried at:
+          // measured once.
+          const halfWidths = new Map<number, number>();
+          const halfWidth = (size: number): number => {
+            let hw = halfWidths.get(size);
+            if (hw === undefined) {
+              hw = steadyPillWidth(text, size) / 2 + 1;
+              halfWidths.set(size, hw);
             }
-            return { shapes: [shapeAt(at, size)], spot: { pos: at.pos, textY: at.textY } };
+            return hw;
+          };
+          const shapeAt = (at: Position, size: number): Shape => ({
+            cx: at.x,
+            cy: at.y,
+            hw: halfWidth(size),
+            hh: size + 1,
+            ux: 1,
+            uy: 0,
+          });
+          const own = valueLabelPoint(d, side);
+          const nodeK = nodeItem.get(side === 'A' ? d.source.index : d.target.index);
+          const solved = collisionOffsets?.has(`${d.id}:${side}`) ?? false;
+          const home = homes[s];
+          const onPath = length > 0 ? pointAtPathLength(path, home) : own;
+          const offItsLine = Math.hypot(own.x - onPath.x, own.y - onPath.y) > 1e-6;
+          // Laid out off its line (moved off it to be clear, or past an end
+          // of its link) as near another link's line or arrowhead as its own
+          // line: read with that link, it cuts its own link's port labels
+          // off from their line as another link's would (#722).
+          const stray = offItsLine && nearAnotherLink(own, Math.hypot(own.x - onPath.x, own.y - onPath.y), chains[i]);
+          // Of its part of the link, the stretch it may be drawn on: no
+          // further from where the link's settings lay it out than the
+          // clearance step moves a label (MAX_PILL_SLIDE), so on a long
+          // link it stays by where its user put it.
+          const laidOutAt = pathFractionOf(path, valueLabelHome(d, side)) * length;
+          const lo = Math.min(home, Math.max(parts[s][0], laidOutAt - MAX_PILL_SLIDE));
+          const hi = Math.max(home, Math.min(parts[s][1], laidOutAt + MAX_PILL_SLIDE));
+          // The box round that stretch: a pill on it is inside the box, a
+          // pill's half-sizes wider all round.
+          const stretch = [
+            length > 0 ? pointAtPathLength(path, lo) : own,
+            length > 0 ? pointAtPathLength(path, hi) : own,
+          ];
+          for (let p = 1, walked = 0; p < path.length - 1; p++) {
+            walked += Math.hypot(path[p].x - path[p - 1].x, path[p].y - path[p - 1].y);
+            if (walked > lo && walked < hi) {
+              stretch.push(path[p]);
+            }
+          }
+          const stretchBox = {
+            x1: Math.min(...stretch.map((p) => p.x)),
+            y1: Math.min(...stretch.map((p) => p.y)),
+            x2: Math.max(...stretch.map((p) => p.x)),
+            y2: Math.max(...stretch.map((p) => p.y)),
+          };
+          // The ways its link runs over the stretch it may be drawn on: a
+          // line that runs along one of them runs along the pill.
+          const runs: Position[] = [];
+          for (let p = 1, walked = 0; p < path.length; p++) {
+            const len = Math.hypot(path[p].x - path[p - 1].x, path[p].y - path[p - 1].y);
+            if (len > 0 && walked < hi + 1e-9 && walked + len > lo - 1e-9) {
+              runs.push({ x: (path[p].x - path[p - 1].x) / len, y: (path[p].y - path[p - 1].y) / len });
+            }
+            walked += len;
+          }
+          // The arrowheads and colour splits in its way that it covers as
+          // laid out, and how deep (#722). It grows only clear of them; at
+          // its own size, as its node grows and it makes way, they are in
+          // its way only deeper: it covers them no further than with the
+          // option off, and its node is not held back for them.
+          let covered: Map<number, number> | undefined;
+          const coveredAsLaidOut = (): Map<number, number> => {
+            if (!covered) {
+              const start = shapeAt(own, linkFont);
+              covered = new Map();
+              for (const m of pillMarksNear(shapeBounds(start))) {
+                const depth = shapeDepth(marks[m], start);
+                if (inPillsWay(pillMarkOf[m], chains[i]) && depth > CLEAR_TOUCH) {
+                  covered.set(m, depth);
+                }
+              }
+            }
+            return covered;
+          };
+          const noDeeper = (pill: Shape, size: number): boolean =>
+            Array.from(coveredAsLaidOut()).every(
+              ([m, depth]) => !(shapeDepth(marks[m], pill) > (size > linkFont ? CLEAR_TOUCH : depth + 1e-6))
+            );
+          const self = { kind: 'value' as const, link: chains[i] };
+          const lineInWay = new Map<number, boolean>();
+          const clearOfMarks = (mark: number, moving: boolean): boolean => {
+            if (moving) {
+              return inPillsWay(movingArrowOf.get(mark), chains[i]);
+            }
+            if (mark < marksFor.pills) {
+              return inPillsWay(pillMarkOf[mark], chains[i]) && !coveredAsLaidOut().has(mark);
+            }
+            // An arrowhead is one of the marks before these.
+            const o = linkMarks[mark - marksFor.pills];
+            if (!o || o.kind !== 'line') {
+              return false;
+            }
+            let inWay = lineInWay.get(mark);
+            if (inWay === undefined) {
+              // A line that runs along its link, as for the clearance
+              // step: one that only crosses it is drawn under the pill, and
+              // hides nothing. But a pill that step moved off its own line
+              // grows away from it, toward what is beside it: there any
+              // other link's line it is clear of as laid out is in its
+              // way, or it ends nearer that line than its own.
+              inWay =
+                runs.some((dir) => inTheWayOf(self, dir, o)) ||
+                (offItsLine && o.link !== chains[i] && !(shapeDepth(o.shape, shapeAt(own, linkFont)) > CLEAR_TOUCH));
+              lineInWay.set(mark, inWay);
+            }
+            return inWay;
+          };
+          // Whether a pill grown where it is, not along its link, reaches
+          // into the room between another link's port label and that
+          // label's line, which it is not in at its own size, both as laid
+          // out (#722): a port label its node moved holds the room it now
+          // has.
+          const intoARoom = (pill: Shape, around: Around): boolean => {
+            const start = shapeAt(own, linkFont);
+            let into = false;
+            around(
+              widenBox(shapeBounds(pill), portRoomReach.most),
+              (item, _inWay, shapes) => {
+                const line = portLine.get(item);
+                if (!into && line && line.chain !== chains[i]) {
+                  const room = roomOfText(shapes[0], line);
+                  const roomAsLaidOut = roomOfText(items[item].start.shapes[0], line);
+                  into =
+                    room !== null &&
+                    shapeDepth(room, pill) > CLEAR_TOUCH &&
+                    !(roomAsLaidOut !== null && shapeDepth(roomAsLaidOut, start) > CLEAR_TOUCH);
+                }
+                return false;
+              },
+              true
+            );
+            return into;
+          };
+          // What never moves (the ✕ badges and the marks) in its way that
+          // it can reach on its stretch at its largest, with each one's box:
+          // looked up once at its own size and once grown, as that is all
+          // whether one is in its way turns on (clearOfMarks). Each step it
+          // tries then looks only for the labels and nodes about it, not the
+          // lines of every link that crosses its stretch (#722).
+          const stillInWay: Array<Array<{ shape: Shape; box: Box }> | undefined> = [];
+          const stillNear = (size: number, around: Around) => {
+            const grown = Number(size > linkFont);
+            let still = stillInWay[grown];
+            if (!still) {
+              const list: Array<{ shape: Shape; box: Box }> = [];
+              const largest = shapeAt(own, items[k].max);
+              around(
+                {
+                  x1: stretchBox.x1 - largest.hw - gap,
+                  y1: stretchBox.y1 - largest.hh - gap,
+                  x2: stretchBox.x2 + largest.hw + gap,
+                  y2: stretchBox.y2 + largest.hh + gap,
+                },
+                (item, inWay, shapes) => {
+                  if (item < 0 && inWay()) {
+                    shapes.forEach((shape) => list.push({ shape, box: shapeBounds(shape) }));
+                  }
+                  return false;
+                }
+              );
+              still = stillInWay[grown] = list;
+            }
+            return still;
+          };
+          const placeAt = (size: number, around: Around, stays?: ReadonlySet<number>) => {
+            const ownShape = shapeAt(own, size);
+            if (solved || !(length > 0)) {
+              return intoARoom(ownShape, around) ? null : { shapes: [ownShape], spot: { pos: own, textY: 0 } };
+            }
+            // One moved off its line to be clear (#722) grows away from the
+            // line: the edge it turns to what it moved clear of stays.
+            if (offItsLine) {
+              const dir = directionAtPathLength(path, home);
+              const reachAcross = (s: Shape) => s.hw * Math.abs(dir.y) + s.hh * Math.abs(dir.x);
+              const off = Math.hypot(own.x - onPath.x, own.y - onPath.y);
+              const more = (reachAcross(ownShape) - reachAcross(shapeAt(own, linkFont))) / off;
+              const at = { x: own.x + (own.x - onPath.x) * more, y: own.y + (own.y - onPath.y) * more };
+              const pill = shapeAt(at, size);
+              // Read with its own link as laid out, it does not grow to
+              // where another link's line is as near it (#722).
+              if (!stray && nearAnotherLink(at, Math.hypot(at.x - onPath.x, at.y - onPath.y), chains[i])) {
+                return null;
+              }
+              return intoARoom(pill, around) ? null : { shapes: [pill], spot: { pos: at, textY: 0 } };
+            }
+            // All a pill on its stretch of the link can be near: what is
+            // in the way anywhere else on the map is not looked at (on a
+            // map of long links that is nearly every other line, #722).
+            const reach = {
+              x1: stretchBox.x1 - ownShape.hw - gap,
+              y1: stretchBox.y1 - ownShape.hh - gap,
+              x2: stretchBox.x2 + ownShape.hw + gap,
+              y2: stretchBox.y2 + ownShape.hh + gap,
+            };
+            // A label turned with its link is in the way where its text
+            // is, not all over the box around it (#722). And the room
+            // between another link's port label and that label's line is
+            // in its way, whether it grows with its link's other labels or
+            // alone: a pill there cuts the label off from its line, and it
+            // takes only room nothing else is read with. Its own port label
+            // is in its way only where that has nowhere readable to move to
+            // (`stays`): then it moves on along its link past it.
+            const portK = portItem.get(`${i}:${side}`);
+            const rooms: Shape[] = [];
+            const inItsWay = around(
+              widenBox(reach, portRoomReach.most),
+              (item, inWay, shapes) => {
+                const line = portLine.get(item);
+                if (line && line.chain !== chains[i]) {
+                  const room = roomOfText(shapes[0], line);
+                  if (room) {
+                    rooms.push(room);
+                  }
+                }
+                return (
+                  (item !== portK || stays?.has(item) === true) &&
+                  shapes.some((shape) => boxesMeet(shapeBounds(shape), reach)) &&
+                  inWay()
+                );
+              },
+              true
+            );
+            for (const { shape, box } of stillNear(size, around)) {
+              if (boxesMeet(box, reach)) {
+                inItsWay.push(shape);
+              }
+            }
+            const boxes: Box[] = [];
+            const coveredMarks = size > linkFont ? Array.from(coveredAsLaidOut().keys()).map((m) => marks[m]) : [];
+            for (const shapes of [inItsWay, rooms, coveredMarks]) {
+              for (const shape of shapes) {
+                for (const b of boxesOfShape(shape)) {
+                  if (b.x1 < reach.x2 && b.x2 > reach.x1 && b.y1 < reach.y2 && b.y2 > reach.y1) {
+                    boxes.push(b);
+                  }
+                }
+              }
+            }
+            const t = nearestClearAlong(path, home, lo, hi, ownShape.hw, ownShape.hh, boxes, gap);
+            // Nowhere on its part of the link at this size: it does not grow to it.
+            if (t === null) {
+              return null;
+            }
+            const at = t === home ? own : pointAtPathLength(path, t);
+            return { shapes: [shapeAt(at, size)], spot: { pos: at, textY: 0 } };
+          };
+          // At its own size, it covers none of its own link's arrowheads
+          // whole that it does not as laid out.
+          const coversAnArrowhead = (pill: Shape): boolean => {
+            const start = shapeAt(own, linkFont);
+            return pillMarksNear(shapeBounds(pill)).some(
+              (m) =>
+                pillMarkOf[m].chain === chains[i] &&
+                pillMarkOf[m].part === 1 &&
+                coversWhole(pill, marks[m]) &&
+                !coversWhole(start, marks[m])
+            );
+          };
+          const place = (size: number, around: Around, _alone: boolean, stays?: ReadonlySet<number>) => {
+            const placed = placeAt(size, around, stays);
+            if (!placed || !noDeeper(placed.shapes[0], size)) {
+              return null;
+            }
+            const pill = placed.shapes[0];
+            if (size <= linkFont) {
+              return coversAnArrowhead(pill) ? null : placed;
+            }
+            return showsItsLine(k, [pill], around) ? placed : null;
           };
           const k = items.length;
-          kinds.push({ port: `${i}:${side}` });
-          const valueK = valueItem.get(`${i}:${side}`);
+          linePills[s] = { k, shapeAt };
+          valueItem.set(`${i}:${side}`, k);
+          valueChain.set(k, chains[i]);
+          if (stray) {
+            strayValues.add(k);
+          }
+          kinds.push({ value: `${i}:${side}` });
           items.push({
             own: linkFont,
             max: flooredFont(linkFont, floor),
-            kind: 'port',
-            start: { shapes: [shapeAt(spot, linkFont)], spot: { pos: spot.pos, textY: spot.textY } },
+            kind: 'value',
+            group: `${wholeLink(i)}`,
+            clearOfMarks,
+            start: { shapes: [shapeAt(own, linkFont)], spot: { pos: own, textY: 0 } },
             place,
-            carries: valueK === undefined ? [] : [valueK],
+            carries: [],
           });
           if (nodeK !== undefined) {
             items[nodeK].carries!.push(k);
@@ -5650,16 +6508,443 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       });
     }
 
-    // A node moves its port labels before its value labels: a port label it
-    // moves can move one of them.
-    items.forEach((it) =>
-      it.carries?.sort((a, b) => Number('value' in kinds[a]) - Number('value' in kinds[b]) || a - b)
-    );
+    // Port labels: each keeps its end at its node and its edge along the
+    // link where they are, so it grows along the link away from the node and
+    // away from the line. It moves on along the link only off its own node,
+    // as that grows, by no more than its own length: it stays by its node,
+    // and a label with something else in its way there grows no further
+    // (#722: one that moved on past a neighbour ended in the middle of its
+    // link). It moves further from the line off a value label, as #480 moves
+    // it, by no more than PORT_LIFT_EMS. Its node and its value label carry
+    // it when they grow.
+    if (showPortLabels && finite(linkFont)) {
+      portLabelLayout().forEach((spots, i) => {
+        (['A', 'Z'] as const).forEach((side) => {
+          const laid = spots?.[side];
+          if (!laid) {
+            return;
+          }
+          const d = resolvedLinks[i];
+          // The text its link has now: the layout kept may be an earlier
+          // render's, worked out for a text as wide at the labels' own size.
+          const spot: PortLabelSpot = { ...laid, text: d.sides[side].portLabel ?? laid.text };
+          const nodeK = nodeItem.get(side === 'A' ? d.source.index : d.target.index);
+          const shapeAt = (at: PortLabelSpot, size: number): Shape => {
+            const { half, center, cos, sin } = portLabelShape(at, size);
+            return { cx: center.x, cy: center.y, hw: half.hw, hh: half.hh, ux: cos, uy: sin };
+          };
+          const ownWidth = measureText(spot.text, linkFont).width;
+          // Above the line (as drawn), its bottom edge stays; below, its top.
+          const above = spot.textY - 0.3 * linkFont < 0;
+          // The way from the line, for its text's middle: (-sin, cos) is
+          // the way a larger textY moves it.
+          const rad = (spot.angle * Math.PI) / 180;
+          const off = above ? -1 : 1;
+          const fromLine = { x: -off * Math.sin(rad), y: off * Math.cos(rad) };
+          // The box a move of `far` along `dir` takes the label's box over,
+          // and `gap` round it.
+          const sweptBox = (s: Shape, dir: Position, far: number): Box => {
+            const from = shapeBounds(s);
+            return {
+              x1: Math.min(from.x1, from.x1 + dir.x * far) - gap,
+              y1: Math.min(from.y1, from.y1 + dir.y * far) - gap,
+              x2: Math.max(from.x2, from.x2 + dir.x * far) + gap,
+              y2: Math.max(from.y2, from.y2 + dir.y * far) + gap,
+            };
+          };
+          // What `of` names in a box, each with its item: what `around`
+          // finds there. Nothing moves while a label is placed, so one
+          // lookup of all that `any` names in `reach` (where the label can
+          // go as it settles) serves every box within it, each pass's and
+          // the fallback's (#722: a lookup for each was most of a refresh
+          // of a large map). All that `around` finds in a box (what is
+          // within `gap` of it) is among that. A box not within `reach` is
+          // looked up on its own.
+          const lookupWithin = (around: Around, reach: Box, any: (item: number) => boolean) => {
+            const look = (box: Box, of: (item: number) => boolean) => {
+              const found: Array<{ item: number; bounds: Box }> = [];
+              around(
+                box,
+                (item, _inWay, shapes) => {
+                  if (of(item)) {
+                    shapes.forEach((shape) => found.push({ item, bounds: shapeBounds(shape) }));
+                  }
+                  return false;
+                },
+                true
+              );
+              return found;
+            };
+            let inReach: Array<{ item: number; bounds: Box }> | undefined;
+            return (box: Box, of: (item: number) => boolean) =>
+              (boxWithin(box, reach) ? (inReach ??= look(reach, any)) : look(box, of)).filter(
+                ({ item, bounds: b }) =>
+                  of(item) && b.x1 < box.x2 + gap && box.x1 < b.x2 + gap && b.y1 < box.y2 + gap && box.y1 < b.y2 + gap
+              );
+          };
+          // Bare text is read as the label of the line it is nearest, and
+          // with what lies between it and that line (#722). The clearance
+          // step never moves a port label to where its middle is as near
+          // another link's line or arrowhead as its own line, or to where
+          // another link's value label lies between the two, and one that
+          // grows, or moves for a label that grew, is held to the same. One
+          // laid out that way grows only away from its line: the edge of its
+          // text by the line goes no further off. A value label of its own
+          // link laid out stray (strayValues) is in the way as another
+          // link's is.
+          const offItsLine = (at: PortLabelSpot, size: number) => Math.abs(at.textY - 0.3 * size);
+          const astray = (s: Shape, at: PortLabelSpot, size: number): boolean =>
+            nearAnotherLink({ x: s.cx, y: s.cy }, offItsLine(at, size), chains[i], segments[i]);
+          // The room between its text and its line, all along the text.
+          const roomBetween = (s: Shape, at: PortLabelSpot, size: number): Shape | null => {
+            const own = offItsLine(at, size);
+            const half = (own - s.hh) / 2;
+            if (!(half > 0)) {
+              return null;
+            }
+            const [nx, ny] = [(s.cx - at.pos.x) / own, (s.cy - at.pos.y) / own];
+            return { cx: at.pos.x + nx * half, cy: at.pos.y + ny * half, hw: s.hw, hh: half, ux: s.ux, uy: s.uy };
+          };
+          const cutOff = (room: Shape | null, values: Shape[]) =>
+            room !== null && values.some((v) => shapeDepth(room, v) > CLEAR_TOUCH);
+          const laidOut = shapeAt(spot, linkFont);
+          const astrayAsLaidOut = astray(laidOut, spot, linkFont);
+          const asLaidOut: { cutOff: boolean | null } = { cutOff: null };
+          const cutOffAsLaidOut = (): boolean =>
+            (asLaidOut.cutOff ??= cutOff(
+              roomBetween(laidOut, spot, linkFont),
+              Array.from(valueChain).flatMap(([item, chain]) =>
+                chain === chains[i] && !strayValues.has(item) ? [] : items[item].start.shapes
+              )
+            ));
+          const readWithItsLink = (s: Shape, at: PortLabelSpot, size: number, around: Around): boolean => {
+            // Further from its line: the edge of its text by the line is.
+            // Growing keeps that edge where it is; a lift off a value label
+            // moves it off.
+            const further = offItsLine(at, size) - size / 2 > offItsLine(spot, linkFont) - linkFont / 2 + 1e-6;
+            if (astray(s, at, size) && (further || !astrayAsLaidOut)) {
+              return false;
+            }
+            const room = roomBetween(s, at, size);
+            const between = room
+              ? around(
+                  shapeBounds(room),
+                  (item) => item >= 0 && ((valueChain.get(item) ?? chains[i]) !== chains[i] || strayValues.has(item)),
+                  true
+                )
+              : [];
+            return !cutOff(room, between) || (!further && cutOffAsLaidOut());
+          };
+          const valueK = valueItem.get(`${i}:${side}`);
+          const place = (size: number, around: Around, _alone: boolean, stays?: ReadonlySet<number>) => {
+            const shift = (measureText(spot.text, size).width - ownWidth) / 2;
+            const grow = size - linkFont;
+            const arrowK = side === 'Z' ? (movingArrowItem.get(i) ?? -2) : -2;
+            const pushedBy = portPushers.get(k);
+            // Where it is at `size`: along the link off its own node, and off
+            // the arrowhead that node moves back along a one-way link as it
+            // grows (the label makes way for the arrowhead as it does for the
+            // node), then from the line off the value labels (`offPills`);
+            // and again, as on a link at an angle the second move can bring
+            // it back over its node.
+            let movedOffOwn = false;
+            const first: PortLabelSpot = {
+              ...spot,
+              pos: { x: spot.pos.x + spot.along.x * shift, y: spot.pos.y + spot.along.y * shift },
+              textY: above ? spot.textY - 0.2 * grow : spot.textY + 0.8 * grow,
+            };
+            const firstShape = shapeAt(first, size);
+            const firstRoom = Math.max(0, Math.min(spot.room - shift, 2 * firstShape.hw));
+            const firstLift = PORT_LIFT_EMS * size;
+            const isPill = (item: number) => item >= 0 && 'value' in kinds[item];
+            const nodeOrArrow = (item: number) => item === nodeK || item === arrowK || pushedBy?.has(item) === true;
+            // Its moves take it no more than `firstRoom` along the link and
+            // `firstLift` off the line from where it starts: one lookup of
+            // the box round all that (a hair wider, for a box worked out to
+            // the same edge) serves them.
+            const from = shapeBounds(firstShape);
+            const [ax, ay] = [spot.along.x * firstRoom, spot.along.y * firstRoom];
+            const [lx, ly] = [fromLine.x * firstLift, fromLine.y * firstLift];
+            const inWay = lookupWithin(
+              around,
+              widenBox(
+                {
+                  x1: from.x1 + Math.min(0, ax) + Math.min(0, lx),
+                  y1: from.y1 + Math.min(0, ay) + Math.min(0, ly),
+                  x2: from.x2 + Math.max(0, ax) + Math.max(0, lx),
+                  y2: from.y2 + Math.max(0, ay) + Math.max(0, ly),
+                },
+                gap + gap * LOOK_SLACK
+              ),
+              (item) => nodeOrArrow(item) || isPill(item)
+            );
+            const settle = (offPills: (item: number) => boolean) => {
+              let at = first;
+              let s = firstShape;
+              const half = { hw: s.hw + gap, hh: s.hh + gap, u: { x: s.ux, y: s.uy } };
+              let room = firstRoom;
+              let lift = firstLift;
+              for (let pass = 0; pass < 3; pass++) {
+                const nodeBoxes = inWay(sweptBox(s, spot.along, room), nodeOrArrow).map((f) => f.bounds);
+                const t = clearOfBoxes({ x: s.cx, y: s.cy }, spot.along, 0, half, nodeBoxes, room);
+                if (t > 0) {
+                  at = { ...at, pos: { x: at.pos.x + spot.along.x * t, y: at.pos.y + spot.along.y * t } };
+                  s = shapeAt(at, size);
+                  room -= t;
+                }
+                // Off the value labels near it. One laid out as near another
+                // link's line as its own moves off only a value label it meets:
+                // clearOfBoxes keeps a margin past a box, which takes the edge
+                // of its text by the line further off, and that edge may not
+                // go further off (readWithItsLink): it would not grow at all
+                // (#722).
+                const met = inWay(sweptBox(s, fromLine, lift), offPills);
+                const pills = met.map((f) => f.bounds);
+                const up =
+                  !astrayAsLaidOut || pills.some((b) => shapesOverlap(s, boxShape(b), gap))
+                    ? clearOfBoxes({ x: s.cx, y: s.cy }, fromLine, 0, half, pills, lift)
+                    : 0;
+                // Lifted off its own value label: that one was in its way.
+                movedOffOwn ||= up > 0 && met.some((f) => f.item === valueK);
+                if (up > 0) {
+                  at = { ...at, textY: at.textY + off * up };
+                  s = shapeAt(at, size);
+                  lift -= up;
+                }
+                if (!(t > 0) && !(up > 0)) {
+                  break;
+                }
+              }
+              if (!readWithItsLink(s, at, size, around)) {
+                return null;
+              }
+              portRoomReach.most = Math.max(portRoomReach.most, offItsLine(at, size));
+              return { shapes: [s], spot: { pos: at.pos, textY: at.textY } };
+            };
+            // Lifted off the value labels, it may not be read with its link
+            // (it strays toward another link, or is cut off from its own):
+            // then it stays on its line beside the value label at its end,
+            // which it carries along the link out of its way, as before
+            // labels kept clear of marks (#722); not when that one could
+            // not be moved this time (`stays`). Only if a lift that met that
+            // one moved it (`movedOffOwn`): without it, a lift that did not
+            // meet it is the same, and one that did not move the label moves
+            // it no more, so the label would end where it did.
+            const lifted = settle(isPill);
+            return lifted || !movedOffOwn || valueK === undefined || stays?.has(valueK)
+              ? lifted
+              : settle((item) => item !== valueK && isPill(item));
+          };
+          const k = items.length;
+          kinds.push({ port: `${i}:${side}` });
+          portItem.set(`${i}:${side}`, k);
+          portLine.set(k, { on: spot.pos, along: spot.along, chain: chains[i] });
+          portRoomReach.most = Math.max(portRoomReach.most, offItsLine(spot, linkFont));
+          items.push({
+            own: linkFont,
+            max: flooredFont(linkFont, floor),
+            kind: 'port',
+            start: { shapes: [shapeAt(spot, linkFont)], spot: { pos: spot.pos, textY: spot.textY } },
+            place,
+            // The value label at its end, moved out of its way where it
+            // stays on its line (place, above).
+            carries: valueK === undefined ? [] : [valueK],
+            // Within EVEN_SPREAD of its link's value labels while they grow
+            // (#722): of the one at its end, or on a one-way link the only
+            // one. When nothing else grows, it grows on as far as it has
+            // room: beside a pill that has none, as large as with room.
+            under: valueK ?? valueItem.get(`${i}:A`),
+            // Laid out as near another link's line as its own, it grows
+            // only away from its line, if at all: it holds no other port
+            // label back.
+            confined: astrayAsLaidOut,
+            // Bare text: the line or arrowhead of any other link is in its
+            // way, and so are the arrowheads of its own link, the one a node
+            // moves back along a one-way link included: text over an
+            // arrowhead hides which way the traffic runs. Its own line is
+            // not; another segment of its link through VIA points is, as for
+            // the clearance step (#722).
+            clearOfMarks: (mark, moving) => {
+              if (moving) {
+                return true;
+              }
+              const o = mark >= marksFor.pills ? linkMarks[mark - marksFor.pills] : undefined;
+              return (
+                o !== undefined &&
+                (o.link !== chains[i] || o.kind === 'arrow' || (o.segment !== undefined && o.segment !== segments[i]))
+              );
+            },
+          });
+          if (valueK !== undefined) {
+            items[valueK].carries!.push(k);
+          }
+          if (nodeK !== undefined) {
+            items[nodeK].carries!.push(k);
+          }
+        });
+      });
+      // A node that grows over another link's port label as laid out moves
+      // it too, along its link as its own node does (#722): the label makes
+      // way, within its own length, rather than hold the node back. Not one
+      // of a link of its own: that label moves off the node at its other
+      // end, toward this one, and is not moved on past it.
+      // It looks only at the port labels within its reach, in their order.
+      const ports = Array.from(portItem, ([port, k]) => ({
+        k,
+        d: resolvedLinks[Number(port.split(':')[0])],
+        at: shapeBounds(items[k].start.shapes[0]),
+      }));
+      let portsAt: BoxIndex | undefined;
+      nodeItem.forEach((nodeK, n) => {
+        const node = items[nodeK];
+        if (!(node.max > node.own)) {
+          return;
+        }
+        const reach = nodeReach(nodeK).map(shapeBounds);
+        portsAt ??= boxIndex(ports.map((p) => p.at));
+        const near = new Set(reach.flatMap((b) => portsAt!.near(widenBox(b, gap))));
+        Array.from(near)
+          .sort((a, b) => a - b)
+          .forEach((j) => {
+            const { k, d, at } = ports[j];
+            if (
+              d.source.index !== n &&
+              d.target.index !== n &&
+              !node.carries!.includes(k) &&
+              reach.some((b) => b.x1 < at.x2 + gap && at.x1 < b.x2 + gap && b.y1 < at.y2 + gap && at.y1 < b.y2 + gap)
+            ) {
+              node.carries!.push(k);
+              portPushers.set(k, (portPushers.get(k) ?? new Set<number>()).add(nodeK));
+            }
+          });
+      });
+    }
+
+    // One-way arrowheads (#722). A one-way link's arrowhead is laid out at
+    // its Z node's edge, and drawn back along the link from a node that grew
+    // over it (oneWayTipAt): toward the link's value label. So it is a mark
+    // that moves, carried by its node: the value labels of other links grow
+    // clear of it where it is, and the node grows only as far as the
+    // arrowhead, moved back, stays clear of them and under no value label of
+    // its own link whole.
+    //
+    // An arrowhead as a shape turned with it, one box.
+    const arrowheadShape = (tip: Position, p1: Position, p2: Position): Shape => {
+      const base = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      const length = Math.hypot(tip.x - base.x, tip.y - base.y);
+      const [ux, uy] = length > 0 ? [(tip.x - base.x) / length, (tip.y - base.y) / length] : [1, 0];
+      const halfWidth = Math.hypot(p1.x - p2.x, p1.y - p2.y) / 2;
+      return { cx: tip.x - (ux * length) / 2, cy: tip.y - (uy * length) / 2, hw: length / 2, hh: halfWidth, ux, uy };
+    };
+    // Tracked for the port labels as well, with the value labels hidden: the
+    // Z port label keeps off it where it is drawn (#722).
+    const movingArrows = new Set<number>();
+    if (valueItem.size + portItem.size > 0) {
+      resolvedLinks.forEach((d, i) => {
+        const target = tempNodes[d.target.index];
+        const nodeK = nodeItem.get(d.target.index);
+        const node = nodeK === undefined ? undefined : items[nodeK];
+        if (
+          !d.singleDirection ||
+          d.nodes[0].id === d.nodes[1].id ||
+          !target ||
+          target.isConnection ||
+          !node ||
+          !(node.max > node.own)
+        ) {
+          return;
+        }
+        const path = d.pathPoints ?? [d.lineStartA, d.lineStartZ];
+        const length = pathTotalLength(path);
+        const own = boxesOf(target);
+        const headAt = (tipAt: number) => {
+          const { tip, polygon } = arrowAt(d, path, tipAt);
+          return arrowheadShape(tip, polygon.p1, polygon.p2);
+        };
+        // All the node can cover, at the minimum.
+        const reach = nodeReach(nodeK!)
+          .map(shapeBounds)
+          .reduce((all, b) => ({
+            x1: Math.min(all.x1, b.x1),
+            y1: Math.min(all.y1, b.y1),
+            x2: Math.max(all.x2, b.x2),
+            y2: Math.max(all.y2, b.y2),
+          }));
+        movingArrows.add(i);
+        movingArrowItem.set(i, items.length);
+        // The value labels of its link, and those that cover all of it as
+        // laid out: it moves under none of the others whole (coversWhole).
+        const ownPills = new Set(
+          ['A', 'Z']
+            .map((side) => valueItem.get(`${i}:${side}`))
+            .filter((k): k is number => k !== undefined && !coversWhole(items[k].start.shapes[0], headAt(length)))
+        );
+        // A mark: all of it, in the way of the other links' value labels.
+        movingArrowOf.set(items.length, { chain: chains[i], part: 1 });
+        kinds.push({ arrow: i });
+        node.carries!.push(items.length);
+        items.push({
+          own: 0,
+          max: 0,
+          mark: true,
+          start: { shapes: [headAt(length)], spot: null },
+          place: (_size, around) => {
+            const nodeNow = around(reach, (item) => item === nodeK, true).map(shapeBounds);
+            const whole = headAt(oneWayTipClearOf(d, path, own, nodeNow));
+            const under = around(
+              shapeBounds(whole),
+              (item, _inWay, shapes) => ownPills.has(item) && coversWhole(shapes[0], whole),
+              true
+            );
+            return under.length > 0 ? null : { shapes: [whole], spot: null };
+          },
+        });
+      });
+    }
+
+    // A node moves its value labels before its port labels: a value label
+    // it moves along the link can move the port label beside it.
+    items.forEach((it) => it.carries?.sort((a, b) => Number('port' in kinds[a]) - Number('port' in kinds[b]) || a - b));
 
     // The ✕ badges stay where they are, and nothing grows over them.
     const fixed: Shape[] = Array.from(downBadgeSpots().values()).flatMap(({ badgeR, spots }) =>
       spots.map(({ at }) => ({ cx: at.x, cy: at.y, hw: badgeR + 1, hh: badgeR + 1, ux: 1, uy: 0 }))
     );
+    // What a value label of another link must not grow or move over (#722):
+    // the arrowheads of every link, as laid out, and the point where a
+    // link's two colours meet, between its arrowheads. A pill is opaque: one
+    // over them hides which way the traffic runs and where one side's colour
+    // ends. Nodes are drawn over the links, and a node may cover them.
+    const arrowMarks = (chain: number, tip: Position, p1: Position, p2: Position) => {
+      marks.push(arrowheadShape(tip, p1, p2));
+      pillMarkOf.push({ chain, part: 1 });
+    };
+    if (valueItem.size > 0) {
+      resolvedLinks.forEach((d, i) => {
+        // A link to itself is not drawn, and one that ends at a VIA point
+        // has no arrowheads. A one-way arrowhead its node can move is an
+        // item, above.
+        if (d.nodes[0].id === d.nodes[1].id || tempNodes[d.target.index]?.isConnection || movingArrows.has(i)) {
+          return;
+        }
+        arrowMarks(chains[i], d.arrowCenterA, d.arrowPolygonA.p1, d.arrowPolygonA.p2);
+        if (!d.singleDirection) {
+          arrowMarks(chains[i], d.arrowCenterZ, d.arrowPolygonZ.p1, d.arrowPolygonZ.p2);
+          // The split: the line between the two tips.
+          const [a, z] = [d.arrowCenterA, d.arrowCenterZ];
+          const apart = Math.hypot(z.x - a.x, z.y - a.y);
+          marks.push({
+            cx: (a.x + z.x) / 2,
+            cy: (a.y + z.y) / 2,
+            hw: apart / 2,
+            hh: 0,
+            ux: apart > 0 ? (z.x - a.x) / apart : 1,
+            uy: apart > 0 ? (z.y - a.y) / apart : 0,
+          });
+          pillMarkOf.push({ chain: chains[i], part: 0 });
+        }
+      });
+    }
     // The part of the map the panel shows, in map units, at its saved pan.
     const savedShift = mapShiftOf(
       { width: mapUnitsWide, height: mapUnitsHigh },
@@ -5677,7 +6962,25 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       y2: (mapHeight - marginY) / labelScale - savedShift.y,
     };
 
-    const { sizes, spots } = growLabels(items, fixed, region, gap);
+    marksFor.pills = marks.length;
+    // A label keeps from a line the gap the clearance step keeps
+    // (CLEAR_GAP), not a screen pixel where that is more: one that step put
+    // as near a line as it keeps is not held at its size for it.
+    const lineSlack = Math.max(0, gap - CLEAR_GAP);
+    const { sizes, spots } = growLabels(
+      items,
+      fixed,
+      region,
+      gap,
+      valueItem.size + portItem.size > 0
+        ? [
+            ...marks,
+            ...linkMarks.map((o) =>
+              o.kind === 'line' && lineSlack > 0 ? { ...o.shape, hh: Math.max(0, o.shape.hh - lineSlack) } : o.shape
+            ),
+          ]
+        : marks
+    );
     const growth: LabelGrowth = { nodes: new Map(), values: new Map(), ports: new Map() };
     kinds.forEach((kind, k) => {
       const spot = spots[k];
@@ -5719,11 +7022,6 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // it than the node at its own size covers where it is laid out. The growth
   // itself, two-way links and one-way links into a node that did not grow
   // are drawn as they are.
-  const arrowAt = (d: DrawnLink, path: Position[], tipAt: number) => {
-    const base = pointAtPathLength(path, Math.max(0, tipAt - d.arrows.height));
-    const tip = pointAtPathLength(path, tipAt);
-    return { base, tip, polygon: getArrowPolygon(base, tip, d.arrows.height, d.arrows.width) };
-  };
   const arrowTipCache = new Map<DrawnLink, number>();
   // Where along its path the arrowhead's tip is drawn: its length, at the
   // end, unless its Z node grew over it.
@@ -5740,28 +7038,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
     let tipAt = arrowTipCache.get(d);
     if (tipAt === undefined) {
-      const cover = (boxes: Box[], at: number) => {
-        const { tip, polygon } = arrowAt(d, path, at);
-        return boxes.reduce((sum, b) => sum + polygonAreaInBox([tip, polygon.p1, polygon.p2], b), 0);
-      };
-      const grown = drawnBoxesOf(target);
-      const own = cover(boxesOf(target), length);
-      const fits = (at: number) => cover(grown, at) <= own + 1e-9;
-      // Never back past the arrowhead's own length from the A end.
-      const least = Math.min(length, d.arrows.height);
-      if (fits(length)) {
-        tipAt = length;
-      } else if (!fits(least)) {
-        tipAt = least;
-      } else {
-        // The nearest spot to the node that fits, to well under a pixel.
-        let [lo, hi] = [least, length];
-        for (let k = 0; k < 40; k++) {
-          const mid = (lo + hi) / 2;
-          [lo, hi] = fits(mid) ? [mid, hi] : [lo, mid];
-        }
-        tipAt = lo;
-      }
+      tipAt = oneWayTipClearOf(d, path, boxesOf(target), drawnBoxesOf(target));
       arrowTipCache.set(d, tipAt);
     }
     return tipAt;

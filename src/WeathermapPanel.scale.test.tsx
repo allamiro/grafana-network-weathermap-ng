@@ -29,11 +29,18 @@ import {
 import { locationService } from '@grafana/runtime';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { WeathermapPanel } from 'WeathermapPanel';
-import { SimpleOptions, Weathermap } from 'types';
-import { theme } from 'testData';
-import { clearOfBoxes, handleVersionedStateUpdates, isLayerVisible, labelHitsBoxes } from 'utils';
+import { Anchor, Node, SimpleOptions, Weathermap } from 'types';
+import { getData, theme } from 'testData';
+import {
+  clearOfBoxes,
+  generateBasicLink,
+  generateBasicNode,
+  handleVersionedStateUpdates,
+  isLayerVisible,
+  labelHitsBoxes,
+} from 'utils';
 import { layoutZones } from 'zones';
-import { growLabels } from 'labelGrowth';
+import { growLabels, nearestClearAlong } from 'labelGrowth';
 import { largeMap, seriesName } from '../scripts/perf/large-map';
 
 // Each counter is a wrapped module export, as in the perf and hover-render
@@ -51,10 +58,38 @@ jest.mock('zones', () => {
   const actual = jest.requireActual('zones');
   return { ...actual, layoutZones: jest.fn(actual.layoutZones) };
 });
+// The growth pass hands each label's place function `around`, its lookup of
+// what is near a box: every call of it is counted (mockLookups), and the
+// labels it grows.
 jest.mock('labelGrowth', () => {
   const actual = jest.requireActual('labelGrowth');
-  return { ...actual, growLabels: jest.fn(actual.growLabels) };
+  const lookups = { calls: 0, labels: 0 };
+  type Item = { place: (size: number, around: (...a: unknown[]) => unknown, ...rest: unknown[]) => unknown };
+  return {
+    ...actual,
+    mockLookups: lookups,
+    growLabels: jest.fn((items: Item[], ...rest: unknown[]) => {
+      lookups.labels += items.length;
+      return actual.growLabels(
+        items.map((it) => ({
+          ...it,
+          place: (size: number, around: (...a: unknown[]) => unknown, ...more: unknown[]) =>
+            it.place(
+              size,
+              (...a: unknown[]) => {
+                lookups.calls++;
+                return around(...a);
+              },
+              ...more
+            ),
+        })),
+        ...rest
+      );
+    }),
+    nearestClearAlong: jest.fn(actual.nearestClearAlong),
+  };
 });
+const lookups: { calls: number; labels: number } = jest.requireMock('labelGrowth').mockLookups;
 jest.mock('@grafana/data', () => {
   const actual = jest.requireActual('@grafana/data');
   return { ...actual, getFieldDisplayName: jest.fn(actual.getFieldDisplayName) };
@@ -134,6 +169,8 @@ interface Work {
   zoneLayouts: number;
   labelGrowths: number;
   boxChecks: number;
+  stretchChecks: number;
+  lookupsPerLabel: number;
   namesPerSeries: number;
 }
 const counting = (run: () => void): Work => {
@@ -141,9 +178,12 @@ const counting = (run: () => void): Work => {
   (isLayerVisible as jest.Mock).mockClear();
   (layoutZones as jest.Mock).mockClear();
   (growLabels as jest.Mock).mockClear();
+  (nearestClearAlong as jest.Mock).mockClear();
   (labelHitsBoxes as jest.Mock).mockClear();
   (clearOfBoxes as jest.Mock).mockClear();
   (getFieldDisplayName as jest.Mock).mockClear();
+  lookups.calls = 0;
+  lookups.labels = 0;
   run();
   return {
     // The panel body asks once per render whether value labels are visible.
@@ -157,6 +197,14 @@ const counting = (run: () => void): Work => {
     boxChecks:
       (labelHitsBoxes as jest.Mock).mock.calls.reduce((n, c) => n + c[2].length, 0) +
       (clearOfBoxes as jest.Mock).mock.calls.reduce((n, c) => n + c[4].length, 0),
+    // Boxes a growing value label was tested against over its stretch of
+    // its link: nearestClearAlong(path, home, lo, hi, hw, hh, boxes, gap).
+    // Only those: not the lookups that found them, nor anything else the
+    // growth pass does (see the long-links map below).
+    stretchChecks: (nearestClearAlong as jest.Mock).mock.calls.reduce((n, c) => n + c[6].length, 0),
+    // Lookups of what is near a label (`around`) the labels made as they
+    // grew, by label grown.
+    lookupsPerLabel: lookups.labels > 0 ? lookups.calls / lookups.labels : 0,
     namesPerSeries: (getFieldDisplayName as jest.Mock).mock.calls.length / SERIES,
   };
 };
@@ -321,8 +369,15 @@ describe(`the ${NODES}-node map with link types, names, port labels and Minimum 
     // its two port labels.
     expect(screen.getAllByTestId('link')).toHaveLength(LINKS);
     // On a map this dense a marker with no clear spot goes without (#268):
-    // about a quarter of them find one.
-    expect(screen.getAllByTestId('link-type-marker').length).toBeGreaterThan(LINKS / 5);
+    // 218 of the 1,000 find one. With the minimum off it is 189, and 1.8.9
+    // drew 230 with it on. A marker is placed after the labels, in the room
+    // they leave on its link. Off, the pills are small and by the link's
+    // ends. A grown pill grows over its own link's arrowheads, as in 1.8.9,
+    // but stays clear of other links' arrowheads and lines and within reach
+    // of where it is laid out (#722). So some grow where they are and take
+    // room a marker would have had there: the labels are served first, and
+    // 12 fewer links show their type.
+    expect(screen.getAllByTestId('link-type-marker')).toHaveLength(218);
     expect(screen.getAllByText(/^et-0\/[01]\/\d+$/)).toHaveLength(2 * LINKS);
     expect(first.linkGenerations).toBe(1);
     expect(first.nodeGenerations).toBe(1);
@@ -342,10 +397,117 @@ describe(`the ${NODES}-node map with link types, names, port labels and Minimum 
     expect(refresh.labelGrowths).toBe(1);
     expect(refresh.namesPerSeries).toBeLessThanOrEqual(6);
     // The boxes the labels were tested against: those near each label, from
-    // grids of the nodes, pills and port labels (#722), about 330 a link.
+    // grids of the nodes, pills and port labels (#722), about 450 a link.
     // Testing each port label and ✕ badge against every node and pill on
     // the map, as before them, is 1,150 a link, and grows with the map.
     expect(first.boxChecks).toBeLessThan(500 * LINKS);
     expect(refresh.boxChecks).toBeLessThan(500 * LINKS);
+    // What the labels looked up as they grew (#722): 40 lookups of what is
+    // near a label (`around`) for each label, on the first render and on a
+    // refresh. 1.8.14 makes 11, growing less far. #761 as first reviewed
+    // made 99: a port label looked up again for each pass of its settling
+    // and for its fallback, and labels were tried again where nothing had
+    // changed. So under 48, which either of those alone would break (74
+    // and 59); and over 5, as a label that grows looks at least once for
+    // each size it tries: a budget met by not looking would say nothing.
+    for (const work of [first, refresh]) {
+      expect(work.lookupsPerLabel).toBeLessThan(48);
+      expect(work.lookupsPerLabel).toBeGreaterThan(5);
+    }
+  }, 60_000);
+});
+
+// A map of long links (#722): two columns of nodes 1440 apart, each left
+// node linked to three right ones, so every link runs the width of the map
+// and crosses most of the others. A growing value label looks for room on
+// its own stretch of its link (no more than 120 from where it is laid out),
+// and is tested against what is near that stretch: 615 boxes a link here,
+// on the first render and on a refresh. Tested against everything near the
+// whole link it is 1,900 a link (1.8.9), and with the links' lines in its
+// way as well 13,700 a link: a refresh of 480 such links then took 1.6 s
+// where it takes 0.3 s with the option off.
+//
+// What this bounds, and what it does not. It counts one thing: the boxes
+// handed to the search along a stretch (nearestClearAlong), on this map. So
+// it fails when a label is again tested against what is near its whole
+// link, or against every line of the map.
+// - It is not a bound on a link at any size. Every link here crosses most
+//   of the others, so what is near a stretch grows with the map: 316 boxes
+//   a link with 120 links, 615 with these 240, 951 with 480. The budget
+//   below is for this map.
+// - It is not a bound on the time the growth pass takes. Looking up what is
+//   around a label, cutting a turned shape into level boxes and the last
+//   check that everything moved fits are inside labelGrowth.ts and the
+//   panel, and are not counted: a change there can cost several times the
+//   time with this count as it was. Nothing in this file times the growth
+//   pass (the one timed budget, above, is of a map drawn with the option
+//   off, and a loose one).
+const LONG_ROWS = 80;
+const LONG_LINKS = 3 * LONG_ROWS;
+const longLinks = (): Weathermap => {
+  const map = handleVersionedStateUpdates(getData(theme), theme);
+  map.settings.panel.panelSize = { width: 1600, height: 900 };
+  map.settings.fontSizing.minOnScreen = 9;
+  const column = (name: string, x: number): Node[] =>
+    Array.from({ length: LONG_ROWS }, (_, k) =>
+      generateBasicNode(`${name}${k}`, [x, 20 + (860 * k) / (LONG_ROWS - 1)], theme)
+    );
+  const [left, right] = [column('L', 80), column('R', 1520)];
+  map.nodes = [...left, ...right];
+  map.links = left.flatMap((a, k) =>
+    [0, 1, 2].map((s) => {
+      const z = right[(k + s * 7) % LONG_ROWS];
+      const link = generateBasicLink([a, z]);
+      link.id = `long-${k}-${s}`;
+      (['A', 'Z'] as const).forEach((side) => {
+        link.sides[side].anchor = Anchor.Center;
+        link.sides[side].query = 'traffic';
+      });
+      a.anchors[Anchor.Center].numLinks++;
+      z.anchors[Anchor.Center].numLinks++;
+      return link;
+    })
+  );
+  return map;
+};
+const traffic = (value: number): PanelData =>
+  ({
+    state: LoadingState.Done,
+    series: [
+      toDataFrame({
+        refId: 'A',
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1000, 2000] },
+          { name: 'Value', type: FieldType.number, values: [value, value], config: { displayNameFromDS: 'traffic' } },
+        ],
+      }),
+    ],
+    timeRange: getDefaultRelativeTimeRange(),
+  }) as unknown as PanelData;
+
+describe(`a map of ${LONG_LINKS} links that run its whole width, with Minimum Label Size (#722)`, () => {
+  test('the boxes a growing value label is tested against along its stretch stay within this map’s budget', () => {
+    const map = longLinks();
+    let rerender: ReturnType<typeof render>['rerender'] = () => undefined;
+    const first = counting(() => {
+      rerender = render(<WeathermapPanel {...props(traffic(2e6), map)} />).rerender;
+    });
+    report('long links, first render', first);
+    expect(screen.getAllByTestId('link')).toHaveLength(LONG_LINKS);
+    expect(screen.getAllByTestId('link-value-label')).toHaveLength(2 * LONG_LINKS);
+    expect(first.labelGrowths).toBe(1);
+    const refresh = counting(() => rerender(<WeathermapPanel {...props(traffic(3e6), map)} />));
+    report('long links, refresh', refresh);
+    expect(refresh.labelGrowths).toBe(1);
+    // The labels did look for room: the budget is not met by not looking.
+    expect((nearestClearAlong as jest.Mock).mock.calls.length).toBeGreaterThan(LONG_LINKS);
+    // 615 a link, first render and refresh alike. Under 1,000: well clear
+    // of the 1,900 of the whole link, with room for a label to try a few
+    // more spots. And over 300, so the count is of this map as described: a
+    // budget met because the labels stopped looking would say nothing.
+    for (const work of [first, refresh]) {
+      expect(work.stretchChecks).toBeLessThan(1000 * LONG_LINKS);
+      expect(work.stretchChecks).toBeGreaterThan(300 * LONG_LINKS);
+    }
   }, 60_000);
 });
