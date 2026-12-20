@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.13](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.13) (2026-12-20)
+
+Labels are laid out faster on maps with many tight pairs of parallel links, and on large maps in general. Every label is drawn where it was. No dashboard migration or new setting is needed.
+
+### Fixed
+
+* **Maps with many tight pairs of parallel links lay out their labels faster** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #779](https://github.com/allamiro/grafana-network-weathermap-ng/pull/779)). Since 1.8.11, where the port label order rule placed a label again, the panel laid the map out a second time without the rule, and weighed every label near the ones placed again, in both layouts, on every round. It now weighs only the labels that can differ between the two layouts, works out each label's problem once per layout, and checks each move of a port label only against the labels in its way. On a map of 200 pairs of links 14 px apart, label layout takes about 0.8 of the time on a first render and 0.6 on a refresh; on a 500-node map without parallel links, 0.6 to 0.85 of the time, depending on the run. Every label is drawn exactly where it was, checked on 1,521 maps.
+
 ## [1.8.12](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.12) (2026-12-20)
 
 49 new vendor icons, Cisco and Proxmox among them, and vendor logos that read on light maps; an editor whose URL fields keep what is typed and whose every control has a name for screen readers; legends that move or fold behind a button on small panels; and a Timeline Slider that follows Live on Grafana 11 and fits a phone. A node drag survives a data refresh, a failed query on a map saved before 1.8.0 draws Unknown rather than Down, the corner timestamp and port labels keep off the map's links, and the panel works out each refresh once and holds less memory. No dashboard migration or new setting is needed.
