@@ -347,7 +347,7 @@ exports[`the new map the editor writes for a panel with no map, whole 1`] = `
     },
     "tooltip": {
       "backgroundColor": "#111217",
-      "fontSize": 9,
+      "fontSize": 12,
       "inboundColor": "#00cf00",
       "outboundColor": "#fade2a",
       "scaleToBandwidth": false,

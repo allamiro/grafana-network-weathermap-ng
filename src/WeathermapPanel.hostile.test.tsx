@@ -4,6 +4,7 @@
 import React from 'react';
 import {
   getDefaultRelativeTimeRange,
+  StandardEditorProps,
   getTimeZone,
   locationUtil,
   LoadingState,
@@ -11,12 +12,13 @@ import {
   toDataFrame,
 } from '@grafana/data';
 import { config, locationService } from '@grafana/runtime';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { WeathermapPanel } from 'WeathermapPanel';
 import { Anchor, SimpleOptions, Weathermap } from 'types';
 import { getData, getData2, theme } from 'testData';
-import { handleVersionedStateUpdates } from 'utils';
+import { handleVersionedStateUpdates, isSafeUrl, sanitizeImageSource } from 'utils';
 import { corpusMap } from './test/corpusMap';
+import { ExportForm } from './forms/ExportForm';
 
 const renderPanel = (
   series: unknown[],
@@ -403,8 +405,28 @@ describe('drill-down URLs under a Grafana sub-path', () => {
 // #133 review (d8a582d): dashboard links and icon srcs are user data (and may
 // come from template-variable substitution), so unsafe schemes must be dropped
 // at the point of use. The fixtures set them directly in saved options, which
-// is how a hand-edited or provisioned dashboard would deliver them.
-describe('unsafe URLs never reach the browser (#133)', () => {
+// is how a hand-edited or provisioned dashboard would deliver them. Since
+// #722 the editor saves what is typed, a bad address included, so this is
+// the only guard: every unsafe shape the editor can now save is here.
+describe('unsafe URLs never reach the browser (#133, #722)', () => {
+  const UNSAFE = [
+    'javascript:alert(1)',
+    ' JaVaScRiPt:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIi8+',
+    '//evil.example/x',
+    'localhost:3000/d/abc',
+  ];
+  // No element anywhere in the page carries an address the panel would refuse.
+  const expectNoUnsafeAttribute = () => {
+    const unsafe = Array.from(document.querySelectorAll('*')).flatMap((el) =>
+      ['href', 'src', 'xlink:href']
+        .map((name) => el.getAttribute(name))
+        .filter((v): v is string => v !== null && v !== '' && !v.startsWith('#') && !isSafeUrl(v))
+    );
+    expect(unsafe).toEqual([]);
+  };
+
   let openSpy: jest.SpyInstance;
   beforeEach(() => {
     openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
@@ -414,12 +436,13 @@ describe('unsafe URLs never reach the browser (#133)', () => {
   });
 
   // View mode: no editPanel in the URL, so a click opens the dashboard link.
-  test('a javascript: node dashboard link is never passed to window.open', () => {
+  test.each(UNSAFE)('a node dashboard link %p is never passed to window.open', (link) => {
     renderPanel([goodFrame('A QUERY')], (wm) => {
-      wm.nodes[0].dashboardLink = 'javascript:alert(1)';
+      wm.nodes[0].dashboardLink = link;
     });
     fireEvent.click(screen.getByText('Node A').closest('g')!);
     expect(openSpy).not.toHaveBeenCalled();
+    expectNoUnsafeAttribute();
   });
 
   test('a safe node dashboard link opens in a new tab (control)', () => {
@@ -431,14 +454,25 @@ describe('unsafe URLs never reach the browser (#133)', () => {
     expect(openSpy).toHaveBeenCalledWith('/d/abc', '_blank', 'noopener,noreferrer');
   });
 
+  // The click opens the address sanitizeUrl gives back, not the saved text:
+  // spaces typed round it (the editor now keeps them) are not sent on.
+  test('a node dashboard link saved with spaces round it opens without them', () => {
+    renderPanel([goodFrame('A QUERY')], (wm) => {
+      wm.nodes[0].dashboardLink = '  /d/abc  ';
+    });
+    fireEvent.click(screen.getByText('Node A').closest('g')!);
+    expect(openSpy).toHaveBeenCalledWith('/d/abc', '_blank', 'noopener,noreferrer');
+  });
+
   // Link clicks go through the same openDashboardLink; firstChild is the
   // A-side polyline.
-  test('a javascript: link dashboard link is never passed to window.open', () => {
+  test.each(UNSAFE)('a link dashboard link %p is never passed to window.open', (link) => {
     renderPanel([goodFrame('A QUERY')], (wm) => {
-      wm.links[0].sides.A.dashboardLink = 'javascript:alert(1)';
+      wm.links[0].sides.A.dashboardLink = link;
     });
     fireEvent.click(screen.getAllByTestId('link')[0].firstChild!);
     expect(openSpy).not.toHaveBeenCalled();
+    expectNoUnsafeAttribute();
   });
 
   test('a safe link dashboard link opens in a new tab (control)', () => {
@@ -461,11 +495,11 @@ describe('unsafe URLs never reach the browser (#133)', () => {
   };
 
   // No background image is configured, so any <image> must be a node icon.
-  test('a javascript: node icon src renders no image', () => {
-    renderPanel([goodFrame('A QUERY')], iconWithSrc('javascript:alert(1)'));
+  test.each(UNSAFE)('a node icon src %p renders no image', (src) => {
+    renderPanel([goodFrame('A QUERY')], iconWithSrc(src));
     expectRendered();
-    expect(document.querySelector('image[href^="javascript:"]')).toBeNull();
     expect(document.querySelectorAll('image')).toHaveLength(0);
+    expectNoUnsafeAttribute();
   });
 
   test('a bundled node icon src renders its image (control)', () => {
@@ -474,6 +508,117 @@ describe('unsafe URLs never reach the browser (#133)', () => {
     const images = document.querySelectorAll('image');
     expect(images).toHaveLength(1);
     expect(images[0].getAttribute('href')).toBe(src);
+  });
+
+  // Export SVG copies the drawn map and inlines its images. Every unsafe
+  // address in the saved options at once (node and link pages, a zone page, a
+  // node icon and a background, drawn on the map or behind it) leaves no
+  // trace in the file, and none is fetched. A background may be a base64
+  // image, as the panel draws it: an image never runs script.
+  test.each(UNSAFE.flatMap((bad) => [[bad, true] as const, [bad, false] as const]))(
+    'Export SVG of a map saved with %p (background on the map: %p) carries no unsafe address and fetches none',
+    async (bad, attachToCanvas) => {
+      const search = jest.spyOn(locationService, 'getSearch').mockReturnValue(new URLSearchParams('editPanel=1'));
+      const { props } = renderPanel([goodFrame('A QUERY')], (wm) => {
+        wm.nodes[0].dashboardLink = bad;
+        wm.links[0].sides.A.dashboardLink = bad;
+        wm.links[0].sides.Z.dashboardLink = bad;
+        iconWithSrc(bad)(wm);
+        wm.settings.panel.backgroundImage = { url: bad, fit: 'cover', attachToCanvas };
+        wm.zones = [{ id: 'z1', label: 'Site', nodes: [wm.nodes[0].id], dashboardLink: bad }];
+      });
+      const wm = (props.options as SimpleOptions).weathermap;
+      const createObjectURL = jest.fn(() => 'blob:mock');
+      (URL as unknown as { createObjectURL: unknown }).createObjectURL = createObjectURL;
+      const fetchMock = jest.fn();
+      (global as unknown as { fetch: unknown }).fetch = fetchMock;
+      let exported = '';
+      const RealBlob = global.Blob;
+      const blobSpy = jest.spyOn(global, 'Blob').mockImplementation((parts?: BlobPart[], opts?: BlobPropertyBag) => {
+        exported = ((parts ?? []) as string[]).join('');
+        return new RealBlob(parts, opts);
+      });
+      const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      try {
+        render(<ExportForm {...({ value: wm, onChange: jest.fn() } as unknown as StandardEditorProps<Weathermap>)} />);
+        await act(async () => {
+          fireEvent.click(screen.getByText('Export SVG'));
+          await new Promise((r) => setTimeout(r, 0));
+        });
+        expect(createObjectURL).toHaveBeenCalled();
+        expect(exported).toContain('<svg');
+        const file = new DOMParser().parseFromString(exported.replace(/^<\?xml[^>]*\?>\s*/, ''), 'image/svg+xml');
+        const refused = Array.from(file.querySelectorAll('*')).flatMap((el) =>
+          ['href', 'src', 'xlink:href']
+            .map((name) => el.getAttribute(name))
+            .filter((v): v is string => v !== null && v !== '' && !v.startsWith('#'))
+            .filter((v) => !isSafeUrl(v) && !(el.tagName === 'image' && sanitizeImageSource(v) === v))
+        );
+        expect(refused).toEqual([]);
+        expect(exported).not.toMatch(/javascript:|data:text\/html|evil\.example|localhost:3000/i);
+        expect(fetchMock).not.toHaveBeenCalled();
+      } finally {
+        search.mockRestore();
+        blobSpy.mockRestore();
+        click.mockRestore();
+      }
+    }
+  );
+});
+
+// #722: a saved address the panel refuses opens nothing, so nothing may offer
+// it. The node and link still showed a pointer cursor, the link tooltip still
+// said "Click to see more." and the keyboard layer still read a link role,
+// because they only checked that some text was saved. An empty address has
+// always offered nothing; it is the control.
+describe('a saved address the panel refuses offers no click (#722)', () => {
+  const REFUSED = [
+    '',
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    '//evil.example/x',
+    'localhost:3000/d/abc',
+    '   ',
+  ];
+  const nodeGroup = (label: string) => screen.getByText(label).closest('g[cursor]')!;
+  const linkTooltip = () => screen.getByTestId('weathermap-link-tooltip');
+  // Node A's keyboard stop, "Node A" or "Node A, <status>", not a link's.
+  const NODE_A = /^Node A(,.*)?$/;
+
+  test.each(REFUSED)('a node link %p: default cursor and no link role', (link) => {
+    renderPanel([goodFrame('A QUERY')], (wm) => {
+      wm.nodes[0].dashboardLink = link;
+    });
+    expect(nodeGroup('Node A').getAttribute('cursor')).toBe('');
+    expect(screen.queryByRole('link', { name: NODE_A })).toBeNull();
+    expect(screen.getByRole('img', { name: NODE_A })).toBeInTheDocument();
+  });
+
+  test.each(REFUSED)('a link half %p: no Click to see more., default cursor and no link role', (link) => {
+    renderPanel([goodFrame('A QUERY')], (wm) => {
+      wm.links[0].sides.A.dashboardLink = link;
+      wm.links[0].sides.Z.dashboardLink = link;
+    });
+    const halves = Array.from(screen.getAllByTestId('link')[0].querySelectorAll('polyline'));
+    halves.forEach((half) => expect((half as SVGElement).style.cursor).toBe(''));
+    fireEvent.mouseMove(halves[0], { clientX: 100, clientY: 150 });
+    expect(linkTooltip().textContent).not.toContain('Click to see more');
+    fireEvent.mouseMove(halves[1], { clientX: 100, clientY: 150 });
+    expect(linkTooltip().textContent).not.toContain('Click to see more');
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  test('a safe node and link address still offer the click (control)', () => {
+    renderPanel([goodFrame('A QUERY')], (wm) => {
+      wm.nodes[0].dashboardLink = '/d/abc';
+      wm.links[0].sides.A.dashboardLink = '/d/abc';
+    });
+    expect(nodeGroup('Node A').getAttribute('cursor')).toBe('pointer');
+    expect(screen.getByRole('link', { name: NODE_A })).toBeInTheDocument();
+    const [a] = Array.from(screen.getAllByTestId('link')[0].querySelectorAll('polyline'));
+    expect((a as SVGElement).style.cursor).toBe('pointer');
+    fireEvent.mouseMove(a, { clientX: 100, clientY: 150 });
+    expect(linkTooltip()).toHaveTextContent('Click to see more.');
   });
 });
 

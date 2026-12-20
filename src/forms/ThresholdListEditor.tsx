@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { css } from '@emotion/css';
-import { Button, ColorPicker, IconButton, Input, useStyles2 } from '@grafana/ui';
+import { Button, ColorPicker, IconButton, Input, useStyles2, useTheme2 } from '@grafana/ui';
 import { GrafanaTheme2 } from '@grafana/data';
 import { finiteOrFallback } from 'utils';
 import { Threshold } from 'types';
 import { ConfirmDeleteButton, countOf } from './ConfirmDeleteButton';
+import { newScaleValue } from './newItemDefaults';
 
 interface Props {
   thresholds: Threshold[];
@@ -39,6 +40,7 @@ export const ThresholdListEditor = ({
   clearTitle = 'Clear color scale',
 }: Props) => {
   const styles = useStyles2(getStyles);
+  const theme = useTheme2();
   const [editedPercents, setEditedPercents] = useState(thresholds);
   // Where focus goes after the scale is cleared.
   const addValueButton = useRef<HTMLButtonElement>(null);
@@ -62,9 +64,21 @@ export const ThresholdListEditor = ({
     deliver(thresholds.map((t, ti) => (ti === index ? { ...t, color } : t)));
   };
 
+  // The new value goes between the two highest (newScaleValue), so it is
+  // placed before the highest one and the list stays in order.
   const addNewValue = () => {
-    const last = thresholds[thresholds.length - 1];
-    deliver([...thresholds, { percent: last ? last.percent + 10 : 0, color: '#ffffff' }]);
+    // Named colors ("dark-red") are read as the theme draws them.
+    const added = newScaleValue(thresholds, mode, (c) => theme.visualization.getColorByName(c));
+    let topIndex = -1;
+    thresholds.forEach((t, ti) => {
+      if (Number.isFinite(t?.percent) && (topIndex < 0 || t.percent >= thresholds[topIndex].percent)) {
+        topIndex = ti;
+      }
+    });
+    const next = [...thresholds];
+    const belowTop = topIndex >= 0 && added.percent < thresholds[topIndex].percent;
+    next.splice(belowTop ? topIndex : next.length, 0, added);
+    deliver(next);
   };
 
   const thresholdLabel = mode === 'value' ? 'Value' : '%';
@@ -114,6 +128,7 @@ export const ThresholdListEditor = ({
                   reader names it; a bare <Icon onClick> was neither (#690). */}
               <IconButton
                 name="trash-alt"
+                className={styles.deleteButton}
                 aria-label={deleteLabel(editedPercents[i].percent)}
                 onClick={() => deliver(thresholds.filter((_, ti) => ti !== i))}
               />
@@ -168,11 +183,22 @@ const getStyles = (theme: GrafanaTheme2) => {
       display: flex;
       align-items: center;
     `,
+    // The swatch stays a 16 px dot, but its button is 24 x 24 (a clear
+    // 4 px ring), so it is a big enough target (#722, WCAG 2.5.8).
     colorPicker: css`
-      padding: 0 ${theme.spacing(1)};
-      &:last-child button {
-        border: 1px solid ${theme.colors.border.medium} !important;
+      padding: 0 ${theme.spacing(0.5)};
+      & button {
+        width: 24px;
+        height: 24px;
+        border: 4px solid transparent !important;
+        background-clip: padding-box;
+        box-shadow: inset 0 0 0 1px ${theme.colors.border.medium};
       }
+    `,
+    // The delete button's hit area, 24 x 24 around its 16 px icon (#722).
+    deleteButton: css`
+      min-width: 24px;
+      min-height: 24px;
     `,
     item: css`
       margin-bottom: ${theme.spacing(1)};

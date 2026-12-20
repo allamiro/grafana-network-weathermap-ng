@@ -106,7 +106,46 @@ describe('every tab stop in the Zones editor has a name', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(tip);
     expect(icon).not.toHaveAttribute('aria-describedby');
   });
+
+  // Each ⓘ was its 14 x 14 icon, too small to hit (#722, WCAG 2.5.8). jsdom
+  // does no layout, so this checks the size the target declares.
+  test('every ⓘ explanation is a 24 x 24 target, its icon read out once', async () => {
+    const { container } = setup([{ id: 'fit', label: 'Fit', nodes: ['a'] }]);
+    await selectZone('Fit');
+    openSections('Style', 'Status', 'Link');
+    const icon = '[data-testid="info-circle"]';
+    const tips = screen.getAllByRole('img', { name: /\S/ }).filter((el) => el.matches(icon) || el.querySelector(icon));
+    expect(tips.map((el) => el.getAttribute('aria-label'))).toEqual([
+      'A set position and size, instead of a box around nodes.',
+      'The zone is drawn around these nodes. A node can be in more than one zone.',
+      'Space between the nodes and the outline, in px.',
+      expect.stringMatching(/^The outline turns to the down color/),
+    ]);
+    for (const tip of tips) {
+      expect([declared(tip, 'width'), declared(tip, 'height')]).toEqual([['24px'], ['24px']]);
+      expect(tip).toHaveAttribute('tabindex', '0');
+    }
+    // The icons themselves are hidden: each is named once, by its target.
+    expect(container.querySelectorAll(`${icon}:not([aria-hidden="true"])`)).toHaveLength(0);
+  });
 });
+
+// The values the page's style rules declare for an element (jsdom applies
+// rules in source order, not by specificity, so the computed style can't be
+// trusted here).
+const matches = (el: Element, selector: string) => {
+  try {
+    return el.matches(selector);
+  } catch {
+    return false;
+  }
+};
+const declared = (el: Element, property: string) =>
+  Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .filter((rule): rule is CSSStyleRule => 'selectorText' in rule && matches(el, (rule as CSSStyleRule).selectorText))
+    .map((rule) => rule.style.getPropertyValue(property))
+    .filter(Boolean);
 
 // Deletes the open zone the way a keyboard user does: Delete Zone, then
 // Delete in Grafana's confirm dialog.

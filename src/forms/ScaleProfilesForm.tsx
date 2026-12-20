@@ -226,7 +226,7 @@ export const ScaleProfilesForm = (props: Props) => {
     <div ref={rootRef}>
       <h6
         style={{
-          padding: '10px 0px 5px 5px',
+          padding: '10px 0px 5px 0px',
           marginTop: '10px',
           borderTop: '1px solid var(--in-content-button-background)',
         }}

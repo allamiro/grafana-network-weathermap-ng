@@ -425,7 +425,10 @@ describe('a current-version map with the old object scale opens in the editor (#
 
     fireEvent.click(screen.getByRole('button', { name: /Add Scale Value/ }));
 
-    expect(writes).toEqual([{ ...saved, scale: [...converted, { percent: 95, color: '#ffffff' }] }]);
+    // The new value splits the top band (#722), in a color between its
+    // neighbours': 60's orange and 85's dark red.
+    const scale = [...converted.slice(0, 3), { percent: 73, color: '#E25E2F' }, converted[3]];
+    expect(writes).toEqual([{ ...saved, scale }]);
   });
 
   test('an edit elsewhere saves the scale as an array too', async () => {
@@ -756,7 +759,7 @@ describe('saved maps the panel draws open in the editor too (#582)', () => {
 
     expect(writes).toHaveLength(1);
     const { scale, ...rest } = writes[0];
-    expect(scale).toEqual([{ percent: 0, color: '#ffffff' }]);
+    expect(scale).toEqual([{ percent: 0, color: '#73BF69' }]);
     expect(rest).toEqual(saved);
   });
 
@@ -1022,4 +1025,33 @@ test('the new map the editor writes for a panel with no map, whole', () => {
     return v;
   });
   expect(stable).toMatchSnapshot();
+});
+
+// Tooltip font size (#722): a new map's tooltips use 12 px, Grafana's small
+// text size, instead of 9. A saved map keeps the size it has, and one saved
+// without a tooltip is still given 9 by its migration.
+describe('Tooltip font size for new and saved maps (#722)', () => {
+  test('a new map saves 12 px', () => {
+    const onChange = renderBuilder(undefined);
+    expect(onChange.mock.calls[0][0].settings.tooltip.fontSize).toBe(12);
+  });
+
+  test('a migrated map keeps the size it saved', () => {
+    const saved = JSON.parse(JSON.stringify(legacyWeathermap));
+    saved.settings.tooltip = { ...saved.settings.tooltip, fontSize: 10 };
+    const onChange = renderBuilder(saved);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0].settings.tooltip.fontSize).toBe(10);
+  });
+
+  test('a map saved without a tooltip is given 9, as before', () => {
+    const onChange = renderBuilder(corpusMap('missing-tooltip'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0].settings.tooltip.fontSize).toBe(9);
+  });
+
+  test('a current saved map is not written back at all', () => {
+    const onChange = renderBuilder(handleVersionedStateUpdates(getData(theme), theme));
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

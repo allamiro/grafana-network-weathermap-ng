@@ -252,7 +252,64 @@ const emptyScaleGone = (textColor: string) => {
   };
   return gone;
 };
+// #722: a saved link the panel won't open offers no click. hostile-strings'
+// first link has javascript:alert(document.cookie) on its A side: that half,
+// its arrowhead and its value label lose their pointer cursor (in the editor,
+// the half and arrowhead: its value label had none there), its keyboard stop
+// is a graphic, not a link, and its tooltip drops "Click to see more.". The
+// same elements, counts and text; the markup shorter by exactly those.
+const POINTER = ' style="cursor: pointer;"'.length;
+const LINK_ROLE_TO_IMG = 'link'.length - 'img'.length;
+const unusableLinkOffersNothing = (pointers: number, roles: number) => {
+  const offersNothing = (baseline: unknown, actual: unknown): void => {
+    // editMode holds its render beside the writes, which stay as they were.
+    const editMode = (v: unknown) => typeof v === 'object' && v !== null && 'writes' in v;
+    if (editMode(baseline)) {
+      const [b, a] = [baseline, actual] as Array<{ render: Digest }>;
+      expect({ ...a, render: undefined }).toEqual({ ...b, render: undefined });
+      offersNothing(b.render, a.render);
+      return;
+    }
+    const [b, a] = [baseline, actual] as Digest[];
+    const rest = (d: Digest) => ({ ...d, sha: undefined, bytes: undefined });
+    expect(rest(a)).toEqual(rest(b));
+    expect(a.sha).not.toBe(b.sha);
+    expect(b.bytes - a.bytes).toBe(pointers * POINTER + roles * LINK_ROLE_TO_IMG);
+  };
+  return offersNothing;
+};
+// Its tooltip changes as every link tooltip does (chartIsGrafanas), less the
+// "Click to see more." row.
+const CLICK_ROW = (fontSize: string) =>
+  `<div style="font-size: ${fontSize}; padding-bottom: 4px;">Click to see more.</div>`;
+const tooltipOffersNothing = (fontSize: string) => (baseline: unknown, actual: unknown) => {
+  const b = baseline as Digest & { text: string };
+  expect(b.text).toContain('Click to see more.');
+  expect((actual as { text: string }).text).not.toContain('Click to see more.');
+  chartIsGrafanas(
+    { ...b, text: b.text.replace('Click to see more.', ''), bytes: b.bytes - CLICK_ROW(fontSize).length },
+    actual
+  );
+};
 const CHANGES: Change[] = [
+  {
+    maps: ['hostile-strings'],
+    parts: ['render.view', 'render.light', 'render.noData'],
+    why: "A saved link the panel won't open offers no click: no pointer cursor, no link role (#722)",
+    verify: unusableLinkOffersNothing(3, 1),
+  },
+  {
+    maps: ['hostile-strings'],
+    parts: ['editMode'],
+    why: "A saved link the panel won't open offers no click: no pointer cursor (#722)",
+    verify: unusableLinkOffersNothing(2, 0),
+  },
+  {
+    maps: ['hostile-strings'],
+    parts: ['render.linkTooltip'],
+    why: "A saved link the panel won't open offers no click: no Click to see more. (#722); each tooltip value stays on one line (#722) and the chart is Grafana's time series panel (#450)",
+    verify: tooltipOffersNothing('9px'),
+  },
   // Link labels keep clear of nodes, of each other and of other links' lines
   // and arrowheads (#722). These come first: a map listed again below for a
   // recolored node label (#557) changed in both ways. So did the renders in

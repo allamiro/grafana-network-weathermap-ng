@@ -2,14 +2,18 @@ import { addViaToLink, finitePosition, generateBasicLink, generateBasicNode } fr
 import { Node } from 'types';
 import {
   DEFAULT_SCALE,
+  FIRST_SCALE_COLOR,
   lastPlacedNode,
   NEW_MAP_VIEWBOX,
   newLinkEnds,
   newNodePosition,
+  newScaleValue,
   nextNodeLabel,
   STARTER_NODE_POSITIONS,
 } from './newItemDefaults';
 import { getData, theme } from '../testData';
+import { sameColor, toOklab } from './scaleColor';
+import { createTheme } from '@grafana/data';
 
 const node = (label: string, position: [number, number]) => generateBasicNode(label, position, theme);
 const panel = () => getData(theme).settings.panel; // 600 x 600 view, no offset, no zoom
@@ -26,6 +30,160 @@ const toSegment = (p: [number, number], a: [number, number], b: [number, number]
 
 test('the default scale is the demos’ five steps', () => {
   expect(DEFAULT_SCALE.map((t) => t.percent)).toEqual([0, 40, 60, 80, 95]);
+});
+
+// Add Scale Value's new value (#722): it used to be the top + 10 in white.
+describe('newScaleValue', () => {
+  test('goes between the two highest values, as a whole number when it can', () => {
+    expect(newScaleValue(DEFAULT_SCALE, 'percent').percent).toBe(88);
+    expect(
+      newScaleValue(
+        [
+          { percent: 99, color: 'a' },
+          { percent: 100, color: 'b' },
+        ],
+        'percent'
+      ).percent
+    ).toBe(99.5);
+    expect(
+      newScaleValue(
+        [
+          { percent: -120, color: 'a' },
+          { percent: -100, color: 'b' },
+        ],
+        'value'
+      ).percent
+    ).toBe(-110);
+  });
+
+  test('ignores the order the values are saved in and blank values', () => {
+    const scale = [
+      { percent: 80, color: 'a' },
+      { percent: NaN, color: 'b' },
+      { percent: 20, color: 'c' },
+      { percent: 60, color: 'd' },
+    ];
+    expect(newScaleValue(scale, 'percent').percent).toBe(70);
+  });
+
+  test('with one value: halfway to 100 on a percent scale, halfway down from 100 or more, else 10 more', () => {
+    expect(newScaleValue([{ percent: 0, color: 'a' }], 'percent').percent).toBe(50);
+    expect(newScaleValue([{ percent: 100, color: 'a' }], 'percent').percent).toBe(50);
+    expect(newScaleValue([{ percent: 0, color: 'a' }], 'value').percent).toBe(10);
+  });
+
+  test("an empty scale starts at 0 in the default scale's first color", () => {
+    expect(newScaleValue([], 'percent')).toEqual({ percent: 0, color: FIRST_SCALE_COLOR });
+  });
+});
+
+// Its color (#722): between its neighbours', so a scale from cool to hot
+// stays so, and never the same as either, so its band shows.
+describe('the color of a new scale value', () => {
+  // OKLCH lightness and hue (degrees) of a color.
+  const lch = (color: string) => {
+    const c = toOklab(color)!;
+    return { L: c.L, h: (Math.atan2(c.b, c.a) * 180) / Math.PI };
+  };
+  // Whether x lies between a and b (either order), inclusive.
+  const within = (x: number, a: number, b: number) => x >= Math.min(a, b) - 1e-9 && x <= Math.max(a, b) + 1e-9;
+  // Adds `n` values the way Add Scale Value does, from the default scale.
+  const grown = (n: number) => {
+    let scale = [...DEFAULT_SCALE];
+    for (let k = 0; k < n; k++) {
+      scale = [...scale, newScaleValue(scale, 'percent')].sort((a, b) => a.percent - b.percent);
+    }
+    return scale;
+  };
+
+  test("on the default scale, 88, 92 and 94 are reds between 80's and 95's", () => {
+    const scale = grown(3);
+    expect(scale.map((t) => t.percent)).toEqual([0, 40, 60, 80, 88, 92, 94, 95]);
+    const [red, darkRed] = [lch('#F2495C'), lch('#C4162A')];
+    for (const added of scale.slice(4, 7)) {
+      const c = lch(added.color);
+      expect(within(c.L, red.L, darkRed.L)).toBe(true);
+      expect(within(c.h, red.h, darkRed.h)).toBe(true);
+    }
+  });
+
+  test('each lies between its two neighbours, in lightness and hue, in the order they run', () => {
+    const scale = grown(3);
+    for (let k = 4; k <= 6; k++) {
+      const [lo, c, hi] = [scale[k - 1], scale[k], scale[k + 1]].map((t) => lch(t.color));
+      expect(within(c.L, lo.L, hi.L)).toBe(true);
+      expect(within(c.h, lo.h, hi.h)).toBe(true);
+      // Lightness keeps falling from 80 to 95, as the two ends do.
+      expect(c.L).toBeLessThan(lo.L);
+      expect(c.L).toBeGreaterThan(hi.L);
+    }
+  });
+
+  test('no two bands next to each other are the same color', () => {
+    const scale = grown(8);
+    for (let k = 1; k < scale.length; k++) {
+      expect(sameColor(scale[k].color, scale[k - 1].color)).toBe(false);
+    }
+  });
+
+  test('between two values of the same color it is made lighter, so its band shows', () => {
+    const added = newScaleValue(
+      [
+        { percent: 0, color: '#F2495C' },
+        { percent: 50, color: '#F2495C' },
+      ],
+      'percent'
+    );
+    expect(sameColor(added.color, '#F2495C')).toBe(false);
+    expect(lch(added.color).L).toBeGreaterThan(lch('#F2495C').L);
+  });
+
+  test('past the top value it is the top color darkened, and below the bottom one lightened', () => {
+    const top = newScaleValue([{ percent: 10, color: '#C4162A' }], 'value');
+    expect(top.percent).toBe(20);
+    expect(lch(top.color).L).toBeLessThan(lch('#C4162A').L - 0.05);
+    const half = newScaleValue([{ percent: 50, color: '#F2495C' }], 'percent');
+    expect(half.percent).toBe(75);
+    expect(lch(half.color).L).toBeLessThan(lch('#F2495C').L);
+    const below = newScaleValue([{ percent: 100, color: '#F2495C' }], 'percent');
+    expect(below.percent).toBe(50);
+    expect(lch(below.color).L).toBeGreaterThan(lch('#F2495C').L);
+  });
+
+  // Black to white runs 0 to 1 in OKLab lightness, so a new value two thirds
+  // of the way from one to the other is two thirds as light: the blend
+  // follows where the value sits, not the midpoint.
+  test('it lies along the blend as far as its value lies between its neighbours', () => {
+    const added = newScaleValue(
+      [
+        { percent: 0, color: '#000000' },
+        { percent: 3, color: '#FFFFFF' },
+      ],
+      'value'
+    );
+    const t = added.percent / 3;
+    expect(Math.abs(t - 0.5)).toBeGreaterThan(0.1);
+    expect(Math.abs(lch(added.color).L - t)).toBeLessThan(0.03);
+  });
+
+  test('a named color is read as the theme draws it', () => {
+    const grafana = createTheme();
+    const resolve = (c: string) => grafana.visualization.getColorByName(c);
+    const added = newScaleValue(
+      [
+        { percent: 0, color: 'red' },
+        { percent: 100, color: 'dark-red' },
+      ],
+      'percent',
+      resolve
+    );
+    const [lo, hi] = [lch(resolve('red')), lch(resolve('dark-red'))];
+    expect(within(lch(added.color).L, lo.L, hi.L)).toBe(true);
+  });
+
+  test("a color it cannot read leaves the default scale's first color, never white", () => {
+    expect(newScaleValue([{ percent: 0, color: 'nonsense' }], 'percent').color).toBe(FIRST_SCALE_COLOR);
+  });
 });
 
 describe('nextNodeLabel', () => {

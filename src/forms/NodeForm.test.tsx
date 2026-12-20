@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DataFrame, FieldType, StandardEditorProps, toDataFrame } from '@grafana/data';
 import { NodeForm } from './NodeForm';
 import { Anchor, Weathermap } from 'types';
@@ -519,8 +519,8 @@ test('node padding sliders allow values above the old 50 cap (#279)', async () =
 });
 
 // Dashboard link and custom icon source handlers: they clone before writing
-// (#233) and refuse unsafe URLs at input (#133).
-describe('node link and icon URL inputs (#233, #133)', () => {
+// (#233), and keep what is typed while saying when it can't be used (#722).
+describe('node link and icon URL inputs (#233, #133, #722)', () => {
   // Resolve Node A by label, as the picker does, not by fixture order.
   const nodeA = (wm: Weathermap) => wm.nodes.find((n) => n.label === 'Node A')!;
   const lastNodeA = (spy: jest.Mock) => nodeA(spy.mock.calls[spy.mock.calls.length - 1][0]);
@@ -546,43 +546,122 @@ describe('node link and icon URL inputs (#233, #133)', () => {
     expect(lastNodeA(spy).dashboardLink).toBe('/d/abc');
   });
 
-  // #133 (d8a582d): a javascript: URL typed into the dashboard link is
-  // dropped at input; a safe URL is stored verbatim.
-  test('dashboard link refuses unsafe URLs', async () => {
+  // #133 refused an unsafe address by saving '' on every keystroke, which
+  // erased the field mid-typing: "localhost:" reads as a scheme, so typing
+  // localhost:3000/d/abc lost everything at the colon (#722). The field now
+  // keeps the text, marks it invalid and says why; the panel sanitizes the
+  // saved text where it opens a link or draws an icon, so nothing unsafe is
+  // followed (WeathermapPanel.hostile.test.tsx).
+  const expectKept = (input: Element, value: string) => {
+    expect(input).toHaveValue(value);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription(/^Use an http\(s\) address or a path such as /);
+  };
+  const expectValid = (input: Element) => {
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(/^Use an http\(s\) address/)).toBeNull();
+  };
+
+  test('dashboard link keeps what is typed, and says when the panel will not use it', async () => {
     const spy = jest.fn();
     const { container } = render(<Harness initial={getData(theme)} onChangeSpy={spy} />);
     await selectNodeA();
     const link = container.querySelector('input[name="Dashboard link"]')!;
 
-    fireEvent.change(link, { target: { value: 'javascript:alert(1)' } });
-    expect(lastNodeA(spy).dashboardLink).toBe('');
+    for (const typed of ['localhost:', 'localhost:3000/d/abc', 'javascript:alert(1)', '//evil.example/x']) {
+      fireEvent.change(link, { target: { value: typed } });
+      expect(lastNodeA(spy).dashboardLink).toBe(typed);
+      expectKept(link, typed);
+    }
+    expect(screen.getByRole('alert')).toHaveTextContent('Use an http(s) address or a path such as /d/abc.');
 
     fireEvent.change(link, { target: { value: 'https://grafana.example/d/x' } });
     expect(lastNodeA(spy).dashboardLink).toBe('https://grafana.example/d/x');
+    expectValid(link);
   });
 
-  // #133 (d8a582d): same rule for the custom icon source, which only renders
-  // when the node's icon is the "custom_icon" choice.
-  test('custom icon source refuses unsafe URLs', async () => {
+  const withCustomIcon = (src = '') => {
     const initial = getData(theme);
     nodeA(initial).nodeIcon = {
-      src: '',
+      src,
       name: 'custom_icon',
       size: { width: 40, height: 40 },
       padding: { vertical: 0, horizontal: 0 },
       drawInside: false,
     };
+    return initial;
+  };
+
+  // The custom icon source only renders when the node's icon is the
+  // "custom_icon" choice.
+  test('custom icon source keeps what is typed, and says when the panel will not use it', async () => {
     const spy = jest.fn();
-    const { container } = render(<Harness initial={initial} onChangeSpy={spy} />);
+    const { container } = render(<Harness initial={withCustomIcon()} onChangeSpy={spy} />);
     await selectNodeA();
     fireEvent.click(screen.getByText('Icon'));
     const src = container.querySelector('input[name="iconImageURL"]')!;
 
-    fireEvent.change(src, { target: { value: 'javascript:alert(1)' } });
-    expect(lastNodeA(spy).nodeIcon!.src).toBe('');
+    for (const typed of ['javascript:alert(1)', 'data:image/svg+xml;base64,PHN2Zy8+', '//evil.example/x.svg']) {
+      fireEvent.change(src, { target: { value: typed } });
+      expect(lastNodeA(spy).nodeIcon!.src).toBe(typed);
+      expectKept(src, typed);
+    }
 
     fireEvent.change(src, { target: { value: 'https://grafana.example/icon.svg' } });
     expect(lastNodeA(spy).nodeIcon!.src).toBe('https://grafana.example/icon.svg');
+    expectValid(src);
+  });
+
+  // A custom icon that does not load drew nothing, and the editor said
+  // nothing (#722). The editor now tries the address once typing pauses.
+  describe('a custom icon that does not load', () => {
+    const realImage = window.Image;
+    let tried: string[] = [];
+    beforeEach(() => {
+      tried = [];
+      // jsdom loads no images: this one fails for any address with "missing"
+      // in it and loads any other.
+      window.Image = class {
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        set src(value: string) {
+          tried.push(value);
+          setTimeout(() => (value.includes('missing') ? this.onerror?.() : this.onload?.()), 0);
+        }
+      } as unknown as typeof Image;
+    });
+    afterEach(() => {
+      window.Image = realImage;
+    });
+
+    const openIcon = async (src: string) => {
+      render(<Harness initial={withCustomIcon(src)} onChangeSpy={jest.fn()} />);
+      await selectNodeA();
+      fireEvent.click(screen.getByText('Icon'));
+      return document.querySelector('input[name="iconImageURL"]')!;
+    };
+
+    test('gets a warning beside its field', async () => {
+      const input = await openIcon('/public/img/missing.svg');
+      const warning = await screen.findByText('This icon did not load. Check the address.', {}, { timeout: 3000 });
+      expect(warning.closest('[role="status"]')).not.toBeNull();
+      expect(input).toHaveAccessibleDescription('This icon did not load. Check the address.');
+      expect(tried).toEqual(['/public/img/missing.svg']);
+    });
+
+    test('an icon that loads gets none', async () => {
+      await openIcon('/public/img/icon.svg');
+      await waitFor(() => expect(tried).toEqual(['/public/img/icon.svg']), { timeout: 3000 });
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+      expect(screen.queryByText(/did not load/)).toBeNull();
+    });
+
+    test('an address the panel will not use is never tried', async () => {
+      await openIcon('javascript:alert(1)');
+      await act(() => new Promise((r) => setTimeout(r, 900)));
+      expect(tried).toEqual([]);
+      expect(screen.queryByText(/did not load/)).toBeNull();
+    });
   });
 });
 
@@ -939,9 +1018,9 @@ describe('every NodeForm control delivers new state without mutating props.value
     // removed one lowers the count, and a new one has to be classified here.
     // The node picker only chooses which node to edit, the section buttons only expand, and Lock Aspect Ratio is local UI state.
     expect(silent).toEqual([
-      'select "nwm-node-picker"',
+      'select "Node to edit"',
       'button "Icon"',
-      'toggle "Lock Aspect Ratio"',
+      'toggle "nwm-node-lock-aspect-0"',
       'button "Padding"',
       'button "Status"',
       'button "Tooltip"',

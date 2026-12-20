@@ -39,7 +39,9 @@ import { measuredAtName } from '../sideNames';
 import { VALUE_DISPLAY_MODES, isValueMappingMode, valueDisplayModeLabel } from 'valueDisplayModes';
 import { EditorSlider } from './EditorSlider';
 import { NamedUnitPicker } from './NamedUnitPicker';
-import { FormDivider } from './FormDivider';
+import { FormDivider, SMALL_BUTTON_SIDES } from './FormDivider';
+import { joinLinkName, linkPickerNames, MiddleCut, nodeEndName, nodePickerNames } from './pickerNames';
+import { UrlField } from './UrlField';
 import { formatQueryOptionLabel } from './queryOptionLabel';
 import { DecimalsField, ValueMappingsField } from './TooltipMetricFields';
 import {
@@ -62,7 +64,6 @@ import {
   linkDisplayName,
   parseOptionalFiniteNumber,
   resolveLinkChain,
-  sanitizeUrl,
   resolveScales,
   sanitizeWaypoints,
   linkUnits,
@@ -210,15 +211,22 @@ const namingLink = (wm: Weathermap, link: Link) =>
     (n) => !!n.isConnection
   ).A ?? link;
 
-// The link picker's name for a link, with its end nodes' current labels,
-// after the link's own name when it has one (#557): "VPN tunnel 1 (FW <> TGW)".
-const linkOptionLabel = (wm: Weathermap, link: Link) => {
+// A link's own name and its ends, with the end nodes' current labels. An
+// unlabelled VIA end is "VIA", not blank (#722).
+const linkOptionParts = (wm: Weathermap, link: Link) => {
   const ends =
-    link.nodes?.length > 0 ? `${nodeIn(wm, link.nodes[0])?.label} <> ${nodeIn(wm, link.nodes[1])?.label}` : '';
+    link.nodes?.length > 0
+      ? `${nodeEndName(nodeIn(wm, link.nodes[0]))} <> ${nodeEndName(nodeIn(wm, link.nodes[1]))}`
+      : '';
   // Each segment of a VIA chain is listed by the link's name (#722).
   const name = linkDisplayName(namingLink(wm, link));
-  return name ? (ends ? `${name} (${ends})` : name) : ends;
+  return { name, ends };
 };
+
+// The name for a link, with its end nodes' current labels, after the link's
+// own name when it has one (#557): "VPN tunnel 1 (FW <> TGW)". The picker
+// adds port labels or a number to names that repeat (linkPickerNames).
+const linkOptionLabel = (wm: Weathermap, link: Link) => joinLinkName(linkOptionParts(wm, link));
 
 // How the link tooltip names a side of `link` (#596): the side's Direction
 // Label, or the end it was measured at, "at CORE-A". On a link through VIA
@@ -272,6 +280,9 @@ export const LinkForm = (props: Props) => {
   // Where focus goes after a delete in this section: Add Link, or the
   // wrapper that explains why it is disabled.
   const addLinkButton = useRef<HTMLElement>(null);
+  // Set by Add Link: the new link's A Side picker takes focus when it shows
+  // (#722), and lets go of this once it has it.
+  const [focusLinkId, setFocusLinkId] = useState<string | null>(null);
 
   const findNodeIndex = (n1: Node): number => {
     let nodeIndex = -1;
@@ -370,9 +381,11 @@ export const LinkForm = (props: Props) => {
     onChange(weathermap);
   };
 
-  const handleDashboardLinkChange = (val: string, i: number, side: 'A' | 'Z') => {
+  const handleDashboardLinkChange = (raw: string, i: number, side: 'A' | 'Z') => {
     let weathermap: Weathermap = structuredClone(value);
-    weathermap.links[i].sides[side].dashboardLink = sanitizeUrl(val);
+    // Saved as typed (#722), so the field keeps it: the panel opens it only
+    // through sanitizeUrl, and the field says when it can't be used.
+    weathermap.links[i].sides[side].dashboardLink = raw;
     onChange(weathermap);
   };
 
@@ -419,6 +432,7 @@ export const LinkForm = (props: Props) => {
     weathermap.links.push(link);
     onChange(weathermap);
     setCurrentLink(link);
+    setFocusLinkId(link.id);
   };
 
   const removeLink = (i: number) => {
@@ -467,24 +481,27 @@ export const LinkForm = (props: Props) => {
   // never lingers in it.
   const selectedLink = value.links.find((l) => l.id === currentLink?.id) ?? null;
 
-  // Logic for disallowing more than two links (one in, one out) from connection nodes.
-  let usedConnectionSourceNodes: string[] = [];
-  let usedConnectionTargetNodes: string[] = [];
-  for (let link of value.links) {
-    // Partial saved links (#392) may lack an endpoint.
-    if (link.nodes?.[0]?.isConnection) {
-      usedConnectionSourceNodes.push(link.nodes[0].id);
-    }
-    if (link.nodes?.[1]?.isConnection) {
-      usedConnectionTargetNodes.push(link.nodes[1].id);
-    }
-  }
-
-  let usedConnectionNodes = usedConnectionSourceNodes.filter((n) => usedConnectionTargetNodes.includes(n));
-  let availableNodes = value.nodes.filter((n) => !usedConnectionNodes.includes(n.id));
+  // A connection (VIA) node takes one link in and one link out, as Add Link
+  // keeps to (newLinkEnds). So a link's A Side offers a VIA that no other link
+  // starts at, and its Z Side one that no other link ends at, never the
+  // link's own other end (#722). Whatever the side holds now is always
+  // offered, so a saved map shows its ends as saved.
+  const sideOptions = (link: Link, side: 'A' | 'Z'): Node[] => {
+    const slot = side === 'A' ? 0 : 1;
+    const current = link.nodes?.[slot]?.id;
+    const otherEnd = link.nodes?.[1 - slot]?.id;
+    const taken = (n: Node) =>
+      value.links.some((l) => l.id !== link.id && l.nodes?.[slot]?.id === n.id) || n.id === otherEnd;
+    return value.nodes.filter((n) => n.id === current || !n.isConnection || !taken(n));
+  };
 
   // A number-typed time column is left out (#670), unless the map is bound to it.
   const dataWithIds = buildQueryOptions(context.data, { bound: collectQueryBindings(value) });
+  // Picker names that tell VIA points and parallel links apart (#722).
+  const linkNames = linkPickerNames(value.links, (l) => linkOptionParts(value, l));
+  const linkName = (link: Link) => linkNames.get(link?.id) ?? linkOptionLabel(value, link);
+  const nodeNames = nodePickerNames(value);
+  const sideNodeName = (node: Node | undefined) => (node ? (nodeNames.get(node.id) ?? nodeEndName(node)) : '');
   // The unit a link's values and bandwidth are shown in, as the panel picks it.
   const linkUnit = (link: Link) => link.units || value.settings.link.defaultUnits || 'bps';
   // The decimals the tooltip's Bandwidth row uses (#557): the link's own, else
@@ -591,7 +608,7 @@ export const LinkForm = (props: Props) => {
     <React.Fragment>
       <h6
         style={{
-          padding: '10px 0px 5px 5px',
+          padding: '10px 0px 5px 0px',
           marginTop: '10px',
           borderTop: '1px solid var(--in-content-button-background)',
         }}
@@ -603,12 +620,16 @@ export const LinkForm = (props: Props) => {
         // context assigns every bare control the options-item id, producing
         // duplicate form field ids (#167).
         inputId="nwm-link-picker"
+        aria-label="Link to edit"
         onChange={(v) => {
           setCurrentLink(v as Link);
+          setFocusLinkId(null);
         }}
         value={selectedLink}
         options={value.links}
-        getOptionLabel={(link) => linkOptionLabel(value, link as unknown as Link)}
+        getOptionLabel={(link) => linkName(link as unknown as Link)}
+        // A long name is cut in the middle, with the whole name on hover (#722).
+        formatOptionLabel={(link) => <MiddleCut text={linkName(link as unknown as Link)} />}
         getOptionValue={(link) => link.id}
         className={styles.nodeSelect}
         placeholder={'Select a link'}
@@ -645,7 +666,7 @@ export const LinkForm = (props: Props) => {
                     }
                     onChange(wm);
                   }}
-                  placeholder={'Optional, e.g. VPN tunnel 1'}
+                  placeholder={'e.g. VPN 1'}
                   type={'text'}
                   className={styles.nodeLabel}
                   name={'linkName'}
@@ -669,11 +690,16 @@ export const LinkForm = (props: Props) => {
                         // here while the link is open. No end shows the
                         // placeholder.
                         value={(nodeIn(value, link.nodes?.[sideIndex]) ?? null) as unknown as SelectableValue<String>}
-                        options={availableNodes as unknown as Array<SelectableValue<String>>}
-                        getOptionLabel={(node) => node?.label || 'No label'}
+                        options={sideOptions(link, sName) as unknown as Array<SelectableValue<String>>}
+                        getOptionLabel={(node) => sideNodeName(node as unknown as Node)}
+                        formatOptionLabel={(node) => <MiddleCut text={sideNodeName(node as unknown as Node)} />}
                         getOptionValue={(node) => node.id}
                         className={styles.nodeSelect}
                         placeholder={`Select ${sName} Side`}
+                        // After Add Link, focus goes to the new link's A Side
+                        // picker instead of staying on the button (#722).
+                        autoFocus={sName === 'A' && focusLinkId === link.id}
+                        onFocus={() => setFocusLinkId(null)}
                       ></Select>
                     </InlineField>
                     {(link.nodes?.[1]?.isConnection && sName === 'Z') ||
@@ -747,6 +773,7 @@ export const LinkForm = (props: Props) => {
                       <React.Fragment>
                         <InlineField grow label={`${sName} Bandwidth #`} style={{ width: '100%' }}>
                           <Input
+                            id={`nwm-link-bandwidth-${sName}`}
                             value={side.bandwidth}
                             onChange={(e) => handleBandwidthChange(e.currentTarget.valueAsNumber, i, sName)}
                             placeholder={'Custom max bandwidth'}
@@ -798,6 +825,7 @@ export const LinkForm = (props: Props) => {
                         </InlineField>
                         <InlineField grow label={`${sName} Side Anchor Point`} style={{ width: '100%' }}>
                           <Select
+                            inputId={`nwm-link-anchor-${sName}`}
                             onChange={(v) => {
                               handleAnchorChange(v.value ? v.value : 0, i, sName);
                             }}
@@ -811,18 +839,20 @@ export const LinkForm = (props: Props) => {
                             placeholder={'Select Anchor'}
                           ></Select>
                         </InlineField>
-                        <InlineField grow label={`${sName} Dashboard Link`} style={{ width: '100%' }}>
-                          <Input
-                            value={side.dashboardLink}
-                            onChange={(e) => handleDashboardLinkChange(e.currentTarget.value, i, sName)}
-                            placeholder={'Link specific dashboard'}
-                            type={'text'}
-                            className={styles.nodeLabel}
-                            name={`${sName}dashboardLink`}
-                          />
-                        </InlineField>
+                        <UrlField
+                          id={`nwm-link-dashboard-link-${sName}`}
+                          label={`${sName} Dashboard Link`}
+                          style={{ width: '100%' }}
+                          value={side.dashboardLink}
+                          onChange={(raw) => handleDashboardLinkChange(raw, i, sName)}
+                          example="/d/abc"
+                          placeholder={'Link specific dashboard'}
+                          inputClassName={styles.nodeLabel}
+                          name={`${sName}dashboardLink`}
+                        />
                         <InlineField grow label={`${sName} Port Label`} style={{ width: '100%' }}>
                           <Input
+                            id={`nwm-link-port-label-${sName}`}
                             value={side.portLabel ?? ''}
                             onChange={(e) => {
                               let weathermap: Weathermap = structuredClone(value);
@@ -884,6 +914,7 @@ export const LinkForm = (props: Props) => {
                           style={{ width: '100%' }}
                         >
                           <Input
+                            id={`nwm-link-direction-label-${sName}`}
                             value={side.directionLabel ?? ''}
                             onChange={(e) => {
                               let weathermap: Weathermap = structuredClone(value);
@@ -1234,6 +1265,7 @@ export const LinkForm = (props: Props) => {
                 }
               >
                 <Input
+                  id={`nwm-link-offset-${i}`}
                   value={link.linkOffset ?? ''}
                   onChange={(e) => {
                     let wm = structuredClone(value);
@@ -1257,6 +1289,7 @@ export const LinkForm = (props: Props) => {
                 <InlineFieldRow key={wpIndex}>
                   <InlineField label={`#${wpIndex + 1} X`}>
                     <Input
+                      id={`nwm-link-waypoint-x-${wpIndex}`}
                       value={wp.x}
                       type={'number'}
                       onChange={(e) => {
@@ -1270,6 +1303,7 @@ export const LinkForm = (props: Props) => {
                   </InlineField>
                   <InlineField label={'Y'}>
                     <Input
+                      id={`nwm-link-waypoint-y-${wpIndex}`}
                       value={wp.y}
                       type={'number'}
                       onChange={(e) => {
@@ -1369,6 +1403,7 @@ export const LinkForm = (props: Props) => {
                 }
               >
                 <InlineSwitch
+                  id={`nwm-link-single-direction-${i}`}
                   // A type's direction (#268) shows here until the link sets its own.
                   value={link.singleDirection ?? getLinkPresentation(link).singleDirection ?? false}
                   onChange={(e) => {
@@ -1408,7 +1443,7 @@ export const LinkForm = (props: Props) => {
                 label={'Traffic Animation'}
                 className={styles.inlineField}
                 tooltip={
-                  'Animated dots along this link (#273). Inherit follows the panel-level Animation switch; Enabled animates this link even when the panel switch is off; Disabled never animates it.'
+                  'Animated dots along this link. Inherit follows the panel-level Animation switch; Enabled animates this link even when the panel switch is off; Disabled never animates it.'
                 }
               >
                 <Select
@@ -1529,6 +1564,7 @@ export const LinkForm = (props: Props) => {
               <FormDivider title="Link Status" />
               <InlineField grow label="Status Query" style={{ width: '100%' }}>
                 <Select
+                  inputId={`nwm-link-status-query-${i}`}
                   onChange={(v) => {
                     let weathermap: Weathermap = structuredClone(value);
                     weathermap.links[i].statusQuery = v ? v.value : undefined;
@@ -1600,6 +1636,7 @@ export const LinkForm = (props: Props) => {
               </InlineLabel>
               <InlineField grow label="Blink when down">
                 <InlineSwitch
+                  id={`nwm-link-blink-${i}`}
                   value={link.statusBlink ?? false}
                   onChange={(e) => {
                     let weathermap: Weathermap = structuredClone(value);
@@ -1692,7 +1729,7 @@ export const LinkForm = (props: Props) => {
                       : [...existing, { value: 0, state: 'degraded' }];
                   onChange(weathermap);
                 }}
-                style={{ marginTop: '4px', marginBottom: '8px' }}
+                style={{ marginTop: '4px', marginBottom: '8px', ...SMALL_BUTTON_SIDES }}
               >
                 Add Mapping
               </Button>
@@ -1765,6 +1802,7 @@ export const LinkForm = (props: Props) => {
                   <InlineFieldRow>
                     <InlineField grow label={`Metric ${mi + 1} Label`} style={{ width: '100%' }}>
                       <Input
+                        id={`nwm-link-metric-label-${i}-${mi}`}
                         value={metric.label}
                         onChange={(e) => {
                           let wm = structuredClone(value);
@@ -1935,7 +1973,7 @@ export const LinkForm = (props: Props) => {
                         wm.links[i].tooltipMetrics!.splice(mi, 1);
                         onChange(wm);
                       }}
-                      style={{ marginBottom: '8px' }}
+                      style={{ marginBottom: '8px', ...SMALL_BUTTON_SIDES }}
                     >
                       Remove Metric {mi + 1}
                     </Button>
@@ -1954,7 +1992,7 @@ export const LinkForm = (props: Props) => {
                   wm.links[i].tooltipMetrics!.push({ label: '', queryA: undefined, queryZ: undefined });
                   onChange(wm);
                 }}
-                style={{ marginBottom: '8px' }}
+                style={{ marginBottom: '8px', ...SMALL_BUTTON_SIDES }}
               >
                 Add Metric
               </Button>

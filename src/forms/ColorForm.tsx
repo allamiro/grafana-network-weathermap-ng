@@ -43,7 +43,7 @@ export const ColorForm = (props: Props) => {
     <React.Fragment>
       <h6
         style={{
-          padding: '10px 0px 5px 5px',
+          padding: '10px 0px 5px 0px',
           marginTop: '10px',
           borderTop: '1px solid var(--in-content-button-background)',
         }}

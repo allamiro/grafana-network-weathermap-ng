@@ -10,6 +10,7 @@ import {
   calculateRectY,
   calculateTextY,
   sanitizeUrl,
+  hasUsableLink,
   isLayerVisible,
   nodeStatus,
   contrastTextOn,
@@ -229,7 +230,7 @@ const MapNode: React.FC<NodeProps> = (props: NodeProps) => {
     <g
       ref={nodeRef}
       onMouseDown={drag.onMouseDown}
-      cursor={disabled ? (node.dashboardLink ? 'pointer' : '') : 'move'}
+      cursor={disabled ? (hasUsableLink(node.dashboardLink) ? 'pointer' : '') : 'move'}
       display={node.label !== undefined ? 'inline' : 'none'}
       onClick={onClick}
       onMouseMove={onMouseMove}

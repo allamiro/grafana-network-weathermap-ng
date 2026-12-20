@@ -2603,9 +2603,10 @@ export function sanitizeImageSource(raw: string | undefined | null): string {
 
 /**
  * Sanitize a user-provided URL. Returns the cleaned value when it is safe to
- * use, or an empty string when it is not. This is applied both when a value is
- * entered/saved in the editor and again at the point of use (navigation or
- * image rendering) for defense in depth.
+ * use, or an empty string when it is not. It is applied at the point of use
+ * (navigation or image rendering). The node and link dashboard link and the
+ * custom icon source fields save what is typed and mark an unsafe value
+ * instead (#722), so the point of use is their only guard.
  *
  * @param raw the user-provided URL
  * @returns the trimmed URL when safe, otherwise an empty string
@@ -2618,6 +2619,13 @@ export function sanitizeUrl(raw: string | undefined | null): string {
   const trimmed = raw.trim();
   return isSafeUrl(trimmed) ? trimmed : '';
 }
+
+/**
+ * Whether a saved dashboard link is one the panel will open (#722). A link
+ * that sanitizeUrl rejects, or none, gets no "Click to see more.", no pointer
+ * cursor and no link role: it opens nothing.
+ */
+export const hasUsableLink = (raw: string | undefined | null): boolean => sanitizeUrl(raw) !== '';
 
 // Color shapes accepted where a saved color is written into an Emotion `css`
 // rule. None of them can contain `;`, `{`, `}`, quotes or a comment, so a saved
