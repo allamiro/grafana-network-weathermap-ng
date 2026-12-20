@@ -8,6 +8,8 @@ external image hosting.
 
 !!! tip "Using icons"
     - Pick the icon from the grouped dropdown in the node's **Icon** section; set **Width**/**Height** (a new icon defaults to 40×40) and optional **padding**.
+    - Each entry shows a small preview and a readable name: `cisco/7500ars7513` is listed as *Cisco 7500 ARS 7513*, `networking/voip-phone` as *VoIP phone*, and the flag `flags/de` as *Germany (DE)*. Type to search by that name, or by the id or file name as before (`7500ars7513`, `flags/de`).
+    - A search that names a vendor (`cisco`, `juniper`, `palo alto`) lists the **Vendors** set first, ahead of the Cisco set. A search for a kind of device (`router`, `firewall`) keeps the usual order.
     - **Draw Inside** places the icon within the node's border instead of above the label.
     - Need something not bundled? Choose **Custom Icon** and paste any `https://` SVG/PNG URL.
 

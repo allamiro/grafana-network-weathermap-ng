@@ -23,21 +23,7 @@ import { newNodeColors, withoutItems } from 'generators/shared';
 import { PortGridForm } from './PortGridForm';
 import { RackElevationForm } from './RackElevationForm';
 import { getGeneratorStyles } from './generatorFields';
-import {
-  CiscoIcons,
-  NetworkingIcons,
-  DatabaseIcons,
-  ComputerIcons,
-  FlagIcons,
-  FlagSquareIcons,
-  RackIcons,
-  PlatformIcons,
-  LanguageIcons,
-  AerospaceIcons,
-  VendorIcons,
-  CloudIcons,
-  OpticalIcons,
-} from './iconOptions';
+import { IconPicker } from './IconPicker';
 import { EditorSlider } from './EditorSlider';
 import { NamedUnitPicker } from './NamedUnitPicker';
 import { UrlField } from './UrlField';
@@ -313,63 +299,6 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
   const linksOf = (node: Node) =>
     value.links.filter((l) => l.nodes?.[0]?.id === node.id || l.nodes?.[1]?.id === node.id).length;
 
-  const ciscoIconsFormatted = CiscoIcons.map((t) => {
-    return { label: t, value: 'cisco/' + t };
-  });
-  const networkingIconsFormatted = NetworkingIcons.map((t) => {
-    return { label: t, value: 'networking/' + t };
-  });
-  const databaseIconsFormatted = DatabaseIcons.map((t) => {
-    return { label: t, value: 'databases/' + t };
-  });
-  const computerIconsFormatted = ComputerIcons.map((t) => {
-    return { label: t, value: 'computers_monitors/' + t };
-  });
-  const flagIconsFormatted = FlagIcons.map((t) => {
-    return { label: t, value: 'flags/' + t };
-  });
-  const rackIconsFormatted = RackIcons.map((t) => {
-    return { label: t, value: 'rack/' + t };
-  });
-  const flagSquareIconsFormatted = FlagSquareIcons.map((t) => {
-    return { label: t, value: 'flags_square/' + t };
-  });
-  const platformIconsFormatted = PlatformIcons.map((t) => {
-    return { label: t, value: 'platforms/' + t };
-  });
-  const languageIconsFormatted = LanguageIcons.map((t) => {
-    return { label: t, value: 'languages/' + t };
-  });
-  const aerospaceIconsFormatted = AerospaceIcons.map((t) => {
-    return { label: t, value: 'aerospace/' + t };
-  });
-  const vendorIconsFormatted = VendorIcons.map((t) => {
-    return { label: t, value: 'vendors/' + t };
-  });
-  const cloudIconsFormatted = CloudIcons.map((t) => {
-    return { label: t, value: 'cloud/' + t };
-  });
-  const opticalIconsFormatted = OpticalIcons.map((t) => {
-    return { label: t, value: 'optical/' + t };
-  });
-
-  const iconGroups: Array<SelectableValue<string> & { options?: Array<SelectableValue<string>> }> = [
-    { label: 'Cisco Icons', value: 'cisco', options: ciscoIconsFormatted },
-    { label: 'Networking Icons', value: 'networking', options: networkingIconsFormatted },
-    { label: 'Optical Icons', value: 'optical', options: opticalIconsFormatted },
-    { label: 'Database Icons', value: 'databases', options: databaseIconsFormatted },
-    { label: 'Computer Icons', value: 'computers_monitors', options: computerIconsFormatted },
-    { label: 'Country Flags (circle)', value: 'flags', options: flagIconsFormatted },
-    { label: 'Country Flags (square)', value: 'flags_square', options: flagSquareIconsFormatted },
-    { label: 'Rack Parts', value: 'rack', options: rackIconsFormatted },
-    { label: 'Platforms & Apps', value: 'platforms', options: platformIconsFormatted },
-    { label: 'Programming Languages', value: 'languages', options: languageIconsFormatted },
-    { label: 'Aerospace', value: 'aerospace', options: aerospaceIconsFormatted },
-    { label: 'Vendors', value: 'vendors', options: vendorIconsFormatted },
-    { label: 'Cloud', value: 'cloud', options: cloudIconsFormatted },
-    { label: 'Custom Icon', value: 'custom_icon' },
-  ];
-
   React.useEffect(() => {
     onSelectNode?.(currentNode?.id);
   }, [currentNode, onSelectNode]);
@@ -513,20 +442,15 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
               </InlineFieldRow>
               <InlineFieldRow className={styles.inlineRow}>
                 <ControlledCollapse label="Icon">
-                  <Select
-                    // Explicit inputId: avoids Grafana 13 options-pane id
-                    // collisions on bare controls (#167).
+                  <IconPicker
                     inputId={`nwm-node-icon-${node.id}`}
                     aria-label="Icon"
-                    onChange={(v) => {
-                      handleIconChange(v ? v.value : undefined, i);
-                    }}
+                    onChange={(icon) => handleIconChange(icon, i)}
                     value={node.nodeIcon?.name}
-                    options={iconGroups}
+                    allowCustom
                     className={styles.nodeSelect}
                     placeholder={'Select an icon'}
-                    isClearable
-                  ></Select>
+                  />
                   {node.nodeIcon && node.nodeIcon.name === 'custom_icon' ? (
                     <UrlField
                       id={`nwm-node-icon-src-${i}`}
@@ -1079,12 +1003,7 @@ export const NodeForm = ({ value, onChange: save, context, onSelectNode }: Props
       {/* Generators (#267, #319): closed until asked for, so they take no room. */}
       <div className={styles.generators}>
         <ControlledCollapse label="Generate Port Grid" className={generatorStyles.collapse}>
-          <PortGridForm
-            value={value}
-            onChange={onChange}
-            queryNames={dataWithIds.map((o) => o.value as string)}
-            iconOptions={iconGroups.filter((g) => g.value !== 'custom_icon')}
-          />
+          <PortGridForm value={value} onChange={onChange} queryNames={dataWithIds.map((o) => o.value as string)} />
         </ControlledCollapse>
         <ControlledCollapse label="Generate Rack Elevation" className={generatorStyles.collapse}>
           <RackElevationForm value={value} onChange={onChange} />
