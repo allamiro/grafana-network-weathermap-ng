@@ -1,7 +1,7 @@
 import { RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { WeathermapSettings } from 'types';
 import { safeCssNumber } from 'utils';
-import { clearOfContent, coversContent, MapContent } from './legendContent';
+import { clearAlongRow, clearOfContent, coversContent, MapContent, Sides } from './legendContent';
 import { dockLegend } from './compactLegend';
 
 // The legends a user places (#620): the color scale and the status legend.
@@ -25,7 +25,17 @@ import { dockLegend } from './compactLegend';
 // (never onto the notice).
 // The timestamp itself moves only as a last resort: when a legend that had
 // no room to move off it still covers its text, or the notice does, it moves
-// the least distance clear of all of them, if there is room.
+// the least distance clear of all of them, if there is room. And when its
+// box, its text and the padding round it, is nearer than the gap to what the
+// map draws (#722): its corner is where it is whatever the map, and on a
+// small panel a node or a link can run into it. Then it slides along the
+// bottom edge to the nearest spot the gap from the map and from the overlays
+// that show, the legend button too, as far as the other bottom corner; its
+// padding keeps the gap from those overlays as well, so it never reads as one
+// line with a legend beside it. With no such spot along the bottom it tries
+// the top edge the same way, nearest the top-right corner; with none there
+// either it stays.
+// One clear of the map stays exactly where it was.
 //
 // A moved legend is given a pixel left/top in place of its percentage, so it
 // is laid out where it shows: anything that measures where the legends are
@@ -223,6 +233,8 @@ export interface Legends {
   statusLegend?: Box;
   animationLegend?: Box;
   timestamp?: Box;
+  /** The padding round the timestamp's text: the map's content keeps clear of it too (#722). */
+  timestampPadding?: Sides;
   notice?: Box;
   noticeHome?: Box | (() => Box | undefined);
   /**
@@ -253,6 +265,12 @@ export interface Legends {
  * `content` is what the map draws (#557), in the same pixels: given, each
  * legend placed as above that still covers some of it moves the least
  * distance clear of it, and of the overlays it was clear of (clearOfContent).
+ * The timestamp, with its box (`legends.timestampPadding` round its text)
+ * nearer than `gap` to it, slides along its row to the nearest spot where
+ * that box is `gap` from it and from the overlays that show, the legend
+ * button included, no further than the other bottom corner (clearAlongRow);
+ * with none, to the nearest such spot along the top edge to the top-right
+ * corner; or else stays.
  * Without it, or where a legend covers none of it, nothing changes.
  * With `legends.legendButton` given as well (a small panel in view mode,
  * #722), a legend with no spot clear of all the content keeps clear of its
@@ -401,6 +419,7 @@ export const placeLegends = (
     collapsed.colorScale && colorScale,
     collapsed.animationLegend && animationPlaced,
   ].find((box): box is Box => box !== undefined);
+  let docked: Box | undefined;
   if (hidden && legends.legendButton) {
     // Docked where it covers the least of the nodes, then of what shows,
     // then where it covers none of the links and labels if a spot does,
@@ -417,6 +436,30 @@ export const placeLegends = (
     });
     spots.collapsed = collapsed;
     spots.legendButton = { left: button.left, top: button.top };
+    docked = button;
+  }
+  // And the gap from what the map draws, its padding included (#722):
+  // nearer than that, along its row to the nearest spot that is, as far as
+  // the other bottom corner, the same distance in from the panel's left
+  // edge as its own is from the right; its padding the gap from the overlays
+  // too. Never onto the legend button: that docks where it did, on the one
+  // spot it may have clear of the map. With no such spot along the bottom,
+  // the nearest along the top edge to the top-right corner, as far in from
+  // the top as it is from the bottom; with none there either, it stays.
+  if (timestamp && content) {
+    const others = [...shown, notice, docked].filter((box): box is Box => box !== undefined);
+    const pad = legends.timestampPadding;
+    const inset = room.width - timestamp.left - timestamp.width;
+    const from = Math.max(0, Math.min(inset, timestamp.left));
+    const placed = timestampPlaced ?? timestamp;
+    let along = clearAlongRow(placed, others, gap, content, from, timestamp.left, pad);
+    const top = room.height - timestamp.top - timestamp.height;
+    if (!along && top >= 0 && top < timestamp.top) {
+      along = clearAlongRow({ ...timestamp, top }, others, gap, content, from, timestamp.left, pad, false);
+    }
+    if (along && along !== placed) {
+      spots.timestamp = shiftOf(timestamp, along);
+    }
   }
   return spots;
 };
@@ -560,19 +603,26 @@ const ownSize = (el: HTMLElement, laidOutLeft: number, panelWidth: number, scale
 };
 
 // The box of the corner timestamp's text, in panel pixels: its laid-out box
-// less its padding, which is only space around the text. None when it shows
-// no text: turned off, the timestamp leaves only its padding.
-const textBoxOf = (el: HTMLElement, panelBox: DOMRect, scale: Scale): Box | undefined => {
+// less its padding, the space round the text. The legends keep clear of the
+// text; the map's content of the padding too (#722). None when it shows no
+// text: turned off, the timestamp leaves only its padding.
+const textBoxOf = (el: HTMLElement, panelBox: DOMRect, scale: Scale): { box: Box; pad: Sides } | undefined => {
   const laidOut = inPanel(homeBoxOf(el), panelBox, scale);
   const style = getComputedStyle(el);
   const px = (value: string) => parseFloat(value) || 0;
-  const box = {
-    left: laidOut.left + px(style.paddingLeft),
-    top: laidOut.top + px(style.paddingTop),
-    width: laidOut.width - px(style.paddingLeft) - px(style.paddingRight),
-    height: laidOut.height - px(style.paddingTop) - px(style.paddingBottom),
+  const pad = {
+    left: px(style.paddingLeft),
+    top: px(style.paddingTop),
+    right: px(style.paddingRight),
+    bottom: px(style.paddingBottom),
   };
-  return box.width > 0 && box.height > 0 ? box : undefined;
+  const box = {
+    left: laidOut.left + pad.left,
+    top: laidOut.top + pad.top,
+    width: laidOut.width - pad.left - pad.right,
+    height: laidOut.height - pad.top - pad.bottom,
+  };
+  return box.width > 0 && box.height > 0 ? { box, pad } : undefined;
 };
 
 /**
@@ -612,8 +662,9 @@ const MAX_PASSES = 6;
  * here has moved them, so where it docks never depends on where they go.
  *
  * `content` gives what the map draws (#557), in the panel's CSS pixels: the
- * legends placed here keep clear of it (placeLegends). It is asked for only
- * when there is such a legend, and is expected to hand back the same content
+ * legends placed here and the timestamp keep clear of it (placeLegends). It
+ * is asked for only when there is such a legend, or the timestamp shows
+ * (#722), and is expected to hand back the same content
  * until the map changes, so nothing is worked out again for a render that
  * changes nothing.
  *
@@ -679,7 +730,9 @@ export const measureLegends = (
       ...ownSize(statusEl, applied.statusLegend?.left ?? at.left, panel.width, scale),
     };
   }
-  legends.timestamp = timestampEl ? textBoxOf(timestampEl, panelBox, scale) : undefined;
+  const timestampText = timestampEl ? textBoxOf(timestampEl, panelBox, scale) : undefined;
+  legends.timestamp = timestampText?.box;
+  legends.timestampPadding = timestampText?.pad;
   const shows = (box?: Box) => box !== undefined && box.width > 0 && box.height > 0;
   const animationEl = panelEl.querySelector(':scope > [data-testid="animation-legend"]');
   // The query error or no data notice, where it shows (it centers itself
@@ -709,12 +762,14 @@ export const measureLegends = (
     const drawn = buttonEl ? sizeOf(buttonEl, scale) : undefined;
     legends.legendButton = drawn && shows({ left: 0, top: 0, ...drawn }) ? drawn : legendButton;
   }
-  // What the map draws: asked for only with a legend to keep clear of it,
-  // or, on a small panel, a compact legend that may cover its nodes.
+  // What the map draws: asked for only with a legend or the timestamp to
+  // keep clear of it (#722), or, on a small panel, a compact legend that may
+  // cover its nodes.
   const mapContent =
     legends.colorScale ||
     legends.statusLegend ||
     legends.animationLegend ||
+    shows(legends.timestamp) ||
     (legends.legendButton && stackEl instanceof HTMLElement)
       ? content?.()
       : undefined;

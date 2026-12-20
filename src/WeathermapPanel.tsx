@@ -5770,7 +5770,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // moved (compactAround, overlaysAround), its stack cut short above them
   // where it must be, and they keep clear of where it docks.
   // Each legend placed here keeps clear of what the map draws, too (#557):
-  // drawnContent, what legendContent gives for this render.
+  // drawnContent, what legendContent gives for this render. So does the
+  // corner timestamp, along the bottom edge or else the top (#722).
   // On such a panel, in view mode, a legend that covers a node wherever it
   // goes is hidden behind a Legend button that shows it (#722): see
   // legendPlacement.ts. The button's size until it is drawn and measured.
@@ -6377,7 +6378,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         <Tag
           ref={timestampRef as React.Ref<HTMLDivElement & HTMLSpanElement>}
           // Moved off a legend that had no room to move off it, or off the
-          // notice (#544); no style otherwise, exactly as before.
+          // notice (#544), or along the bottom edge, or else the top, off the
+          // map's nodes, links and labels (#722); no style otherwise, exactly
+          // as before.
           style={legendSpots.timestamp && { transform: shiftTransform(legendSpots.timestamp) }}
           className={cx(
             styles.timeText,

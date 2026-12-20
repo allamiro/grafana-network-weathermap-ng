@@ -28,6 +28,9 @@
 // is the nearest to within a cell or two of the grid.
 // The grid is worked out once for each content, and a legend's spot once for
 // each place it is asked for: a render that changes neither reads the answer.
+//
+// The corner timestamp keeps the gap from the content too (#722), moving
+// only along the bottom edge, or else the top: clearAlongRow, at the end.
 import type { Box } from './legendPlacement';
 
 /** A link's line on the panel: from one end to the other, `half` px wide either side. */
@@ -515,4 +518,155 @@ export const clearOfContent = (
   }
   held.spots.set(key, spot);
   return spot ?? box;
+};
+
+// What is kept with a content for the corner timestamp (#722): where along
+// its row it goes, for each place it is asked for (null: clear where it is;
+// false: no spot).
+const rowSpots = new WeakMap<MapContent, Map<string, number | null | false>>();
+
+// Between a left the box is too near the line at and one it is clear of,
+// the left where it is just clear: the line's distance to the box falls and
+// then rises as the box slides along, so this is one edge of the lefts it
+// is too near at.
+const clearEdge = (near: number, clear: number, tooNear: (left: number) => boolean) => {
+  let [a, b] = [near, clear];
+  for (let k = 0; k < 40; k++) {
+    const mid = (a + b) / 2;
+    if (tooNear(mid)) {
+      a = mid;
+    } else {
+      b = mid;
+    }
+  }
+  return b;
+};
+
+// The lefts on its row at which a box is nearer than the gap to the map's
+// content, or to `others`: an open interval for each box and line near the
+// row. Slid along the row, a box comes nearer to each, and then goes away.
+const tooNearAlong = (box: Box, gap: number, boxes: Box[], lines: Line[]): Array<[number, number]> => {
+  const { top, width } = box;
+  const bottom = top + box.height;
+  const out: Array<[number, number]> = [];
+  boxes.forEach((b) => {
+    if (shows(b) && b.top - gap < bottom - EPS && b.top + b.height + gap > top + EPS) {
+      out.push([b.left - gap - width, b.left + b.width + gap]);
+    }
+  });
+  lines.forEach((l) => {
+    const reach = l.half + gap;
+    // The point of the line nearest the row: one inside it, where the line
+    // crosses it, else its end nearer it. With the box across that point,
+    // the line is as near the box as it gets.
+    let x: number;
+    let apart: number;
+    if (Math.max(l.y1, l.y2) >= top && Math.min(l.y1, l.y2) <= bottom) {
+      const dy = l.y2 - l.y1;
+      const t =
+        Math.abs(dy) < EPS
+          ? 0.5
+          : (Math.max(0, Math.min(1, (top - l.y1) / dy)) + Math.max(0, Math.min(1, (bottom - l.y1) / dy))) / 2;
+      x = l.x1 + (l.x2 - l.x1) * t;
+      apart = 0;
+    } else {
+      const from = (y: number) => Math.max(top - y, y - bottom);
+      [x, apart] = from(l.y1) <= from(l.y2) ? [l.x1, from(l.y1)] : [l.x2, from(l.y2)];
+    }
+    if (apart >= reach - EPS) {
+      return;
+    }
+    const tooNear = (left: number) => lineToRect(l, { x1: left, y1: top, x2: left + width, y2: bottom }) < reach - EPS;
+    const across = x - width / 2;
+    // Past either end of the line by more than its reach, the box is clear of it.
+    out.push([
+      clearEdge(across, Math.min(l.x1, l.x2) - reach - width - 1, tooNear),
+      clearEdge(across, Math.max(l.x1, l.x2) + reach + 1, tooNear),
+    ]);
+  });
+  return out;
+};
+
+/** Space round a box, on each side: the timestamp's padding round its text. */
+export type Sides = { left: number; top: number; right: number; bottom: number };
+const NO_SIDES: Sides = { left: 0, top: 0, right: 0, bottom: 0 };
+
+/**
+ * Where the corner timestamp goes to keep clear of the map's content
+ * (#722): `box`, the box of its text where it is, if its box, `pad` round
+ * its text included, is `gap` px from all of the content (with `stay`, as
+ * in its own corner). Else the nearest spot along its row, its text's left
+ * from `from` to `to` (where the other corner puts it, and its own), where
+ * its box is `gap` px from the content and from each of `others`, the
+ * overlays it keeps clear of; or undefined, with no such spot.
+ *
+ * Nearer than the gap is too near, not only over: the timestamp is no legend
+ * a user put there, and with a node or a link just past its padding it reads
+ * as touching it. Its padding counts: it is the room the timestamp keeps from
+ * the panel's edges, and from a legend beside it on the same line, which
+ * would read as one line with it without.
+ */
+export const clearAlongRow = (
+  box: Box,
+  others: Box[],
+  gap: number,
+  content: MapContent,
+  from: number,
+  to: number,
+  pad: Sides = NO_SIDES,
+  stay = true
+): Box | undefined => {
+  if (!shows(box)) {
+    return box;
+  }
+  let held = rowSpots.get(content);
+  if (!held) {
+    held = new Map();
+    rowSpots.set(content, held);
+  }
+  const n = (v: number) => Math.round(v * 100) / 100;
+  const of = (b: Box) => `${n(b.left)},${n(b.top)},${n(b.width)},${n(b.height)}`;
+  const padded = {
+    left: box.left - pad.left,
+    top: box.top - pad.top,
+    width: box.width + pad.left + pad.right,
+    height: box.height + pad.top + pad.bottom,
+  };
+  const key = [of(box), of(padded), n(from), n(to), gap, stay, ...others.map(of)].join('|');
+  let left = held.get(key);
+  if (left === undefined) {
+    const clearAt = (x: number, near: Array<[number, number]>) =>
+      near.every(([lo, hi]) => x <= lo + EPS || x >= hi - EPS);
+    // Worked out for its box, and given for its text's left.
+    const ofText = (near: Array<[number, number]>) =>
+      near.map(([lo, hi]): [number, number] => [lo + pad.left, hi + pad.left]);
+    const ofContent = ofText(tooNearAlong(padded, gap, content.boxes, content.lines));
+    if (stay && clearAt(box.left, ofContent)) {
+      left = null;
+    } else {
+      const near = [...ofContent, ...ofText(tooNearAlong(padded, gap, others, []))];
+      // The nearest clear left is where it is, or where something it is too
+      // near ends, or a corner; of two as near, the one nearer its own corner.
+      let best: number | undefined;
+      let far = Infinity;
+      [box.left, from, to, ...near.flat()].forEach((x) => {
+        const d = Math.abs(x - box.left);
+        if (
+          x >= from - EPS &&
+          x <= to + EPS &&
+          (d < far - EPS || (d <= far + EPS && best !== undefined && x > best)) &&
+          clearAt(x, near)
+        ) {
+          best = Math.min(Math.max(x, from), to);
+          far = d;
+        }
+      });
+      left = best ?? false;
+    }
+    if (held.size >= MAX_SPOTS) {
+      held.clear();
+    }
+    held.set(key, left);
+  }
+  return left === null ? box : left === false ? undefined : { ...box, left };
 };

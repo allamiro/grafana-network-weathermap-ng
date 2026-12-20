@@ -10,7 +10,8 @@
 // legend off its nodes, links, value pills and port labels where there is a
 // clear spot (#557, legendContent.ts), and this checks that it does, on
 // every saved map; the stack, the compact bar and the text of a background
-// picture it doesn't know of.
+// picture it doesn't know of. The corner timestamp's text is checked too
+// (#722): it moves along the bottom edge, off what the map draws.
 //
 // The maps: the upgrade corpus and every weathermap panel of the demo
 // dashboards (src/test/savedMaps.ts), each drawn as a viewer sees it at the
@@ -84,6 +85,11 @@ const RECORD = process.env.LEGEND_OVERLAP_RECORD;
 const BROWSER_WIDTHS = [900, 1440];
 
 const DARK = createTheme({ colors: { mode: 'dark' } });
+// The gap the panel places the legends and the timestamp with, from each
+// other and from what the map draws (useLegendSpots in WeathermapPanel.tsx).
+const GAP = DARK.spacing.gridSize / 2;
+// The corner timestamp's padding round its text, theme.spacing(0.625, 1.25).
+const STAMP_PADDING = { x: DARK.spacing.gridSize * 1.25, y: DARK.spacing.gridSize * 0.625 };
 
 // A legend the panel moves off the map's content: `<width>px: <legend>`, how
 // far in px, and whether the markup says it covered any of the map before.
@@ -127,7 +133,22 @@ const problemsOf = async (panel: Json): Promise<{ problems: LegendProblem[]; mov
         legendBoxes(wrapper, size).forEach((before, i) => {
           const by = Math.hypot(legends[i].box.left - before.box.left, legends[i].box.top - before.box.top);
           if (by > 0.01) {
-            const covered = legendProblems(shown, [before], fit).length > 0;
+            // The timestamp moves for content nearer its box, its padding
+            // round its text included, than the gap, too (#722): what that
+            // covered.
+            const near =
+              before.name === 'timestamp'
+                ? {
+                    ...before,
+                    box: {
+                      left: before.box.left - STAMP_PADDING.x - GAP,
+                      top: before.box.top - STAMP_PADDING.y - GAP,
+                      width: before.box.width + 2 * (STAMP_PADDING.x + GAP),
+                      height: before.box.height + 2 * (STAMP_PADDING.y + GAP),
+                    },
+                  }
+                : before;
+            const covered = legendProblems(shown, [near], fit).length > 0;
             moves.push({ key: `${browser}px: ${before.name}`, by, covered });
           }
         });
@@ -252,4 +273,30 @@ test.each(all.map((m) => [m.name, m.panel] as const))('%s: no legend over the ma
   if (lines.length > 0) {
     throw new Error(lines.join('\n'));
   }
+});
+
+// The corner timestamp is checked as the legends are (#722): its text, where
+// the panel moves it, covers none of the map. No saved map at its own size
+// has it nearer than the gap to anything, so none of them moves it; the IX
+// peering demo on a dashboard of smaller panels did. At a third of the
+// width it lay over the bottom link, NW-BR2 to CLOUDNINE, and that node's
+// label; it now goes along the bottom edge, clear of them. Only the
+// timestamp is checked at these sizes: on so small a panel the compact
+// legend docks itself by a layout jsdom doesn't have.
+describe('the corner timestamp keeps clear of the map on smaller panels (#722)', () => {
+  const ix = all.find((m) => m.name === 'demo/wm-ix-peering.json')!;
+  test.each([
+    ['a third', { w: 8, h: 10 }],
+    ['half', { w: 12, h: 12 }],
+  ])('IX peering at %s of the width: the timestamp covers none of it', async (_, gridPos) => {
+    const { problems, moves } = await problemsOf({ ...ix.panel, gridPos });
+    expect(problems.filter((p) => / timestamp × /.test(p.key)).map((p) => p.key)).toEqual([]);
+    // Where it moved, it was nearer than the gap to some of the map.
+    expect(moves.filter((m) => m.key.endsWith(': timestamp') && !m.covered)).toEqual([]);
+    // At a third of a 1440 px window it moves; on a 900 px one the map is
+    // drawn smaller, clear of its corner, and it stays.
+    if (gridPos.w === 8) {
+      expect(moves.filter((m) => m.key.endsWith(': timestamp')).map((m) => m.key)).toEqual(['1440px: timestamp']);
+    }
+  });
 });

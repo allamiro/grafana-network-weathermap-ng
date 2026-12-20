@@ -1679,6 +1679,152 @@ describe('the legends keep clear of the map content (#557)', () => {
   });
 });
 
+// The corner timestamp keeps clear of what the map draws too (#722): on the
+// IX peering demo at half a dashboard's width its text sat 6 px under a node,
+// where the bottom link runs in, its padding touching both; at a third, over
+// that link. Where its box, its text and the padding round it, is nearer
+// than the gap to a node, a link or a value pill, it slides along the bottom
+// edge to the nearest spot clear of them, as far as the other bottom corner;
+// with no such spot it stays in its corner.
+describe('the corner timestamp keeps clear of the map content (#722)', () => {
+  const PANEL = { width: 600, height: 600 };
+  // "1970-01-01 00:00:02" at 12 px: its text 10 px in from the right edge
+  // and 5 px up from the room's bottom, x 477 to 590, y 579 to 595, in its
+  // 10 x 5 px padding.
+  const TIMESTAMP = { width: 113, height: 16 };
+  const GAP = 4;
+  const stampEl = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll<HTMLElement>('div, span')).find(
+      (e) => e.childElementCount === 0 && STAMP.test(e.textContent ?? '')
+    )!;
+  const stampText = (container: HTMLElement): Box => {
+    const { left, top, width, height } = boxOf(stampEl(container));
+    return {
+      left: left + STAMP_PADDING.x,
+      top: top + STAMP_PADDING.y,
+      width: width - 2 * STAMP_PADDING.x,
+      height: height - 2 * STAMP_PADDING.y,
+    };
+  };
+  // Both nodes on one row: Node A at `left`, Node B off the panel's right
+  // edge, so the link and its Z value pill run under the corner.
+  const onRow = (left: number, y: number) => (wm: Weathermap) => {
+    wm.nodes[0].position = [left, y];
+    wm.nodes[1].position = [700, y];
+  };
+  // On the row its text is on, y 587.
+  const alongBottom = (left: number) => onRow(left, 587);
+  // What its box covers of the map as drawn, by the markup, grown by the
+  // gap it keeps: `timestamp × what`.
+  const near = (container: HTMLElement) => {
+    const svg = mapSvg(container)!;
+    const text = stampText(container);
+    const [x, y] = [STAMP_PADDING.x + GAP, STAMP_PADDING.y + GAP];
+    const grown = { left: text.left - x, top: text.top - y, width: text.width + 2 * x, height: text.height + 2 * y };
+    return legendProblems(mapContent(svg), [{ name: 'timestamp', box: grown }], mapFit(svg, PANEL, false)).map(
+      (p) => p.key
+    );
+  };
+
+  test('control: a map drawn clear of the corner renders it exactly as before, with no style', () => {
+    const { container } = renderPanel(baseMap(), { panel: PANEL, timestamp: TIMESTAMP });
+    expect(stampEl(container).getAttribute('style')).toBeNull();
+    expect(near(container)).toEqual([]);
+  });
+
+  test.each([
+    ['', [] as Array<(wm: Weathermap) => void>, PANEL],
+    [', above the timeline bar', [withTimeline], { width: 600, height: 646 }],
+  ])(
+    'a link under the corner: it slides left along the bottom to the nearest spot clear of the map%s',
+    (_, edits, panel) => {
+      const { container } = renderPanel(baseMap(alongBottom(300), ...edits), { panel, timestamp: TIMESTAMP });
+      // Before, its text covered the link and its pill.
+      const svg = mapSvg(container)!;
+      const corner = [{ name: 'timestamp', box: { left: 477, top: 579, width: 113, height: 16 } }];
+      expect(legendProblems(mapContent(svg), corner, mapFit(svg, PANEL, false)).map((p) => p.key)).toEqual(
+        expect.arrayContaining(['timestamp × link "Node A–Node B"'])
+      );
+      // Left along its row, its padding the gap past Node A (x 287 to 313):
+      // nothing nearer is clear of the link, its pills and the node.
+      const left = 287 - GAP - STAMP_PADDING.x - 113;
+      expect(stampEl(container).style.transform).toBe(`translate(${left - 477}px, 0px)`);
+      expect(stampText(container)).toEqual({ left, top: 579, width: 113, height: 16 });
+      expect(near(container)).toEqual([]);
+    }
+  );
+
+  test('a node 6 px above its text, in its padding and the gap, as on IX peering: it moves; the gap away, it stays', () => {
+    // Node A's box at y 555 to 573, x 517 to 543, and its link on to the
+    // right: 1 px above the timestamp's padding (y 574 up).
+    const { container } = renderPanel(baseMap(onRow(530, 564)), { panel: PANEL, timestamp: TIMESTAMP });
+    expect(stampText(container)).toEqual({ left: 517 - GAP - STAMP_PADDING.x - 113, top: 579, width: 113, height: 16 });
+    expect(near(container)).toEqual([]);
+    restoreLayout?.();
+    // 3 px higher, its box ends the gap above the padding: it stays.
+    const control = renderPanel(baseMap(onRow(530, 561)), { panel: PANEL, timestamp: TIMESTAMP });
+    expect(stampEl(control.container).getAttribute('style')).toBeNull();
+    expect(near(control.container)).toEqual([]);
+  });
+
+  test('as far as the other bottom corner; with no spot clear along the bottom, the top-right corner; along neither, it stays in its corner', () => {
+    // Node A at x 137 to 163: clear left of it with its text at 10, the
+    // other corner, 10 px in from the left edge as it is from the right.
+    const { container } = renderPanel(baseMap(alongBottom(150)), { panel: PANEL, timestamp: TIMESTAMP });
+    expect(stampText(container).left).toBe(137 - GAP - STAMP_PADDING.x - 113);
+    restoreLayout?.();
+    // Node A at x 136 to 162: there is no room left of it. Along the top it
+    // is clear in the top-right corner, its text as far in from the top as
+    // it was from the bottom: y 5.
+    const up = renderPanel(baseMap(alongBottom(149)), { panel: PANEL, timestamp: TIMESTAMP });
+    expect(stampEl(up.container).style.transform).toBe('translate(0px, -574px)');
+    expect(stampText(up.container)).toEqual({ left: 477, top: 5, width: 113, height: 16 });
+    expect(near(up.container)).toEqual([]);
+    restoreLayout?.();
+    // The query error notice across the top, x 100 to 500, y 8 to 38: no
+    // spot along the top is clear of it either, so it stays.
+    const control = renderPanel(
+      baseMap(alongBottom(149)),
+      { panel: PANEL, timestamp: TIMESTAMP, dataNotice: { width: 400, height: 30 } },
+      'Query failed'
+    );
+    expect(control.getByTestId('weathermap-data-notice')).toBeInTheDocument();
+    expect(stampEl(control.container).getAttribute('style')).toBeNull();
+    expect(stampText(control.container).left).toBe(477);
+  });
+
+  // On IX peering at half width it landed 12 px before the color scale's
+  // "0%", on the same line, and read as one line with it.
+  test('beside a legend on its row: its padding keeps the gap from the legend, so their texts are 24 px apart', () => {
+    // The status legend low on the left, x 150 to 270, y 540 to 600; Node A
+    // at x 407 to 433 with its link on to the right, under the corner. Just
+    // left of Node A its text would be 10 px right of the legend, its padding
+    // touching it: so left of the legend, its padding the gap from it.
+    const { container } = renderPanel(baseMap(alongBottom(420), statusLegendAt(25, 90)), {
+      panel: PANEL,
+      timestamp: TIMESTAMP,
+    });
+    const legend = boxOf(statusEl(container));
+    expect(legend).toEqual({ left: 150, top: 540, width: 120, height: 60 });
+    const text = stampText(container);
+    expect(text).toEqual({ left: 150 - GAP - STAMP_PADDING.x - 113, top: 579, width: 113, height: 16 });
+    expect(near(container)).toEqual([]);
+    // Its text to the legend's, inside the legend's 10 px padding: its
+    // padding, the gap and the legend's padding, 24 px.
+    const legendPadding = parseFloat(getComputedStyle(statusEl(container)).paddingLeft);
+    expect(legendPadding).toBe(10);
+    expect(legend.left + legendPadding - (text.left + text.width)).toBeGreaterThanOrEqual(24);
+  });
+
+  test('control: turned off, it shows no text, and nothing moves', () => {
+    const { container } = renderPanel(
+      baseMap(alongBottom(300), (wm) => (wm.settings.panel.showTimestamp = false)),
+      { panel: PANEL, timestamp: TIMESTAMP }
+    );
+    expect(container.querySelector('[style*="translate"]')).toBeNull();
+  });
+});
+
 // A color scale with no thresholds and no Scale Title, the state the editor's
 // Color Scale -> Clear All leaves, was still drawn: an invisible box of
 // padding, 20 x 30 px in a browser, which the placement measured and moved

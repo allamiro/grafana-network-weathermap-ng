@@ -105,7 +105,7 @@ Whichever you choose, if the image can't be loaded the panel tells you: while **
 | **Viewbox Width / Height (px)** | The logical size of the drawing area. A new map starts at 450 × 220, the shape of a new panel, so it is drawn at full size or larger; a saved map keeps its own. |
 | **Zoom Scale** | Current zoom level (also controlled by scroll — see [Interactions](interactions.md)). |
 | **View Offset X / Y** | Current pan offset. |
-| **Display Timestamp** | Show the time-range end timestamp in the corner. |
+| **Display Timestamp** | Show the time-range end timestamp in the corner. If a node, link or value label is too close, it slides along the bottom edge to the nearest clear spot. If the bottom edge has no clear spot, it tries the top edge, and otherwise stays. |
 
 ---
 

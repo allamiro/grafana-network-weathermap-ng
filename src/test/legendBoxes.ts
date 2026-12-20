@@ -18,6 +18,7 @@
 // panel moves it (into the panel, above the timeline bar, off the timestamp
 // and the other legends, and off what the map draws, #557: `content`, the
 // content the panel itself gives its legend placement, see panelContent).
+// The corner timestamp's text is placed and checked the same way (#722).
 // The compact legend docks itself in its own inline style, so its box is
 // read as it is.
 //
@@ -251,7 +252,7 @@ const ROOT: Inherited = { fontSize: BODY.fontSize, lineHeight: { factor: BODY.li
 
 export interface LegendBox {
   // `color scale`, `color scale stack`, `compact color scale`,
-  // `status legend`, `animation legend`
+  // `status legend`, `animation legend`, `timestamp` (its text)
   name: string;
   // in panel px, from the panel's top-left corner
   box: Box;
@@ -340,9 +341,11 @@ export const legendBoxes = (wrapper: Element, panel: Size, content?: PanelConten
     (el) => el.children.length === 0 && DATE.test((el.textContent ?? '').trim())
   );
   let timestamp: Box | undefined;
+  let timestampPadding: ReturnType<typeof sides> | undefined;
   if (stampEl) {
     const i = inherit(stampEl, ROOT);
     const pad = sides(stampEl, i.fontSize, 'padding');
+    timestampPadding = pad;
     const text = textSize((stampEl.textContent ?? '').trim(), i, W);
     timestamp = {
       left: W - pad.right - text.width,
@@ -364,7 +367,7 @@ export const legendBoxes = (wrapper: Element, panel: Size, content?: PanelConten
 
   const spots = placeLegends(
     room,
-    { colorScale, colorScalePadding, statusLegend, animationLegend, timestamp, notice, noticeHome },
+    { colorScale, colorScalePadding, statusLegend, animationLegend, timestamp, timestampPadding, notice, noticeHome },
     PLACING_GAP,
     scaleStack,
     content
@@ -383,6 +386,15 @@ export const legendBoxes = (wrapper: Element, panel: Size, content?: PanelConten
     out.push({
       name: 'animation legend',
       box: { ...animationLegend, left: animationLegend.left + shift.x, top: animationLegend.top + shift.y },
+    });
+  }
+  // The corner timestamp's text, where it is moved to (#722): it keeps the
+  // gap from the map's content as well as from the legends.
+  if (timestamp) {
+    const shift = spots.timestamp ?? { x: 0, y: 0 };
+    out.push({
+      name: 'timestamp',
+      box: { ...timestamp, left: timestamp.left + shift.x, top: timestamp.top + shift.y },
     });
   }
   return out.filter((l) => l.box.width > 0 && l.box.height > 0);
