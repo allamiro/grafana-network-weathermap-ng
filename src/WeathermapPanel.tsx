@@ -413,6 +413,12 @@ interface LayoutFound {
 const ORDER_ROUNDS = 2;
 // How far round a label the rule placed again the labels are weighed.
 const ORDER_REACH = LABEL_REACH[1];
+// The short cuts the port label placement and the rule's weighing take
+// (#722): each move of a port label checked only against the boxes it
+// sweeps, a held label not looked at again, only the labels that can
+// differ weighed, each label's problem worked out once a layout. Each gives
+// what the long way gives; with `on` false (for a test) all go the long way.
+export const orderFastPaths = { on: true };
 // The label layout last worked out (labelLayout in the panel, #722), with
 // what it was worked out from, by panel: a panel's nodes and links are new
 // arrays on every data refresh, and the layout outlives them when nothing it
@@ -3706,12 +3712,46 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       [{ x: away * sin, y: -away * cos }, mirror + maxLift, mirror],
       [spot.along, maxSlide, 0],
     ];
+    // Of `boxes`, the ones the label can meet on a move from `origin` along
+    // `dir`, `from` to `max` (clearOfBoxes): those that reach into the box it
+    // sweeps from a little before `from` (a move steps 2 past what it meets)
+    // to a little past as far as it goes. The others are clear of it all the
+    // way, so they change neither where the move stops nor whether the label
+    // is clear there; each move is checked only against these (#722). A box
+    // with an edge that is not a finite number is always one of them.
+    // How far the label reaches from its middle, across and down (labelReach), and 1 more.
+    const rx = half.hw * Math.abs(cos) + half.hh * Math.abs(sin) + 1;
+    const ry = half.hw * Math.abs(sin) + half.hh * Math.abs(cos) + 1;
+    const sweptBy = (origin: Position, dir: Position, from: number, max: number, boxes: Box[]): Box[] => {
+      if (!orderFastPaths.on) {
+        return boxes;
+      }
+      const t1 = from - 4;
+      const t2 = Math.max(from, max) + 2;
+      const x1 = Math.min(origin.x + dir.x * t1, origin.x + dir.x * t2) - rx;
+      const y1 = Math.min(origin.y + dir.y * t1, origin.y + dir.y * t2) - ry;
+      const x2 = Math.max(origin.x + dir.x * t1, origin.x + dir.x * t2) + rx;
+      const y2 = Math.max(origin.y + dir.y * t1, origin.y + dir.y * t2) + ry;
+      const out: Box[] = [];
+      for (let k = 0; k < boxes.length; k++) {
+        const box = boxes[k];
+        // (n - n is 0 for a finite number, and not a number for any other.)
+        if (
+          !(box.x2 < x1 || x2 < box.x1 || box.y2 < y1 || y2 < box.y1) ||
+          box.x1 - box.x1 + (box.y1 - box.y1) + (box.x2 - box.x2) + (box.y2 - box.y2) !== 0
+        ) {
+          out.push(box);
+        }
+      }
+      return out;
+    };
     // The first move that is clear, taken when none fits (#722).
     let clear: PortLabelSpot | null = null;
     for (const [dir, max, from] of moves) {
-      const t = clearOfBoxes(center, dir, from, half, blocking, max);
+      const swept = sweptBy(center, dir, from, max, blocking);
+      const t = clearOfBoxes(center, dir, from, half, swept, max);
       const at = { x: center.x + dir.x * t, y: center.y + dir.y * t };
-      if (!labelHitsBoxes(at, half, blocking)) {
+      if (!labelHitsBoxes(at, half, swept)) {
         // Back to the label's frame: the part across the line moves the
         // baseline, the part along it moves the point, and uses up that much
         // of the room its point has: a label slid here is not slid on by
@@ -4129,11 +4169,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     for (let now = plain; ; now = portLabelsOffValues(pills, held, plain, drawn)) {
       const before = held.size;
       if (pills.length > 0) {
+        // A label already held stays held: it is not looked at again.
         now.placed.forEach((p, i) =>
           (['A', 'Z'] as const).forEach((side) => {
             const spot = p?.[side];
-            if (spot && among(i) && outOfLineOrder(i, side, spot, now.placed)) {
-              held.add(`${i}:${side}`);
+            const key = `${i}:${side}`;
+            if (
+              spot &&
+              among(i) &&
+              (!orderFastPaths.on || !held.has(key)) &&
+              outOfLineOrder(i, side, spot, now.placed)
+            ) {
+              held.add(key);
             }
           })
         );
@@ -5027,19 +5074,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   //
   // What this costs. Where the rule placed no label again, `ordered` is the
   // layout and nothing more is worked out. Otherwise the labels round the
-  // ones placed again are looked at (`round`, below). With no problem among
+  // ones placed again are looked at (`roundOf`, below). With no problem among
   // them none is worse off, and `ordered` is the layout again: one layout,
   // as before the rule. Only with a problem there is the layout without the
   // rule worked out, and each of its passes looks in what that pass of the
   // ordered one found: so it looks only at the labels that meet something
-  // else in it, the ones by the labels placed again. While a label round a
-  // placed-again one is worse off than in that layout, the links whose
-  // placed-again labels are near it (within LABEL_REACH[1]; failing that,
-  // all of them) are left out of the rule, with the links beside them, and
-  // the labels are laid out again, the same way: ORDER_ROUNDS times at
-  // most, and then the map is drawn without the rule. So a map costs 2 +
-  // ORDER_ROUNDS layouts at the very most, however many links it has, and
-  // every one after the first looks only where it differs from the first.
+  // else in it, the ones by the labels placed again. Weighing the two looks
+  // only at the labels of the round that can be worse off in one than in
+  // the other (`differing`), each worked out once a layout (#722). While
+  // a label round a placed-again one is worse off than in that layout, the
+  // links whose placed-again labels are near it (within LABEL_REACH[1];
+  // failing that, all of them) are left out of the rule, with the links
+  // beside them, and the labels are laid out again, the same way:
+  // ORDER_ROUNDS times at most, and then the map is drawn without the
+  // rule. So a map costs 2 + ORDER_ROUNDS layouts at the very most, however
+  // many links it has, and every one after the first looks only where it
+  // differs from the first.
   //
   // What it does not do: tell beforehand that the rule cannot hold for a
   // pair. Lines closer together than a value label is tall are laid out
@@ -5068,40 +5118,21 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     type Labels = ReturnType<typeof placedLabels>;
     const pillCount = ordered.pills.length;
     const homes = portLabelHomes();
-    // Where each label the rule placed again is in these layouts, and where it starts.
+    // Where each label the rule placed again is in these layouts, and where
+    // it starts (the box round that worked out once for every round).
+    const homeBoxes = new Map<string, Box[]>();
     const boxesOf = (held: Set<string>, layouts: Labels[]): Map<string, Box[]> => {
       const placeOf = new Map(layouts[0].ports.map((key, n) => [key, pillCount + n]));
       const out = new Map<string, Box[]>();
       held.forEach((key) => {
         const [i, side] = key.split(':') as [string, 'A' | 'Z'];
-        const [m, home] = [placeOf.get(key), homes[+i]?.[side]];
-        out.set(key, [...(m === undefined ? [] : layouts.map((l) => l.bounds[m])), ...(home ? [boundsOf(home)] : [])]);
-      });
-      return out;
-    };
-    // The links that pass those boxes, within ORDER_REACH.
-    const linksBy = (boxes: Box[]): Set<number> => {
-      const grown = boxes.map((b) => ({
-        x1: b.x1 - ORDER_REACH,
-        y1: b.y1 - ORDER_REACH,
-        x2: b.x2 + ORDER_REACH,
-        y2: b.y2 + ORDER_REACH,
-      }));
-      const index = boxIndex(grown);
-      const out = new Set<number>();
-      resolvedLinks.forEach((d, i) => {
-        const path = d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : [d.lineStartA, d.lineStartZ];
-        for (let k = 1; k < path.length && !out.has(i); k++) {
-          const [p, q] = [path[k - 1], path[k]];
-          const len = Math.hypot(q.x - p.x, q.y - p.y);
-          const met = index
-            .near({ x1: Math.min(p.x, q.x), y1: Math.min(p.y, q.y), x2: Math.max(p.x, q.x), y2: Math.max(p.y, q.y) })
-            .map((n) => grown[n]);
-          const piece = { hw: len / 2, hh: 0.5, u: { x: (q.x - p.x) / len, y: (q.y - p.y) / len } };
-          if (len > 0 && met.length > 0 && labelHitsBoxes({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, piece, met)) {
-            out.add(i);
-          }
+        const m = placeOf.get(key);
+        let home = homeBoxes.get(key);
+        if (!home) {
+          const spot = homes[+i]?.[side];
+          homeBoxes.set(key, (home = spot ? [boundsOf(spot)] : []));
         }
+        out.set(key, [...(m === undefined ? [] : layouts.map((l) => l.bounds[m])), ...home]);
       });
       return out;
     };
@@ -5111,21 +5142,44 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     // moved along its own link, so one that makes way for a label placed
     // again, or that would have the spot it has, is one of these however far
     // it goes; a label that is neither is where it would be without the rule.
-    const round = (boxes: Box[], layouts: Labels[]): number[] => {
+    // Asked of one label at a time (#722), so only the labels that matter
+    // are looked at: the boxes grown by ORDER_REACH in a grid, a link passes
+    // there when one of its straight pieces meets one of them (as found in
+    // the grid round the piece), and a label is drawn there when it is within
+    // ORDER_REACH of one of the boxes in that grid round it.
+    const roundOf = (boxes: Box[], layouts: Labels[]) => {
+      const grown = boxes.map((b) => ({
+        x1: b.x1 - ORDER_REACH,
+        y1: b.y1 - ORDER_REACH,
+        x2: b.x2 + ORDER_REACH,
+        y2: b.y2 + ORDER_REACH,
+      }));
+      const index = boxIndex(grown);
+      const passed = new Map<number, boolean>();
+      const passes = (i: number): boolean => {
+        let out = passed.get(i);
+        if (out === undefined) {
+          out = false;
+          const d = resolvedLinks[i];
+          const path = d.pathPoints && d.pathPoints.length > 2 ? d.pathPoints : [d.lineStartA, d.lineStartZ];
+          for (let k = 1; k < path.length && !out; k++) {
+            const [p, q] = [path[k - 1], path[k]];
+            const len = Math.hypot(q.x - p.x, q.y - p.y);
+            const met = index
+              .near({ x1: Math.min(p.x, q.x), y1: Math.min(p.y, q.y), x2: Math.max(p.x, q.x), y2: Math.max(p.y, q.y) })
+              .map((n) => grown[n]);
+            const piece = { hw: len / 2, hh: 0.5, u: { x: (q.x - p.x) / len, y: (q.y - p.y) / len } };
+            out = len > 0 && met.length > 0 && labelHitsBoxes({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, piece, met);
+          }
+          passed.set(i, out);
+        }
+        return out;
+      };
       const near = close(ORDER_REACH);
-      const by = linksBy(boxes);
-      const seen = new Set<number>();
-      pillLabels().owners.forEach(({ i }, k) => by.has(i) && seen.add(k));
-      layouts[0].ports.forEach((key, n) => by.has(+key.split(':')[0]) && seen.add(pillCount + n));
-      layouts.forEach((l) => {
-        const index = boxIndex(l.bounds);
-        boxes.forEach((b) =>
-          index
-            .near({ x1: b.x1 - ORDER_REACH, y1: b.y1 - ORDER_REACH, x2: b.x2 + ORDER_REACH, y2: b.y2 + ORDER_REACH })
-            .forEach((k) => near(l.bounds[k], b) && seen.add(k))
-        );
-      });
-      return [...seen].sort((a, b) => a - b);
+      const drawnBy = (b: Box) => index.near(b).some((n) => near(b, boxes[n]));
+      const { owners } = pillLabels();
+      const linkOf = (k: number) => (k < pillCount ? owners[k].i : +layouts[0].ports[k - pillCount].split(':')[0]);
+      return (k: number) => layouts.some((l) => drawnBy(l.bounds[k])) || passes(linkOf(k));
     };
     // The problem each of those labels has (labelTrouble), and one more. A
     // link joined to others at a connection node is one link with them, and
@@ -5152,23 +5206,92 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       });
       return trouble;
     };
+    // The problem of each label of a layout (troubleOf), each worked out once
+    // (#722): the look at the labels round the ones placed again, and each
+    // round below, ask for many of the same labels of the same layouts. A
+    // label's problem is its own, whichever others are asked for with it.
+    const known = new Map<Labels, Array<Trouble | undefined>>();
+    const troubleIn = (labels: Labels, only: number[]): Array<Trouble | undefined> => {
+      if (!orderFastPaths.on) {
+        return troubleOf(labels, only);
+      }
+      const out = known.get(labels) ?? [];
+      known.set(labels, out);
+      const missing = only.filter((k) => !out[k]);
+      if (missing.length > 0) {
+        const trouble = troubleOf(labels, missing);
+        missing.forEach((k) => (out[k] = trouble[k]));
+      }
+      return out;
+    };
+    const anyTrouble = (labels: Labels, only: number[]) => {
+      const trouble = troubleIn(labels, only);
+      return only.some((k) => trouble[k]!.covered + trouble[k]!.crossed !== 0);
+    };
     const held = new Set(portOrder.held);
     let now = { pass: ordered, labels: placedLabels(ordered) };
+    const every = (inRound: (k: number) => boolean) => now.labels.placed.flatMap((_, k) => (inRound(k) ? [k] : []));
     {
-      const only = round([...boxesOf(held, [now.labels]).values()].flat(), [now.labels]);
-      const trouble = troubleOf(now.labels, only);
-      if (only.every((k) => trouble[k].covered + trouble[k].crossed === 0)) {
+      // With a problem among the labels round the ones placed again, the
+      // layout without the rule is worked out to weigh the two. Looked at
+      // first: the value labels of the links placed again that are among
+      // those, where one with a problem most often is (two lines too close
+      // for both pills); then, with none, all of them.
+      const inRound = roundOf([...boxesOf(held, [now.labels]).values()].flat(), [now.labels]);
+      const heldLinks = new Set([...held].map((key) => +key.split(':')[0]));
+      const first = pillLabels().owners.flatMap(({ i }, k) => (heldLinks.has(i) && inRound(k) ? [k] : []));
+      if (!anyTrouble(now.labels, first) && !anyTrouble(now.labels, every(inRound))) {
         return ordered;
       }
     }
     const plain = layout(everyLink());
     const before = placedLabels(plain);
+    // The labels that can be worse off in one layout than in another: the
+    // ones drawn elsewhere or along another line in it, and the ones those
+    // come near in either. Any other has the very same problem in both
+    // (labelTrouble: what it meets of the map is the same, and so is every
+    // label that can cover it, met in the same order), so it is not worse
+    // off; only these are looked at, of the labels round the ones placed
+    // again.
+    const same = (a: PlacedLabel, b: PlacedLabel) =>
+      a.shape.cx === b.shape.cx &&
+      a.shape.cy === b.shape.cy &&
+      a.shape.hw === b.shape.hw &&
+      a.shape.hh === b.shape.hh &&
+      a.shape.ux === b.shape.ux &&
+      a.shape.uy === b.shape.uy &&
+      a.along.x === b.along.x &&
+      a.along.y === b.along.y;
+    const differing = (a: Labels, b: Labels): number[] => {
+      if (!orderFastPaths.on) {
+        return a.placed.map((_, k) => k);
+      }
+      const out = new Set<number>();
+      const index = boxIndex(a.bounds);
+      a.placed.forEach((p, j) => {
+        if (same(p, b.placed[j])) {
+          return;
+        }
+        out.add(j);
+        [a.bounds[j], b.bounds[j]].forEach((box) => {
+          const q = { x1: box.x1 - 1, y1: box.y1 - 1, x2: box.x2 + 1, y2: box.y2 + 1 };
+          index.near(q).forEach((k) => {
+            const c = a.bounds[k];
+            if (!(c.x2 < q.x1 || q.x2 < c.x1 || c.y2 < q.y1 || q.y2 < c.y1)) {
+              out.add(k);
+            }
+          });
+        });
+      });
+      return [...out].sort((x, y) => x - y);
+    };
     const exempt = new Set<number>();
     for (let rounds = 0; ; rounds++) {
       const mine = boxesOf(held, [now.labels, before]);
-      const only = round([...mine.values()].flat(), [now.labels, before]);
-      const [trouble, was] = [now.labels, before].map((l) => troubleOf(l, only));
-      const worse = only.filter((k) => worseOff(trouble[k], was[k]));
+      const inRound = roundOf([...mine.values()].flat(), [now.labels, before]);
+      const only = differing(now.labels, before).filter(inRound);
+      const [trouble, was] = [troubleIn(now.labels, only), troubleIn(before, only)];
+      const worse = only.filter((k) => worseOff(trouble[k]!, was[k]!));
       if (worse.length === 0) {
         break;
       }
