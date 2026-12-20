@@ -967,6 +967,410 @@ describe('placeLegends: the legends keep clear of the map content (#557)', () =>
   });
 });
 
+// The corner timestamp keeps clear of what the map draws too (#722). At half
+// a dashboard's width the IX peering demo drew it 3.7 px under a node's box,
+// where the bottom link runs into the node, and at a third of the width over
+// that link and the node's label. Where its text is nearer than the gap to
+// the map's nodes, links or value pills, it slides along the bottom edge to
+// the nearest spot the gap from them and from the overlays that show, as far
+// as the other bottom corner; with no such spot it stays where it is.
+describe('placeLegends: the corner timestamp keeps clear of the map content (#722)', () => {
+  const room = { width: 800, height: 600 };
+  // Its text in the bottom-right corner, inside its 10 x 5 px padding: x 677
+  // to 790, y 579 to 595. The other bottom corner: its left at 10.
+  const timestamp = { left: 677, top: 579, width: 113, height: 16 };
+  const content = (boxes: Box[], lines: MapContent['lines'] = []): MapContent => ({ boxes, lines });
+  // A link level along its row, from x1 to the panel's right edge, 2 px wide.
+  const alongRow = (x1: number) => content([], [{ x1, y1: 587, x2: 800, y2: 587, half: 1 }]);
+
+  test('control: the gap from all of the content, it stays where it is, with no shift', () => {
+    // A node box ending the gap above its text, a link the gap from its left
+    // side, a pill the gap below it (off the room).
+    const map = content(
+      [
+        { left: 680, top: 579 - GAP - 24, width: 80, height: 24 },
+        { left: 700, top: 595 + GAP, width: 40, height: 14 },
+      ],
+      [{ x1: 677 - GAP - 2, y1: 400, x2: 677 - GAP - 2, y2: 600, half: 2 }]
+    );
+    expect(placeLegends(room, { timestamp }, GAP, undefined, map)).toEqual({});
+    expect(placeLegends(room, { timestamp }, GAP)).toEqual({});
+  });
+
+  test('a link under the corner: it slides left along the bottom, to the gap past the end of the line', () => {
+    const shift = placeLegends(room, { timestamp }, GAP, undefined, alongRow(600)).timestamp!;
+    expect(shift.y).toBe(0);
+    expect(shift.x).toBeCloseTo(600 - 1 - GAP - 113 - 677, 4);
+  });
+
+  test('a node box nearer than the gap above its text, though over none of it, moves it; the gap away, it stays', () => {
+    // 3.7 px above its text, as on IX peering: x 700 to 760.
+    const node = { left: 700, top: 579 - 3.7 - 24, width: 60, height: 24 };
+    expect(placeLegends(room, { timestamp }, GAP, undefined, content([node])).timestamp).toEqual({
+      x: 700 - GAP - 113 - 677,
+      y: 0,
+    });
+    const apart = { ...node, top: 579 - GAP - 24 };
+    expect(placeLegends(room, { timestamp }, GAP, undefined, content([apart])).timestamp).toBeUndefined();
+  });
+
+  // Its padding round its text, 10 px either side and 5 px above and below
+  // (theme.spacing(0.625, 1.25)), as the panel measures it.
+  const timestampPadding = { left: 10, top: 5, right: 10, bottom: 5 };
+
+  test('its padding counts: a node 5.8 px above its text, as on IX peering at half width, is in the gap above it', () => {
+    const node = { left: 700, top: 579 - 5.8 - 24, width: 60, height: 24 };
+    expect(placeLegends(room, { timestamp, timestampPadding }, GAP, undefined, content([node])).timestamp).toEqual({
+      x: 700 - GAP - 10 - 113 - 677,
+      y: 0,
+    });
+    // Its text alone is more than the gap from the node.
+    expect(placeLegends(room, { timestamp }, GAP, undefined, content([node])).timestamp).toBeUndefined();
+    // The gap above its padding, it stays.
+    const apart = { ...node, top: 579 - 5 - GAP - 24 };
+    expect(
+      placeLegends(room, { timestamp, timestampPadding }, GAP, undefined, content([apart])).timestamp
+    ).toBeUndefined();
+  });
+
+  // Its text a few pixels from a legend's on the same line reads as one
+  // line with it ("06:36:00 0%"): moved, its padding keeps the gap from the
+  // overlays too, as it does from the map.
+  test('moved, the overlays keep the gap from its padding too: beside a legend on its row, its text is its padding and the gap from it', () => {
+    // The status legend low in the middle, x 340 to 460. Past the link (from
+    // x 600) its text would be at 472, 12 px right of the legend, its padding
+    // 2 px from it: so left of the legend, its padding the gap from it.
+    const statusLegend = { left: 340, top: 560, width: 120, height: 30 };
+    const spots = placeLegends(room, { statusLegend, timestamp, timestampPadding }, GAP, undefined, alongRow(600));
+    expect(spots.statusLegend).toBeUndefined();
+    expect(spots.timestamp).toEqual({ x: 340 - GAP - 10 - 113 - 677, y: 0 });
+    const text = { ...timestamp, left: 677 + spots.timestamp!.x };
+    expect(statusLegend.left - (text.left + text.width)).toBeGreaterThanOrEqual(10 + GAP);
+    // Control: where nothing moves it, a legend may sit the gap from its
+    // text, as in its corner before (#544).
+    const beside = { left: 677 - GAP - 120, top: 560, width: 120, height: 30 };
+    const corner = placeLegends(
+      room,
+      { statusLegend: beside, timestamp, timestampPadding },
+      GAP,
+      undefined,
+      content([])
+    );
+    expect(corner.timestamp).toBeUndefined();
+    expect(corner.statusLegend).toBeUndefined();
+  });
+
+  test('a diagonal link: the gap from its edge, square to the line', () => {
+    // Down and right through its text at 45 degrees, from (600, 480): the
+    // line x - y = 120, crossing its top at x 699.
+    const map = content([], [{ x1: 600, y1: 480, x2: 740, y2: 620, half: 1 }]);
+    const shift = placeLegends(room, { timestamp }, GAP, undefined, map).timestamp!;
+    expect(shift.y).toBe(0);
+    // Left of the line, its top-right corner (left + 113, 579) is its half
+    // width and the gap from it, square to it: 5 px, not 5 px across.
+    const corner = { x: 677 + shift.x + 113, y: 579 };
+    expect((corner.y - corner.x + 120) / Math.SQRT2).toBeCloseTo(1 + GAP, 4);
+    expect(corner.x).toBeCloseTo(699 - (1 + GAP) * Math.SQRT2, 4);
+  });
+
+  test('as far as the other bottom corner, and never past it: with no room there, to the top edge', () => {
+    expect(placeLegends(room, { timestamp }, GAP, undefined, alongRow(128)).timestamp!.x).toBeCloseTo(10 - 677, 4);
+    // A pixel further left there is no room along the bottom: the top-right
+    // corner, as far in from the top as it was from the bottom.
+    expect(placeLegends(room, { timestamp }, GAP, undefined, alongRow(127)).timestamp).toEqual({
+      x: 0,
+      y: 600 - 579 - 16 - 579,
+    });
+  });
+
+  test('never onto a legend that shows: past it too, to the nearest spot clear of both', () => {
+    // The status legend low in the middle, x 400 to 500, y 560 to 590. Just
+    // past the link, at 482, the timestamp would cover it.
+    const statusLegend = { left: 400, top: 560, width: 100, height: 30 };
+    const spots = placeLegends(room, { statusLegend, timestamp }, GAP, undefined, alongRow(600));
+    expect(spots.statusLegend).toBeUndefined();
+    expect(spots.timestamp).toEqual({ x: 400 - GAP - 113 - 677, y: 0 });
+  });
+
+  // As on the IX peering demo in a third of the width: the legend collapsed
+  // behind its button, docked in the bottom-left corner, the one spot clear
+  // of the map. A timestamp moved there pushed the button over two links.
+  describe('never onto the legend button, which docks where it did', () => {
+    const small = { width: 300, height: 200 };
+    const stamp = { left: 177, top: 179, width: 113, height: 16 };
+    const BUTTON = { width: 62, height: 24 };
+    // Too tall for the corner clear of the nodes: it is collapsed.
+    const statusLegend = { left: 10, top: 10, width: 120, height: 80 };
+    // A 30 x 16 node every 40 px across and 30 px down, none in the
+    // bottom-left corner up to `clearTo` across, 60 px tall.
+    const grid = (clearTo: number): MapContent => {
+      const nodes: Box[] = [];
+      for (let top = 2; top + 16 <= small.height; top += 30) {
+        for (let left = 2; left + 30 <= small.width; left += 40) {
+          if (left >= clearTo || top + 16 <= 140) {
+            nodes.push({ left, top, width: 30, height: 16 });
+          }
+        }
+      }
+      return { boxes: nodes, lines: [], nodes };
+    };
+    const place = (map: MapContent, withStamp = true) =>
+      placeLegends(
+        small,
+        { statusLegend, legendButton: BUTTON, ...(withStamp ? { timestamp: stamp, timestampPadding } : {}) },
+        GAP,
+        undefined,
+        map
+      );
+
+    test('with room only under the button along the bottom, and none along the top, the timestamp stays where it is and the button where it was', () => {
+      // The corner clear to x 160: the timestamp's text fits there from its
+      // inset, 10, to 35, all of it on the button.
+      const map = grid(160);
+      const spots = place(map);
+      expect(spots.collapsed).toEqual({ statusLegend: true });
+      expect(spots.legendButton).toEqual({ left: GAP, top: 200 - GAP - BUTTON.height });
+      expect(spots.legendButton).toEqual(place(map, false).legendButton);
+      expect(spots.timestamp).toBeUndefined();
+    });
+
+    test('with no room along the bottom, along the top, clear of the button docked there', () => {
+      // A wider panel, with nodes everywhere but a 30 px band along the top,
+      // the legend too tall for it: its button docks in the band, where the
+      // legend was saved, under the timestamp's top-right corner.
+      const wide = { width: 400, height: 200 };
+      const stamp400 = { ...stamp, left: 277 };
+      const nodes: Box[] = [];
+      for (let top = 32; top + 16 <= wide.height; top += 30) {
+        for (let left = 2; left + 30 <= wide.width; left += 40) {
+          nodes.push({ left, top, width: 30, height: 16 });
+        }
+      }
+      const map: MapContent = { boxes: nodes, lines: [], nodes };
+      const saved = { ...statusLegend, left: 280 };
+      const at = (withStamp: boolean) =>
+        placeLegends(
+          wide,
+          {
+            statusLegend: saved,
+            legendButton: BUTTON,
+            ...(withStamp ? { timestamp: stamp400, timestampPadding } : {}),
+          },
+          GAP,
+          undefined,
+          map
+        );
+      const spots = at(true);
+      expect(spots.collapsed).toEqual({ statusLegend: true });
+      expect(spots.legendButton).toEqual(at(false).legendButton);
+      // Docked in the top-right corner, x 334 to 396: the timestamp's own
+      // spot along the top is under it, so left of it, its padding the gap
+      // from it, as far in from the top as it is from the bottom.
+      expect(spots.legendButton).toEqual({ left: 400 - GAP - BUTTON.width, top: GAP });
+      expect(spots.timestamp).toEqual({ x: 334 - GAP - 10 - 113 - 277, y: 200 - 179 - 16 - 179 });
+    });
+
+    test('with room beside it, the gap past the button', () => {
+      // The corner clear to x 240: the timestamp's text from the gap past the
+      // button, 70, to 115 (its padding and the gap short of the node at 242).
+      const map = grid(240);
+      const spots = place(map);
+      expect(spots.legendButton).toEqual({ left: GAP, top: 200 - GAP - BUTTON.height });
+      expect(spots.legendButton).toEqual(place(map, false).legendButton);
+      expect(spots.timestamp!.y).toBe(0);
+      expect(spots.timestamp!.x).toBeCloseTo(242 - GAP - 10 - 113 - 177, 4);
+    });
+  });
+
+  // As SD-WAN at a third of the width, and IX peering with its legend
+  // collapsed: no spot along the bottom is clear of the map.
+  describe('with no spot clear along the bottom, the top edge, nearest its top-right corner', () => {
+    // As far in from the top as it is from the bottom: its text at y 5 to 21.
+    const TOP = 600 - 579 - 16;
+    const up = (x: number) => ({ x, y: TOP - 579 });
+    // A link across the whole bottom row, and one along the top row from x1.
+    const bottomRow = alongRow(0).lines[0];
+    const alongTop = (x1: number) => ({ x1, y1: TOP + 8, x2: 800, y2: TOP + 8, half: 1 });
+    const map = (...lines: MapContent['lines']) => content([], [bottomRow, ...lines]);
+
+    test('the top-right corner, where that is clear', () => {
+      expect(placeLegends(room, { timestamp, timestampPadding }, GAP, undefined, map()).timestamp).toEqual(up(0));
+    });
+
+    test('else the nearest spot along the top to that corner, its box the gap from the map', () => {
+      const shift = placeLegends(room, { timestamp, timestampPadding }, GAP, undefined, map(alongTop(600))).timestamp!;
+      expect(shift.y).toBe(TOP - 579);
+      expect(shift.x).toBeCloseTo(600 - 1 - GAP - 10 - 113 - 677, 4);
+    });
+
+    test('clear of the overlays there too, its padding the gap from them', () => {
+      // The status legend in the top-right corner, x 600 to 790.
+      const statusLegend = { left: 600, top: 0, width: 190, height: 40 };
+      const spots = placeLegends(room, { statusLegend, timestamp, timestampPadding }, GAP, undefined, map());
+      expect(spots.statusLegend).toBeUndefined();
+      expect(spots.timestamp).toEqual(up(600 - GAP - 10 - 113 - 677));
+    });
+
+    test('with no spot clear along the top either, it stays where it is', () => {
+      expect(
+        placeLegends(room, { timestamp, timestampPadding }, GAP, undefined, map(alongTop(0))).timestamp
+      ).toBeUndefined();
+    });
+
+    test('control: with room along the bottom, never the top', () => {
+      const shift = placeLegends(room, { timestamp, timestampPadding }, GAP, undefined, alongRow(600)).timestamp!;
+      expect(shift.y).toBe(0);
+    });
+  });
+
+  // How far apart two boxes are, as the legends keep the gap: negative
+  // where they overlap.
+  const gapBetween = (a: Box, b: Box) =>
+    Math.max(a.left - b.left - b.width, b.left - a.left - a.width, a.top - b.top - b.height, b.top - a.top - a.height);
+  // How far a line's centre is from a box: 0 where they meet.
+  const lineApart = (l: MapContent['lines'][number], b: Box) => {
+    const [x1, y1, x2, y2] = [b.left, b.top, b.left + b.width, b.top + b.height];
+    const inBox = (x: number, y: number) => x >= x1 && x <= x2 && y >= y1 && y <= y2;
+    const toPoint = (px: number, py: number) => {
+      const dx = l.x2 - l.x1;
+      const dy = l.y2 - l.y1;
+      const t = Math.max(0, Math.min(1, ((px - l.x1) * dx + (py - l.y1) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(l.x1 + t * dx - px, l.y1 + t * dy - py);
+    };
+    const toBox = (px: number, py: number) => Math.hypot(Math.max(x1 - px, 0, px - x2), Math.max(y1 - py, 0, py - y2));
+    // Crossing one of the box's sides: by sampling finely, against the exact
+    // distances below.
+    const crosses = Array.from({ length: 2001 }, (_, k) => k / 2000).some((t) =>
+      inBox(l.x1 + (l.x2 - l.x1) * t, l.y1 + (l.y2 - l.y1) * t)
+    );
+    return crosses
+      ? 0
+      : Math.min(
+          toBox(l.x1, l.y1),
+          toBox(l.x2, l.y2),
+          toPoint(x1, y1),
+          toPoint(x2, y1),
+          toPoint(x1, y2),
+          toPoint(x2, y2)
+        );
+  };
+
+  test('on 300 random layouts: as before where the gap from the content, else the nearest clear spot along its row, else along the top, or where it was', () => {
+    const next = random(1812);
+    const int = (max: number) => Math.floor(next() * max);
+    const seen = { stayed: 0, moved: 0, top: 0, nowhere: 0 };
+    for (let i = 0; i < 300; i++) {
+      const size = { width: 300 + int(500), height: 200 + int(300) };
+      const ts = { left: size.width - 10 - 113, top: size.height - 5 - 16, width: 113, height: 16 };
+      // The overlays it keeps clear of: a stack of legend blocks (never
+      // moved here) low on the panel, and the notice, low or at the top, or
+      // not there.
+      const low = (w: number, h: number) => ({
+        left: int(size.width - w),
+        top: size.height - h - int(60),
+        width: w,
+        height: h,
+      });
+      const high = (w: number, h: number) => ({ left: int(size.width - w), top: int(30), width: w, height: h });
+      const scaleStack = i % 3 === 0 ? low(40 + int(100), 20 + int(40)) : undefined;
+      const notice =
+        i % 4 === 1 ? low(60 + int(120), 20 + int(20)) : i % 8 === 4 ? high(60 + int(200), 20 + int(20)) : undefined;
+      // Every fourth map crowded along the bottom, every eighth along the top
+      // too.
+      const crowd = (top: () => number, n: number) =>
+        Array.from({ length: n }, () => ({
+          left: int(size.width - 20),
+          top: top(),
+          width: 10 + int(50),
+          height: 8 + int(16),
+        }));
+      const map: MapContent = {
+        boxes: [
+          ...crowd(() => size.height - 60 + int(60), i % 4 === 0 ? 25 + int(20) : int(5)),
+          ...crowd(() => int(40), i % 8 === 0 ? 15 + int(20) : 0),
+        ],
+        lines: Array.from({ length: int(4) }, () => ({
+          x1: int(size.width),
+          y1: size.height - 120 + int(140),
+          x2: int(size.width),
+          y2: size.height - 120 + int(140),
+          half: 0.5 + int(3),
+        })),
+      };
+      // Every other one with the padding round its text the panel gives it.
+      const pad = i % 2 === 1 ? { left: 10, top: 5, right: 10, bottom: 5 } : undefined;
+      const legends = { timestamp: ts, timestampPadding: pad, notice };
+      const layout = JSON.stringify({ i, size, scaleStack, notice, pad, map });
+      const without = placeLegends(size, legends, GAP, scaleStack);
+      const spots = placeLegends(size, legends, GAP, scaleStack, map);
+      const shiftedBy = (shift?: { x: number; y: number }) =>
+        shift ? { ...ts, left: ts.left + shift.x, top: ts.top + shift.y } : ts;
+      const home = shiftedBy(without.timestamp);
+      const at = shiftedBy(spots.timestamp);
+      const others = [scaleStack, notice].filter((b): b is Box => b !== undefined);
+      // Moved, its box, its text and its padding, keeps the gap from the
+      // content and from the overlays.
+      const padded = (text: Box) => {
+        const p = pad ?? { left: 0, top: 0, right: 0, bottom: 0 };
+        return {
+          left: text.left - p.left,
+          top: text.top - p.top,
+          width: text.width + p.left + p.right,
+          height: text.height + p.top + p.bottom,
+        };
+      };
+      const ofContent = (text: Box) => {
+        const b = padded(text);
+        return Math.min(...map.boxes.map((o) => gapBetween(b, o)), ...map.lines.map((l) => lineApart(l, b) - l.half));
+      };
+      const clear = (b: Box) =>
+        ofContent(b) >= GAP - 1e-5 && others.every((o) => gapBetween(padded(b), o) >= GAP - 1e-5);
+      if (ofContent(home) >= GAP - 1e-5) {
+        expect([layout, spots]).toEqual([layout, without]);
+        seen.stayed++;
+        continue;
+      }
+      // The nearest clear spot along a row, between the corners, every
+      // quarter pixel, to `to`.
+      const nearestOn = (row: Box, to: number) => {
+        let nearest = Infinity;
+        for (let left = 10; left <= ts.left; left += 0.25) {
+          if (clear({ ...row, left })) {
+            nearest = Math.min(nearest, Math.abs(left - to));
+          }
+        }
+        return nearest;
+      };
+      const nearest = nearestOn(home, home.left);
+      // Along the top, as far in from the top as it is from the bottom.
+      const topRow = { ...ts, top: size.height - ts.top - ts.height };
+      const nearestTop = nearestOn(topRow, ts.left);
+      if (at.left === home.left && at.top === home.top) {
+        expect([layout, nearest, nearestTop]).toEqual([layout, Infinity, Infinity]);
+        seen.nowhere++;
+        continue;
+      }
+      expect([layout, at.left >= 10 - 1e-9 && at.left <= ts.left + 1e-9]).toEqual([layout, true]);
+      expect([layout, clear(at)]).toEqual([layout, true]);
+      if (at.top === home.top) {
+        expect([layout, Math.abs(at.left - home.left) <= nearest + 1e-9]).toEqual([layout, true]);
+        seen.moved++;
+      } else {
+        // Only with no spot along the bottom.
+        expect([layout, nearest, at.top]).toEqual([layout, Infinity, topRow.top]);
+        expect([layout, Math.abs(at.left - ts.left) <= nearestTop + 1e-9]).toEqual([layout, true]);
+        seen.top++;
+      }
+    }
+    // 121 stay, 84 move along the bottom, 67 go to the top, 28 stay with
+    // no spot along either.
+    expect(seen.stayed).toBeGreaterThan(60);
+    expect(seen.moved).toBeGreaterThan(40);
+    expect(seen.top).toBeGreaterThan(30);
+    expect(seen.nowhere).toBeGreaterThan(10);
+  });
+});
+
 describe('measureLegends asks for the map content only when a legend is there to keep clear of it (#557)', () => {
   const onScreen = (el: HTMLElement, box: Box) => {
     el.getBoundingClientRect = () =>
@@ -1053,6 +1457,30 @@ describe('measureLegends asks for the map content only when a legend is there to
     const compact = measureLegends(panelWith('color-scale'), settings, {}, GAP, null, undefined, true, content);
     expect(compact.colorScale).toBeUndefined();
     expect(content).not.toHaveBeenCalled();
+  });
+
+  test('with the corner timestamp alone it is asked, and the timestamp keeps clear of it (#722)', () => {
+    const withStamp = (text = true) => {
+      const panel = panelWith();
+      const stamp = document.createElement('div');
+      // Its text at (677, 479) in the panel, in its corner; turned off, it
+      // has no text, and takes no room.
+      onScreen(stamp, text ? { left: 10 + 677, top: 20 + 479, width: 113, height: 16 } : { ...ZERO, left: 810 });
+      panel.append(stamp);
+      return { panel, stamp };
+    };
+    const ZERO = { left: 0, top: 500, width: 0, height: 0 };
+    // A node box over the top of its text: x 700 to 760, y 470 to 494.
+    const under: MapContent = { boxes: [{ left: 700, top: 470, width: 60, height: 24 }], lines: [] };
+    const content = jest.fn(() => under);
+    const shown = withStamp();
+    expect(measureLegends(shown.panel, settings, {}, GAP, shown.stamp, undefined, false, content)).toEqual({
+      timestamp: { x: 700 - GAP - 113 - 677, y: 0 },
+    });
+    expect(content).toHaveBeenCalledTimes(1);
+    const off = withStamp(false);
+    expect(measureLegends(off.panel, settings, {}, GAP, off.stamp, undefined, false, content)).toEqual({});
+    expect(content).toHaveBeenCalledTimes(1);
   });
 
   test('the animation legend is read, and kept clear of the content, with nothing else for it to cover', () => {
