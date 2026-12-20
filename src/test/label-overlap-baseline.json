@@ -401,30 +401,13 @@
     "link \"EDGE2–TRANSIT-B\" #2 × value \"408.0  Mil\"": 4,
     "value \"408.0  Mil\" × value \"928.0  Mil\"": 1.5
   },
-  "corpus/v1.6.8-drag-arrange": {
-    "link \"CORE-A–CORE-B\" #2 × port \"HundredGigE0/0/9\"": 6,
-    "link \"CORE-A–CORE-B\" × port \"HundredGigE0/0/9\"": 6,
-    "port \"GigabitEthernet0/2\" × value \"749.0  Mb/s\"": 8,
-    "port \"HundredGigE0/0/1\" × value \"633.0  Mb/s\"": 8
-  },
   "corpus/v1.7.0-bgp-neighbors": {
     "icon \"PEER-X\" clipped": 4,
     "icon \"TRANSIT-A\" clipped": 4,
     "icon \"TRANSIT-B\" clipped": 4
   },
-  "corpus/v1.7.0-layer-visibility": {
-    "link \"2–eth0\" × port \"eth1\" #2": 4
-  },
   "demo/all_dashboards.json": {
     "node \"Test Label\" #2 clipped": 27,
     "node \"Test Label\" clipped": 26.9
-  },
-  "demo/wm-drag-arrange.json": {
-    "link \"CORE-A–CORE-B\" #2 × port \"HundredGigE0/0/9\"": 1.1,
-    "link \"CORE-A–CORE-B\" × port \"HundredGigE0/0/9\"": 6,
-    "port \"GigabitEthernet0/2\" × value \"749.0  Mb/s\"": 8
-  },
-  "demo/wm-layer-visibility.json": {
-    "link \"2–eth0\" × port \"eth1\" #2": 4
   }
 }
