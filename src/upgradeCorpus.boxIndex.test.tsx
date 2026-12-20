@@ -11,7 +11,7 @@ import React from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { DataFrame, FieldType, LoadingState, PanelProps, toDataFrame } from '@grafana/data';
 import { WeathermapPanel } from './WeathermapPanel';
-import { boxIndex, BoxIndex } from './labelGrowth';
+import { boxIndex, MovingBoxIndex } from './labelGrowth';
 import { CorpusEntry, corpusFrames, normalizedMarkup, TIME_RANGE } from './test/upgradeCorpusHarness';
 import { corpusOptions, replaceVariables } from './test/upgradeCorpusData';
 import { measureTextLikeABrowser } from './test/labelGeometry';
@@ -25,8 +25,9 @@ jest.mock('./labelGrowth', () => {
   return { ...actual, boxIndex: jest.fn(actual.boxIndex) };
 });
 const { boxIndex: realIndex } = jest.requireActual('./labelGrowth') as { boxIndex: typeof boxIndex };
-// Every box, in list order, whatever is asked: checking all of them.
-const everyBox = (boxes: Box[]): BoxIndex => ({ near: () => boxes.map((_, k) => k) });
+// Every box, in list order, whatever is asked: checking all of them. So a
+// box that moves (`add`) is found wherever it is, as it is.
+const everyBox = (boxes: Box[]): MovingBoxIndex => ({ near: () => boxes.map((_, k) => k), add: () => {} });
 
 // Text measured as a browser does, so labels have their real widths.
 measureTextLikeABrowser();

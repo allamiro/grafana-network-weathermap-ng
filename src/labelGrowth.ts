@@ -1214,6 +1214,16 @@ export interface BoxIndex {
   near: (query: Box) => number[];
 }
 
+/**
+ * A lookup of boxes that move while it is used (#722): `add` lists box `k` of
+ * the list where it has moved to, as well as where it was. `near` then gives
+ * every box that is, or was, near the query: still a superset of the ones
+ * that meet it as they are now, as long as every move is added.
+ */
+export interface MovingBoxIndex extends BoxIndex {
+  add: (k: number, box: Box) => void;
+}
+
 /** Grids up to this many buckets a side are bucketed; anything larger is everywhere. */
 const INDEX_SPAN = 64;
 
@@ -1226,7 +1236,7 @@ const cellFor = (boxes: Box[]): number => {
   return sizes.length > 0 ? Math.max(1, 2 * sizes[Math.floor(sizes.length / 2)]) : 1;
 };
 
-export function boxIndex(boxes: Box[], cell = cellFor(boxes)): BoxIndex {
+export function boxIndex(boxes: Box[], cell = cellFor(boxes)): MovingBoxIndex {
   const buckets = new Map<number, number[]>();
   const everywhere: number[] = [];
   // Bucket ranges, or null for a box that goes in every answer.
@@ -1249,7 +1259,7 @@ export function boxIndex(boxes: Box[], cell = cellFor(boxes)): BoxIndex {
     return [i1, i2, j1, j2];
   };
   const key = (i: number, j: number) => (i + (1 << 20)) * (1 << 21) + (j + (1 << 20));
-  boxes.forEach((b, k) => {
+  const put = (b: Box, k: number) => {
     const s = span(b);
     if (!s) {
       everywhere.push(k);
@@ -1266,7 +1276,8 @@ export function boxIndex(boxes: Box[], cell = cellFor(boxes)): BoxIndex {
         }
       }
     }
-  });
+  };
+  boxes.forEach(put);
   const all = boxes.map((_, k) => k);
   // Which query last saw each box, so a box in several buckets is listed once.
   const seen = new Int32Array(boxes.length);
@@ -1296,6 +1307,12 @@ export function boxIndex(boxes: Box[], cell = cellFor(boxes)): BoxIndex {
         }
       }
       return found.sort((a, b) => a - b);
+    },
+    add: (k: number, box: Box) => {
+      // Listed once where it is in every answer.
+      if (span(box) || !everywhere.includes(k)) {
+        put(box, k);
+      }
     },
   };
 }
