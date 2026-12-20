@@ -25,6 +25,7 @@ import { Anchor, Link, Node, SimpleOptions, Weathermap } from './types';
 import { getData, theme } from './testData';
 import { generateBasicLink, generateBasicNode, handleVersionedStateUpdates } from './utils';
 import {
+  clippedBy,
   LabelBox,
   labelBoxes,
   labelProblems,
@@ -682,6 +683,143 @@ describe('a link bent through a waypoint (#722)', () => {
     expect(on.values[0].depth).toBeGreaterThan(3);
     expect(on.values[0].at.y).toBeCloseTo(300, 6);
     expect(on.spots).toEqual(off.spots);
+  });
+});
+
+describe('by the edge of what the panel shows, a label is not laid out further out of view (#722)', () => {
+  // A - VIA - Z in a line, the last piece 140 long from the VIA at (400, 300)
+  // and running `to` the right, the left, down or up: its A label is laid
+  // out on the arrowheads, 38.5 from the VIA on a level piece, and moves
+  // back toward the VIA, to 23 from it. A saved pan (`shown`) sets what part of
+  // the map the panel shows: an 800 x 600 view of it from (x, y).
+  type Way = 'right' | 'left' | 'down' | 'up';
+  const WAYS: Record<Way, Point> = {
+    right: { x: 1, y: 0 },
+    left: { x: -1, y: 0 },
+    down: { x: 0, y: 1 },
+    up: { x: 0, y: -1 },
+  };
+  const chain =
+    (to: Way): Build =>
+    () => {
+      const d = WAYS[to];
+      const a = nodeAt('A', [400 - 250 * d.x, 300 - 200 * d.y]);
+      const v = viaAt([400, 300]);
+      const z = nodeAt('Z', [400 + 140 * d.x, 300 + 140 * d.y]);
+      // Down or up the pill is across its line, and reaches the arrowheads from 43 % along: Label Offset 86.
+      return { nodes: [a, v, z], links: [link(a, v), link(v, z, (l) => d.y !== 0 && (l.sides.A.labelOffset = 86))] };
+    };
+  const shown = (x: number, y: number) => (wm: Weathermap) => {
+    wm.settings.panel.offset = { x: -x, y: -y };
+  };
+  const VIEW = { width: 800, height: 600 };
+  // The label that the rule moves with the whole map in view: which one it
+  // is, and its box where it is laid out (`from`) and where it goes (`to`).
+  const whole = (to: Way) => {
+    const { off, on } = both(chain(to));
+    const moved = movedOf(off, on);
+    expect(moved).toHaveLength(1);
+    return { k: moved[0], from: boundsOf(off.values[moved[0]].corners), to: boundsOf(on.values[moved[0]].corners) };
+  };
+  // The view with its edge on the side the label moves toward at `edge`,
+  // a coordinate across that side, and the rest of the map as it was.
+  const viewTo = (to: Way, edge: number) =>
+    to === 'right'
+      ? shown(edge, 0)
+      : to === 'left'
+        ? shown(edge - VIEW.width, 0)
+        : to === 'down'
+          ? shown(0, edge)
+          : shown(0, edge - VIEW.height);
+  // The edge of a box on the side a label of a chain running `to` moves toward.
+  const leading = (to: Way, b: ReturnType<typeof boundsOf>) =>
+    to === 'right' ? b.x1 : to === 'left' ? b.x2 : to === 'down' ? b.y1 : b.y2;
+  const ways: Way[] = ['right', 'left', 'down', 'up'];
+
+  test.each(ways)(
+    'a chain running %s: the view ends between where the label is laid out and where it would go, and it stays whole',
+    (to) => {
+      const { k, from, to: there } = whole(to);
+      // Guard: it would go 5 units or more toward that side.
+      expect(Math.abs(leading(to, there) - leading(to, from))).toBeGreaterThan(5);
+      const edge = (leading(to, from) + leading(to, there)) / 2;
+      const { off, on } = both(chain(to), viewTo(to, edge));
+      // Guard: laid out, all of it is shown; where it would go, it is cut off by half the way there.
+      expect(clippedBy(off.values[k].corners, VIEW)).toBe(0);
+      expect(Math.abs(edge - leading(to, there))).toBeGreaterThan(2.5);
+      // It stays where it is laid out, on its arrowhead, all of it shown.
+      expect(on.values[k].corners).toEqual(off.values[k].corners);
+      expect(clippedBy(on.values[k].corners, VIEW)).toBe(0);
+      expect(on.values[k].depth).toBeGreaterThan(3);
+      expect(on.spots).toEqual(off.spots);
+    }
+  );
+
+  test('a level piece from x = 400 with the view from x = 410: the label keeps its left edge at 414.9, in view', () => {
+    const { k, from, to: there } = whole('right');
+    // Guard: laid out 38.5 from the VIA, the pill starts 4.9 inside that view; where it would go, 1.2 outside it.
+    expect((from.x1 + from.x2) / 2).toBeCloseTo(438.5, 6);
+    expect(from.x1).toBeCloseTo(414.925, 6);
+    expect(there.x1).toBeCloseTo(408.85, 2);
+    const { on } = both(chain('right'), shown(410, 0));
+    // In the view, x = 0 is the map's x = 410.
+    expect(boundsOf(on.values[k].corners).x1).toBeCloseTo(414.925 - 410, 6);
+  });
+
+  test.each(ways)('a chain running %s: cut off already where it is laid out, it is not moved further out', (to) => {
+    const { k, from } = whole(to);
+    // The view ends 5 units into the label where it is laid out.
+    const into = to === 'right' || to === 'down' ? 5 : -5;
+    const { off, on } = both(chain(to), viewTo(to, leading(to, from) + into));
+    expect(clippedBy(off.values[k].corners, VIEW)).toBeCloseTo(5, 6);
+    expect(on.values[k].corners).toEqual(off.values[k].corners);
+    expect(on.spots).toEqual(off.spots);
+  });
+
+  test.each(ways)('a chain running %s: with the view ending just past where it goes, it moves as before', (to) => {
+    const { k, from, to: there } = whole(to);
+    const past = to === 'right' || to === 'down' ? -0.5 : 0.5;
+    const edge = leading(to, there) + past;
+    const { off, on } = both(chain(to), viewTo(to, edge));
+    // As far as with the whole map in view, clear of its arrowhead, all of it shown.
+    const [was, is] = [boundsOf(off.values[k].corners), boundsOf(on.values[k].corners)];
+    expect(leading(to, is) - leading(to, was)).toBeCloseTo(leading(to, there) - leading(to, from), 6);
+    expect(on.values[k].depth).toBe(0);
+    expect(clippedBy(on.values[k].corners, VIEW)).toBe(0);
+  });
+
+  test('cut off as much where it goes as where it is laid out, it moves: the view’s top edge through a level piece’s label', () => {
+    const { k, from, to: there } = whole('right');
+    // The view from 4 units below the top of the pill, which moves level.
+    const { off, on } = both(chain('right'), shown(0, from.y1 + 4));
+    expect(clippedBy(off.values[k].corners, VIEW)).toBeCloseTo(4, 6);
+    expect(clippedBy(on.values[k].corners, VIEW)).toBeCloseTo(4, 6);
+    expect(boundsOf(on.values[k].corners).x1 - boundsOf(off.values[k].corners).x1).toBeCloseTo(there.x1 - from.x1, 6);
+    expect(on.values[k].depth).toBe(0);
+  });
+
+  test('a link bent through a waypoint, the view ending behind its label after the bend: it stays whole', () => {
+    // From A up to the waypoint, then level to Z: 45 % of 450, 52.5 past the bend at x = 150.
+    const bent: Build = () => {
+      const a = nodeAt('A', [150, 450]);
+      const z = nodeAt('Z', [450, 300]);
+      return {
+        nodes: [a, z],
+        links: [
+          link(a, z, (l) => {
+            l.waypoints = [{ x: 150, y: 300 }];
+            l.sides.A.labelOffset = 90;
+          }),
+        ],
+      };
+    };
+    const seen = both(bent);
+    const [from, there] = [boundsOf(seen.off.values[0].corners), boundsOf(seen.on.values[0].corners)];
+    expect(from.x1 - there.x1).toBeGreaterThan(5);
+    const { off, on } = both(bent, shown((from.x1 + there.x1) / 2, 0));
+    expect(clippedBy(off.values[0].corners, VIEW)).toBe(0);
+    expect(on.values[0].corners).toEqual(off.values[0].corners);
+    expect(clippedBy(on.values[0].corners, VIEW)).toBe(0);
   });
 });
 
