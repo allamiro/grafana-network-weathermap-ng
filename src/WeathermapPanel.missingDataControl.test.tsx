@@ -40,7 +40,7 @@ import { WeathermapPanel } from './WeathermapPanel';
 import { SimpleOptions, Weathermap } from './types';
 import { theme } from './testData';
 import { handleVersionedStateUpdates } from './utils';
-import { normalizeRender, scaleFacts } from './test/renderSnapshot';
+import { markupOf, normalizeRender, scaleFacts } from './test/renderSnapshot';
 
 const BASE = Date.UTC(2026, 11, 11, 14, 0);
 const min = (m: number) => BASE + m * 60_000;
@@ -171,7 +171,7 @@ const facts = (container: HTMLElement) => {
   return {
     hash: createHash('sha256')
       .update(
-        normalizeRender(container.firstElementChild!, { omit: ['[data-testid="weathermap-timeline"] > div'] }).outerHTML
+        markupOf(normalizeRender(container.firstElementChild!, { omit: ['[data-testid="weathermap-timeline"] > div'] }))
       )
       .digest('hex')
       .slice(0, 16),

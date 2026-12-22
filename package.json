@@ -141,8 +141,15 @@
       "glob": "^14.0.4",
       "minimatch": "^11.0.10"
     },
+    "@grafana/data": {
+      "papaparse": "^5.7.2"
+    },
     "jsdom": {
-      "ws": "^8.23.0"
+      "ws": "^8.23.0",
+      "parse5": "^8.1.1"
+    },
+    "@types/jsdom": {
+      "parse5": "^8.1.1"
     },
     "eslint": {
       "minimatch": "^11.0.10"
