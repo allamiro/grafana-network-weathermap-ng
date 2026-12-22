@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.17](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.17) (2026-12-22)
+
+A large map drawn small, with port labels and **Minimum Label Size** on, refreshes in about a third less time than in 1.8.16, with every label the same size and in the same place. No dashboard migration or new setting is needed.
+
+### Fixed
+
+* **A large map with port labels and Minimum Label Size holds the page for less time on each refresh** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #793](https://github.com/allamiro/grafana-network-weathermap-ng/pull/793)). Since 1.8.15 a refresh of such a map, or a move of a node drag, took about twice as long as in 1.8.14. Labels grow a step at a time, and a size a label had no room for was tried again and again, although nothing near the label had moved. It is now tried again only when something near has. On a 500-node map with a port label on every link end, growing the labels takes about 0.65 times as long as in 1.8.16, and a whole refresh about 0.65 to 0.7 times (timed in Jest, not in a browser). It is still slower than 1.8.14, where grown labels could cover other links' lines. Every label is drawn as in 1.8.16: the 206 saved and demo maps come out identical. Maps without Minimum Label Size are drawn as before.
+
+### Security
+
+* **Two high-severity advisories in development dependencies are fixed** ([PR #792](https://github.com/allamiro/grafana-network-weathermap-ng/pull/792)): `papaparse` 5.7.2 under `@grafana/data` ([GHSA-2m3w-6mh6-8j3w](https://github.com/advisories/GHSA-2m3w-6mh6-8j3w)) and `parse5` 8.1.1 under `jsdom` ([GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84)). Neither package is in the built plugin, so installed copies of 1.8.16 are not affected. `npm audit` reports 0 vulnerabilities.
+
+### Chores
+
+* **`npm ci` works on npm 11 again** ([PR #792](https://github.com/allamiro/grafana-network-weathermap-ng/pull/792)): the lockfile held a `minimatch` that `glob` 15.0.8 no longer accepts, which npm 10 let through and npm 11, used to build a release, refused.
+* **Development dependencies are up to date** ([PR #789](https://github.com/allamiro/grafana-network-weathermap-ng/pull/789), [PR #790](https://github.com/allamiro/grafana-network-weathermap-ng/pull/790)): `sass` 2.1.0, and minor and patch updates of nine other build, lint and test tools.
+
 ## [1.8.16](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.16) (2026-12-20)
 
 Nothing on the map moves when a refresh changes only the digits of its values, a value label moved off its arrowhead stays in view, and the icon picker lists a vendor's icons first, each with a preview and a readable name. No dashboard migration or new setting is needed.
