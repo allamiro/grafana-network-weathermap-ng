@@ -177,3 +177,11 @@ export const scaleFacts = (container: Element) => {
     downMarkers: q('link-down-marker').length,
   };
 };
+
+// An element's markup, for a hash of it: with `<` and `>` in an attribute
+// written as they are, as jsdom wrote them before parse5 8 (which escapes
+// them, as the HTML standard now says to). So a hash recorded with one
+// parse5 holds with another: it is of what is drawn, not of how it is
+// written out.
+export const markupOf = (el: Element): string =>
+  el.outerHTML.replace(/="[^"]*"/g, (attr) => attr.replace(/&lt;/g, '<').replace(/&gt;/g, '>'));

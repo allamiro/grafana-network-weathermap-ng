@@ -281,7 +281,10 @@ export const normalizedMarkup = (root: Element): string => {
       el.setAttribute('css', css.join(' '));
     }
   });
-  return clone.outerHTML;
+  // `<` and `>` in an attribute (the numbered ids) as they are: parse5 8
+  // escapes them where the baselines were recorded without. The same as
+  // markupOf in renderSnapshot.ts, which release tags do not have.
+  return clone.outerHTML.replace(/="[^"]*"/g, (attr) => attr.replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
 };
 
 const TESTIDS = [
