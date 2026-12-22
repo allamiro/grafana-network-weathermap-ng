@@ -5900,10 +5900,21 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const nodeLabelsShown = isLayerVisible(wm, 'nodeLabels');
     // What a node covers at a size, as drawn.
     const nodeShapesAt = new Map<number, (size: number) => Shape[]>();
+    // A path as far as `at` along it.
+    const pathUpTo = (path: Position[], at: number): Position[] => {
+      let walked = 0;
+      const upTo = path.filter((p, j) => {
+        walked += j > 0 ? Math.hypot(p.x - path[j - 1].x, p.y - path[j - 1].y) : 0;
+        return walked < at;
+      });
+      return [...upTo, pointAtPathLength(path, at)];
+    };
     // The lines of its links a node, grown, must leave showing (#722): the
     // value labels' rule (showsItsLine, below), which they keep as they
     // grow, and a node that grows after them keeps too.
     const nodeLines = new Map<number, Array<(k: number, shapes: Shape[], around: Around) => boolean>>();
+    // The same rule, by link: for a one-way arrowhead its node moves.
+    const linkShows = new Map<number, (k: number, shapes: Shape[], around: Around) => boolean>();
     tempNodes.forEach((n) => {
       const boxes = boxesOf(n);
       if (boxes.length === 0) {
@@ -5975,6 +5986,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const linkMarks: Obstacle[] = clearanceObstacles().filter((o) => o.kind === 'line' || o.kind === 'arrow');
     const marksFor = { pills: 0 };
     const movingArrowItem = new Map<number, number>();
+    // How far along its link the tip of each such arrowhead is, by shape.
+    const tipsAt = new WeakMap<Shape, number>();
     // An arrowhead (`part` 1) and a colour split (`part` 0), the point where
     // a link's two colours meet, are in the way of the value labels of every
     // other link. Not of its own link's (#722): a value label grows over
@@ -6003,6 +6016,19 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           Math.abs((p.x - pill.cx) * pill.ux + (p.y - pill.cy) * pill.uy) <= pill.hw &&
           Math.abs((p.y - pill.cy) * pill.ux - (p.x - pill.cx) * pill.uy) <= pill.hh
       );
+    };
+    // Whether a value label hides more of the tip half of its one-way link's
+    // arrowhead than it does as laid out (`start`, over `laidOut`): what is
+    // left without it does not say which way the traffic runs (#722).
+    const tipHalf = (head: Shape): Shape => ({
+      ...head,
+      cx: head.cx + (head.ux * head.hw) / 2,
+      cy: head.cy + (head.uy * head.hw) / 2,
+      hw: head.hw / 2,
+    });
+    const hidesTip = (pill: Shape, start: Shape, head: Shape, laidOut: Shape): boolean => {
+      const depth = shapeDepth(tipHalf(head), pill);
+      return depth > CLEAR_TOUCH && !coversWhole(start, laidOut) && depth > shapeDepth(tipHalf(laidOut), start) + 1e-6;
     };
     // The link each value label is on, by item.
     const valueChain = new Map<number, number>();
@@ -6161,14 +6187,35 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 ? want
                 : 0,
             // With its nodes at their largest.
-            free: uncoveredStretches(path, endNodes.flatMap(nodeReach)),
+            free: uncoveredStretches(
+              movingArrowItem.has(i)
+                ? pathUpTo(
+                    path,
+                    oneWayTipClearOf(
+                      d,
+                      path,
+                      items[endNodes[endNodes.length - 1]].start.shapes.map(shapeBounds),
+                      nodeReach(endNodes[endNodes.length - 1]).map(shapeBounds)
+                    )
+                  )
+                : path,
+              endNodes.flatMap(nodeReach)
+            ),
+            // All of its line, and its value labels where they are laid out:
+            // one far off it (a Label Offset past its end) counts as grown
+            // when it is, wherever it is drawn.
             box: widenBox(
-              {
-                x1: Math.min(...path.map((p) => p.x)),
-                y1: Math.min(...path.map((p) => p.y)),
-                x2: Math.max(...path.map((p) => p.x)),
-                y2: Math.max(...path.map((p) => p.y)),
-              },
+              [
+                ...path,
+                ...linePills.map((p) => ({ x: items[p.k].start.shapes[0].cx, y: items[p.k].start.shapes[0].cy })),
+              ]
+                .map((p) => ({ x1: p.x, y1: p.y, x2: p.x, y2: p.y }))
+                .reduce((all, p) => ({
+                  x1: Math.min(all.x1, p.x1),
+                  y1: Math.min(all.y1, p.y1),
+                  x2: Math.max(all.x2, p.x2),
+                  y2: Math.max(all.y2, p.y2),
+                })),
               gap +
                 Math.max(0, ...linePills.map((p) => Math.max(p.shapeAt(origin, items[p.k].max).hw, items[p.k].max + 1)))
             ),
@@ -6176,33 +6223,44 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           if (!(line.need > 0)) {
             return true;
           }
-          // A pill covers no more of a line than its diagonal, and leaves
-          // one piece more at most: what is left shows in one of them.
+          // A pill covers no more of a straight line than its diagonal, and
+          // leaves one piece more at most: what is left shows in one of
+          // them. Over a bend it covers some of both sides, and can leave
+          // more pieces: there it is worked out, below.
           const across = (sh: Shape) => 2 * Math.hypot(sh.hw, sh.hh);
           const left = linePills.reduce(
             (sum, p) => sum - (p.k === k ? across(shapes[0]) : across(p.shapeAt(origin, items[p.k].max))),
             line.free.reduce((sum, piece) => sum + piece, 0)
           );
-          if (left / (line.free.length + 2) >= line.need) {
+          if (path.length === 2 && left / (line.free.length + 2) >= line.need) {
             return true;
           }
-          const over = [...shapes];
-          let grown = ofLink;
+          const isGrown = (item: number, pill: Shape) => pill.hh > items[item].start.shapes[0].hh + 1e-6;
+          const over = k === movingArrowItem.get(i) ? [] : [...shapes];
+          let grown = ofLink && isGrown(k, shapes[0]);
+          // Its line ends at its arrowhead's tip, where a node moves that.
+          const arrowK = movingArrowItem.get(i);
+          let head = k === arrowK ? shapes[0] : undefined;
           around(
             line.box,
             (item, _inWay, found) => {
               const pill = linePills.some((p) => p.k === item);
               if (pill || endNodes.includes(item)) {
                 over.push(...found);
-                grown ||= pill && found[0].hh > items[item].start.shapes[0].hh + 1e-6;
+                grown ||= pill && isGrown(item, found[0]);
+              } else if (item === arrowK) {
+                head ??= found[0];
               }
               return false;
             },
             true
           );
-          return !grown || Math.max(0, ...uncoveredStretches(path, over)) >= line.need - 1e-6;
+          const tipAt = head && tipsAt.get(head);
+          const drawn = tipAt === undefined || tipAt >= length ? path : pathUpTo(path, tipAt);
+          return !grown || Math.max(0, ...uncoveredStretches(drawn, over)) >= line.need - 1e-6;
         };
         if (shown.length > 0) {
+          linkShows.set(i, showsItsLine);
           endNodes.forEach((n) => nodeLines.set(n, [...(nodeLines.get(n) ?? []), showsItsLine]));
         }
         // A label's part of the link. A piece that ends at a VIA point has
@@ -6412,6 +6470,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             }
             return still;
           };
+          // The tip of a one-way link's one arrowhead, laid out or where its
+          // node has moved it: the label moves along the link off it, and
+          // so grows. One laid out over all of the arrowhead stays.
+          const tipInItsWay = (reach: Box, around: Around): Shape[] => {
+            const arrowK = movingArrowItem.get(i);
+            const m = pillMarksNear(reach).find(
+              (mark) => pillMarkOf[mark].chain === chains[i] && pillMarkOf[mark].part === 1
+            );
+            const laidOut = arrowK === undefined ? m !== undefined && marks[m] : items[arrowK].start.shapes[0];
+            if (!d.singleDirection || !laidOut || coversWhole(shapeAt(own, linkFont), laidOut)) {
+              return [];
+            }
+            return arrowK === undefined
+              ? [tipHalf(laidOut)]
+              : around(reach, (item) => item === arrowK, true).map(tipHalf);
+          };
           const placeAt = (size: number, around: Around, stays?: ReadonlySet<number>) => {
             const ownShape = shapeAt(own, size);
             if (solved || !(length > 0)) {
@@ -6475,6 +6549,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                 inItsWay.push(shape);
               }
             }
+            inItsWay.push(...tipInItsWay(reach, around));
             const boxes: Box[] = [];
             const coveredMarks = size > linkFont ? Array.from(coveredAsLaidOut().keys()).map((m) => marks[m]) : [];
             for (const shapes of [inItsWay, rooms, coveredMarks]) {
@@ -6496,15 +6571,38 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             return { shapes: [shapeAt(at, size)], spot: { pos: at, textY: 0 } };
           };
           // At its own size, it covers none of its own link's arrowheads
-          // whole that it does not as laid out.
-          const coversAnArrowhead = (pill: Shape): boolean => {
+          // whole that it does not as laid out. At any size, it leaves the
+          // tip of a one-way link's one arrowhead showing (hidesTip).
+          const coversAnArrowhead = (pill: Shape, size: number): boolean => {
+            if (size > linkFont && !d.singleDirection) {
+              return false;
+            }
             const start = shapeAt(own, linkFont);
             return pillMarksNear(shapeBounds(pill)).some(
               (m) =>
                 pillMarkOf[m].chain === chains[i] &&
                 pillMarkOf[m].part === 1 &&
-                coversWhole(pill, marks[m]) &&
-                !coversWhole(start, marks[m])
+                (d.singleDirection
+                  ? hidesTip(pill, start, marks[m], marks[m])
+                  : coversWhole(pill, marks[m]) && !coversWhole(start, marks[m]))
+            );
+          };
+          // The same for a one-way arrowhead that its node moves as it
+          // grows, where it is now: covered, it would also hold that node
+          // back, for all its links.
+          const coversMovingArrowhead = (pill: Shape, around: Around): boolean => {
+            const arrowK = movingArrowItem.get(i);
+            if (arrowK === undefined) {
+              return false;
+            }
+            const start = shapeAt(own, linkFont);
+            const laidOut = items[arrowK].start.shapes[0];
+            return (
+              around(
+                shapeBounds(pill),
+                (item, _inWay, shapes) => item === arrowK && hidesTip(pill, start, shapes[0], laidOut),
+                true
+              ).length > 0
             );
           };
           const place = (size: number, around: Around, _alone: boolean, stays?: ReadonlySet<number>) => {
@@ -6516,8 +6614,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               return null;
             }
             const pill = placed.shapes[0];
-            if (size <= linkFont) {
-              return coversAnArrowhead(pill) ? null : placed;
+            if (coversAnArrowhead(pill, size) || coversMovingArrowhead(pill, around)) {
+              return null;
             }
             return showsItsLine(k, [pill], around) ? placed : null;
           };
@@ -6918,7 +7016,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         const own = boxesOf(target);
         const headAt = (tipAt: number) => {
           const { tip, polygon } = arrowAt(d, path, tipAt);
-          return arrowheadShape(tip, polygon.p1, polygon.p2);
+          const head = arrowheadShape(tip, polygon.p1, polygon.p2);
+          tipsAt.set(head, tipAt);
+          return head;
         };
         // All the node can cover, at the minimum.
         const reach = nodeReach(nodeK!)
@@ -6930,14 +7030,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             y2: Math.max(all.y2, b.y2),
           }));
         movingArrows.add(i);
-        movingArrowItem.set(i, items.length);
-        // The value labels of its link, and those that cover all of it as
-        // laid out: it moves under none of the others whole (coversWhole).
-        const ownPills = new Set(
-          ['A', 'Z']
-            .map((side) => valueItem.get(`${i}:${side}`))
-            .filter((k): k is number => k !== undefined && !coversWhole(items[k].start.shapes[0], headAt(length)))
-        );
+        const arrowK = items.length;
+        movingArrowItem.set(i, arrowK);
+        const laidOut = headAt(length);
+        const ownPills = new Set(['A', 'Z'].map((side) => valueItem.get(`${i}:${side}`)));
         // A mark: all of it, in the way of the other links' value labels.
         movingArrowOf.set(items.length, { chain: chains[i], part: 1 });
         kinds.push({ arrow: i });
@@ -6946,16 +7042,21 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           own: 0,
           max: 0,
           mark: true,
-          start: { shapes: [headAt(length)], spot: null },
+          start: { shapes: [laidOut], spot: null },
           place: (_size, around) => {
             const nodeNow = around(reach, (item) => item === nodeK, true).map(shapeBounds);
             const whole = headAt(oneWayTipClearOf(d, path, own, nodeNow));
             const under = around(
               shapeBounds(whole),
-              (item, _inWay, shapes) => ownPills.has(item) && coversWhole(shapes[0], whole),
+              (item, _inWay, shapes) =>
+                ownPills.has(item) && hidesTip(shapes[0], items[item].start.shapes[0], whole, laidOut),
               true
             );
-            return under.length > 0 ? null : { shapes: [whole], spot: null };
+            // It moves under none of its link's value labels, and leaves its
+            // line showing: past its tip, none is drawn.
+            return under.length > 0 || linkShows.get(i)?.(arrowK, [whole], around) === false
+              ? null
+              : { shapes: [whole], spot: null };
           },
         });
       });

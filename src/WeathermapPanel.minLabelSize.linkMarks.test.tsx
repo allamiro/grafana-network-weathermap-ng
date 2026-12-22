@@ -67,6 +67,7 @@ import { EVEN_SPREAD, GROUP_SPREAD, shapeBounds } from './labelGrowth';
 import { corpusOptions } from './test/upgradeCorpusData';
 import { savedMapProps, savedMaps } from './test/savedMaps';
 import { panelSizeAt } from './test/legendBoxes';
+import { seeded } from './test/smallRandomMaps';
 
 // Text measured as a browser does, about 0.55 em a character, so a larger
 // font makes a wider label, as on screen.
@@ -84,6 +85,12 @@ const panelProps = (wm: Weathermap, width: number, height: number) =>
           fields: [
             { name: 'Time', values: [1000, 2000] },
             { name: 'Value', values: [1e6, 2e6], config: { displayNameFromDS: 'traffic' } },
+          ],
+        }),
+        toDataFrame({
+          fields: [
+            { name: 'Time', values: [1000, 2000] },
+            { name: 'Value', values: [6.1e8, 7.345e8], config: { displayNameFromDS: 'traffic2' } },
           ],
         }),
       ],
@@ -1087,5 +1094,297 @@ describe('saved maps where labels were held back for no reason of their own (#72
     const eth2 = (svg: SVGSVGElement) => portLabelsOf(svg).find((l) => l.text === 'eth2')!;
     expect(eth2(on).fs).toBeGreaterThan(eth2(off).fs);
     expect(eth2(on).fs).toBe(Math.max(...fonts(portLabelsOf(on))));
+  });
+});
+
+// Five small maps on which 1.8.17 did not keep a link's line or arrowhead
+// showing (#722), each drawn as it is and nudged from a seed.
+describe('what a link shows, where labels are pushed, far off or over a bend (#722)', () => {
+  type Edit = (wm: Weathermap, by: (most: number) => number) => void;
+  interface Case {
+    name: string;
+    min: number;
+    width: number;
+    height: number;
+    edit: Edit;
+  }
+  const place = (wm: Weathermap, a: [number, number], b: [number, number]) => {
+    wm.settings.panel.panelSize = { width: 1000, height: 600 };
+    [a, b].forEach((at, k) => {
+      wm.nodes[k].position = at;
+      wm.links.forEach((l) => (l.nodes[k].position = at));
+    });
+  };
+  const draw = ({ min, width, height, edit }: Case, by: (most: number) => number = () => 0) =>
+    drawBoth((on) => baseMap(on === undefined ? undefined : min, (wm) => edit(wm, by)), width, height);
+  const nodeFonts = (svg: SVGSVGElement) => fonts(drawnLabels(svg).filter((l) => l.key.startsWith('node:')));
+
+  // A link between two others with their value labels off. Its Z value label
+  // has no room to grow, and its A one grows a little. The short port label
+  // P2 then grows, last, and is read with its line only beside it: it pushes
+  // the Z value label, still at its own size, along the link, toward the A one.
+  const pushed: Case = {
+    name: 'a value label pushed at its own size by its port label',
+    min: 7.25,
+    width: 400,
+    height: 240,
+    edit: (wm, by) => {
+      const [link] = wm.links;
+      const [a, b] = wm.nodes;
+      a.label = 'N0';
+      b.label = 'N1';
+      link.sides.A.query = link.sides.Z.query = 'traffic2';
+      const beside = [27, -24].map((offset, k) => {
+        const l = generateBasicLink([a, b]);
+        l.id = `beside-${k}`;
+        l.linkOffset = offset + by(1);
+        l.valueLabels = false;
+        l.singleDirection = k === 0;
+        l.sides.A.anchor = l.sides.Z.anchor = Anchor.Center;
+        return l;
+      });
+      link.sides.A.anchor = link.sides.Z.anchor = Anchor.Center;
+      link.sides.A.portLabel = 'e1/1';
+      link.sides.Z.portLabel = 'P2';
+      link.sides.A.labelOffset = 33;
+      link.sides.Z.labelOffset = 51;
+      wm.links.push(...beside);
+      place(wm, [354 + by(1), 236 + by(1)], [189 + by(1), 274 + by(1)]);
+    },
+  };
+  // A one-way link moved off its nodes' middles (Link Offset), so that its
+  // arrowhead is beside Node B, not over its edge, and its value label by it.
+  const oneWay: Case = {
+    name: 'a value label by the arrowhead of a one-way link',
+    min: 9,
+    width: 400,
+    height: 240,
+    edit: (wm, by) => {
+      const [link] = wm.links;
+      link.singleDirection = true;
+      link.linkOffset = 28 + by(1);
+      link.sides.A.labelOffset = 140 + Math.round(by(4));
+      place(wm, [440 + by(3), 300], [560 + by(3), 300]);
+    },
+  };
+  // A Label Offset far past the end of the link (saved in a dashboard's
+  // JSON: the editor stops at 100): the value label is nowhere near the line.
+  const far: Case = {
+    name: 'a value label far off its line, between nodes that grow',
+    min: 9,
+    width: 400,
+    height: 240,
+    edit: (wm, by) => {
+      const [link] = wm.links;
+      wm.nodes[0].label = 'CORE1';
+      wm.nodes[1].label = 'EDGE2';
+      link.singleDirection = true;
+      link.sides.A.anchor = link.sides.Z.anchor = Anchor.Center;
+      link.sides.A.labelOffset = 560 + Math.round(by(10));
+      place(wm, [450 + by(0.5), 300], [536 + by(0.5), 300]);
+    },
+  };
+  // A link that turns sharply back on itself: a pill over its bends covers
+  // some of each run, far more of the line than the pill is long. The
+  // arrowheads are on its first run: drawn straight, one over a bend is
+  // shorter than the line it is on, which hiddenOwnMarks would count.
+  const bend: Case = {
+    name: 'value labels over sharp bends',
+    min: 9,
+    width: 650,
+    height: 390,
+    edit: (wm, by) => {
+      const [link] = wm.links;
+      link.arrowMeetPercent = 18;
+      link.waypoints = [
+        { x: 485 + by(1), y: 280 + by(1) },
+        { x: 515 + by(1), y: 330 + by(1) },
+        { x: 485 + by(1), y: 330 + by(1) },
+      ];
+      place(wm, [415, 300], [585, 300]);
+    },
+  };
+  // The arrowhead beside Node B moves back as that grows, and no line is
+  // drawn past its tip: what shows of the line is up to there.
+  const movedBack: Case = {
+    name: 'a one-way arrowhead its node moves back toward the value label',
+    min: 9,
+    width: 400,
+    height: 240,
+    edit: (wm, by) => {
+      const [link] = wm.links;
+      wm.nodes[0].label = 'CORE1';
+      wm.nodes[1].label = 'EDGE2';
+      link.singleDirection = true;
+      link.sides.A.anchor = link.sides.Z.anchor = Anchor.Center;
+      link.linkOffset = -12.6 + by(0.5);
+      link.sides.A.labelOffset = 81 + Math.round(by(2));
+      place(wm, [450 + by(1), 300], [604 + by(1), 300]);
+    },
+  };
+  const cases = [pushed, oneWay, far, bend, movedBack];
+
+  test.each(cases)('$name: the line and the arrowhead show', (c) => {
+    const { off, on } = draw(c);
+    // The guard: a value label grew.
+    expect(Math.max(...fonts(valueLabels(on)))).toBeGreaterThan(7);
+    expect(hiddenOwnMarks(on, off)).toEqual([]);
+  });
+
+  // One-way links that run past the side of Node B (Link Offset), found among
+  // seeded random maps: each breaks without one of the rules named for it.
+  // `sizes` are those of the value label and the two nodes.
+  interface Beside {
+    name: string;
+    min: number;
+    a: [string, number];
+    b: [string, number, number];
+    offset: number;
+    label: number;
+    traffic: 'traffic' | 'traffic2';
+    avoid?: boolean;
+    sizes: number[];
+  }
+  const beside: Beside[] = [
+    {
+      name: 'the node stops where the arrowhead it moves back would leave too little of the line',
+      min: 9,
+      a: ['CORE-LONG', 400],
+      b: ['E2', 551, 308],
+      offset: -12.55,
+      label: 113,
+      traffic: 'traffic',
+      sizes: [12.25, 16.25, 16.5],
+    },
+    {
+      name: 'the line past a moved arrowhead is not counted in the quick estimate',
+      min: 7,
+      a: ['C1', 400],
+      b: ['EDGE2-VERY-LONG-NAME', 603, 295],
+      offset: 12.57,
+      label: 66,
+      traffic: 'traffic2',
+      sizes: [13.5, 16.25, 14.5],
+    },
+    {
+      name: 'a label that Avoid label collisions placed keeps off an arrowhead its node moves',
+      min: 6,
+      a: ['C1', 450],
+      b: ['E2', 547, 243],
+      offset: 22.6,
+      label: 132,
+      traffic: 'traffic2',
+      avoid: true,
+      sizes: [12.75, 15, 15],
+    },
+    {
+      name: 'and off one that stays where it is laid out',
+      min: 4,
+      a: ['C1', 450],
+      b: ['E2', 540, 362],
+      offset: -18.31,
+      label: 230,
+      traffic: 'traffic2',
+      avoid: true,
+      sizes: [7, 10, 10],
+    },
+    {
+      name: 'a label laid out over part of the tip does not hold its node back',
+      min: 4.5,
+      a: ['C1', 450],
+      b: ['E2', 537, 238],
+      offset: 13.84,
+      label: 167,
+      traffic: 'traffic',
+      sizes: [11.25, 11.25, 11.25],
+    },
+  ];
+  test.each(beside)('beside its node: $name', ({ min, a, b, offset, label, traffic, avoid, sizes }) => {
+    const { off, on } = draw({
+      name: '',
+      min,
+      width: 400,
+      height: 240,
+      edit: (wm) => {
+        const [link] = wm.links;
+        wm.nodes[0].label = a[0];
+        wm.nodes[1].label = b[0];
+        wm.settings.link.labelCollision = avoid;
+        link.singleDirection = true;
+        link.sides.A.anchor = link.sides.Z.anchor = Anchor.Center;
+        link.sides.A.query = link.sides.Z.query = traffic;
+        link.linkOffset = offset;
+        link.sides.A.labelOffset = label;
+        place(wm, [a[1], 300], [b[1], b[2]]);
+      },
+    });
+    expect(hiddenOwnMarks(on, off)).toEqual([]);
+    expect([...fonts(valueLabels(on)), ...nodeFonts(on)]).toEqual(sizes);
+  });
+
+  test('the value label by a one-way arrowhead no longer holds back the node there', () => {
+    const { on } = draw(oneWay);
+    // Node B was held at 17, for all its links; it has room for the minimum.
+    expect(nodeFonts(on)).toEqual([22.5, 22.5]);
+  });
+
+  // At a minimum the nodes are over already, none of them grows, and the
+  // arrowhead stays where it is laid out: it is kept clear all the same.
+  test('nor does the label cover the arrowhead where the nodes do not grow', () => {
+    const { off, on } = draw({ ...oneWay, min: 4 });
+    expect(nodeFonts(on)).toEqual([10, 10]);
+    // It moves back along its link off the arrowhead's tip, and grows there.
+    expect(fonts(valueLabels(on))).toEqual([9.25]);
+    expect(hiddenOwnMarks(on, off)).toEqual([]);
+  });
+
+  // A label laid out over all of the arrowhead covers it with the option off
+  // too: it grows there, as in 1.8.17, and is not held at its own size.
+  test('a label laid out over a one-way arrowhead grows there', () => {
+    const { off, on } = draw({
+      ...oneWay,
+      edit: (wm, by) => {
+        oneWay.edit(wm, by);
+        wm.links[0].sides.A.labelOffset = 150;
+      },
+    });
+    const [[head]] = drawnLinkMarks(off).map((m) => m.heads);
+    expect(coversAll(valueLabels(off)[0].shapes[0], head)).toBe(true);
+    expect(fonts(valueLabels(on))).toEqual([12]);
+  });
+
+  // Neither value label has room to grow: they are laid out as with the
+  // option off, whatever shows of the line, and the nodes grow and move them
+  // as in 1.8.17. Held to the rule there, the nodes stay at their own size.
+  test('value labels at their own size do not hold their nodes back for the line', () => {
+    const { on } = drawBoth((min) =>
+      baseMap(min, (wm) => {
+        place(wm, [440, 300], [560, 360]);
+        wm.links[0].sides.A.query = wm.links[0].sides.Z.query = 'traffic2';
+      })
+    );
+    expect(fonts(valueLabels(on))).toEqual([7, 7]);
+    expect(nodeFonts(on)).toEqual([12.25, 12.25]);
+  });
+
+  test.each(cases)('$name: 40 maps nudged from it', (c) => {
+    const wrong: string[] = [];
+    for (let seed = 0; seed < 40; seed++) {
+      // The same nudges with the option off and on.
+      const nudges = Array.from(
+        { length: 32 },
+        (
+          (rnd) => () =>
+            rnd() * 2 - 1
+        )(seeded(seed))
+      );
+      const next = { at: 0 };
+      const { off, on } = draw(
+        { ...c, edit: (wm, by) => ((next.at = 0), c.edit(wm, by)) },
+        (most) => nudges[next.at++] * most
+      );
+      hiddenOwnMarks(on, off).forEach((problem) => wrong.push(`seed ${seed}: ${problem}`));
+    }
+    expect(wrong).toEqual([]);
   });
 });

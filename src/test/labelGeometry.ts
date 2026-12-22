@@ -3,6 +3,7 @@
 // label pill (its border included) and port label text, in map units, and
 // the part of the map the panel shows. With them a test can list the pairs
 // of labels that overlap and the labels cut off at the map's edge.
+import { TOUCH } from '../labelClearance';
 import { GROUP_SPREAD, Shape, shapeInside, shapesOverlap } from '../labelGrowth';
 import type { Box } from '../utils';
 import { overlapDepth, strokeBox } from './labelBoxes';
@@ -363,14 +364,32 @@ const inside = (p: Point, s: Shape) =>
   Math.abs((p.x - s.cx) * s.ux + (p.y - s.cy) * s.uy) < s.hw &&
   Math.abs((p.y - s.cy) * s.ux - (p.x - s.cx) * s.uy) < s.hh;
 
+/** How much of a triangle a shape covers, 0 to 1, on a grid of points. */
+export const shareCovered = ([t, p, q]: Point[], s: Shape): number => {
+  const n = 20;
+  let [all, under] = [0, 0];
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n - i; j++) {
+      const [u, v] = [(i + 1 / 3) / n, (j + 1 / 3) / n];
+      const at = { x: t.x + (p.x - t.x) * u + (q.x - t.x) * v, y: t.y + (p.y - t.y) * u + (q.y - t.y) * v };
+      all++;
+      under += Number(inside(at, s));
+    }
+  }
+  return under / all;
+};
+
 /**
  * The longest piece of a link's line, from node to node through its
- * arrowheads, that none of `over` covers: walked in steps of `step`.
+ * arrowheads, that none of `over` covers: walked in steps of `step`. It
+ * goes by the arrowheads' tips: where they are at a bend, straight from one
+ * half's end to the other's would cut the corner.
  */
 export const lineShowing = (link: DrawnLinkMarks, over: Shape[], step: number): number => {
   const path = [
     ...(link.lines[0] ?? []),
-    ...(link.lines[1] ? [...link.lines[1]].reverse() : link.heads.slice(0, 1).map((h) => h[0])),
+    ...link.heads.map((h) => h[0]),
+    ...(link.lines[1] ? [...link.lines[1]].reverse() : []),
   ];
   let [run, longest] = [0, 0];
   for (let p = 1; p < path.length; p++) {
@@ -393,7 +412,10 @@ export const lineShowing = (link: DrawnLinkMarks, over: Shape[], step: number): 
  * where that is more, wherever they leave that much with the option off: a
  * link whose labels cover all of it hides its colour, what a weathermap is
  * for. Links with no arrowheads (a piece that ends at a VIA point) are not
- * looked at. A label may cover its own link's arrowheads, as on main.
+ * looked at. A label may cover its own link's arrowheads, as on main, but of
+ * the one arrowhead of a one-way link it leaves the half by the tip showing,
+ * or as much of it as with the option off: the rest does not say which way
+ * the traffic runs.
  */
 export const hiddenOwnMarks = (on: SVGSVGElement, off: SVGSVGElement): string[] => {
   const problems: string[] = [];
@@ -402,6 +424,20 @@ export const hiddenOwnMarks = (on: SVGSVGElement, off: SVGSVGElement): string[] 
   const [links, linksOff] = [drawnLinkMarks(on), drawnLinkMarks(off)];
   const [pills, pillsOff] = [valueLabelsByLink(on), valueLabelsByLink(off)];
   links.forEach((link, k) => {
+    if (link.heads.length === 1 && linksOff[k]?.heads.length === 1) {
+      pills[k].forEach((p) => {
+        const was = pillsOff[k].find((q) => q.key === p.key);
+        // A pill no deeper over it than a touch (TOUCH) only touches it.
+        const past = (l: DrawnLabel) => ({ ...l.shapes[0], hw: l.shapes[0].hw - TOUCH, hh: l.shapes[0].hh - TOUCH });
+        const over = shareCovered(tipHalf(link.heads[0]), past(p));
+        const overOff = was ? shareCovered(tipHalf(linksOff[k].heads[0]), past(was)) : 0;
+        if (over > overOff + 0.02 && !(was && coversAll(was.shapes[0], linksOff[k].heads[0]))) {
+          problems.push(
+            `link ${k}: its value label ${JSON.stringify(p.text)} covers ${Math.round(over * 100)}% of the tip of its one arrowhead (${Math.round(overOff * 100)}% with the option off)`
+          );
+        }
+      });
+    }
     // Only where a value label of the link grew: pills at their own size,
     // moved by a node that grew, are laid out as before Minimum Label Size.
     const grew = pills[k].some((p) => {
