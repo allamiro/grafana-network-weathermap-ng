@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.19](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.19) (2026-12-22)
+
+With **Minimum Label Size** on, node labels and port labels on a crowded map are closer in size to each other. No dashboard migration or new setting is needed.
+
+### Fixed
+
+* **Labels of a kind are evened out all the way** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #798](https://github.com/allamiro/grafana-network-weathermap-ng/pull/798)). With Minimum Label Size on, node labels and port labels that grow are each held to 1.25 times the smallest of their kind that grew, so they read as one size. The panel stopped evening them out after four rounds, and about 1 in 80 small random test maps needed five to seven: their largest label was left at up to 1.38 times the smallest. It now takes as many as eight rounds, and stops as soon as the labels are even. On such a map the largest labels are a little smaller, and some small ones a little larger.
+
+In the 832 drawings of saved and demo maps compared with 1.8.18, no label changed size or place. Maps without Minimum Label Size are drawn as before.
+
+### Security
+
+* **A medium-severity advisory in a development dependency is fixed** ([PR #797](https://github.com/allamiro/grafana-network-weathermap-ng/pull/797)): `postcss-selector-parser` 7.1.6 ([GHSA-67xj-gfww-g738](https://github.com/advisories/GHSA-67xj-gfww-g738)). It is not in the built plugin, so installed copies of 1.8.18 are not affected. `npm audit` reports 0 vulnerabilities.
+
+### Tests
+
+* **The leftovers of [PR #761](https://github.com/allamiro/grafana-network-weathermap-ng/pull/761)** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #798](https://github.com/allamiro/grafana-network-weathermap-ng/pull/798)): a real test that port labels keep clear of a one-way link's arrowhead with the value labels hidden, a control for value labels in a font whose digits differ in width, and six upgrade corpus checks that no longer run twice. Code that nothing used is removed from the label growth.
+
 ## [1.8.18](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.18) (2026-12-22)
 
 With **Minimum Label Size** on, a grown label no longer hides which way a one-way link runs, and a link's color still shows in three rare layouts where labels or nodes could cover its line. No dashboard migration or new setting is needed.
