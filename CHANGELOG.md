@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.18](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.18) (2026-12-22)
+
+With **Minimum Label Size** on, a grown label no longer hides which way a one-way link runs, and a link's color still shows in three rare layouts where labels or nodes could cover its line. No dashboard migration or new setting is needed.
+
+### Fixed
+
+* **A one-way link's arrowhead stays in view beside its value label** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #795](https://github.com/allamiro/grafana-network-weathermap-ng/pull/795)). With a Link Offset that puts the arrowhead beside a node and a Label Offset near that end, a value label could grow over the link's only arrowhead, and could also keep the node there from growing. The label now keeps off the arrowhead's tip, and moves back along the link to grow where it can. Some value labels on one-way links are therefore smaller than in 1.8.17, and the node beside them can be larger. A label that Label Offset already puts over the arrowhead still grows where it is.
+* **A link's line shows in three more layouts** ([#722](https://github.com/allamiro/grafana-network-weathermap-ng/issues/722), [PR #795](https://github.com/allamiro/grafana-network-weathermap-ng/pull/795)). Since 1.8.15 a link's value labels leave a piece of its line showing, so its color can be read. That did not hold where a port label pushed a value label along the link, where a value label covered a sharp bend, or where a Label Offset over 100, which only a dashboard's JSON can hold, put the label far past the end of its link and the nodes grew over the line. When a growing node moved a one-way arrowhead back, the empty stretch past its tip was also counted as line. All of these now keep to the rule.
+
+In the 408 drawings of saved and demo maps compared with 1.8.17, no label changed size or place. Maps without Minimum Label Size are drawn as before.
+
 ## [1.8.17](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.17) (2026-12-22)
 
 A large map drawn small, with port labels and **Minimum Label Size** on, refreshes in about a third less time than in 1.8.16, with every label the same size and in the same place. No dashboard migration or new setting is needed.
