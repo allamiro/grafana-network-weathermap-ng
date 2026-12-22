@@ -769,36 +769,70 @@ describe('port labels (#722)', () => {
 
   // With the value labels hidden, Node B grows and draws the link's one
   // arrowhead back from it just the same. The arrowhead it moves was looked
-  // at only with a value label shown (#722); now the Z port label keeps off
-  // it where it is drawn. A link upright, 160 apart, where the port label
-  // is nearest it: it grows away from its line, and a guard here, as it
-  // kept off the arrowhead before as well.
-  test('value labels hidden: the Z port label keeps off the one-way arrowhead its grown node draws back', () => {
-    const { off, on } = drawBoth((min) =>
-      baseMap(min, (wm) => {
+  // at only with a value label shown (#722), and a port label was then
+  // cleared of it where it is laid out, not where it is drawn. Two maps
+  // where that left the label less than the screen pixel (2.5 units) labels
+  // keep from an arrowhead:
+  // - the link's own port label, on an upright link: it grew to 18.5, 1.9
+  //   units from the arrowhead. It stops at 18;
+  // - the port label of another link of Node B: Node B grew until its
+  //   arrowhead was 1.1 units from it. It stops sooner.
+  const oneWay = (from: [number, number], edit: (wm: Weathermap) => void) => (min: number | undefined) =>
+    baseMap(
+      min,
+      (wm) => {
         wm.settings.panel.panelSize = { width: 1000, height: 600 };
-        const [a, b]: Array<[number, number]> = [
-          [500, 380],
-          [500, 220],
-        ];
-        wm.nodes[0].position = a;
-        wm.nodes[1].position = b;
-        wm.links[0].nodes[0].position = a;
-        wm.links[0].nodes[1].position = b;
+        const to: [number, number] = [500, 300];
+        wm.nodes[0].position = from;
+        wm.nodes[1].position = to;
+        wm.links[0].nodes[0].position = from;
+        wm.links[0].nodes[1].position = to;
         wm.links[0].singleDirection = true;
-        wm.links[0].sides.Z.portLabel = 'Ethernet0/0/2';
         wm.settings.layers = { ...wm.settings.layers, valueLabels: false };
-      })
+      },
+      edit
     );
-    const [[laidOut], [drawn]] = [drawnLinkMarks(off), drawnLinkMarks(on)];
-    const z = portLabelsOf(on).find((l) => l.text === 'Ethernet0/0/2')!;
-    // The guards: no value label, the arrowhead drawn back, and the port
-    // label grown.
+  test.each([
+    [
+      'its own link’s port label, which grows',
+      oneWay([500, 410], (wm) => {
+        wm.links[0].sides.Z.portLabel = 'Te1/0/2';
+      }),
+      18,
+    ],
+    [
+      'another link’s port label, which stays at its size',
+      oneWay([422, 255], (wm) => {
+        const c = generateBasicNode('Node C', [439, 351], theme);
+        const second = generateBasicLink([c, wm.nodes[1]]);
+        second.sides.A.query = 'traffic';
+        second.sides.Z.query = 'traffic';
+        second.sides.A.anchor = wm.links[0].sides.A.anchor;
+        second.sides.Z.anchor = wm.links[0].sides.Z.anchor;
+        second.sides.Z.portLabel = 'Ethernet0/0/2';
+        wm.nodes.push(c);
+        wm.links.push(second);
+      }),
+      7,
+    ],
+  ])('value labels hidden: a one-way arrowhead its grown node draws back is clear of %s', (_name, build, size) => {
+    const { off, on } = drawBoth(build);
+    const roomOf = (svg: SVGSVGElement) => {
+      const [port] = portLabelsOf(svg);
+      return roomBetween(cornersOf(port.shapes[0]), drawnLinkMarks(svg)[0].heads[0]);
+    };
+    const [[laidOut]] = drawnLinkMarks(off)[0].heads;
+    const [[drawn]] = drawnLinkMarks(on)[0].heads;
+    // The guards: no value label, one port label, clear of the arrowhead as
+    // laid out, and the arrowhead drawn back.
     expect(valueLabels(on)).toHaveLength(0);
-    expect(drawn.heads[0][0].y).toBeGreaterThan(laidOut.heads[0][0].y + 1);
-    expect(z.fs).toBeGreaterThan(7);
-    drawn.heads.forEach((head) => expect(roomBetween(cornersOf(z.shapes[0]), head)).toBeGreaterThan(0));
+    expect(portLabelsOf(on)).toHaveLength(1);
+    expect(roomOf(off)).toBeGreaterThan(screenPixel(off));
+    expect(Math.hypot(drawn.x - laidOut.x, drawn.y - laidOut.y)).toBeGreaterThan(1);
+    expect(roomOf(on)).toBeGreaterThanOrEqual(screenPixel(on) - 1e-6);
+    expect(portLabelsOf(on)[0].fs).toBe(size);
     expect(growthProblems(on, off)).toEqual([]);
+    expect(overlapsAndClips(on)).toEqual({ overlaps: [], clipped: [] });
   });
 
   test('with room for the value labels, the port labels grow with them', () => {

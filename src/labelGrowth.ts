@@ -349,12 +349,12 @@ export interface GrowItem<T> {
    */
   group?: string;
   /**
-   * Which marks it keeps clear of: all of them (true), none (a node), or
-   * those it says, at the size it is drawn or tried at. It is asked about a
-   * mark by its place in `marks`, or, for a mark that moves (`moving`), by
-   * that item's place in the list.
+   * Which marks it keeps clear of, whatever its size: all of them (true),
+   * none (a node), or those it says. It is asked about a mark by its place
+   * in `marks`, or, for a mark that moves (`moving`), by that item's place
+   * in the list.
    */
-  clearOfMarks?: boolean | ((mark: number, moving: boolean, size: number) => boolean);
+  clearOfMarks?: boolean | ((mark: number, moving: boolean) => boolean);
   /**
    * A mark that moves: a one-way link's arrowhead, which its node carries
    * back along the link as it grows. Like `marks`, it is in the way only of
@@ -426,7 +426,7 @@ export function growLabels<T>(
   // labels grow again from the start with that cap, so a label held back by
   // its neighbours is not drawn beside one twice its size. Capped, a label
   // can come out smaller than the smallest before, so this repeats with the
-  // lower cap; the caps only come down, a few times at most.
+  // lower cap; the caps only come down, a few times (EVEN_PASSES).
   // The smallest is of the sizes the labels grew to together: what a label
   // of a group grew on alone after that is within GROUP_SPREAD of the rest
   // of its group, and holds no other label back. Nor does what grows last
@@ -461,12 +461,13 @@ export function growLabels<T>(
 }
 
 /**
- * How many times at most the labels grow again to even them out: four. With
- * nodes growing first (FIRST_LEVELS), the tree map's node labels (#545) came
- * out even on the fourth, and were left at 1.26 times their smallest after
- * the third (#722).
+ * How many times at most the labels grow again to even them out: a map stops
+ * as soon as they are even, so only one that needs more takes more. No saved
+ * map or demo needs more than two. Of 2,609 small maps drawn from a seed, 34
+ * needed five to seven; stopped at four, 33 of those were left with node or
+ * port labels past EVEN_SPREAD, at up to 1.29 times their smallest (#722).
  */
-const EVEN_PASSES = 4;
+const EVEN_PASSES = 8;
 
 /**
  * Within a kind of label, none is drawn larger than this many times the
@@ -618,18 +619,16 @@ function growUpTo<T>(
   // Whether what is entered under `id` is in item k's way: anything but
   // itself; a mark, one that moves included, only when k keeps clear of
   // it; and when k is a mark that moves, only the items that keep clear of it.
-  // `sizeOf` is the size each item is drawn or tried at.
   const marked = (id: number) => isMark(id) || (id >= 0 && items[id].mark === true);
-  const clears = (k: number, mark: number, moving: boolean, sizeOf: (i: number) => number) => {
+  const clears = (k: number, mark: number, moving: boolean) => {
     const of = k >= 0 ? items[k].clearOfMarks : undefined;
-    return typeof of === 'function' ? of(mark, moving, sizeOf(k)) : of === true;
+    return typeof of === 'function' ? of(mark, moving) : of === true;
   };
-  const drawnAt = (i: number) => sizes[i];
-  const inWayOf = (id: number, k: number, sizeOf: (i: number) => number = drawnAt) =>
+  const inWayOf = (id: number, k: number) =>
     id !== k &&
     (items[k].mark
-      ? clears(id, k, true, sizeOf)
-      : !marked(id) || (isMark(id) ? clears(k, -1 - fixed.length - id, false, sizeOf) : clears(k, id, true, sizeOf)));
+      ? clears(id, k, true)
+      : !marked(id) || (isMark(id) ? clears(k, -1 - fixed.length - id, false) : clears(k, id, true)));
   // How many times anything has been drawn anew (tryGrowWith).
   let drawn = 0;
   bounds.forEach((boxes, k) => enter(k, boxes, true));
@@ -701,18 +700,14 @@ function growUpTo<T>(
 
   // Whether `moved` (item index to its new shapes) can be drawn: each clear
   // of everything that is not moving, of each other, and inside the region.
-  const fits = (
-    moved: Map<number, Shape[]>,
-    movedBounds: Map<number, Box[]>,
-    sizeOf: (i: number) => number
-  ): boolean => {
+  const fits = (moved: Map<number, Shape[]>, movedBounds: Map<number, Box[]>): boolean => {
     for (const [k, shapes] of moved) {
       // A label already cut off by the map's edge at its own size is too
       // when it grows: it stays as it is.
       if (region && !items[k].mark && !shapes.every((s) => shapeInside(s, region))) {
         return false;
       }
-      const inIts = (other: number) => inWayOf(other, k, sizeOf) && clash(shapes, moved.get(other) ?? unmoved(other));
+      const inIts = (other: number) => inWayOf(other, k) && clash(shapes, moved.get(other) ?? unmoved(other));
       if (near(movedBounds.get(k)!).some(inIts)) {
         return false;
       }
@@ -735,14 +730,13 @@ function growUpTo<T>(
       self: number,
       moved: Map<number, Shape[]>,
       movedBounds: Map<number, Box[]>,
-      pending: ReadonlySet<number>,
-      sizeOf: (i: number) => number
+      pending: ReadonlySet<number>
     ): Around =>
     (b, of, itemsOnly) => {
       const found: Shape[] = [];
       // Whether the one being looked at is in its way, when that is asked.
       let looked = self;
-      const inWay = () => inWayOf(looked, self, sizeOf);
+      const inWay = () => inWayOf(looked, self);
       const look = (i: number) => {
         if (pending.has(i)) {
           return;
@@ -811,8 +805,7 @@ function growUpTo<T>(
     // refused a size for another label of its link that is about to move
     // out of its way (fits, below, has the last word on where they all end).
     const pending = new Set<number>(inOrder ? [] : ks);
-    const sizeOf = (i: number) => (ks.includes(i) ? size : sizes[i]);
-    const around = (self: number) => aroundOf(self, moved, movedBounds, pending, sizeOf);
+    const around = (self: number) => aroundOf(self, moved, movedBounds, pending);
     for (const k of ks) {
       pending.delete(k);
       const placed = items[k].place(size, around(k), alone, stays);
@@ -846,7 +839,7 @@ function growUpTo<T>(
         move(c, again);
       }
     }
-    if (!fits(moved, movedBounds, sizeOf) || (onlyStaying && stays.size === 0)) {
+    if (!fits(moved, movedBounds) || (onlyStaying && stays.size === 0)) {
       return false;
     }
     if (dry) {
@@ -939,8 +932,7 @@ function growUpTo<T>(
     lookAnew();
     // With nothing moved, and none of the others of `ks` in its way.
     const [k] = ks;
-    const sizeOf = (i: number) => (i === k ? size : sizes[i]);
-    const around = aroundOf(k, new Map(), new Map(), new Set(ks), sizeOf);
+    const around = aroundOf(k, new Map(), new Map(), new Set(ks));
     if (items[k].place(size, around, alone, new Set(onlyPast(ks) ? items[k].carries : [])) !== NO_ROOM) {
       return false;
     }

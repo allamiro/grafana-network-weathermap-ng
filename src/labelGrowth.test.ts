@@ -548,21 +548,15 @@ describe('an item says which marks it keeps clear of (#722)', () => {
   });
 });
 
-describe('an item is told the size it is tried at, and nodes grow first (#722)', () => {
+describe('nodes grow first (#722)', () => {
   // A node at 0 that carries a label at 25. Pushed by the node, the label
-  // moves on to 55 at its own size; grown, it is drawn at 25, or at 55 too
-  // where `grownMoves`.
-  const pair = (
-    first: boolean,
-    grownMoves: boolean,
-    clearOfMarks?: GrowItem<null>['clearOfMarks']
-  ): Array<GrowItem<null>> => [
+  // moves on to 55 at its own size; grown, it is drawn at 25 only.
+  const pair = (first: boolean): Array<GrowItem<null>> => [
     { ...item(0, 0, 10, 25), carries: [1], first },
     {
       ...item(25, 0, 10, 20),
-      clearOfMarks,
       place: (s, around) => {
-        for (const x of s > 10 && !grownMoves ? [25] : [25, 55]) {
+        for (const x of s > 10 ? [25] : [25, 55]) {
           const shape = level(x, 0, s, s / 2);
           if (around(shapeBounds(shape)).length === 0) {
             return { shapes: [shape], spot: null };
@@ -573,29 +567,12 @@ describe('an item is told the size it is tried at, and nodes grow first (#722)',
     },
   ];
 
-  // A mark from 50 to 60, where the node moves the label: in its way only
-  // when it is grown. Moved there at its own size, it does not grow on.
-  test('a mark in its way only when grown: it is moved over it, and does not grow there', () => {
-    const asked = new Set<number>();
-    const grown = (_mark: number, _moving: boolean, size: number) => {
-      asked.add(size);
-      return size > 10;
-    };
-    const mark = [level(55, 0, 5, 5)];
-    expect(growLabels(pair(true, true, grown), [], null, 0, mark).sizes).toEqual([25, 10]);
-    expect(asked.has(10)).toBe(true);
-    expect(Math.max(...asked)).toBeGreaterThan(10);
-    // The guard: with the mark out of its way, it grows there.
-    const free = pair(true, true, () => false);
-    expect(growLabels(free, [], null, 0, mark).sizes).toEqual([25, 20]);
-  });
-
   // Grown, the label cannot move. Growing with the rest, it grows first by
   // the node and holds it back; a node that grows first takes FIRST_LEVELS
   // of its steps while the label is at its own size, and moves it.
   test('a node that grows first is not held back by a label that grew where it cannot move', () => {
-    expect(growLabels(pair(false, false), [], null, 0).sizes).toEqual([13.75, 11.25]);
-    expect(growLabels(pair(true, false), [], null, 0).sizes).toEqual([25, 10]);
+    expect(growLabels(pair(false), [], null, 0).sizes).toEqual([13.75, 11.25]);
+    expect(growLabels(pair(true), [], null, 0).sizes).toEqual([25, 10]);
     expect(FIRST_LEVELS).toBe(LEVELS / 2);
   });
 });
@@ -996,22 +973,18 @@ describe('an item under another is held within EVEN_SPREAD times its size while 
     expect(growLabels([...pills, port(0, 0), port(200, 1)], badges, null, 0).sizes).toEqual([10, 20, 12, 15]);
   });
 
-  // The bound grown-on labels keep (#722): at each level, no larger than
-  // 1.25 times the smallest of their kind that had grown when the level
-  // began. Where none had, the first to grow takes a whole level, and one
-  // that grows less in the same level is not caught up. Pills 5.6 with no
-  // room hold their port labels (own 7) at 1.25 times that, 7, until
-  // everything else has grown; then, floor 25, the first port label takes
-  // a level to 9.25 and the second has room for 7.25 only: 1.28 times
-  // apart. At the next level 9.25 is past 1.25 times 7.25, and neither
-  // grows further. Known, not fixed (see the PR).
-  test('grown on, the first of its kind to grow takes a whole level: 9.25 beside 7.25', () => {
+  // The same with no room for either pill, as on a map of short links, where
+  // every port label is held. Own 7 all, as in the panel, where a port label
+  // and its pill have one own size: held to 1.25 times that, both have grown
+  // before they grow on, the second to all it has room for, 7.25. So the
+  // first, with room for 25, is evened out to it from its first step on.
+  test('grown on, with every one of its kind held: 9 beside 7.25', () => {
     const port = (x: number, under: number): GrowItem<null> => ({ ...item(x, 100, 7, 25), under, kind: 'p' });
-    const pills = [item(0, 0, 5.6, 25), item(200, 0, 5.6, 25)];
-    const badges = [level(10.6, 0, 5, 5), level(210.6, 0, 5, 5), level(212.25, 100, 5, 5)];
+    const pills = [item(0, 0, 7, 25), item(200, 0, 7, 25)];
+    const badges = [level(12, 0, 5, 5), level(212, 0, 5, 5), level(212.25, 100, 5, 5)];
     const { sizes } = growLabels([...pills, port(0, 0), port(200, 1)], badges, null, 0);
-    expect(sizes).toEqual([5.6, 5.6, 9.25, 7.25]);
-    expect(sizes[2] / sizes[3]).toBeGreaterThan(EVEN_SPREAD);
+    expect(sizes).toEqual([7, 7, 9, 7.25]);
+    expect(sizes[2] / sizes[3]).toBeLessThanOrEqual(EVEN_SPREAD);
   });
 
   // Two hundred layouts from a seed: six labels in a row with one under

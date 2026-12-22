@@ -23,6 +23,7 @@ import { getData, theme } from './testData';
 import { generateBasicNode, handleVersionedStateUpdates } from './utils';
 import { drawnLabels, measureTextLikeABrowser, overlapsAndClips, shownRegion } from './test/labelGeometry';
 import { portLabelLines, TOLERANCE_PX } from './test/labelBoxes';
+import { randomMap, randomMapProps } from './test/smallRandomMaps';
 import { TREE_PANEL_12X8, treeDemoFrames, treeDemoMap } from './test/minLabelTreeMap';
 
 // Text measured as a browser does, about 0.55 em a character, so a larger
@@ -371,6 +372,29 @@ describe('the minimum never adds an overlap or a clip (#545)', () => {
       expect(grown.length).toBeGreaterThan(labels.filter((l) => l.key.startsWith(kind)).length / 2);
       expect({ kind, spread: Math.max(...grown) / Math.min(...grown) <= 1.25 }).toEqual({ kind, spread: true });
     }
+  });
+
+  // Held to 1.25 times the smallest, the larger ones leave others room to
+  // grow, and a smaller one may come out smallest: they are evened out again
+  // until they are even. These maps take five to seven rounds. Stopped after
+  // four, their labels were left at 1.29 to 1.34 times the smallest (#722).
+  // A label that may not be drawn at any size (`confined`) counts for none.
+  test.each([
+    [129, 'port'],
+    [1353, 'port'],
+    [4434, 'node'],
+    [6552, 'node'],
+  ])('map %i of small maps drawn from a seed: its %s labels are within 1.25 times the smallest', (seed, kind) => {
+    const wm = randomMap(seed, { ports: true, dense: seed % 2 === 0, minOnScreen: 9 });
+    render(<WeathermapPanel {...randomMapProps(wm, [400, 640, 900][seed % 3], [240, 400, 560][seed % 3])} />);
+    const growLabels = jest.mocked(labelGrowthModule.growLabels);
+    const [items] = growLabels.mock.calls[growLabels.mock.calls.length - 1];
+    const { sizes } = growLabels.mock.results[growLabels.mock.results.length - 1].value as { sizes: number[] };
+    const grown = items.flatMap((it, k) => (it.kind === kind && !it.confined && sizes[k] > it.own ? [sizes[k]] : []));
+    // The guards: several grew, and some not as far as others.
+    expect(grown.length).toBeGreaterThan(2);
+    expect(Math.max(...grown)).toBeGreaterThan(Math.min(...grown));
+    expect(Math.max(...grown) / Math.min(...grown)).toBeLessThanOrEqual(1.25);
   });
 
   test.each([

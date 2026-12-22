@@ -25,7 +25,9 @@ const base = {
 // saved map in src/test/upgrade-corpus many times over: about 1,900 tests.
 // It is a project of its own, so `npm run test:ci` (project "unit") stays
 // quick and `npm run test:corpus` runs it; CI runs both in the Test job.
-const CORPUS = 'src/upgradeCorpus\\.[0-9]+\\.test\\.tsx$';
+// Every src/upgradeCorpus.*.test.tsx is in it, the checks beside the numbered
+// parts too: they draw the corpus maps again.
+const CORPUS = 'src/upgradeCorpus\\..+\\.test\\.tsx$';
 
 module.exports = {
   // Always the default reporter (#577). With no reporters set, Jest 30 picks
