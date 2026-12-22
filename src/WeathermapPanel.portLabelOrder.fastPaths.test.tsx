@@ -10,11 +10,23 @@
 // to 18 px apart, as tight as the rule meets, and a map of the random-map
 // tests (src/test/randomMaps.ts). On some of them a short cut made a little
 // too short moved a label: one that weighs only the labels drawn elsewhere,
-// not the ones beside them (seeds 3 and 5071), or one that drops the margin
-// before a move starts (5081, 5197, 5293). The rest are the first forty
-// seeds from 5000 with at most 12 nodes, to keep this quick.
+// not the ones beside them (seeds 3 and 5071), one that drops the margin
+// before a move starts (5081, 5197, 5293), or one that looks the port
+// labels near a label up where they started, not where they have moved to
+// (5164, 5249). The rest are the first forty seeds from 5000 with at most
+// 12 nodes, to keep this quick; a short cut that takes a label with a
+// problem under the rule for one with none moves a label on some of those
+// (5006, 5047).
+//
+// And seeded maps of short links between neighbours, with a port label at
+// nearly every end. On two of them (seeds 29 and 41) a short cut that keeps
+// the rule's layout when the labels that differ have no problem without the
+// rule, where it is with the rule that they must have none, moves a label.
+// On another (seed 39) nodes are dragged, when the labels of the links that
+// keep still are where they were drawn, not where they are placed: a short
+// cut that looks those up where they are placed moves a label there.
 import React from 'react';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import {
   createTheme,
   DataFrame,
@@ -25,6 +37,7 @@ import {
   ThemeContext,
   toDataFrame,
 } from '@grafana/data';
+import { locationService } from '@grafana/runtime';
 import { orderFastPaths, WeathermapPanel } from './WeathermapPanel';
 import { labelBoxes, mapSvg, measureTextLikeABrowser } from './test/labelBoxes';
 import { randomMap as testMap, randomMapProps, seeded } from './test/randomMaps';
@@ -147,6 +160,103 @@ const tightMap = (seed: number): PanelProps<SimpleOptions> => {
   } as unknown as PanelProps<SimpleOptions>;
 };
 
+// A seeded map of nodes in rows about 150 px apart, with links between
+// neighbours: short, with little room for a label to slide, a port label at
+// nearly every end, and two or three side by side on half of them.
+const shortMap = (seed: number): PanelProps<SimpleOptions> => {
+  const rand = seeded(seed);
+  const int = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
+  const pick = <T,>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];
+  const [cols, rows] = [int(2, 5), int(2, 4)];
+  const [sx, sy] = [int(110, 240), int(90, 180)];
+  const nodes: Node[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const name = pick(['R', 'sw', 'fw']) + nodes.length;
+      const n = generateBasicNode(name, [60 + c * sx + int(-15, 15), 60 + r * sy + int(-15, 15)], theme);
+      n.id = `n${seed}-${nodes.length}`;
+      nodes.push(n);
+    }
+  }
+  const links: Link[] = [];
+  const series: DataFrame[] = [];
+  const frame = (name: string, value: number) =>
+    toDataFrame({
+      refId: 'A',
+      fields: [
+        { name: 'Time', type: FieldType.time, values: [1000, 2000] },
+        { name: 'Value', type: FieldType.number, values: [value, value], config: { displayNameFromDS: name } },
+      ],
+    });
+  const ports = ['Gi0/1', 'Eth-Trunk1', 'xe-0/0/12', 'HundredGigE0/0/9', 'eth1', 'GigabitEthernet0/2', 'p'];
+  let l = 0;
+  const join = (a: number, z: number) => {
+    const group = rand() < 0.5 ? int(2, 3) : 1;
+    const step = int(10, 18);
+    let offset = group > 1 ? (-step * (group - 1)) / 2 : 0;
+    for (let g = 0; g < group; g++) {
+      const link = generateBasicLink([nodes[a], nodes[z]]);
+      link.id = `l${seed}-${l}-${g}`;
+      const name = `s${seed}-${l}-${g}`;
+      const bandwidth = pick([0, 1e9, 10e9]);
+      link.sides.A = { ...link.sides.A, query: rand() < 0.9 ? `${name}a` : undefined, bandwidth };
+      link.sides.Z = { ...link.sides.Z, query: rand() < 0.9 ? `${name}z` : undefined, bandwidth };
+      if (rand() < 0.9) {
+        link.sides.A.portLabel = pick(ports);
+      }
+      if (rand() < 0.9) {
+        link.sides.Z.portLabel = pick(ports);
+      }
+      if (group > 1) {
+        link.linkOffset = offset;
+        offset += step;
+      }
+      nodes[a].anchors[Anchor.Center].numLinks++;
+      nodes[z].anchors[Anchor.Center].numLinks++;
+      links.push(link);
+      series.push(frame(`${name}a`, int(0, 999) * 10 ** int(3, 9)), frame(`${name}z`, int(0, 999) * 10 ** int(3, 9)));
+    }
+    l++;
+  };
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const k = r * cols + c;
+      if (c + 1 < cols && rand() < 0.7) {
+        join(k, k + 1);
+      }
+      if (r + 1 < rows && rand() < 0.7) {
+        join(k, k + cols);
+      }
+      if (c + 1 < cols && r + 1 < rows && rand() < 0.25) {
+        join(k, k + cols + 1);
+      }
+    }
+  }
+  if (links.length === 0) {
+    join(0, 1);
+  }
+  const wm = handleVersionedStateUpdates({ ...getData(theme), nodes, links }, theme);
+  wm.settings.animation = { enabled: false };
+  wm.settings.panel.panelSize = { width: 1150, height: 750 };
+  wm.settings.fontSizing.link = int(7, 12);
+  const [width, height] = pick([
+    [900, 600],
+    [1440, 900],
+    [1150, 750],
+  ]);
+  return {
+    id: 1,
+    data: { state: LoadingState.Done, series, timeRange: getDefaultRelativeTimeRange() },
+    timeRange: getDefaultRelativeTimeRange(),
+    timeZone: 'utc',
+    options: { weathermap: wm },
+    width,
+    height,
+    replaceVariables: (s: string) => s,
+    onOptionsChange: () => {},
+  } as unknown as PanelProps<SimpleOptions>;
+};
+
 // The data of a refresh: every fourth value a thousand times as large, so its label is wider.
 const wider = (series: DataFrame[]): DataFrame[] =>
   series.map((f, n) =>
@@ -164,10 +274,15 @@ const wider = (series: DataFrame[]): DataFrame[] =>
     })
   );
 
-// Every value and port label, exactly, on the first render and after the refresh.
-const drawn = async (props: PanelProps<SimpleOptions>, fast: boolean): Promise<string[][]> => {
+// Every value and port label, exactly, on the first render and after the
+// refresh. With `drag`, in the editor: on the first render, and as each of
+// the first eight nodes is dragged in turn, at four places and let go.
+const drawn = async (props: PanelProps<SimpleOptions>, fast: boolean, drag = false): Promise<string[][]> => {
   orderFastPaths.on = fast;
   const quiet = (['error', 'warn', 'log'] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => {}));
+  const editing = drag
+    ? jest.spyOn(locationService, 'getSearch').mockReturnValue(new URLSearchParams('editPanel=1'))
+    : null;
   try {
     const view = (p: PanelProps<SimpleOptions>) => (
       <ThemeContext.Provider value={DARK}>
@@ -185,11 +300,36 @@ const drawn = async (props: PanelProps<SimpleOptions>, fast: boolean): Promise<s
     const mounted = render(view(props));
     await settle();
     const first = labels(mounted.container);
+    if (drag) {
+      const out = [first];
+      for (const { label } of props.options.weathermap.nodes.slice(0, 8)) {
+        const text = Array.from(mounted.container.querySelectorAll('text')).find((t) => t.textContent === label);
+        const node = text?.closest('g');
+        if (!node) {
+          continue;
+        }
+        fireEvent.mouseDown(node, { clientX: 0, clientY: 0, button: 0 });
+        for (const [dx, dy] of [
+          [60, 30],
+          [150, -90],
+          [-120, 140],
+          [-200, -60],
+        ]) {
+          fireEvent.mouseMove(document, { clientX: dx, clientY: dy });
+          out.push(labels(mounted.container));
+        }
+        fireEvent.mouseUp(document);
+        await settle();
+        out.push(labels(mounted.container));
+      }
+      return out;
+    }
     mounted.rerender(view({ ...props, data: { ...props.data, series: wider(props.data.series) } }));
     await settle();
     return [first, labels(mounted.container)];
   } finally {
     orderFastPaths.on = true;
+    editing?.mockRestore();
     cleanup();
     quiet.forEach((s) => s.mockRestore());
   }
@@ -197,7 +337,7 @@ const drawn = async (props: PanelProps<SimpleOptions>, fast: boolean): Promise<s
 
 // How many nodes the map of a seed has: its first draw, as tightMap makes it.
 const nodesOf = (seed: number) => 4 + Math.floor(seeded(seed)() * 33);
-const NAMED = [5071, 5081, 5197, 5293];
+const NAMED = [5071, 5081, 5164, 5197, 5249, 5293];
 const SEEDS = [
   ...NAMED,
   ...Array.from({ length: 200 }, (_, k) => 5000 + k)
@@ -230,6 +370,22 @@ describe('the short cuts of the port label placement and the order rule change n
     const slow = await counted(props, false);
     expect(fast).toEqual(slow);
     expect(slow[0].length).toBeGreaterThan(0);
+  });
+
+  test.each([29, 41])('short links with a port label at nearly every end, seed %i', async (seed) => {
+    const fast = await counted(() => shortMap(seed), true);
+    const slow = await counted(() => shortMap(seed), false);
+    expect(fast).toEqual(slow);
+    expect(slow[0].length).toBeGreaterThan(0);
+  });
+
+  test('while nodes are dragged: short links with a port label at nearly every end, seed 39', async () => {
+    const fast = await drawn(shortMap(39), true, true);
+    const slow = await drawn(shortMap(39), false, true);
+    expect(fast).toEqual(slow);
+    // Guard: every drag was made, and the labels moved with the nodes.
+    expect(slow).toHaveLength(1 + 8 * 5);
+    expect(new Set(slow.map((labels) => labels.join('|'))).size).toBeGreaterThan(8);
   });
 
   // Guard: the maps are drawn both ways, the short cuts taken and not.

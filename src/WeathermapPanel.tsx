@@ -4067,12 +4067,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   // the lift to the other side starts as far beyond the line as the label
   // is from it now, so its own line never runs through the text. When none
   // fits, the first one that is clear is taken, as it was before.
+  // `labelsNear`: the labels that may be in a box, by their place in
+  // `labels`, in order (#722): every one that is there, and maybe others.
+  // Without it every label is looked at.
   const portLabelClearOfValues = (
     spot: PortLabelSpot,
     labels: Box[],
     self: number,
     pillsNear: (query: Box) => Box[],
-    fits?: (moved: PortLabelSpot) => boolean
+    fits?: (moved: PortLabelSpot) => boolean,
+    labelsNear?: (query: Box) => number[]
   ): PortLabelSpot => {
     const fs = wm.settings.fontSizing.link;
     const { cos, sin, half, across, center } = portLabelShape(spot);
@@ -4089,11 +4093,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     if (!labelHitsBoxes(center, half, pills)) {
       return spot;
     }
-    const blocking = [
-      ...pills,
-      ...nodeBoxesNear(around).filter(isNear),
-      ...labels.filter((b, j) => j !== self && isNear(b)),
-    ];
+    const others = labelsNear
+      ? labelsNear(around).flatMap((j) => (j !== self && isNear(labels[j]) ? [labels[j]] : []))
+      : labels.filter((b, j) => j !== self && isNear(b));
+    const blocking = [...pills, ...nodeBoxesNear(around).filter(isNear), ...others];
     const moves: Array<[Position, number, number]> = [
       [{ x: -away * sin, y: away * cos }, maxLift, 0],
       [{ x: away * sin, y: -away * cos }, mirror + maxLift, mirror],
@@ -4186,6 +4189,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     return clear ?? spot;
   };
 
+  // A placement of every port label: by link index, with the box round each
+  // in the order they are placed in, and the lookup of those boxes
+  // (portLabelsOffValues).
+  type PortPlacement = { placed: PortSpots; bounds: Box[]; around?: ReturnType<typeof boxIndex> };
   // Every link's port labels as drawn, by link index. Placed in link order;
   // a label that moves avoids every other label where it is drawn, or for
   // labels not placed yet, where it starts. A label left on a pill is tried
@@ -4195,7 +4202,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     homes: PortSpots | null;
     laidOut: PortSpots | null;
     // every label as #480 alone places it, with the box round each: what the rule for links side by side starts from
-    offValues: { placed: PortSpots; bounds: Box[] } | null;
+    offValues: PortPlacement | null;
   } = { homes: null, laidOut: null, offValues: null };
   // Where every port label starts, by link index: beside its line, off its node.
   const portLabelHomes = () =>
@@ -4589,9 +4596,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
   const portLabelsOffValues = (
     pills: Box[],
     held: Set<string>,
-    from?: { placed: PortSpots; bounds: Box[] },
+    from?: PortPlacement,
     drawn?: PortSpots
-  ): { placed: PortSpots; bounds: Box[] } => {
+  ): PortPlacement => {
     const homes = portLabelHomes();
     const placed = (from?.placed ?? homes).map((p) => (p ? { ...p } : null));
     if (pills.length === 0) {
@@ -4614,12 +4621,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     }
     const start = all.map(({ i, side }) => placed[i]![side]!);
     const bounds = from ? from.bounds.slice() : start.map(boundsOf);
+    // The other labels near one are looked up, not gone through (#722): by
+    // the box each has here, and every box it is given from now on (`put`),
+    // so a label is found wherever it is, and what is found is checked
+    // against the box it has now. A placement that starts from another goes
+    // on with that one's lookup, which has every box this starts with.
+    const around = orderFastPaths.on ? (from?.around ?? boxIndex(bounds)) : undefined;
+    const put = (k: number, box: Box) => {
+      bounds[k] = box;
+      around?.add(k, box);
+    };
     if (from) {
-      todo.forEach((k) => (bounds[k] = boundsOf(start[k])));
+      todo.forEach((k) => put(k, boundsOf(start[k])));
       all.forEach(({ i, side }, k) => {
         const spot = drawn?.[i]?.[side];
         if (spot) {
-          bounds[k] = boundsOf(spot);
+          put(k, boundsOf(spot));
         }
       });
     }
@@ -4641,16 +4658,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           held.has(`${i}:${side}`)
             ? (moved) =>
                 !outOfLineOrder(i, side, moved, placed) && byItsOwnLine(i, side, moved, from?.placed[i]?.[side])
-            : undefined
+            : undefined,
+          around?.near
         );
         if (spot !== start[k]) {
           placed[i]![side] = spot;
-          bounds[k] = boundsOf(spot);
+          put(k, boundsOf(spot));
           moved = true;
         }
       });
     }
-    return { placed, bounds };
+    return { placed, bounds, around };
   };
   // What the value labels keep clear of: everything drawn, and, when there
   // is a spot clear of them too, the port labels where those start. The same
@@ -5675,9 +5693,18 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     };
     const exempt = new Set<number>();
     for (let rounds = 0; ; rounds++) {
+      // A label with no problem is not worse off, whatever it has in the
+      // other layout (worseOff). So with no problem among the labels that
+      // differ none is, and neither which of them are round the labels
+      // placed again nor what they have in the other layout is worked out
+      // (#722).
+      const moved = differing(now.labels, before);
+      if (orderFastPaths.on && !anyTrouble(now.labels, moved)) {
+        break;
+      }
       const mine = boxesOf(held, [now.labels, before]);
       const inRound = roundOf([...mine.values()].flat(), [now.labels, before]);
-      const only = differing(now.labels, before).filter(inRound);
+      const only = moved.filter(inRound);
       const [trouble, was] = [troubleIn(now.labels, only), troubleIn(before, only)];
       const worse = only.filter((k) => worseOff(trouble[k]!, was[k]!));
       if (worse.length === 0) {

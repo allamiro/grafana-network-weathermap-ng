@@ -1243,4 +1243,53 @@ describe('boxIndex finds every box a query can meet, in list order (#722)', () =
     expect(boxIndex(boxes).near({ x1: 70, y1: 95, x2: 130, y2: 105 })).toContain(0);
     expect(boxIndex(boxes).near({ x1: 1000, y1: 1000, x2: 1010, y2: 1010 })).toContain(0);
   });
+
+  // Boxes that move while the lookup is used (#722): `add` lists a box where
+  // it has moved to, and it is still found where it was.
+  test('a box that has moved is found where it is now, and where it was', () => {
+    const index = boxIndex(row);
+    const there = { x1: 5000, y1: 700, x2: 5060, y2: 760 };
+    expect(index.near(there)).toEqual([]);
+    index.add(30, { x1: 5000, y1: 700, x2: 5010, y2: 710 });
+    index.add(3, { x1: 5050, y1: 750, x2: 5060, y2: 760 });
+    expect(index.near(there)).toEqual([3, 30]);
+    expect(index.near({ x1: 55, y1: 0, x2: 65, y2: 10 })).toContain(3);
+    // The others are found as before.
+    expect(index.near({ x1: 95, y1: 0, x2: 125, y2: 10 })).toEqual(expect.arrayContaining([5, 6]));
+  });
+
+  test('a box moved over several buckets is found from each of them', () => {
+    const index = boxIndex(row, 10);
+    index.add(5, { x1: 2000, y1: 2000, x2: 2100, y2: 2100 });
+    for (const [x, y] of [
+      [2001, 2001],
+      [2050, 2050],
+      [2098, 2001],
+      [2001, 2098],
+      [2098, 2098],
+    ]) {
+      expect(index.near({ x1: x, y1: y, x2: x + 1, y2: y + 1 })).toEqual([5]);
+    }
+  });
+
+  test('a box that moves again and again is listed once, in list order', () => {
+    const index = boxIndex(row, 10);
+    // Within the buckets it is in, away, and back to where it started.
+    index.add(7, { x1: 141, y1: 1, x2: 149, y2: 9 });
+    index.add(7, { x1: 5000, y1: 700, x2: 5010, y2: 710 });
+    index.add(7, row[7]);
+    index.add(2, { x1: 5002, y1: 702, x2: 5008, y2: 708 });
+    expect(index.near({ x1: 101, y1: 1, x2: 199, y2: 9 })).toEqual([5, 6, 7, 8, 9]);
+    expect(index.near({ x1: 5000, y1: 700, x2: 5010, y2: 710 })).toEqual([2, 7]);
+  });
+
+  test('a box moved to where an edge is not a number is in every answer from then on, once', () => {
+    const index = boxIndex(row);
+    const away = { x1: 5000, y1: 700, x2: 5010, y2: 710 };
+    index.add(7, { x1: NaN, y1: 0, x2: 10, y2: 10 });
+    index.add(7, { x1: 0, y1: 0, x2: Infinity, y2: 10 });
+    index.add(9, { x1: 30, y1: 0, x2: 20, y2: 10 }); // inverted
+    expect(index.near(away)).toEqual([7, 9]);
+    expect(index.near({ x1: 0, y1: 0, x2: 990, y2: 10 })).toEqual(row.map((_, k) => k));
+  });
 });
