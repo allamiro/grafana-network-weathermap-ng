@@ -188,6 +188,7 @@ import {
   growLabels,
   GrowItem,
   nearestClearAlong,
+  NO_ROOM,
   Shape,
   shapeBounds,
   shapeBoxes,
@@ -5919,8 +5920,16 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         links: wm.links.filter((l) => isDrawableLink(l) && (l.nodes[0].id === n.id || l.nodes[1].id === n.id)),
       };
       const k = items.length;
-      const shapesAt = (size: number) =>
-        nodeDrawnBoxes(atDrawnPosition(grownNode(tempNodes[n.index] ?? n, size)), nodeWm).map(boxShape);
+      // Asked for at the same sizes on every pass: worked out once.
+      const drawnAtSize = new Map<number, Shape[]>();
+      const shapesAt = (size: number): Shape[] => {
+        let shapes = drawnAtSize.get(size);
+        if (!shapes) {
+          shapes = nodeDrawnBoxes(atDrawnPosition(grownNode(tempNodes[n.index] ?? n, size)), nodeWm).map(boxShape);
+          drawnAtSize.set(size, shapes);
+        }
+        return shapes;
+      };
       nodeShapesAt.set(k, shapesAt);
       items.push({
         own,
@@ -6406,7 +6415,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           const placeAt = (size: number, around: Around, stays?: ReadonlySet<number>) => {
             const ownShape = shapeAt(own, size);
             if (solved || !(length > 0)) {
-              return intoARoom(ownShape, around) ? null : { shapes: [ownShape], spot: { pos: own, textY: 0 } };
+              return intoARoom(ownShape, around) ? NO_ROOM : { shapes: [ownShape], spot: { pos: own, textY: 0 } };
             }
             // One moved off its line to be clear (#722) grows away from the
             // line: the edge it turns to what it moved clear of stays.
@@ -6478,9 +6487,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               }
             }
             const t = nearestClearAlong(path, home, lo, hi, ownShape.hw, ownShape.hh, boxes, gap);
-            // Nowhere on its part of the link at this size: it does not grow to it.
+            // Nowhere on its part of the link at this size: it does not grow
+            // to it. Larger, or with more in its way, no more of it is clear.
             if (t === null) {
-              return null;
+              return NO_ROOM;
             }
             const at = t === home ? own : pointAtPathLength(path, t);
             return { shapes: [shapeAt(at, size)], spot: { pos: at, textY: 0 } };
@@ -6499,7 +6509,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           };
           const place = (size: number, around: Around, _alone: boolean, stays?: ReadonlySet<number>) => {
             const placed = placeAt(size, around, stays);
-            if (!placed || !noDeeper(placed.shapes[0], size)) {
+            if (placed === null || placed === NO_ROOM) {
+              return placed;
+            }
+            if (!noDeeper(placed.shapes[0], size)) {
               return null;
             }
             const pill = placed.shapes[0];
@@ -6554,11 +6567,32 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           // render's, worked out for a text as wide at the labels' own size.
           const spot: PortLabelSpot = { ...laid, text: d.sides[side].portLabel ?? laid.text };
           const nodeK = nodeItem.get(side === 'A' ? d.source.index : d.target.index);
-          const shapeAt = (at: PortLabelSpot, size: number): Shape => {
-            const { half, center, cos, sin } = portLabelShape(at, size);
-            return { cx: center.x, cy: center.y, hw: half.hw, hh: half.hh, ux: cos, uy: sin };
+          // As portLabelShape has it. Its text and the way it runs stay the
+          // same as it grows and moves, so its width is measured once a size
+          // and its angle is worked out once.
+          const textWidths = new Map<number, number>();
+          const textWidth = (size: number): number => {
+            let width = textWidths.get(size);
+            if (width === undefined) {
+              width = measureText(spot.text, size).width;
+              textWidths.set(size, width);
+            }
+            return width;
           };
-          const ownWidth = measureText(spot.text, linkFont).width;
+          const cos = Math.cos((spot.angle * Math.PI) / 180);
+          const sin = Math.sin((spot.angle * Math.PI) / 180);
+          const shapeAt = (at: PortLabelSpot, size: number): Shape => {
+            const across = at.textY - 0.3 * size;
+            return {
+              cx: at.pos.x - across * sin,
+              cy: at.pos.y + across * cos,
+              hw: textWidth(size) / 2 + 1,
+              hh: size / 2,
+              ux: cos,
+              uy: sin,
+            };
+          };
+          const ownWidth = textWidth(linkFont);
           // Above the line (as drawn), its bottom edge stays; below, its top.
           const above = spot.textY - 0.3 * linkFont < 0;
           // The way from the line, for its text's middle: (-sin, cos) is
@@ -6662,7 +6696,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           };
           const valueK = valueItem.get(`${i}:${side}`);
           const place = (size: number, around: Around, _alone: boolean, stays?: ReadonlySet<number>) => {
-            const shift = (measureText(spot.text, size).width - ownWidth) / 2;
+            const shift = (textWidth(size) - ownWidth) / 2;
             const grow = size - linkFont;
             const arrowK = side === 'Z' ? (movingArrowItem.get(i) ?? -2) : -2;
             const pushedBy = portPushers.get(k);
@@ -7004,7 +7038,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               o.kind === 'line' && lineSlack > 0 ? { ...o.shape, hh: Math.max(0, o.shape.hh - lineSlack) } : o.shape
             ),
           ]
-        : marks
+        : marks,
+      () => portRoomReach.most
     );
     const growth: LabelGrowth = { nodes: new Map(), values: new Map(), ports: new Map() };
     kinds.forEach((kind, k) => {

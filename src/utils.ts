@@ -435,34 +435,45 @@ export interface LabelHalf {
   u?: Position;
 }
 
+// Looked up once: see labelGrowth.ts.
+const { abs, max, min } = Math;
+
 // The range of t over which a label centered at origin + t * dir overlaps the
 // box, or null if it never does. Separating axes: the label and the box
 // overlap only where they overlap along all four of their edge directions.
 function overlapRange(origin: Position, dir: Position, half: LabelHalf, b: Box): [number, number] | null {
-  const u = half.u ?? { x: 1, y: 0 };
-  const v = { x: -u.y, y: u.x };
+  const ux = half.u ? half.u.x : 1;
+  const uy = half.u ? half.u.y : 0;
+  const [vx, vy] = [-uy, ux];
   const cx = (b.x1 + b.x2) / 2;
   const cy = (b.y1 + b.y2) / 2;
   let tNear = -Infinity;
   let tFar = Infinity;
-  for (const a of [{ x: 1, y: 0 }, { x: 0, y: 1 }, u, v]) {
+  // The axes: x, y, along the text, across it. No list of them is made: this
+  // runs many thousand times as the labels are laid out and grow (#722).
+  for (let axis = 0; axis < 4; axis++) {
+    const ax = axis === 0 ? 1 : axis === 1 ? 0 : axis === 2 ? ux : vx;
+    const ay = axis === 0 ? 0 : axis === 1 ? 1 : axis === 2 ? uy : vy;
     const reach =
-      half.hw * Math.abs(u.x * a.x + u.y * a.y) +
-      half.hh * Math.abs(v.x * a.x + v.y * a.y) +
-      ((b.x2 - b.x1) / 2) * Math.abs(a.x) +
-      ((b.y2 - b.y1) / 2) * Math.abs(a.y);
-    const p = (origin.x - cx) * a.x + (origin.y - cy) * a.y;
-    const d = dir.x * a.x + dir.y * a.y;
-    if (Math.abs(d) < 1e-9) {
-      if (Math.abs(p) >= reach) {
+      half.hw * abs(ux * ax + uy * ay) +
+      half.hh * abs(vx * ax + vy * ay) +
+      ((b.x2 - b.x1) / 2) * abs(ax) +
+      ((b.y2 - b.y1) / 2) * abs(ay);
+    const p = (origin.x - cx) * ax + (origin.y - cy) * ay;
+    const d = dir.x * ax + dir.y * ay;
+    if (abs(d) < 1e-9) {
+      if (abs(p) >= reach) {
         return null; // apart along this axis wherever the label is
       }
       continue;
     }
     const t1 = (-reach - p) / d;
     const t2 = (reach - p) / d;
-    tNear = Math.max(tNear, Math.min(t1, t2));
-    tFar = Math.min(tFar, Math.max(t1, t2));
+    tNear = max(tNear, min(t1, t2));
+    tFar = min(tFar, max(t1, t2));
+    if (!(tNear < tFar)) {
+      return null; // the other axes only narrow it
+    }
   }
   return tNear < tFar ? [tNear, tFar] : null;
 }

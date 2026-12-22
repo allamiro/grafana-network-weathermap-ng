@@ -22,7 +22,8 @@ costs.
   on a big map drawn small: Minimum Label Size grows every label, keeping it
   clear of all the others and, from 1.8.15, of the other links' lines,
   arrowheads and ends, which made the two together take about twice as long
-  as in 1.8.14 (see [Label options](#label-options)).
+  as in 1.8.14. 1.8.17 takes about a third off that (see
+  [Label options](#label-options)).
 
 Version 1.8.2 fixed three problems these measurements found (#722):
 
@@ -152,6 +153,14 @@ drag move took 1.8 and 1.9 times as long. Minimum Label Size without port
 labels, and port labels without Minimum Label Size, cost what they did in
 1.8.14: the differences in those rows are within the noise between rounds.
 
+**1.8.17 takes about a third off that**, with every label the same size
+and in the same place as in 1.8.16. On this map with port labels and Minimum
+Label Size, growing the labels took 0.65 times as long as in 1.8.16, and a
+whole refresh about 0.65 to 0.7 times (medians of six rounds in Jest, the two
+versions taking turns; single rounds of a refresh ran from 0.56 to 1.0 times).
+A size a label has no room for is no longer tried again until something near
+the label has moved. The table above is not measured again for 1.8.17.
+
 Before 1.8.3 each port label, and each ✕ badge, was checked against every
 node and value label on the map: port labels alone took 0.85 s a refresh and
 0.9 s a drag move. They are now checked only against what is near them
@@ -188,8 +197,7 @@ it grows none and costs nothing. The time goes with the number of labels
 that grow, so it is the large maps this matters for. On a big map shrunk to
 fit, with port labels on its links, turn Minimum Label Size off for that
 panel (set it to `0`) or give the map its own, larger panel: from 1.8.15 that
-matters more than before, because each refresh holds the page about twice as
-long.
+matters more than in 1.8.14, because each refresh holds the page longer.
 
 ## Animation and the timeline
 
@@ -243,10 +251,11 @@ rather than timing it, so it is stable on a slow CI runner:
 - zones are laid out once per refresh and per drag move, and with Minimum
   Label Size the labels are grown once per data update (on the same map with
   link types, names and port labels on every link);
-- on that map, the labels are tested against fewer than 500 boxes per link:
-  those near each label, not every node and value label of the map;
-- on that map, from 1.8.15, the labels look up what is near them fewer than
-  48 times a label as they grow, on a first render and on a refresh;
+- on that map, the labels are tested against fewer than 290 boxes per link
+  (500 before 1.8.17): those near each label, not every node and value label
+  of the map;
+- on that map, the labels look up what is near them fewer than 34 times a
+  label as they grow (48 before 1.8.17), on a first render and on a refresh;
 - the DOM node count does not grow across refreshes;
 - after a garbage collection, no earlier refresh's data is still in memory.
 
