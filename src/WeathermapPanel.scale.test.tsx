@@ -397,21 +397,21 @@ describe(`the ${NODES}-node map with link types, names, port labels and Minimum 
     expect(refresh.labelGrowths).toBe(1);
     expect(refresh.namesPerSeries).toBeLessThanOrEqual(6);
     // The boxes the labels were tested against: those near each label, from
-    // grids of the nodes, pills and port labels (#722), about 450 a link.
+    // grids of the nodes, pills and port labels (#722), about 240 a link
+    // (320 in 1.8.16, which tried a size with no room again and again).
     // Testing each port label and ✕ badge against every node and pill on
     // the map, as before them, is 1,150 a link, and grows with the map.
-    expect(first.boxChecks).toBeLessThan(500 * LINKS);
-    expect(refresh.boxChecks).toBeLessThan(500 * LINKS);
-    // What the labels looked up as they grew (#722): 40 lookups of what is
+    expect(first.boxChecks).toBeLessThan(290 * LINKS);
+    expect(refresh.boxChecks).toBeLessThan(290 * LINKS);
+    // What the labels looked up as they grew (#722): 28 lookups of what is
     // near a label (`around`) for each label, on the first render and on a
-    // refresh. 1.8.14 makes 11, growing less far. #761 as first reviewed
-    // made 99: a port label looked up again for each pass of its settling
-    // and for its fallback, and labels were tried again where nothing had
-    // changed. So under 48, which either of those alone would break (74
-    // and 59); and over 5, as a label that grows looks at least once for
-    // each size it tries: a budget met by not looking would say nothing.
+    // refresh. 1.8.16 made 40: a size a label had no room for was tried again
+    // where nothing near had changed, and larger ones after it
+    // (growthShortCuts). So under 34, which that breaks; and over 5, as a
+    // label that grows looks at least once for each size it tries: a budget
+    // met by not looking would say nothing.
     for (const work of [first, refresh]) {
-      expect(work.lookupsPerLabel).toBeLessThan(48);
+      expect(work.lookupsPerLabel).toBeLessThan(34);
       expect(work.lookupsPerLabel).toBeGreaterThan(5);
     }
   }, 60_000);

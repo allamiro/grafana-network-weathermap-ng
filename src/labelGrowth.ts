@@ -283,6 +283,7 @@ export interface Placement<T> {
  * accepts instead: it is given the item a shape belongs to, its index in the
  * list, or -1 for a fixed shape or a mark, whether that is in the item's
  * way (`inWay`, worked out when it is asked), and its shapes as they are now.
+ * It is asked about some things that are only near `box` as well.
  * With `itemsOnly`, only the items are looked at, not the fixed shapes and
  * marks: an item that looks those up once, as they never move, looks for
  * what moves among far fewer (#722).
@@ -293,6 +294,9 @@ export type Around = (
   itemsOnly?: boolean
 ) => Shape[];
 
+/** What an item's `place` says when it has nowhere, larger or with more in its way included. */
+export const NO_ROOM = 'no room';
+
 export interface GrowItem<T> {
   /** Its own font size, and the size it would be drawn in at the floor (never below own). */
   own: number;
@@ -302,15 +306,25 @@ export interface GrowItem<T> {
   /**
    * Where it is drawn at `size`, given what is around it now (`around`).
    * Called when it grows, and when an item that carries it grows into it.
-   * Null when it has nowhere it may be drawn at that size, whatever room
-   * there is: what was growing then does not grow. `alone` when it is an
+   * Null when it has nowhere it may be drawn at that size: what was growing
+   * then does not grow. NO_ROOM, not null, when it would have nowhere at a
+   * larger size either, nor alone, nor with more in its way: it is not asked
+   * then (#722).
+   * Between two calls nothing it goes by changes but what `around` tells it
+   * and `lookReach` (growLabels): a size it had nowhere at is not tried again
+   * until something moves where it looked. `alone` when it is an
    * item of a group growing on after its group stopped (see `group`).
    * `stays`: items it carries that could not be placed again out of its way
    * this time, and stay where they are: they are in its way there (#722).
    * An item carried and placed again is given the items that carry it: they
    * are in its way where they now are.
    */
-  place: (size: number, around: Around, alone: boolean, stays?: ReadonlySet<number>) => Placement<T> | null;
+  place: (
+    size: number,
+    around: Around,
+    alone: boolean,
+    stays?: ReadonlySet<number>
+  ) => Placement<T> | typeof NO_ROOM | null;
   /**
    * Items that move out of its way when it grows into them, placed again at
    * their sizes, in this order: a node's labels, a value label's port label.
@@ -369,6 +383,13 @@ export interface Growth<T> {
   spots: T[];
 }
 
+/**
+ * The short cuts of the growth (#722): a size with no room is not tried again
+ * until something near is drawn anew, nor a larger one, nor in another order.
+ * They change no label. Off only in the test that holds them to that.
+ */
+export const growthShortCuts = { on: true };
+
 /** Sizes are tried in steps of this many map units, as the floor is worked out. */
 const STEP = 0.25;
 /** How many steps everything grows in together. */
@@ -388,14 +409,17 @@ export const FIRST_LEVELS = LEVELS / 2;
  * of the map on screen, null for no edge; `gap` is the room, in map units,
  * a label that grows or moves keeps from everything else. `marks` are shapes
  * only the items that say so keep clear of (clearOfMarks): the arrowheads
- * and colour splits of the links, and their lines.
+ * and colour splits of the links, and their lines. `lookReach` is how far
+ * round a label the items' `place` look, where that changes as labels move:
+ * a size with no room is tried again when it has.
  */
 export function growLabels<T>(
   items: Array<GrowItem<T>>,
   fixed: Shape[],
   region: Box | null,
   gap: number,
-  marks: Shape[] = []
+  marks: Shape[] = [],
+  lookReach: () => number = () => 0
 ): Growth<T> {
   // Evened out: the labels of each kind that grew, the smallest of them, and
   // the most any of that kind may be drawn at. Where one is above that, the
@@ -414,7 +438,7 @@ export function growLabels<T>(
   // The shapes that stay where they are, in the grid every pass looks them
   // up in: entered once, not once a pass.
   const still = stillGrid(fixed, marks, Math.max(16, 4 * Math.max(1, ...caps)), gap);
-  let growth = growUpTo(items, caps, fixed, region, gap, marks, still);
+  let growth = growUpTo(items, caps, fixed, region, gap, marks, still, lookReach);
   for (let pass = 0; pass < EVEN_PASSES; pass++) {
     const smallest = new Map<string, number>();
     items.forEach((it, k) => {
@@ -431,7 +455,7 @@ export function growLabels<T>(
       break;
     }
     caps = lower;
-    growth = growUpTo(items, caps, fixed, region, gap, marks, still);
+    growth = growUpTo(items, caps, fixed, region, gap, marks, still, lookReach);
   }
   return { sizes: growth.sizes, spots: growth.spots };
 }
@@ -550,7 +574,8 @@ function growUpTo<T>(
   region: Box | null,
   gap: number,
   marks: Shape[],
-  still: StillGrid
+  still: StillGrid,
+  lookReach: () => number
 ): Growth<T> & { together: number[]; settled: number[] } {
   const sizes = items.map((it) => it.own);
   const spots = items.map((it) => it.start.spot);
@@ -563,8 +588,12 @@ function growUpTo<T>(
   // The level box around each shape, worked out when the shape is made and
   // not each time something looks at it.
   const bounds = current.map((shapes) => shapes.map(shapeBounds));
+  // When something was last drawn anew in each cell (`drawn`, below), for
+  // the sizes that had no room (`failed`, below).
+  const changed = new Map<number, number>();
   const enter = (k: number, boxes: Box[], add: boolean) => {
     for (const key of cellKeysOf(boxes, cell, gap)) {
+      changed.set(key, drawn);
       let set = cells.get(key);
       if (!set) {
         set = new Set();
@@ -601,7 +630,23 @@ function growUpTo<T>(
     (items[k].mark
       ? clears(id, k, true, sizeOf)
       : !marked(id) || (isMark(id) ? clears(k, -1 - fixed.length - id, false, sizeOf) : clears(k, id, true, sizeOf)));
+  // How many times anything has been drawn anew (tryGrowWith).
+  let drawn = 0;
   bounds.forEach((boxes, k) => enter(k, boxes, true));
+  // The cells looked at since `looked` was last cleared: the least rectangle
+  // of cells round every box looked in and every shape tried, or all of them
+  // (`all`) for a box over a vast area.
+  const looked = { i1: Infinity, i2: -Infinity, j1: Infinity, j2: -Infinity, all: false };
+  const lookedIn = (i1: number, i2: number, j1: number, j2: number) => {
+    if (vast(i1, i2, j1, j2)) {
+      looked.all = true;
+      return;
+    }
+    looked.i1 = min(looked.i1, i1);
+    looked.i2 = max(looked.i2, i2);
+    looked.j1 = min(looked.j1, j1);
+    looked.j2 = max(looked.j2, j2);
+  };
   // What is entered in the cells a box is in, each once, in the order found:
   // `seen` holds the lookup that last found each (the fixed shapes and the
   // marks come before the items in it).
@@ -636,6 +681,7 @@ function growUpTo<T>(
     const i2 = floor((b.x2 + gap) / cell);
     const j1 = floor((b.y1 - gap) / cell);
     const j2 = floor((b.y2 + gap) / cell);
+    lookedIn(i1, i2, j1, j2);
     if (vast(i1, i2, j1, j2)) {
       new Set([...(itemsOnly ? [] : still.cells.keys()), ...cells.keys()]).forEach(take);
       return found;
@@ -666,9 +712,12 @@ function growUpTo<T>(
       if (region && !items[k].mark && !shapes.every((s) => shapeInside(s, region))) {
         return false;
       }
-      const others = new Set([...near(movedBounds.get(k)!), ...moved.keys()]);
-      for (const other of others) {
-        if (inWayOf(other, k, sizeOf) && clash(shapes, moved.get(other) ?? unmoved(other))) {
+      const inIts = (other: number) => inWayOf(other, k, sizeOf) && clash(shapes, moved.get(other) ?? unmoved(other));
+      if (near(movedBounds.get(k)!).some(inIts)) {
+        return false;
+      }
+      for (const other of moved.keys()) {
+        if (inIts(other)) {
           return false;
         }
       }
@@ -679,24 +728,81 @@ function growUpTo<T>(
   const sameShapes = (a: Shape[], b: Shape[]) =>
     a.length === b.length &&
     a.every((s, i) => (['cx', 'cy', 'hw', 'hh', 'ux', 'uy'] as const).every((f) => s[f] === b[i][f]));
+  // What is around item `self` (Around): where it now is, but for what has
+  // `moved`, and leaving out what is `pending`, still to be placed.
+  const aroundOf =
+    (
+      self: number,
+      moved: Map<number, Shape[]>,
+      movedBounds: Map<number, Box[]>,
+      pending: ReadonlySet<number>,
+      sizeOf: (i: number) => number
+    ): Around =>
+    (b, of, itemsOnly) => {
+      const found: Shape[] = [];
+      // Whether the one being looked at is in its way, when that is asked.
+      let looked = self;
+      const inWay = () => inWayOf(looked, self, sizeOf);
+      const look = (i: number) => {
+        if (pending.has(i)) {
+          return;
+        }
+        looked = i;
+        const shapes = moved.get(i) ?? unmoved(i);
+        if (of ? i !== self && of(i < 0 ? -1 : i, inWay, shapes) : inWay()) {
+          const boxes = movedBounds.get(i) ?? unmovedBounds(i);
+          for (let n = 0; n < shapes.length; n++) {
+            if (meets(boxes[n], b)) {
+              found.push(shapes[n]);
+            }
+          }
+        }
+      };
+      // What is near, each once, then what has moved and was not among it:
+      // `seen` says which were, unless another lookup has run since. Not
+      // by searching the list for each that moved: a node that grows moves
+      // every label it carries, and a hub carries hundreds.
+      const nearby = nearBox(b, itemsOnly);
+      const stamp = lookup;
+      nearby.forEach(look);
+      const near = lookup === stamp ? undefined : new Set(nearby);
+      const rest: number[] = [];
+      moved.forEach((_, i) => {
+        if (near ? !near.has(i) : seen[i + before] !== stamp) {
+          rest.push(i);
+        }
+      });
+      rest.forEach(look);
+      return found;
+    };
   // tryGrow (below), with the items carried in `stays` left where they are:
   // true or false as tryGrow, or the item carried that could not be placed
   // again. `inOrder`: each of `ks` is placed clear of all the others of it,
-  // those still to be placed where they are now too.
+  // those still to be placed where they are now too. `dry`: nothing is
+  // drawn, only asked.
   const tryGrowWith = (
     ks: number[],
     size: number,
     alone: boolean,
     stays: Set<number>,
     onlyStaying: boolean,
-    inOrder = false
-  ): boolean | number => {
+    { inOrder = false, dry = false } = {}
+  ): boolean | number | typeof NO_ROOM => {
     const moved = new Map<number, Shape[]>();
     const movedBounds = new Map<number, Box[]>();
     const movedSpots = new Map<number, T>();
     const move = (k: number, placed: Placement<T>) => {
       moved.set(k, placed.shapes);
-      movedBounds.set(k, placed.shapes.map(shapeBounds));
+      const boxes = placed.shapes.map(shapeBounds);
+      movedBounds.set(k, boxes);
+      for (const b of boxes) {
+        lookedIn(
+          floor((b.x1 - gap) / cell),
+          floor((b.x2 + gap) / cell),
+          floor((b.y1 - gap) / cell),
+          floor((b.y2 + gap) / cell)
+        );
+      }
       movedSpots.set(k, placed.spot);
     };
     // The items of `ks` still to be placed. Each is placed clear of the
@@ -706,50 +812,13 @@ function growUpTo<T>(
     // out of its way (fits, below, has the last word on where they all end).
     const pending = new Set<number>(inOrder ? [] : ks);
     const sizeOf = (i: number) => (ks.includes(i) ? size : sizes[i]);
-    const around =
-      (self: number): Around =>
-      (b, of, itemsOnly) => {
-        const found: Shape[] = [];
-        // Whether the one being looked at is in its way, when that is asked.
-        let looked = self;
-        const inWay = () => inWayOf(looked, self, sizeOf);
-        const look = (i: number) => {
-          if (pending.has(i)) {
-            return;
-          }
-          looked = i;
-          const shapes = moved.get(i) ?? unmoved(i);
-          if (of ? i !== self && of(i < 0 ? -1 : i, inWay, shapes) : inWay()) {
-            const boxes = movedBounds.get(i) ?? unmovedBounds(i);
-            for (let n = 0; n < shapes.length; n++) {
-              if (meets(boxes[n], b)) {
-                found.push(shapes[n]);
-              }
-            }
-          }
-        };
-        // What is near, each once, then what has moved and was not among it:
-        // `seen` says which were, unless another lookup has run since. Not
-        // by searching the list for each that moved: a node that grows moves
-        // every label it carries, and a hub carries hundreds.
-        const nearby = nearBox(b, itemsOnly);
-        const stamp = lookup;
-        nearby.forEach(look);
-        const near = lookup === stamp ? undefined : new Set(nearby);
-        const rest: number[] = [];
-        moved.forEach((_, i) => {
-          if (near ? !near.has(i) : seen[i + before] !== stamp) {
-            rest.push(i);
-          }
-        });
-        rest.forEach(look);
-        return found;
-      };
+    const around = (self: number) => aroundOf(self, moved, movedBounds, pending, sizeOf);
     for (const k of ks) {
       pending.delete(k);
       const placed = items[k].place(size, around(k), alone, stays);
-      if (!placed) {
-        return false;
+      if (!placed || placed === NO_ROOM) {
+        // The first of them, with none of the others in its way yet.
+        return placed === NO_ROOM && k === ks[0] ? NO_ROOM : false;
       }
       move(k, placed);
     }
@@ -767,7 +836,7 @@ function growUpTo<T>(
           return false;
         }
         const again = items[c].place(sizes[c], around(c), false, new Set(ks));
-        if (!again) {
+        if (!again || again === NO_ROOM) {
           return moved.has(c) ? false : c;
         }
         // One that stays where it is has not moved: it adds no overlap.
@@ -780,6 +849,10 @@ function growUpTo<T>(
     if (!fits(moved, movedBounds, sizeOf) || (onlyStaying && stays.size === 0)) {
       return false;
     }
+    if (dry) {
+      return true;
+    }
+    drawn++;
     for (const [i, shapes] of moved) {
       enter(i, bounds[i], false);
       current[i] = shapes;
@@ -790,12 +863,8 @@ function growUpTo<T>(
     for (const k of ks) {
       sizes[k] = size;
     }
-    drawn++;
     return true;
   };
-  // How many times anything has been drawn anew (tryGrowWith): while it is
-  // the same, a step that had no room has none again.
-  let drawn = 0;
 
   // Whether an item carried that has nowhere to go out of the way of what
   // grows stays where it is (`stays`), and what grows is placed again with
@@ -808,22 +877,139 @@ function growUpTo<T>(
   let carriedStay = false;
   const heldByCarried = new Set<number>();
   const grewPast = new Set<number>();
+  // The sizes each unit had no room for, by the first of its items and by
+  // the way it was tried, with the cells looked at then: until something is
+  // drawn anew in one of them it has no room for that size again (#722). A
+  // step with no room is followed by smaller ones between it and the last,
+  // many of them tried at the step before; and the phases below try a label
+  // that something holds at every level.
+  interface NoRoom {
+    drawn: number;
+    reach: number;
+    cells: typeof looked;
+    /** The item carried that had nowhere to go, where that was why. */
+    stuck?: number;
+  }
+  const failed = new Map<number, Map<string, NoRoom>>();
+  // The least size an item was found to have no room for (NO_ROOM): it has
+  // none for a larger one either, nor with more in its way than it had
+  // (`held`): 0, nothing of its group; 1, tried alone, the rest of its
+  // group; 2, the one item it carries as well, which stays.
+  const noRoomFrom = new Map<number, { size: number; held: number; was: NoRoom }>();
+  const onlyPast = (ks: number[]): boolean =>
+    carriedStay && ks.length === 1 && items[ks[0]].carries?.length === 1 && !grewPast.has(ks[0]);
+  const heldBy = (ks: number[]): number => (ks.length > 1 ? 0 : onlyPast(ks) ? 2 : 1);
+  // Whether the last size tried (tryGrow) had no room in that way.
+  let noneAtAll = false;
+  const lookAnew = () => {
+    looked.i1 = looked.j1 = Infinity;
+    looked.i2 = looked.j2 = -Infinity;
+    looked.all = false;
+  };
+  const stillNoRoom = ({ drawn: then, reach, cells: { i1, i2, j1, j2, all } }: NoRoom): boolean => {
+    if (!growthShortCuts.on || reach !== lookReach()) {
+      return false;
+    }
+    if (then === drawn) {
+      return true;
+    }
+    if (all || (changed.get(EVERYWHERE) ?? 0) > then) {
+      return false;
+    }
+    for (let i = i1; i <= i2; i++) {
+      for (let j = j1; j <= j2; j++) {
+        if ((changed.get(cellKey(i, j)) ?? 0) > then) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+  const hasNoRoom = (ks: number[], size: number): boolean =>
+    ks.some((k) => {
+      const from = noRoomFrom.get(k);
+      return from !== undefined && size >= from.size && heldBy(ks) >= from.held && stillNoRoom(from.was);
+    });
+  // Whether the first of `ks` has no room at `size`, nor at any larger one.
+  const noRoomAtAll = (ks: number[], size: number, alone: boolean): boolean => {
+    if (hasNoRoom(ks, size)) {
+      return true;
+    }
+    const reach = lookReach();
+    lookAnew();
+    // With nothing moved, and none of the others of `ks` in its way.
+    const [k] = ks;
+    const sizeOf = (i: number) => (i === k ? size : sizes[i]);
+    const around = aroundOf(k, new Map(), new Map(), new Set(ks), sizeOf);
+    if (items[k].place(size, around, alone, new Set(onlyPast(ks) ? items[k].carries : [])) !== NO_ROOM) {
+      return false;
+    }
+    noRoomFrom.set(k, { size, held: heldBy(ks), was: { drawn, reach, cells: { ...looked } } });
+    return true;
+  };
   // The items `ks` (one, or the items of a group) at `size`, with the items
   // they carry that they now meet placed again: drawn if everything that
   // moved fits, and true; else nothing changes, and false.
   const tryGrow = (ks: number[], size: number, alone: boolean): boolean => {
+    noneAtAll = hasNoRoom(ks, size);
+    if (noneAtAll) {
+      return false;
+    }
     const stays = new Set<number>();
     const onlyStaying = carriedStay && !ks.some((k) => grewPast.has(k));
+    const wayOf = (staying: boolean) => `${size} ${ks.length} ${alone} ${staying}`;
+    const way = `${wayOf(carriedStay)} ${onlyStaying}`;
+    let unitFailed = failed.get(ks[0]);
+    if (!unitFailed) {
+      unitFailed = new Map();
+      failed.set(ks[0], unitFailed);
+    }
+    const was = unitFailed.get(way);
+    if (was && stillNoRoom(was)) {
+      return false;
+    }
+    // As it is before: a place tried below can widen it.
+    const reach = lookReach();
+    lookAnew();
+    const noRoom = (stuck?: number) => {
+      unitFailed!.set(way, { drawn, reach, cells: { ...looked }, stuck });
+      return false;
+    };
+    if (carriedStay) {
+      // What held it back while nothing carried stayed holds it now, if
+      // nothing moved since: that one stays, without finding it out again.
+      const before = unitFailed.get(`${wayOf(false)} false`);
+      if (before?.stuck !== undefined && stillNoRoom(before)) {
+        stays.add(before.stuck);
+        looked.i1 = before.cells.i1;
+        looked.i2 = before.cells.i2;
+        looked.j1 = before.cells.j1;
+        looked.j2 = before.cells.j2;
+        looked.all = before.cells.all;
+      } else if (growthShortCuts.on && onlyPast(ks)) {
+        // It may grow only past the one item it carries: with no room past
+        // that one it has none, whether that one has somewhere to go or not.
+        const past = tryGrowWith(ks, size, alone, new Set(items[ks[0]].carries), true, { dry: true });
+        if (past !== true) {
+          noneAtAll = past === NO_ROOM;
+          return noRoom();
+        }
+      }
+    }
     for (;;) {
       let stuck = tryGrowWith(ks, size, alone, stays, onlyStaying);
       // A group that has no room for the step one way may have it the
       // other: each of it placed in turn, clear of the others where they
       // are (value labels on the rack cabling demo, #722).
-      if (stuck === false && ks.length > 1) {
-        stuck = tryGrowWith(ks, size, alone, stays, onlyStaying, true);
+      if ((stuck === false || (stuck === NO_ROOM && !growthShortCuts.on)) && ks.length > 1) {
+        stuck = tryGrowWith(ks, size, alone, stays, onlyStaying, { inOrder: true });
       }
-      if (typeof stuck === 'boolean') {
-        if (stuck && stays.size > 0) {
+      if (stuck === false || stuck === NO_ROOM) {
+        noneAtAll = stuck === NO_ROOM && stays.size === 0;
+        return noRoom();
+      }
+      if (stuck === true) {
+        if (stays.size > 0) {
           // And the others of its group grow on with it.
           items.forEach((it, o) => {
             if (ks.includes(o) || (it.group !== undefined && ks.some((k) => items[k].group === it.group))) {
@@ -831,11 +1017,11 @@ function growUpTo<T>(
             }
           });
         }
-        return stuck;
+        return true;
       }
       if (!carriedStay) {
         ks.forEach((k) => heldByCarried.add(k));
-        return false;
+        return noRoom(stuck);
       }
       stays.add(stuck);
     }
@@ -884,20 +1070,15 @@ function growUpTo<T>(
     if (target <= now) {
       return true;
     }
-    // The same step again, with nothing drawn anew since it had no room
-    // (the stuck phase, below, tries an item of a group at every level and
-    // twice at each, and with its group's other item held, at one size):
-    // no room again (#722).
-    const step = `${target} ${alone} ${carriedStay} ${drawn}`;
-    const unit = ks.join(' ');
-    if (noRoom.get(unit) === step) {
-      return false;
-    }
     if (tryGrow(ks, target, alone)) {
       return true;
     }
     let lo = 0;
     let hi = steps(now, target);
+    // With no room for the least of the sizes between, for none of them.
+    if (growthShortCuts.on && noneAtAll && hi > 2 && noRoomAtAll(ks, now + STEP, alone)) {
+      return false;
+    }
     while (hi - lo > 1) {
       const mid = Math.floor((lo + hi) / 2);
       if (tryGrow(ks, now + mid * STEP, alone)) {
@@ -906,12 +1087,8 @@ function growUpTo<T>(
         hi = mid;
       }
     }
-    if (lo === 0) {
-      noRoom.set(unit, step);
-    }
     return false;
   };
-  const noRoom = new Map<string, string>();
   const done = units.map((ks) => !(maxOf(ks) > ownOf(ks)) || ks.some((k) => items[k].own !== ownOf(ks)));
   // The groups that had no room for a step as one.
   const split = units.map(() => false);
