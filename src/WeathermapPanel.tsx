@@ -6000,9 +6000,8 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     const pillMarkIndex: { index: BoxIndex | null } = { index: null };
     const pillMarksNear = (query: Box): number[] =>
       (pillMarkIndex.index ??= boxIndex(marks.slice(0, marksFor.pills).map(shapeBounds))).near(query);
-    const movingArrowOf = new Map<number, { chain: number; part: number }>();
-    const inPillsWay = (of: { chain: number; part: number } | undefined, chain: number) =>
-      of !== undefined && of.chain !== chain;
+    const movingArrowOf = new Map<number, { chain: number }>();
+    const inPillsWay = (of: { chain: number } | undefined, chain: number) => of !== undefined && of.chain !== chain;
     // Whether a pill covers all of an arrowhead (the shape of all of it):
     // its tip and both corners of its base.
     const coversWhole = (pill: Shape, head: Shape): boolean => {
@@ -6441,15 +6440,13 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
           };
           // What never moves (the ✕ badges and the marks) in its way that
           // it can reach on its stretch at its largest, with each one's box:
-          // looked up once at its own size and once grown, as that is all
-          // whether one is in its way turns on (clearOfMarks). Each step it
-          // tries then looks only for the labels and nodes about it, not the
-          // lines of every link that crosses its stretch (#722).
-          const stillInWay: Array<Array<{ shape: Shape; box: Box }> | undefined> = [];
-          const stillNear = (size: number, around: Around) => {
-            const grown = Number(size > linkFont);
-            let still = stillInWay[grown];
-            if (!still) {
+          // looked up once, as whether one is in its way does not turn on
+          // its size (clearOfMarks). Each step it tries then looks only for
+          // the labels and nodes about it, not the lines of every link that
+          // crosses its stretch (#722).
+          let stillInWay: Array<{ shape: Shape; box: Box }> | undefined;
+          const stillNear = (around: Around) => {
+            if (!stillInWay) {
               const list: Array<{ shape: Shape; box: Box }> = [];
               const largest = shapeAt(own, items[k].max);
               around(
@@ -6466,9 +6463,9 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
                   return false;
                 }
               );
-              still = stillInWay[grown] = list;
+              stillInWay = list;
             }
-            return still;
+            return stillInWay;
           };
           // The tip of a one-way link's one arrowhead, laid out or where its
           // node has moved it: the label moves along the link off it, and
@@ -6544,7 +6541,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
               },
               true
             );
-            for (const { shape, box } of stillNear(size, around)) {
+            for (const { shape, box } of stillNear(around)) {
               if (boxesMeet(box, reach)) {
                 inItsWay.push(shape);
               }
@@ -7035,7 +7032,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
         const laidOut = headAt(length);
         const ownPills = new Set(['A', 'Z'].map((side) => valueItem.get(`${i}:${side}`)));
         // A mark: all of it, in the way of the other links' value labels.
-        movingArrowOf.set(items.length, { chain: chains[i], part: 1 });
+        movingArrowOf.set(items.length, { chain: chains[i] });
         kinds.push({ arrow: i });
         node.carries!.push(items.length);
         items.push({

@@ -195,6 +195,34 @@ describe('a value label pushed off its own node stays where it is when only its 
   });
 });
 
+// Where those labels are, in this font. A refresh compares a map with itself,
+// so what moves a label the same way whatever its digits is not seen above;
+// nor by the render controls (WeathermapPanel.renderControl.test.tsx and the
+// others with a snapshot), which measure every character at one width. Like
+// theirs, a change here changes an existing map: fix the change, don't
+// record it again.
+describe('control: value labels pushed off their nodes, in a font whose 1 is narrow (#722)', () => {
+  test.each<[string, () => Weathermap, string[]]>([
+    ['a level link', () => byItsNode(200, 0), ['253.00,300.00', '347.00,300.00']],
+    ['a short slanted link', () => byItsNode(120, 40), ['252.76,316.14', '262.28,333.14']],
+    ['a longer slanted link', () => byItsNode(300, 150), ['251.42,317.01', '448.58,432.99']],
+    ['a short slanted link bent through a waypoint', () => byItsNode(120, 40, 30), ['235.70,317.60', '267.07,348.12']],
+    [
+      'a short slanted link with Minimum Label Size on',
+      () => byItsNode(120, 40, undefined, 9),
+      ['252.76,316.14', '262.28,333.14'],
+    ],
+  ])('%s: each label where it was, as wide as it was', (_name, build, spots) => {
+    const { before, after } = refreshed(build(), 400, 240, ONES, EIGHTS);
+    [before, after].forEach((labels) =>
+      expect(labels.map((l) => `${l.x.toFixed(2)},${l.y.toFixed(2)}`)).toEqual(spots)
+    );
+    // As wide as drawn: "1.11  Mb/s", with three 1s, is narrower.
+    expect(before.map((l) => l.width)).toEqual([expect.closeTo(45.75, 6), expect.closeTo(45.75, 6)]);
+    expect(after.map((l) => l.width)).toEqual([expect.closeTo(51, 6), expect.closeTo(51, 6)]);
+  });
+});
+
 describe('on maps drawn from a seed a refresh that changes only digits moves no value label (#722)', () => {
   // 150 sparse maps (test/smallRandomMaps): straight links, links through VIA
   // points and waypoints, Label Offsets from 20 to 100, so some labels are

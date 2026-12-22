@@ -400,13 +400,15 @@ describe('growth moves a value label no further than the clearance step does (#7
     };
   const moved = (on: SVGSVGElement, off: SVGSVGElement) => xs(on).map((x, k) => Math.abs(x - xs(off)[k]));
 
-  // Two nodes over it: the nearest room is 111 back along the link, past
+  // Two nodes over it: the nearest room is 110 back along the link, past
   // the nodes as they grow (they take the first half of their growth
-  // first, FIRST_LEVELS).
-  test('with room 111 away it moves there and reaches the minimum', () => {
+  // first, FIRST_LEVELS). It was 0.3 further with the node labels left at
+  // 1.26 times their smallest, 13.5 beside 17, after four rounds of evening
+  // out (EVEN_PASSES); now they are 13.25 beside 16.5.
+  test('with room 110 away it moves there and reaches the minimum', () => {
     const { off, on } = drawBoth(oneLink(60, 940, row(290, 370)));
     expect(Math.round(xs(off)[0] * 10) / 10).toBe(312.1);
-    expect(moved(on, off)[0]).toBeCloseTo(110.7, 1);
+    expect(moved(on, off)[0]).toBeCloseTo(110.4, 1);
     expect(moved(on, off)[1]).toBe(0);
     expect(fonts(valueLabels(on))).toEqual([22.5, 22.5]);
     expect(growthProblems(on, off)).toEqual([]);
