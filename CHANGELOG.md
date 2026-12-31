@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.20](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.20) (2027-01-01)
+
+The color legend can be hidden, and the links keep their colors. No dashboard migration is needed, and a map that doesn't use the new switch is drawn as before.
+
+### Features
+
+* **Show Scale Legend hides the color legend** ([#800](https://github.com/allamiro/grafana-network-weathermap-ng/issues/800), [PR #807](https://github.com/allamiro/grafana-network-weathermap-ng/pull/807)). Until now, taking the legend off a map that uses the default scale meant clearing its thresholds and its title, and the links lost their colors with them. The new switch is at the top of the **Color Scale** section and is on by default. Off, no color legend is drawn, neither the full one, the compact bar on a narrow panel, nor the blocks of scale profiles, and the other legends can use the room. The status legend keeps its own switch. The legend's title, size, position and fonts are kept for when it is turned on again. Thanks to [@podocarp](https://github.com/podocarp) for the idea and a first prototype.
+
+### Fixed
+
+* **An error notice doesn't stay beside a legend that is gone** ([#800](https://github.com/allamiro/grafana-network-weathermap-ng/issues/800), [PR #807](https://github.com/allamiro/grafana-network-weathermap-ng/pull/807)). On a narrow panel, a notice such as a failed query moves beside the legend's title so that both can be read. When the legend then went away, the notice stayed where it was moved to. It now goes back to its usual place.
+
+### Security
+
+* **13 advisories in development dependencies are fixed, 5 of them high severity** ([PR #806](https://github.com/allamiro/grafana-network-weathermap-ng/pull/806)): four in `ws`, one in `js-yaml`, five in `minimatch` and three in `glob`. None of these packages is in the built plugin, so installed copies of 1.8.19 are not affected. `npm audit` reports 0 vulnerabilities.
+
+### Chores
+
+* **`npm ci` works on npm 11 again** ([PR #806](https://github.com/allamiro/grafana-network-weathermap-ng/pull/806)): the lockfile held a `minimatch` that `glob` no longer accepts, which npm 10 let through and npm 11 refused.
+* **Dependencies are up to date** ([PR #802](https://github.com/allamiro/grafana-network-weathermap-ng/pull/802), [PR #804](https://github.com/allamiro/grafana-network-weathermap-ng/pull/804), [PR #806](https://github.com/allamiro/grafana-network-weathermap-ng/pull/806)): updates of the build, lint and test tools and of `ua-parser-js`, none of them in the built plugin, and version 3 of the Grafana action that builds and signs a release.
+
 ## [1.8.19](https://github.com/allamiro/grafana-network-weathermap-ng/releases/tag/v1.8.19) (2026-12-22)
 
 With **Minimum Label Size** on, node labels and port labels on a crowded map are closer in size to each other. No dashboard migration or new setting is needed.
