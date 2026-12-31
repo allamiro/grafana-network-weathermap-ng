@@ -118,8 +118,8 @@ export const legendFontColor = (settings: WeathermapSettings, theme: GrafanaThem
  * with neither is not drawn at all, in the full legend, the stack of blocks
  * or the compact bar: it was an empty box that the other legends kept clear
  * of. That is the state the editor's Clear All leaves on a map with no Scale
- * Title, so that is how a map hides its color scale. A background color
- * alone is nothing to show either.
+ * Title; a map that keeps its scale hides the legend with Show Scale Legend
+ * (#800). A background color alone is nothing to show either.
  */
 export const legendBlockShows = (title: unknown, bands: unknown): boolean =>
   (Array.isArray(bands) && bands.length > 0) ||

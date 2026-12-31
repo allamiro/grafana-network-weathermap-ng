@@ -218,6 +218,15 @@ Show or hide a whole category of map content. All default to **on**; an absent s
 | A Side Graph Color | `picker` |
 | Z Side Graph Color | `picker` |
 
+### Color Scale
+
+| Field | Type | Description |
+|-------|------|-------------|
+| Show Scale Legend | `boolean` | Shows the color legend on the map. On by default; off hides it, scale profile blocks included, and links keep their colors. |
+| Scale Mode | `radio` | Percentage or Absolute Value |
+| Scale Unit | `unit` | Unit of the legend's labels. Shown in Absolute Value mode only |
+| Thresholds | `list` | A value and a color each. **Add Scale Value** adds one, **Clear All** removes them all |
+
 ### Scale Options
 
 | Field | Type | Description |
@@ -471,7 +480,7 @@ scales, and a link uses one by setting `scaleProfile` to its `id`.
 | `thresholds`     | Threshold[] | Color stops, same shape as top-level `scale`. Always applied low to high, whatever order they are saved in.            |
 | `unit?`          | string      | Grafana unit ID for the profile's legend labels in `value` mode, as `settings.scale.scaleUnit`, and for the value labels of its links that have no `units` of their own. |
 | `signedValues?`  | boolean     | As `settings.link.signedValues`, for the links on this profile; default `false`.                                       |
-| `legend?`        | object      | `title?` (string; absent or blank uses `name`) and `show?` (boolean; `false` hides the profile's legend block).        |
+| `legend?`        | object      | `title?` (string; absent or blank uses `name`) and `show?` (boolean; `false` hides the profile's legend block). No block shows while `settings.scale.showLegend` is `false`.        |
 
 An optical receive-power profile:
 
@@ -552,6 +561,7 @@ JSON retains configured URLs; it does not fetch and embed all remote resources.
 | `fontColor?`       | string   | Explicit CSS legend text color; absent uses automatic contrast against the panel background.               |
 | `backgroundColor?` | string   | Optional CSS color for a box behind the legend; absent is transparent.                                     |
 | `scaleUnit?`       | string   | Grafana unit ID for absolute-value threshold labels; absent shows raw numbers, ignored in percentage mode. |
+| `showLegend?`      | boolean  | `false` hides the color legend, scale profile blocks included; links keep their colors. Absent is shown.   |
 
 A new map starts with a smaller legend, `size` `30` × `120` and `fontSizing` `14`
 and `12`, and with five color stops in the top-level `scale`, the ones the demo

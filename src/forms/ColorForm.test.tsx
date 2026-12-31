@@ -278,8 +278,9 @@ describe('every ColorForm control delivers new state without mutating props.valu
     expect(problems).toEqual([]);
     // Pinned exactly: a control that stops delivering moves into `silent`, a
     // removed one lowers the count, and a new one has to be classified here.
-    expect(silent).toEqual([]);
-    expect(changed).toHaveLength(9);
+    // The help button only shows its text.
+    expect(silent).toEqual(['button "About the scale legend"']);
+    expect(changed).toHaveLength(10);
   }, 30000);
 
   // Absolute value mode adds the scale unit picker.
@@ -295,8 +296,9 @@ describe('every ColorForm control delivers new state without mutating props.valu
     expect(problems).toEqual([]);
     // Pinned exactly: a control that stops delivering moves into `silent`, a
     // removed one lowers the count, and a new one has to be classified here.
-    expect(silent).toEqual([]);
-    expect(changed).toHaveLength(10);
+    // The help button only shows its text.
+    expect(silent).toEqual(['button "About the scale legend"']);
+    expect(changed).toHaveLength(11);
   }, 30000);
 });
 
@@ -403,5 +405,46 @@ describe('the scale value targets are 24 x 24', () => {
     const style = emotionStyle(screen.getByRole('button', { name: 'Delete scale value 50%' }));
     expect(style['min-width']).toBe('24px');
     expect(style['min-height']).toBe('24px');
+  });
+});
+
+// #800: hiding the legend no longer takes clearing the thresholds, which color
+// the links.
+describe('Show Scale Legend', () => {
+  const legendSwitch = () => screen.getByRole<HTMLInputElement>('switch', { name: 'Show Scale Legend' });
+
+  test('it is on for a map saved before the option', () => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} />);
+    expect(legendSwitch()).toBeChecked();
+    expect(legendSwitch()).toHaveAttribute('id', 'nwm-scale-legend');
+  });
+
+  test('off saves showLegend false and changes nothing else; on again, the saved map is as it was', () => {
+    const initial = getData(theme);
+    const spy = jest.fn();
+    render(<Harness initial={initial} onChangeSpy={spy} />);
+    const saved = () => JSON.parse(JSON.stringify(spy.mock.calls[spy.mock.calls.length - 1][0]));
+    const before = JSON.parse(JSON.stringify(initial));
+
+    fireEvent.click(legendSwitch());
+    expect(legendSwitch()).not.toBeChecked();
+    expect(saved()).toEqual({
+      ...before,
+      settings: { ...before.settings, scale: { ...before.settings.scale, showLegend: false } },
+    });
+
+    fireEvent.click(legendSwitch());
+    expect(legendSwitch()).toBeChecked();
+    expect(saved()).toEqual(before);
+    // Grafana merges new options into the old ones: the key has to be there,
+    // set to undefined, or the merge keeps the old false.
+    expect(spy.mock.calls[1][0].settings.scale).toHaveProperty('showLegend', undefined);
+  });
+
+  test('its label sets it, and its help is a named button', () => {
+    render(<Harness initial={getData(theme)} onChangeSpy={jest.fn()} />);
+    fireEvent.click(screen.getByText('Show Scale Legend'));
+    expect(legendSwitch()).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'About the scale legend' })).toBeInTheDocument();
   });
 });

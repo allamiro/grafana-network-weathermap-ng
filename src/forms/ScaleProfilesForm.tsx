@@ -286,7 +286,11 @@ export const ScaleProfilesForm = (props: Props) => {
               </Field>
               <Field
                 label="Show in Legend"
-                description="A legend block below the default one, while a link uses this profile."
+                description={
+                  value.settings?.scale?.showLegend === false
+                    ? 'Not drawn while Show Scale Legend, in Color Scale above, is off.'
+                    : 'A legend block below the default one, while a link uses this profile.'
+                }
                 className={styles.field}
               >
                 <Switch

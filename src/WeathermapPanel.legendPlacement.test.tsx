@@ -1919,3 +1919,44 @@ describe('a color scale with nothing to show is no obstacle to the other legends
     expect(statusEl(container).style.left).toBe(`${130 + 4}px`);
   });
 });
+
+// Show Scale Legend (#800) hides the color scale of a map that has one: the
+// other legends get its room back, and make room again when it is shown.
+describe('a hidden color scale gives its room back (#800)', () => {
+  const PANEL = { width: 600, height: 600 };
+  const animated = (wm: Weathermap) => {
+    wm.settings.animation = { enabled: true, respectReducedMotion: false, pauseInEditMode: true, showLegend: true };
+  };
+  const hidden = (wm: Weathermap) => {
+    wm.settings.scale.showLegend = false;
+  };
+
+  test('the status legend moved clear of it returns to its saved spot, and moves off again', () => {
+    const edits = [legendAt(2, 2), statusLegendAt(6, 8)];
+    const saved = { left: 36, top: 48, width: 120, height: 60 };
+    const moved = { ...saved, left: 12 + 130 + 4 };
+    const { container, rerender } = renderPanel(baseMap(...edits), { panel: PANEL });
+    expect(boxOf(statusEl(container))).toEqual(moved);
+
+    rerender(<WeathermapPanel {...panelProps(baseMap(...edits, hidden), PANEL.width, PANEL.height)} />);
+    expect(legendEl(container)).toBeNull();
+    expect(boxOf(statusEl(container))).toEqual(saved);
+
+    rerender(<WeathermapPanel {...panelProps(baseMap(...edits), PANEL.width, PANEL.height)} />);
+    expect(boxOf(statusEl(container))).toEqual(moved);
+  });
+
+  test('the animation legend moved clear of it returns to the corner', () => {
+    const edits = [legendAt(2, 60), animated];
+    const shiftOf = (container: HTMLElement) =>
+      container.querySelector<HTMLElement>('[data-testid="animation-legend"]')!.style.transform;
+    const { container, rerender } = renderPanel(baseMap(...edits), {
+      panel: PANEL,
+      animationLegend: { width: 300, height: 40 },
+    });
+    expect(shiftOf(container)).not.toBe('');
+
+    rerender(<WeathermapPanel {...panelProps(baseMap(...edits, hidden), PANEL.width, PANEL.height)} />);
+    expect([legendEl(container), shiftOf(container)]).toEqual([null, '']);
+  });
+});

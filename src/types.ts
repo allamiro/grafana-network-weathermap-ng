@@ -633,6 +633,10 @@ export interface TrafficPanelSettings {
   // of 500000000 renders as "500 Mb/s" instead of a raw number (#327). Unset =
   // raw numbers, exactly as before. Ignored in Percentage mode.
   scaleUnit?: string;
+  // Show Scale Legend (#800). false = the color legend is not drawn at all:
+  // not the default scale's block, a scale profile's, or the compact bar. The
+  // links keep their colors. Absent = shown, as on every map saved before it.
+  showLegend?: boolean;
 }
 
 // A named color scale for links that are not traffic, or that need their own
@@ -655,7 +659,8 @@ export interface ScaleProfile {
   unit?: string;
   // Like settings.link.signedValues, for the links on this profile.
   signedValues?: boolean;
-  // title absent = the profile name; show absent = shown while a link uses it.
+  // title absent = the profile name; show absent = shown while a link uses it,
+  // and the map's color legend is on (settings.scale.showLegend).
   legend?: { title?: string; show?: boolean };
 }
 
