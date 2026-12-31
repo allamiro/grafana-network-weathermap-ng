@@ -1,6 +1,6 @@
 import React from 'react';
 import { css } from '@emotion/css';
-import { useStyles2, RadioButtonGroup } from '@grafana/ui';
+import { useStyles2, IconButton, RadioButtonGroup, Switch, Tooltip } from '@grafana/ui';
 import { NamedUnitPicker } from './NamedUnitPicker';
 import { GrafanaTheme2, SelectableValue, StandardEditorProps } from '@grafana/data';
 import { Weathermap } from 'types';
@@ -9,6 +9,9 @@ import { ThresholdListEditor } from './ThresholdListEditor';
 interface Settings {
   placeholder: string;
 }
+
+const LEGEND_HELP =
+  'The color legend drawn on the map. Off, it is hidden, with the legends of any scale profiles, and links keep their colors.';
 
 interface Props extends StandardEditorProps<Weathermap, Settings> {}
 
@@ -39,6 +42,19 @@ export const ColorForm = (props: Props) => {
     });
   };
 
+  const handleShowLegendChange = (show: boolean) => {
+    // Only "off" is saved. Turned back on, the key is set to undefined, not
+    // left out: Grafana merges the new options into the old ones, where a key
+    // that is left out keeps its old value. JSON drops it from the saved map.
+    onChange({
+      ...value,
+      settings: {
+        ...value.settings,
+        scale: { ...value.settings.scale, showLegend: show ? undefined : false },
+      },
+    });
+  };
+
   return (
     <React.Fragment>
       <h6
@@ -50,6 +66,21 @@ export const ColorForm = (props: Props) => {
       >
         Color Scale
       </h6>
+      {/* Hides the legend without clearing the thresholds, which color the
+          links (#800). */}
+      <div className={styles.modeRow}>
+        <label htmlFor="nwm-scale-legend" className={styles.modeLabel}>
+          Show Scale Legend
+        </label>
+        <Switch
+          id="nwm-scale-legend"
+          value={value.settings.scale?.showLegend !== false}
+          onChange={(e) => handleShowLegendChange(e.currentTarget.checked)}
+        />
+        <Tooltip content={LEGEND_HELP}>
+          <IconButton name="info-circle" aria-label="About the scale legend" />
+        </Tooltip>
+      </div>
       <div className={styles.modeRow}>
         <span className={styles.modeLabel}>Scale Mode</span>
         {/* Stable id: without it @grafana/ui regenerates the radio input ids on

@@ -114,6 +114,21 @@ describe('Scale Profiles editor (#469)', () => {
     expect(screen.getByDisplayValue('Scale profile 2')).toBeInTheDocument();
   });
 
+  test('Show in Legend says no block is drawn while Show Scale Legend is off (#800)', () => {
+    const helpWith = (showLegend?: boolean) => {
+      const map = baseMap([optical()]);
+      map.settings.scale.showLegend = showLegend;
+      const { unmount } = render(<Harness initial={map} onChangeSpy={jest.fn()} />);
+      openProfile('Optical Rx');
+      const hidden = screen.queryByText(/^Not drawn while Show Scale Legend/) !== null;
+      const drawn = screen.queryByText(/^A legend block below the default one/) !== null;
+      unmount();
+      return { hidden, drawn };
+    };
+    expect(helpWith(false)).toEqual({ hidden: true, drawn: false });
+    expect(helpWith(undefined)).toEqual({ hidden: false, drawn: true });
+  });
+
   test('edits the name, mode, unit switch, signed values, legend and thresholds of a profile', () => {
     const spy = jest.fn();
     const initial = baseMap([optical(), pon()]);

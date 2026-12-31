@@ -2376,13 +2376,17 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
       return;
     }
     noticeLayout.current = key;
-    if (!wrapper || !notice || !title) {
+    if (!wrapper || !notice) {
       return;
     }
     const placed = ['left', 'right', 'transform', 'maxWidth', 'overflowWrap'] as const;
     const reset = () => placed.forEach((name) => (notice.style[name] = ''));
-    // Measured where it usually is.
+    // Measured where it usually is, and left there once the scale it moved
+    // beside is no longer drawn (#800).
     reset();
+    if (!title) {
+      return;
+    }
     // A label's text, not its row: the rows run the scale's full width.
     const textBox = (el: HTMLElement) => {
       const range = el.ownerDocument.createRange();
@@ -2596,15 +2600,22 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     setHoveredLink(null as unknown as HoveredLink);
   }
 
+  // Show Scale Legend (#800): off, the color legend has no blocks, so none of
+  // its forms (the full legend, the stack, the compact bar) is drawn, and with
+  // no element to measure the other legends and the zone labels don't keep
+  // clear of it. Only a saved false hides it.
+  const scaleLegendOn = wm?.settings?.scale?.showLegend !== false;
   // Legend blocks for the scale profiles drawn links use (#469), in profile
   // order. Empty on every map without profiles in use.
   const profilesInUse = new Set(links.map((l) => scaleForLink(scales, l).key));
-  const profileLegends = Array.from(scales.byId.values()).filter((sc) => sc.showLegend && profilesInUse.has(sc.key));
+  const profileLegends = scaleLegendOn
+    ? Array.from(scales.byId.values()).filter((sc) => sc.showLegend && profilesInUse.has(sc.key))
+    : [];
   // The default scale's block shows while a drawn link uses it, and on any
   // map whose links use no profile (links or not), exactly as before. When
   // every link is on a profile, its thresholds color nothing, so it would only
   // contradict the blocks that do (#588).
-  const showDefaultLegend = profilesInUse.size === 0 || profilesInUse.has(undefined);
+  const showDefaultLegend = scaleLegendOn && (profilesInUse.size === 0 || profilesInUse.has(undefined));
   // The blocks of the full legend's stack (worked out only with profiles in
   // use), each with what ColorScale is given. A block with nothing to show,
   // no band and no title, draws nothing (#722), and with no block to draw
