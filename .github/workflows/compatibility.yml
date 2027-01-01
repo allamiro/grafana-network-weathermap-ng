@@ -120,7 +120,7 @@ jobs:
   # Job 2: BLOCKING — matrix check against each supported Grafana SDK version
   # (11.0.0, 12.0.0, 13.1.0 — the plugin's grafanaDependency is >=11.0.0, so
   # 10.x is not checked). Each leg overlays that version's @grafana/data, ui
-  # and runtime (--no-save, so package.json is untouched), then:
+  # and runtime (--no-save, so the lockfile is untouched), then:
   #   1. type-checks src/ (minus tests) with tsc against the overlaid SDK typings — this is
   #      what catches an API used by the plugin that is missing or has a
   #      different signature in that version (skipLibCheck is already on via
@@ -166,6 +166,17 @@ jobs:
       - name: Overlay Grafana ${{ matrix.grafana-version }} SDK packages
         if: needs.changes.outputs.code != 'false'
         run: |
+          # The SDKs ask for versions of these with known advisories. Patched
+          # releases are used instead, in this job's checkout only: of the same
+          # major version, except i18next, which is only fixed in 26 (the one
+          # package.json already sets for @grafana/ui). @grafana/* stay exact.
+          npm pkg set \
+            'overrides.lodash=^4.18.1' \
+            'overrides.uplot=^1.6.32' \
+            'overrides.prismjs=^1.30.0' \
+            'overrides.immutable@4=^4.3.9' \
+            'overrides.immutable@5=^5.1.9' \
+            'overrides.i18next=^26.3.4'
           npm install --no-save --legacy-peer-deps \
             @grafana/data@${{ matrix.grafana-version }} \
             @grafana/ui@${{ matrix.grafana-version }} \
