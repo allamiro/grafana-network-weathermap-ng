@@ -1217,6 +1217,45 @@ describe('placeLegends: the corner timestamp keeps clear of the map content (#72
       ).toBeUndefined();
     });
 
+    // Nodes along the bottom row but for x 300 to 430: room for the text and
+    // the gap each side of it, 121 px, not for its padding as well, 141.
+    const nodes = (...boxes: Box[]) => content(boxes, [alongTop(0)]);
+    const tight = [
+      { left: 0, top: 570, width: 300, height: 30 },
+      { left: 430, top: 570, width: 370, height: 30 },
+    ];
+
+    test('with none there either, and its text over the map, where its text alone is the gap from it', () => {
+      const spots = placeLegends(room, { timestamp, timestampPadding }, GAP, undefined, nodes(...tight));
+      expect(spots.timestamp).toEqual({ x: 430 - GAP - 113 - 677, y: 0 });
+    });
+
+    test('there too its padding is the gap from the overlays', () => {
+      // Two such gaps in the row, x 200 to 330 and 430 to 560, the status
+      // legend above the nearer: 7 px over the text there, 2 over its padding.
+      const two = [
+        { left: 0, top: 570, width: 200, height: 30 },
+        { left: 330, top: 570, width: 100, height: 30 },
+        { left: 560, top: 570, width: 240, height: 30 },
+      ];
+      const statusLegend = { left: 450, top: 540, width: 50, height: 32 };
+      const place = (legends: { statusLegend?: Box }) =>
+        placeLegends(room, { ...legends, timestamp, timestampPadding }, GAP, undefined, nodes(...two));
+      expect(place({}).timestamp).toEqual({ x: 560 - GAP - 113 - 677, y: 0 });
+      const spots = place({ statusLegend });
+      expect(spots.statusLegend).toBeUndefined();
+      expect(spots.timestamp).toEqual({ x: 330 - GAP - 113 - 677, y: 0 });
+    });
+
+    test('control: near the map but over none of it, it stays', () => {
+      // A node 2 px past the end of its text, in its padding.
+      const beside = { left: 792, top: 570, width: 8, height: 30 };
+      const across = { left: 0, top: 570, width: 670, height: 30 };
+      expect(
+        placeLegends(room, { timestamp, timestampPadding }, GAP, undefined, nodes(across, beside)).timestamp
+      ).toBeUndefined();
+    });
+
     test('control: with room along the bottom, never the top', () => {
       const shift = placeLegends(room, { timestamp, timestampPadding }, GAP, undefined, alongRow(600)).timestamp!;
       expect(shift.y).toBe(0);
