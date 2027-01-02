@@ -1444,6 +1444,26 @@ describe('what a link shows, where labels are pushed, far off or over a bend (#7
       // The guard: on most of them Node B grows, and moves the arrowhead.
       expect(grown).toBeGreaterThanOrEqual(25);
     });
+
+    // The last stretch off Node B is shorter than half an arrowhead: looked
+    // for that far at a time, it was passed over, and the arrowhead drawn
+    // before the last bend, 39 further back.
+    test('a last stretch shorter than half an arrowhead is not passed over', () => {
+      const { on } = drawBoth((min) =>
+        baseMap(min, (wm) => {
+          const [link] = wm.links;
+          link.singleDirection = true;
+          link.sides.A.anchor = link.sides.Z.anchor = Anchor.Center;
+          link.waypoints = [
+            { x: 578, y: 342 },
+            { x: 616, y: 364 },
+          ];
+          place(wm, [361, 330], [619, 349]);
+        })
+      );
+      const [tip] = drawnLinkMarks(on)[0].heads[0];
+      expect(Math.hypot(tip.x - 618, tip.y - 356)).toBeLessThan(1);
+    });
   });
 
   // Neither value label has room to grow: they are laid out as with the

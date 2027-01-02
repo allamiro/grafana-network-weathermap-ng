@@ -71,6 +71,7 @@ import {
   rebindLegacyQueryNames,
   pathTotalLength,
   pointAtPathLength,
+  lastFitBefore,
   polygonAreaInBox,
   pointAtPathPercent,
   directionAtPathLength,
@@ -109,6 +110,49 @@ test.each([
   expect(measureText(first, firstSize).width).toBe(first.length);
   expect(measureText(second, secondSize).width).toBe(second.length);
   expect(measureText(first, firstSize).width).toBe(first.length);
+});
+
+describe('lastFitBefore: the nearest spot back along a link that fits (#722)', () => {
+  // Fits from each start to each end, and counts the spots tried. Past 1,000
+  // it throws, so a search that never ends fails here and hangs nothing.
+  const stretches = (...fit: Array<[number, number]>) => {
+    let tries = 0;
+    return (at: number) => {
+      if (++tries > 1000) {
+        throw new Error('more than 1,000 spots tried');
+      }
+      return fit.some(([from, to]) => at >= from && at <= to);
+    };
+  };
+
+  test('the end of the last stretch that fits, not of one before it', () => {
+    expect(lastFitBefore(100, 5, 4, stretches([0, 70]))).toBeCloseTo(70, 6);
+    expect(lastFitBefore(100, 5, 4, stretches([0, 52], [80, 90]))).toBeCloseTo(90, 6);
+  });
+
+  test('a stretch as short as the step is found, for a step under 1 too', () => {
+    expect(lastFitBefore(100, 5, 4, stretches([0, 20], [89, 93]))).toBeCloseTo(93, 6);
+    expect(lastFitBefore(10, 0.5, 0.25, stretches([0, 2], [8.1, 8.4]))).toBeCloseTo(8.4, 6);
+  });
+
+  test('the least where nothing fits, and never less', () => {
+    expect(lastFitBefore(100, 5, 4, stretches())).toBe(5);
+    expect(lastFitBefore(100, 5, 4, stretches([0, 3]))).toBe(5);
+    expect(lastFitBefore(6, 5, 4, stretches([0, 3]))).toBe(5);
+  });
+
+  // From 1e17 on, a step back is lost to rounding: without a bound, the
+  // search stays where it is for good.
+  test.each([1e6, 1e17, 1e300, Infinity])(
+    'a path %p long takes no more than 1,000 tries, and gives the least where nothing fits',
+    (length) => {
+      expect(lastFitBefore(length, 5, 4, stretches())).toBe(5);
+    }
+  );
+
+  test.each([0, -4, NaN])('a step of %p is taken as 1', (step) => {
+    expect(lastFitBefore(100, 5, step, stretches([0, 70]))).toBeCloseTo(70, 6);
+  });
 });
 
 describe('polygonAreaInBox: how much of an arrowhead a node box covers (#722)', () => {
