@@ -1387,6 +1387,65 @@ describe('what a link shows, where labels are pushed, far off or over a bend (#7
     expect(fonts(valueLabels(on))).toEqual([12]);
   });
 
+  // A one-way link that passes Node B's box on its way to a last bend, and
+  // comes back to the node from there (#722). As Node B grows, the arrowhead
+  // moves back from the node's edge along that last stretch. It was drawn
+  // where the link first passes the node instead, and the line after it,
+  // with the last bend, was not drawn.
+  describe('a one-way link bent round its own target node', () => {
+    const last = { x: 540, y: 410 };
+    const round = (by: (most: number) => number = () => 0) =>
+      drawBoth((min) =>
+        baseMap(min, (wm) => {
+          const [link] = wm.links;
+          link.singleDirection = true;
+          link.sides.A.anchor = link.sides.Z.anchor = Anchor.Center;
+          link.waypoints = [{ x: 510 + by(4), y: 340 + by(4) }, last];
+          place(wm, [420 + by(4), 360 + by(4)], [530 + by(4), 360 + by(4)]);
+        })
+      );
+    // What is wrong with the link as drawn, if anything.
+    const problems = ({ off, on }: { off: SVGSVGElement; on: SVGSVGElement }) => {
+      const [[was], [is]] = [drawnLinkMarks(off), drawnLinkMarks(on)];
+      const atBend = (line: Point[]) => line.some((p) => Math.hypot(p.x - last.x, p.y - last.y) < 1e-6);
+      const [laidOut, tip] = [was.heads[0][0], is.heads[0][0]];
+      return [
+        ...(atBend(was.lines[0]) ? [] : ['the guard: laid out, the line does not reach its last bend']),
+        ...(atBend(is.lines[0]) ? [] : ['the line stops before its last bend']),
+        // On the last stretch: between the bend and where it is laid out.
+        ...(distanceTo(tip, last, laidOut) < 1e-6 ? [] : [`the arrowhead is at ${tip.x}, ${tip.y}`]),
+      ];
+    };
+    const distanceTo = (p: Point, a: Point, b: Point) =>
+      Math.hypot(p.x - a.x, p.y - a.y) + Math.hypot(b.x - p.x, b.y - p.y) - Math.hypot(b.x - a.x, b.y - a.y);
+
+    const grew = ({ off, on }: { off: SVGSVGElement; on: SVGSVGElement }) => nodeFonts(on)[1] > nodeFonts(off)[1];
+
+    test('its arrowhead moves back along its last stretch, and its line is drawn up to there', () => {
+      const drawn = round();
+      // The guards: Node B grew, and its arrowhead moved.
+      expect(grew(drawn)).toBe(true);
+      expect(drawnLinkMarks(drawn.on)[0].heads).not.toEqual(drawnLinkMarks(drawn.off)[0].heads);
+      expect(problems(drawn)).toEqual([]);
+    });
+
+    test('40 maps nudged from it', () => {
+      const wrong: string[] = [];
+      let grown = 0;
+      for (let seed = 0; seed < 40; seed++) {
+        const rnd = seeded(seed);
+        const nudges = Array.from({ length: 6 }, () => rnd() * 2 - 1);
+        let at = 0;
+        const drawn = round((most) => nudges[at++ % nudges.length] * most);
+        grown += grew(drawn) ? 1 : 0;
+        problems(drawn).forEach((problem) => wrong.push(`seed ${seed}: ${problem}`));
+      }
+      expect(wrong).toEqual([]);
+      // The guard: on most of them Node B grows, and moves the arrowhead.
+      expect(grown).toBeGreaterThanOrEqual(25);
+    });
+  });
+
   // Neither value label has room to grow: they are laid out as with the
   // option off, whatever shows of the line, and the nodes grow and move them
   // as in 1.8.17. Held to the rule there, the nodes stay at their own size.
