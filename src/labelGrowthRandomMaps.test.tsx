@@ -44,7 +44,15 @@ const drawn = async (seed: number, opts: RandomMapOptions, width: number, height
   }
 };
 
-const portsOf = async (seed: number, opts: RandomMapOptions, width: number, height: number) => {
+// The port labels, each with the link it has in `laidOut`, the map drawn with
+// the option off: where it is laid out, its point is on its own link.
+const portsOf = async (
+  seed: number,
+  opts: RandomMapOptions,
+  width: number,
+  height: number,
+  laidOut?: PortLabelLine[] | null
+) => {
   const quiet = (['error', 'warn', 'log'] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => {}));
   try {
     const { container } = render(
@@ -56,7 +64,7 @@ const portsOf = async (seed: number, opts: RandomMapOptions, width: number, heig
       await new Promise((r) => setTimeout(r, 0));
     });
     const svg = mapSvg(container);
-    return svg ? portLabelLines(svg) : null;
+    return svg ? portLabelLines(svg, laidOut ? new Map(laidOut.map((l) => [l.key, l.link])) : undefined) : null;
   } finally {
     cleanup();
     quiet.forEach((s) => s.mockRestore());
@@ -74,7 +82,7 @@ const sweep = async (seeds: number, labelOffsets?: RandomMapOptions['labelOffset
       for (const [width, height] of SIZES) {
         const opts = { dense, ports: seed % 3 !== 1, labelOffsets };
         const off = await portsOf(seed, opts, width, height);
-        const on = await portsOf(seed, { ...opts, minOnScreen: 9 }, width, height);
+        const on = await portsOf(seed, { ...opts, minOnScreen: 9 }, width, height, off);
         const where = `seed ${seed} ${dense ? 'crowded' : 'sparse'} ${width}x${height}`;
         if (!off || !on) {
           wrong.push(`${where}: not drawn`);

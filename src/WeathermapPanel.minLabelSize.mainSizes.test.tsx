@@ -20,7 +20,8 @@
 // line, arrowhead or colour split, another label, a node, a ✕ badge) or
 // would cut a port label off its line or take it astray, it keeps clear of
 // that, and may be smaller: each such label is named below, with what
-// holds it. And a link's grown value labels leave a piece of its line
+// holds it. A label of another link that grows past main's size may take the
+// room too. And a link's grown value labels leave a piece of its line
 // showing (the last test).
 //
 // To record main's sizes again: put main's src/WeathermapPanel.tsx in src
@@ -156,6 +157,9 @@ const HELD: Record<string, Record<string, string>> = {
     'value:14 "952.8  K"': "the line of the link's other BGP session, 3.5 px deep",
     'value:15 "192.7  K"': "an arrowhead of the link's other BGP session, 2.4 px deep",
   },
+  'wm-fttx-pon@900': {
+    'port:0 "E1/STM-1"': 'the value label 190.3  Mb/s of another link, which grows to 9 px (5.44 on main)',
+  },
   'wm-global-backbone@900': {
     'value:2 "100.0  Gb/s"': "FRA–DXB's line, 3.0 px deep",
     'port:3 "SMW-5"': "LON–DXB's line, 0.1 px off: nearer than the room a label keeps from a line",
@@ -164,12 +168,14 @@ const HELD: Record<string, Record<string, string>> = {
     'port:3 "et-0/0/0"': "NW-BR2–RS2's line, 0.7 px deep",
   },
   'wm-layer-visibility@900': {
+    'value:6 "240.9  Mb/s"': 'the value label 678.2  Mb/s of another link, which grows to 9 px (6.95 on main)',
     'port:8 "Gi1/0/3"': "link 2–1's line, 3.1 px deep, and read with that link",
   },
   'wm-layer-visibility@1440': {
     'port:8 "Gi1/0/3"': "link 2–1's line, 3.1 px deep, and read with that link",
   },
   'wm-leaf-spine@900': {
+    'port:7 "ISP-A"': 'the node INTERNET and the value label 46% of another link, which grows to 8.4 px (6.43 on main)',
     'value:2 "37%"': "LEAF-2–SPINE-2's line, under 0.1 px off: nearer than the room a label keeps from a line",
     'value:11 "44%"': "LEAF-4–SPINE-3's line, under 0.1 px off: nearer than the room a label keeps from a line",
     'value:43 "46%"': "LEAF-3–SPINE-3's line, 0.1 px deep",
@@ -187,25 +193,40 @@ const HELD: Record<string, Record<string, string>> = {
 // what is by it is laid out otherwise, and grew into it over its own
 // link's arrowhead; or something by main's spot moved it along its link;
 // or its node, grown, drew its one-way arrowhead back under it (#722).
+// Since labels are evened out within their own link, and not over the whole
+// map, that is most often because no label of another link holds it back.
 const ROOM = 'more room than on main';
 const OVER: Record<string, Record<string, string>> = {
   'wm-bgp-neighbors@900': { 'value:1 "400.0"': ROOM },
   'wm-drag-arrange@900': { 'value:11 "2.5  Gb/s"': ROOM },
   'wm-fttx-pon@900': {
+    'value:3 "2.2  Mb/s"': ROOM,
+    'value:6 "374.1  Mb/s"': "held by its node OLT, 0.2 px under main's size",
+    'value:10 "214.5  Mb/s"': ROOM,
     'value:11 "190.3  Mb/s"': ROOM,
+    'value:13 "84.2  Mb/s"': ROOM,
     'value:16 "1.0  Mb/s"':
       "1 unit along from main's spot, at main's size, with 10.9 px of its line showing (11.5 on main)",
+    'value:18 "DOWN"': ROOM,
+    'value:22 "34.9  Mb/s"': ROOM,
+    'value:24 "190.3  Mb/s"': ROOM,
+    'value:26 "604.0  Mb/s"': ROOM,
+    'value:43 "DOWN"': ROOM,
+    'value:45 "DOWN"': ROOM,
   },
   'wm-incident-replay@900': {
     'value:13 "543.7  Mb/s"': ROOM,
     'value:14 "224.2  Mb/s"': ROOM,
   },
   'wm-leaf-spine@900': {
+    'value:36 "53%"': ROOM,
     'value:37 "69%"': 'moved along its link off its port label Ethernet1/45, which grows by its node',
     'value:38 "55%"': 'moved along its link off its port label Ethernet1/45, which grows by its node',
     'value:74 "6%"':
       "where it is laid out, 0.8 px under main's size: its node, grown, draws its one-way arrowhead back under it",
+    'value:76 "44%"': ROOM,
     'value:77 "46%"': 'pushed along its link by its port label ISP-A, which stays by its node',
+    'value:78 "45%"': ROOM,
   },
   'wm-wan-utilization@900': {
     'value:13 "543.7  Mb/s"': ROOM,

@@ -369,15 +369,16 @@ describe(`the ${NODES}-node map with link types, names, port labels and Minimum 
     // its two port labels.
     expect(screen.getAllByTestId('link')).toHaveLength(LINKS);
     // On a map this dense a marker with no clear spot goes without (#268):
-    // 218 of the 1,000 find one. With the minimum off it is 189, and 1.8.9
+    // 228 of the 1,000 find one. With the minimum off it is 189, and 1.8.9
     // drew 230 with it on. A marker is placed after the labels, in the room
     // they leave on its link. Off, the pills are small and by the link's
     // ends. A grown pill grows over its own link's arrowheads, as in 1.8.9,
     // but stays clear of other links' arrowheads and lines and within reach
     // of where it is laid out (#722). So some grow where they are and take
     // room a marker would have had there: the labels are served first, and
-    // 12 fewer links show their type.
-    expect(screen.getAllByTestId('link-type-marker')).toHaveLength(218);
+    // 2 fewer links show their type. Evened out over the whole map, and not
+    // link by link, the labels left room for 218.
+    expect(screen.getAllByTestId('link-type-marker')).toHaveLength(228);
     expect(screen.getAllByText(/^et-0\/[01]\/\d+$/)).toHaveLength(2 * LINKS);
     expect(first.linkGenerations).toBe(1);
     expect(first.nodeGenerations).toBe(1);

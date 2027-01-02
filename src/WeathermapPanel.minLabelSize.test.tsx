@@ -328,18 +328,19 @@ describe('the minimum never adds an overlap or a clip (#545)', () => {
       ...Array(10).fill('port'),
     ]);
     expect(Math.max(...labels.map((l) => l.fs))).toBeLessThanOrEqual(22.75);
-    // The largest of each kind: the node labels reach 19, the value labels
-    // 11.5 and the port labels 9. A link's pills grow together and stay
+    // The largest of each kind: the node labels reach 20.25, and a value
+    // label and a port label the full 22.75. A link's pills grow together and stay
     // clear of the halves of its arrowheads by the tips (#722). They keep
     // out of the room between another link's port label and its line
     // (#722: growing into it, a pill cut port label Gi1/0/2 off its line).
     // The nodes take the first half of their growth before the labels they
-    // carry grow (FIRST_LEVELS, #722): access-01 then has room for 15.25,
-    // which holds the node labels to 19. A port label may be 1.25 times the
-    // pill at its end, and 1.25 times the smallest port label that grew:
-    // Te1/1, above dist-sw-01, which leaves it room for 7.25: 9.
+    // carry grow (FIRST_LEVELS, #722), and are held to 1.25 times the
+    // smallest of them. A value or port label is held to those of its own
+    // link only, so the links with room reach the full size here. (Held over
+    // the whole map, as up to 1.8.20, they stopped at 11.5 and 9: Te1/1,
+    // above dist-sw-01, has little room and held them all.)
     const largest = (kind: string) => Math.max(...labels.filter((l) => l.key.startsWith(kind)).map((l) => l.fs));
-    expect([largest('node'), largest('value'), largest('port')]).toEqual([19, 11.5, 9]);
+    expect([largest('node'), largest('value'), largest('port')]).toEqual([20.25, 22.75, 22.75]);
     expect(labels.filter((l) => l.fs > (l.key.startsWith('node') ? 10 : 7)).length).toBeGreaterThan(20);
     const pillPairs = overlaps.filter((p) => /^value:\d+\|value:\d+$/.test(p));
     const portOnPill = overlaps.filter((p) => /value:\d+\|port:\d+|port:\d+\|value:\d+/.test(p));
@@ -356,10 +357,11 @@ describe('the minimum never adds an overlap or a clip (#545)', () => {
     ).toEqual([]);
   });
 
-  // Labels of a kind are evened out (EVEN_SPREAD): in a crowded panel a
-  // node label, value label or port label with room is not drawn at twice
-  // the size of its neighbours, which reads as random.
-  test('the tree map in a 12 x 8 panel: each kind of label is within 1.25 times its smallest', async () => {
+  // Labels are evened out (EVEN_SPREAD): node labels over the whole map, and
+  // the value labels and the port labels of a link with each other. Those of
+  // another link may be larger: one with no room does not hold back the rest
+  // of the map (#722).
+  test('the tree map in a 12 x 8 panel: node labels, and the labels of a link, are within 1.25 times the smallest', async () => {
     expect(labelGrowthModule.EVEN_SPREAD).toBe(1.25);
     const labels = drawnLabels(await treeAt(9, TREE_PANEL_12X8.width, TREE_PANEL_12X8.height));
     for (const [kind, own] of [
@@ -370,18 +372,30 @@ describe('the minimum never adds an overlap or a clip (#545)', () => {
       const grown = labels.filter((l) => l.key.startsWith(kind) && l.fs > own).map((l) => l.fs);
       // The guard: most of each kind grew.
       expect(grown.length).toBeGreaterThan(labels.filter((l) => l.key.startsWith(kind)).length / 2);
-      expect({ kind, spread: Math.max(...grown) / Math.min(...grown) <= 1.25 }).toEqual({ kind, spread: true });
+      // Each link's A-side value label is drawn first, then each one's Z-side
+      // label; a link's two port labels are drawn one after the other.
+      const ofKind = labels.filter((l) => l.key.startsWith(kind));
+      const links = ofKind.length / 2;
+      const linkAt = (n: number) => (kind === 'value' ? n % links : Math.floor(n / 2));
+      const together =
+        kind === 'node'
+          ? [ofKind]
+          : Array.from({ length: links }, (_, link) => ofKind.filter((__, n) => linkAt(n) === link));
+      const spreads = together
+        .map((of) => of.filter((l) => l.fs > own).map((l) => l.fs))
+        .map((of) => (of.length > 0 ? Math.max(...of) / Math.min(...of) : 1));
+      expect({ kind, spread: Math.max(...spreads) <= 1.25 }).toEqual({ kind, spread: true });
+      // Over the whole map, only the node labels are.
+      expect({ kind, all: Math.max(...grown) / Math.min(...grown) <= 1.25 }).toEqual({ kind, all: kind === 'node' });
     }
   });
 
   // Held to 1.25 times the smallest, the larger ones leave others room to
   // grow, and a smaller one may come out smallest: they are evened out again
-  // until they are even. These maps take five to seven rounds. Stopped after
-  // four, their labels were left at 1.29 to 1.34 times the smallest (#722).
+  // until they are even. Stopped after four rounds, the labels of these maps
+  // were left at 1.29 to 1.34 times the smallest (#722).
   // A label that may not be drawn at any size (`confined`) counts for none.
   test.each([
-    [129, 'port'],
-    [1353, 'port'],
     [4434, 'node'],
     [6552, 'node'],
   ])('map %i of small maps drawn from a seed: its %s labels are within 1.25 times the smallest', (seed, kind) => {
