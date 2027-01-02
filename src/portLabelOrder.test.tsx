@@ -18,7 +18,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { createTheme, ThemeContext } from '@grafana/data';
 import { WeathermapPanel } from './WeathermapPanel';
 import { corpusOptions } from './test/upgradeCorpusData';
-import { savedMapProps, savedMaps } from './test/savedMaps';
+import { savedMapProps, savedMapsAtOwnSizes } from './test/savedMaps';
 import { mapSvg, measureTextLikeABrowser } from './test/labelBoxes';
 import { PortLabelByLine, portLabelsByLine, PortLabelStack, portLabelStacks } from './test/portLabelOrder';
 
@@ -62,7 +62,7 @@ describe('port labels stacked beside parallel links are in the order of their li
   const totals = { maps: 0, stacks: 0, mapsWithStacks: 0, labels: 0 };
   const stacked = new Map<string, number>();
 
-  test.each(savedMaps().map((m) => [m.name, m.panel] as const))('%s', async (name, panel) => {
+  test.each(savedMapsAtOwnSizes().map((m) => [m.name, m.panel] as const))('%s', async (name, panel) => {
     const { stacks, byLine } = await drawnOf(panel);
     totals.maps++;
     totals.labels += byLine.length;

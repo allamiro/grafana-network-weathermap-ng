@@ -16,7 +16,7 @@ import { act, render } from '@testing-library/react';
 import { FieldType, toDataFrame } from '@grafana/data';
 import { WeathermapPanel } from './WeathermapPanel';
 import { corpusOptions } from './test/upgradeCorpusData';
-import { savedMapProps, savedMaps } from './test/savedMaps';
+import { savedMapProps, savedMapsAtOwnSizes } from './test/savedMaps';
 import { panelSizeAt } from './test/legendBoxes';
 import { LabelBox, labelBoxes, LinkInk, linkInks, mapSvg, nearestOnPath, ownLinks, Point } from './test/labelBoxes';
 
@@ -81,7 +81,7 @@ const BACKBONE: Record<string, number> = {
 };
 
 const drawn = async (name: string, browser: number, values: Record<string, number> = {}) => {
-  const panel: Json = savedMaps().find((m) => m.name === name)!.panel;
+  const panel: Json = savedMapsAtOwnSizes().find((m) => m.name === name)!.panel;
   const { width, height } = panelSizeAt(browser, panel.gridPos, Boolean(panel.title));
   const props: Json = savedMapProps(corpusOptions(panel), width, height);
   props.data.series = props.data.series.map((f: Json) =>

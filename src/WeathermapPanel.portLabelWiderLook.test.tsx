@@ -21,7 +21,7 @@ import { createTheme, ThemeContext } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
 import { WeathermapPanel } from './WeathermapPanel';
 import { corpusOptions } from './test/upgradeCorpusData';
-import { savedMapProps, savedMaps } from './test/savedMaps';
+import { savedMapProps, savedMapsAtOwnSizes } from './test/savedMaps';
 import { labelBoxes, labelProblems, mapSvg, measureTextLikeABrowser, portLabelLines } from './test/labelBoxes';
 
 // The second look, switched and counted; and the first (`step.on` false: no label is cleared at all).
@@ -45,7 +45,7 @@ measureTextLikeABrowser();
 
 type Json = any;
 const DARK = createTheme({ colors: { mode: 'dark' } });
-const ALL = savedMaps();
+const ALL = savedMapsAtOwnSizes();
 const saved = (name: string) => {
   const map = ALL.find((m) => m.name === name);
   if (!map) {

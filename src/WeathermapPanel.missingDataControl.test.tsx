@@ -66,7 +66,12 @@ const dashboardMaps = (file: string): Array<[string, Weathermap]> => {
   ).panels;
   return panels
     .filter((p) => p.options?.weathermap && Array.isArray(p.options.weathermap.nodes))
-    .map((p, i) => [`${file} #${i}`, handleVersionedStateUpdates(p.options!.weathermap!, theme)]);
+    .map((p, i) => {
+      const wm = handleVersionedStateUpdates(p.options!.weathermap!, theme);
+      // As saved before Minimum Label Size, which the demos turn on.
+      delete wm.settings.fontSizing.minOnScreen;
+      return [`${file} #${i}`, wm];
+    });
 };
 
 // Every series name a map binds: node status and metrics, link sides, their

@@ -1149,6 +1149,73 @@ describe('labels of a kind are evened out (EVEN_SPREAD)', () => {
     expect(sizes).toEqual([40, 10]);
   });
 
+  // Two links of two labels each: the last label has a badge 12 to its right.
+  // It holds back the other label of its own link, and no other (#722).
+  test('a label of a link holds back those of its own link only', () => {
+    const of = (evenIn: number, it: GrowItem<null>) => ({ ...it, evenIn });
+    const four = (link: (k: number) => number) =>
+      growLabels(
+        [0, 100, 200, 300].map((x, k) => of(link(k), at(x, 10, 40, 'v'))),
+        [level(324, 0, 1, 1)],
+        null,
+        0
+      ).sizes;
+    expect(four((k) => Math.floor(k / 2))).toEqual([40, 40, 28.75, 23]);
+    // The control: all four of one link, held as one.
+    expect(four(() => 1)).toEqual([28.75, 28.75, 28.75, 23]);
+  });
+
+  test('a value label of a link does not hold back its port labels', () => {
+    const { sizes } = growLabels(
+      [
+        { ...at(0, 10, 40, 'p'), evenIn: 3 },
+        { ...at(100, 10, 40, 'v'), evenIn: 3 },
+      ],
+      [level(124, 0, 1, 1)],
+      null,
+      0
+    );
+    expect(sizes).toEqual([40, 23]);
+  });
+
+  // A port label held under its pill, which has no room, grows on last of
+  // all: as far as its own link's labels let it, whatever the port label of
+  // another link came to (#722).
+  test('a port label that grows on last is held to those of its own link only', () => {
+    const { sizes } = growLabels(
+      [
+        { ...at(0, 10, 40, 'v'), evenIn: 1 },
+        { ...at(100, 10, 40, 'p'), evenIn: 1, under: 0 },
+        { ...at(200, 10, 40, 'v'), evenIn: 2 },
+        { ...at(300, 10, 40, 'p'), evenIn: 2, under: 2 },
+      ],
+      [level(11.1, 0, 1, 1), level(312.6, 0, 1, 1)],
+      null,
+      0
+    );
+    expect(sizes).toEqual([10, 40, 40, 11.5]);
+  });
+
+  // The first label of the link stops at once. One that did not grow, or is
+  // laid out where it hardly can (`confined`), says nothing of how large the
+  // other may be; one that grew does.
+  test.each([
+    ['grew', 312.6, false, [11.5, 14.25]],
+    ['had no room at all', 311.1, false, [10, 40]],
+    ['is confined', 312.6, true, [11.5, 40]],
+  ])('the other label of a link, where the first %s', (_, badge, confined, expected) => {
+    const { sizes } = growLabels(
+      [
+        { ...at(300, 10, 40, 'p'), evenIn: 1, confined },
+        { ...at(100, 10, 40, 'p'), evenIn: 1 },
+      ],
+      [level(badge, 0, 1, 1)],
+      null,
+      0
+    );
+    expect(sizes).toEqual(expected);
+  });
+
   // Capped, the left label leaves the middle one (another kind) more room,
   // which then takes room from the right one, now smaller than before: the
   // cap comes down again.

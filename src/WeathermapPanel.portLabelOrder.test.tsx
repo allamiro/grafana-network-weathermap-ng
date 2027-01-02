@@ -47,7 +47,7 @@ import {
 } from './test/labelBoxes';
 import { PortLabelByLine, portLabelsByLine, PortLabelStack, portLabelStacks } from './test/portLabelOrder';
 import { corpusOptions } from './test/upgradeCorpusData';
-import { savedMapProps, savedMaps } from './test/savedMaps';
+import { savedMapProps, savedMapsAtOwnSizes } from './test/savedMaps';
 
 jest.mock('@grafana/ui', () => ({ ...jest.requireActual('@grafana/ui'), TooltipPlugin: () => null }));
 // The clearance step (labelClearance.ts), counted: how often it runs
@@ -282,7 +282,7 @@ const drawnSaved = async (options: Json) => {
     quiet.forEach((s) => s.mockRestore());
   }
 };
-const wanDemo = (): Json => savedMaps().find((m) => m.name === 'demo/wm-wan-utilization.json')!.panel;
+const wanDemo = (): Json => savedMapsAtOwnSizes().find((m) => m.name === 'demo/wm-wan-utilization.json')!.panel;
 
 describe('the WAN utilization demo: the trunks between CORE-A and CORE-B (#722)', () => {
   test('"Eth-Trunk1" is above trunk 1 and "Eth-Trunk2" below trunk 2: each label by its own line', async () => {

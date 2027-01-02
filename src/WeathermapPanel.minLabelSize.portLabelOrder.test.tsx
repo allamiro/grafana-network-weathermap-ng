@@ -33,7 +33,7 @@ import { generateBasicLink, generateBasicNode, handleVersionedStateUpdates } fro
 import { labelBoxes, labelProblems, linkInks, mapSvg, measureTextLikeABrowser } from './test/labelBoxes';
 import { PortLabelByLine, portLabelsByLine, PortLabelStack, portLabelStacks } from './test/portLabelOrder';
 import { corpusOptions } from './test/upgradeCorpusData';
-import { savedMapProps, savedMaps } from './test/savedMaps';
+import { savedMapProps, savedMapsAtOwnSizes } from './test/savedMaps';
 
 jest.mock('@grafana/ui', () => ({ ...jest.requireActual('@grafana/ui'), TooltipPlugin: () => null }));
 measureTextLikeABrowser();
@@ -84,7 +84,7 @@ const struck = (labels: PortLabelByLine[]) => labels.filter((l) => l.struck > 0.
 
 describe('the WAN utilization demo with Minimum Label Size: the trunks between CORE-A and CORE-B', () => {
   const DARK = createTheme({ colors: { mode: 'dark' } });
-  const wanDemo = (): Json => savedMaps().find((m) => m.name === 'demo/wm-wan-utilization.json')!.panel;
+  const wanDemo = (): Json => savedMapsAtOwnSizes().find((m) => m.name === 'demo/wm-wan-utilization.json')!.panel;
   const drawnDemo = async (min: number | undefined, width: number, height: number): Promise<Drawn> => {
     const options = JSON.parse(JSON.stringify(corpusOptions(wanDemo())));
     if (min !== undefined) {

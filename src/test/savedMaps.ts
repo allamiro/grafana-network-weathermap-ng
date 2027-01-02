@@ -47,6 +47,21 @@ export const savedMaps = (): SavedMap[] => {
   return out;
 };
 
+/**
+ * The saved maps with Minimum Label Size off, whatever they save: every label
+ * at its own size. The demos save it on (#557, #722). For the checks of where
+ * labels are laid out, before any of them grows.
+ */
+export const savedMapsAtOwnSizes = (): SavedMap[] =>
+  savedMaps().map(({ name, panel }) => ({ name, panel: atOwnSizes(panel) }));
+
+/** A saved panel with Minimum Label Size off: a copy. */
+export const atOwnSizes = (panel: Json): Json => {
+  const copy = JSON.parse(JSON.stringify(panel));
+  delete copy.options?.weathermap?.settings?.fontSizing?.minOnScreen;
+  return copy;
+};
+
 /** The panel's props: drawn in view mode, `width` × `height` px, with the corpus data. */
 export const savedMapProps = (options: Json, width: number, height: number) =>
   ({

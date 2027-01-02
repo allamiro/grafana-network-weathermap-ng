@@ -9,10 +9,12 @@
 // room at all stays at its own size, where it is drawn with the option off.
 //
 // Everything grows together, a step at a time (LEVELS), so the labels share
-// the room around them rather than the first one taking it all, and labels
-// of a kind are then kept within EVEN_SPREAD of each other. Nodes take the
-// first half of their steps first (FIRST_LEVELS), while the labels they
-// carry are at their own size (#722). A label stops at the first step it
+// the room around them rather than the first one taking it all. Node labels
+// are then kept within EVEN_SPREAD of one another over the whole map; a
+// link's two value labels are kept within it of each other, and so are its
+// two port labels (`evenIn`). Nodes take the first half of their steps first
+// (FIRST_LEVELS), while the labels they carry are at their own size (#722).
+// A label stops at the first step it
 // has no room for, at the largest size below that step that fits. A node
 // carries the labels at its end of each link with it: as it grows they move
 // along their links, out of its way, when they have the room.
@@ -337,8 +339,17 @@ export interface GrowItem<T> {
    * not hold it back that far (#722).
    */
   first?: boolean;
-  /** Its kind (node, value or port label): labels of a kind are evened out together (EVEN_SPREAD). */
+  /**
+   * Its kind (node, value or port label): labels of a kind are evened out
+   * together (EVEN_SPREAD), over the whole map or a link at a time (`evenIn`).
+   */
   kind?: string;
+  /**
+   * The link it is a label of: it is evened out with the labels of its kind
+   * of that link only (#722). A label with no room on one link then does not
+   * hold back those of every other. Without it (a node), with all of its kind.
+   */
+  evenIn?: number;
   /**
    * Items of one group (a link's two value labels) grow together, to one
    * size, a step taken by all of them, for as long as all of them have room
@@ -367,13 +378,14 @@ export interface GrowItem<T> {
    * grown to more than EVEN_SPREAD times the size of: a port label, the value
    * label at its end, which may need the room it would take. When nothing
    * else grows any more, it grows on as far as it has room (#722), to no
-   * more than EVEN_SPREAD times the smallest of its kind that grew.
+   * more than EVEN_SPREAD times the smallest that grew of those it is evened
+   * out with.
    */
   under?: number;
   /**
    * Laid out where it can hardly grow (a port label laid out as near another
    * link's line as its own, #722): like one that does not grow at all, the
-   * size it grows to is not one the labels of its kind are evened out to.
+   * size it grows to is not one other labels are evened out to.
    */
   confined?: boolean;
 }
@@ -421,8 +433,8 @@ export function growLabels<T>(
   marks: Shape[] = [],
   lookReach: () => number = () => 0
 ): Growth<T> {
-  // Evened out: the labels of each kind that grew, the smallest of them, and
-  // the most any of that kind may be drawn at. Where one is above that, the
+  // Evened out: of the labels evened out together (evenedWith) that grew, the
+  // smallest, and the most any of them may be drawn at. Where one is above that, the
   // labels grow again from the start with that cap, so a label held back by
   // its neighbours is not drawn beside one twice its size. Capped, a label
   // can come out smaller than the smallest before, so this repeats with the
@@ -431,7 +443,7 @@ export function growLabels<T>(
   // of a group grew on alone after that is within GROUP_SPREAD of the rest
   // of its group, and holds no other label back. Nor does what grows last
   // of all (growUpTo): an item that a label it carries held back, and one
-  // held under another, which is evened out with its kind as it grows. They
+  // held under another, which is evened out as it grows. They
   // take no room anything else grows into, and the caps are not worked out
   // from them.
   let caps = items.map((it) => it.max);
@@ -442,12 +454,14 @@ export function growLabels<T>(
   for (let pass = 0; pass < EVEN_PASSES; pass++) {
     const smallest = new Map<string, number>();
     items.forEach((it, k) => {
-      if (it.kind !== undefined && growth.together[k] > it.own && !it.confined) {
-        smallest.set(it.kind, Math.min(smallest.get(it.kind) ?? Infinity, growth.together[k]));
+      const among = evenedWith(it);
+      if (among !== undefined && growth.together[k] > it.own && !it.confined) {
+        smallest.set(among, Math.min(smallest.get(among) ?? Infinity, growth.together[k]));
       }
     });
     const lower = items.map((it, k) => {
-      const least = it.kind === undefined ? undefined : smallest.get(it.kind);
+      const among = evenedWith(it);
+      const least = among === undefined ? undefined : smallest.get(among);
       const cap = least === undefined ? caps[k] : Math.floor((least * EVEN_SPREAD) / STEP + 1e-9) * STEP;
       return Math.max(it.own, Math.min(caps[k], cap));
     });
@@ -460,6 +474,11 @@ export function growLabels<T>(
   return { sizes: growth.sizes, spots: growth.spots };
 }
 
+// The labels an item is evened out with (EVEN_SPREAD), by name: those of its
+// kind, of its own link where it has one; none without a kind.
+const evenedWith = ({ kind, evenIn }: GrowItem<unknown>): string | undefined =>
+  kind === undefined || evenIn === undefined ? kind : `${kind} ${evenIn}`;
+
 /**
  * How many times at most the labels grow again to even them out: a map stops
  * as soon as they are even, so only one that needs more takes more. No saved
@@ -470,9 +489,10 @@ export function growLabels<T>(
 const EVEN_PASSES = 8;
 
 /**
- * Within a kind of label, none is drawn larger than this many times the
- * smallest of that kind that grew (and never past the floor). 1.25: labels
- * of a kind then read as one size, a little larger where there is room,
+ * Of the labels evened out together (the node labels of the map; the value
+ * labels of a link; its port labels), none is drawn larger than this many
+ * times the smallest that grew (and never past the floor). 1.25: they
+ * then read as one size, a little larger where there is room,
  * rather than some at twice the size of their neighbours; 1.5 still left a
  * busy map's value labels looking mismatched. On a map with room, every
  * label reaches the floor, the smallest is the floor, and the cap changes
@@ -483,8 +503,7 @@ export const EVEN_SPREAD = 1.25;
 /**
  * The items of a group that grow on alone are held to this many times the
  * smallest of the others: a link's value labels read as one size, none
- * under 0.85 of the largest (#722). EVEN_SPREAD, for the labels of a kind
- * all over the map, left one pill of a link at 0.8 of the other, which
+ * under 0.85 of the largest (#722). EVEN_SPREAD left one pill of a link at 0.8 of the other, which
  * reads as two sizes side by side.
  */
 export const GROUP_SPREAD = 1 / 0.85;
@@ -1081,7 +1100,41 @@ function growUpTo<T>(
     }
     return false;
   };
+  // The items each item of a link is evened out with (`evenIn`), and those
+  // that have stopped. One that grew and stopped holds the others to
+  // EVEN_SPREAD times its size from then on. Found out only once everything
+  // had grown, that took two growths more of a whole map for the last few
+  // links of it, and a refresh of 500 nodes nearly twice as long (#722).
+  const ofLink = new Map<string, number[]>();
+  const evenedOnLink = items.map((it, k) => {
+    const among = it.evenIn === undefined ? undefined : evenedWith(it);
+    if (among === undefined) {
+      return [];
+    }
+    const all = ofLink.get(among) ?? [];
+    ofLink.set(among, all);
+    if (!it.confined) {
+      all.push(k);
+    }
+    return all;
+  });
+  const stoppedItems = new Set<number>();
+  const linkCap = (ks: number[]): number => {
+    let cap = Infinity;
+    for (const k of ks) {
+      for (const other of evenedOnLink[k]) {
+        if (other !== k && stoppedItems.has(other) && sizes[other] > items[other].own) {
+          cap = min(cap, spreadOf(sizes[other]));
+        }
+      }
+    }
+    return cap;
+  };
   const done = units.map((ks) => !(maxOf(ks) > ownOf(ks)) || ks.some((k) => items[k].own !== ownOf(ks)));
+  const stop = (ks: number[], u: number) => {
+    done[u] = true;
+    ks.forEach((k) => stoppedItems.add(k));
+  };
   // The groups that had no room for a step as one.
   const split = units.map(() => false);
   // The items that grow first take their first FIRST_LEVELS steps on their
@@ -1090,8 +1143,11 @@ function growUpTo<T>(
   for (const first of [true, false]) {
     for (let level = 1; level <= (first ? FIRST_LEVELS : LEVELS); level++) {
       units.forEach((ks, u) => {
-        if ((!first || items[ks[0]].first === true) && !done[u] && !takeStep(ks, level)) {
-          done[u] = true;
+        if (done[u] || (first && items[ks[0]].first !== true)) {
+          return;
+        }
+        if (!takeStep(ks, level, false, linkCap(ks))) {
+          stop(ks, u);
           split[u] = ks.length > 1;
         }
       });
@@ -1112,8 +1168,8 @@ function growUpTo<T>(
     for (let level = 1; level <= LEVELS; level++) {
       units.forEach((ks, u) => {
         if (!split[u]) {
-          if (!done[u] && !takeStep(ks, level)) {
-            done[u] = true;
+          if (!done[u] && !takeStep(ks, level, false, linkCap(ks))) {
+            stop(ks, u);
           }
           return;
         }
@@ -1165,21 +1221,23 @@ function growUpTo<T>(
   // as it has room, up to its own `max`: everything else has grown as far
   // as it can, so it takes no room any of it grows into. A port label beside
   // a pill held at its own size on a short link (#722) has room more often
-  // than not, and was held as small, and the others of its kind were evened
-  // out to it. None grows past EVEN_SPREAD times the smallest of its kind
-  // that grew, as that is at each step, so they still read as one size.
+  // than not, and was held as small. None grows past EVEN_SPREAD times the
+  // smallest that grew of those it is evened out with, as that is at each
+  // step, so they still read as one size.
   const held = units.map((ks, u) => !done[u] && ks.some((k) => items[k].under !== undefined));
   if (held.some(Boolean)) {
     underHolds = false;
     for (let level = 1; level <= LEVELS; level++) {
       const least = new Map<string, number>();
       items.forEach((it, k) => {
-        if (it.kind !== undefined && sizes[k] > it.own && !it.confined) {
-          least.set(it.kind, Math.min(least.get(it.kind) ?? Infinity, sizes[k]));
+        const among = evenedWith(it);
+        if (among !== undefined && sizes[k] > it.own && !it.confined) {
+          least.set(among, Math.min(least.get(among) ?? Infinity, sizes[k]));
         }
       });
       const capOf = (k: number) => {
-        const smallest = items[k].kind === undefined ? undefined : least.get(items[k].kind!);
+        const among = evenedWith(items[k]);
+        const smallest = among === undefined ? undefined : least.get(among);
         return smallest === undefined ? Infinity : spreadOf(smallest);
       };
       units.forEach((ks, u) => {

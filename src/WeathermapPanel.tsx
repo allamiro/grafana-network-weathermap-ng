@@ -6645,6 +6645,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             own: linkFont,
             max: flooredFont(linkFont, floor),
             kind: 'value',
+            evenIn: wholeLink(i),
             group: `${wholeLink(i)}`,
             clearOfMarks,
             start: { shapes: [shapeAt(own, linkFont)], spot: { pos: own, textY: 0 } },
@@ -6915,6 +6916,7 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
             own: linkFont,
             max: flooredFont(linkFont, floor),
             kind: 'port',
+            evenIn: wholeLink(i),
             start: { shapes: [shapeAt(spot, linkFont)], spot: { pos: spot.pos, textY: spot.textY } },
             place,
             // The value label at its end, moved out of its way where it

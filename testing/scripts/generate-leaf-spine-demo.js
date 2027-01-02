@@ -303,7 +303,7 @@ function dashboard(animated) {
     // bundle running on three members.
     timeline: { enabled: true },
   };
-  wm.settings.fontSizing = { node: 11, link: 9 };
+  wm.settings.fontSizing = { ...wm.settings.fontSizing, node: 11, link: 9 };
   // The animation legend stays off: it sits in the bottom-left corner, over
   // the timeline slider's label, when both are on.
   wm.settings.animation = { ...wm.settings.animation, enabled: animated, showLegend: false };
