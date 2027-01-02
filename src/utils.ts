@@ -3250,6 +3250,32 @@ export function subPath(pts: Position[], fromDist: number, toDist: number): Posi
   return result;
 }
 
+/** How many steps back lastFitBefore takes at most, before it takes the rest at once. */
+const MOST_STEPS_BACK = 500;
+
+/**
+ * The largest number below `from`, and no less than `least`, that `fits`,
+ * where `from` does not: looked for back from `from` a `step` at a time, then
+ * narrowed down inside that step. Not by halving the whole way: what fits
+ * may do so in several stretches, and that can end in any of them, where
+ * this ends in the last one a step long or more (#722). `least` where none
+ * fits. The steps are bounded: from a number so large that
+ * a step back is lost to rounding, they would get nowhere.
+ */
+export function lastFitBefore(from: number, least: number, step: number, fits: (at: number) => boolean): number {
+  const by = step > 0 ? step : 1;
+  let [lo, hi] = [Math.max(least, from - by), from];
+  for (let n = 2; lo > least && !fits(lo); n++) {
+    [lo, hi] = [n <= MOST_STEPS_BACK ? Math.max(least, from - n * by) : least, lo];
+  }
+  // To well under a pixel.
+  for (let k = 0; k < 40; k++) {
+    const mid = (lo + hi) / 2;
+    [lo, hi] = fits(mid) ? [mid, hi] : [lo, mid];
+  }
+  return lo;
+}
+
 /**
  * The area of a polygon (an arrowhead) inside a box: the polygon clipped to
  * the box's four edges (Sutherland-Hodgman), then its area. 0 when they
