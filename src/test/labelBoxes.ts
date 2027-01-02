@@ -582,6 +582,8 @@ export const ownLinks = (boxes: LabelBox[], inks: LinkInk[]): number[] => {
 export interface PortLabelLine {
   key: string;
   corners: Point[];
+  // its own link, by its place among the links drawn
+  link: number;
   // how far the middle of its text is from the line of its own link
   own: number;
   // and from the nearest line of any other link (Infinity when there is none)
@@ -600,9 +602,12 @@ export interface PortLabelLine {
  * it and its line: a value label there takes it for its own, another link's
  * the more so. A label's own link is the one its point is on or nearest;
  * links joined at a VIA point, and links drawn on one and the same line, are
- * one link.
+ * one link. `linkOf` gives the link of a label by its key, where the same map
+ * drawn another way shows it better: a label that grew can slide along its
+ * line past a bend, to where its point is nearest another link's line while
+ * its text is still nearest its own.
  */
-export const portLabelLines = (svg: Element): PortLabelLine[] => {
+export const portLabelLines = (svg: Element, linkOf?: ReadonlyMap<string, number>): PortLabelLine[] => {
   const boxes = labelBoxes(svg);
   const inks = linkInks(svg, boxes);
   // Links drawn on one and the same line are one line to a label.
@@ -628,7 +633,7 @@ export const portLabelLines = (svg: Element): PortLabelLine[] => {
       return;
     }
     const at = b.at;
-    const ownInk = inkOf(at);
+    const ownInk = linkOf?.get(b.key) ?? inkOf(at);
     const middle = centre(b.corners);
     let own = Infinity;
     let other = Infinity;
@@ -661,7 +666,16 @@ export const portLabelLines = (svg: Element): PortLabelLine[] => {
           .filter((v) => (v.ink >= 0 && same(v.ink, ownInk)) === ofOwnLink)
           .map((v) => overlapDepth(gap, v.corners))
       );
-    out.push({ key: b.key, corners: b.corners, own, other, between: deepest(false), betweenOwn: deepest(true), gap });
+    out.push({
+      key: b.key,
+      corners: b.corners,
+      link: ownInk,
+      own,
+      other,
+      between: deepest(false),
+      betweenOwn: deepest(true),
+      gap,
+    });
   });
   return out;
 };
