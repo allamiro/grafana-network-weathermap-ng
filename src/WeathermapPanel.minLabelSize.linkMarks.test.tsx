@@ -65,7 +65,7 @@ import {
 } from './test/labelGeometry';
 import { EVEN_SPREAD, GROUP_SPREAD, shapeBounds } from './labelGrowth';
 import { corpusOptions } from './test/upgradeCorpusData';
-import { savedMapProps, savedMaps } from './test/savedMaps';
+import { savedMapProps, savedMaps, atOwnSizes } from './test/savedMaps';
 import { panelSizeAt } from './test/legendBoxes';
 import { seeded } from './test/smallRandomMaps';
 
@@ -971,8 +971,8 @@ describe('a steep link with port labels (#722)', () => {
 });
 
 // The core/edge WAN demos at a 900 px window, where the map is drawn at
-// 0.94 and labels may grow from 8 to 9.75: the tracker's case. The demos
-// save the setting off; here each is drawn with it at the new-map default.
+// 0.94 and labels may grow from 8 to 9.75: the tracker's case. Each
+// is drawn with the setting off and at the new-map default, which the demos save.
 // The map has little room: on most links the pill at the lower end sits
 // between its node's icon and the arrowheads, or one trunk's pill under the
 // other's, with a unit or two to spare. Those are drawn as with the setting
@@ -982,7 +982,7 @@ describe('the core/edge demos at 900 px with the setting on (#722)', () => {
   const drawDemo = async (file: string, minOnScreen: number | undefined) => {
     const dashboard = JSON.parse(fs.readFileSync(path.join(DEMOS, file), 'utf8'));
     const panel = dashboard.panels.find((p: { type: string }) => p.type === 'tamirsuliman-weathermap-panel');
-    const options = JSON.parse(JSON.stringify(corpusOptions(panel)));
+    const options = JSON.parse(JSON.stringify(corpusOptions(atOwnSizes(panel))));
     expect(options.weathermap.settings.fontSizing.minOnScreen).toBeUndefined();
     if (minOnScreen !== undefined) {
       options.weathermap.settings.fontSizing.minOnScreen = minOnScreen;
@@ -1048,7 +1048,7 @@ describe('saved maps where labels were held back for no reason of their own (#72
   // px wide, with the setting off and at 9 px.
   const drawSaved = async (name: string, browser: number, minOnScreen: number | undefined) => {
     const panel = savedMaps().find((m) => m.name === name)!.panel;
-    const options = JSON.parse(JSON.stringify(corpusOptions(panel)));
+    const options = JSON.parse(JSON.stringify(corpusOptions(atOwnSizes(panel))));
     expect(options.weathermap.settings.fontSizing.minOnScreen).toBeUndefined();
     if (minOnScreen !== undefined) {
       options.weathermap.settings.fontSizing.minOnScreen = minOnScreen;

@@ -26,7 +26,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { createTheme, ThemeContext } from '@grafana/data';
 import { WeathermapPanel } from './WeathermapPanel';
 import { corpusOptions } from './test/upgradeCorpusData';
-import { savedMapProps, savedMaps } from './test/savedMaps';
+import { savedMapProps, savedMapsAtOwnSizes } from './test/savedMaps';
 import { labelProblems, mapSvg, measureTextLikeABrowser, PortLabelLine, portLabelLines } from './test/labelBoxes';
 import { Trouble, worseOff } from './labelClearance';
 
@@ -94,7 +94,7 @@ const troubled = async (
 describe('no link label is the worse for the clearance step (#722)', () => {
   const totals = { maps: 0, before: 0, after: 0, worse: 0, ports: 0, portsMoved: 0, portsLifted: 0, portsBeyondOwn: 0 };
 
-  test.each(savedMaps().map((m) => [m.name, m.panel] as const))('%s', async (_name, panel) => {
+  test.each(savedMapsAtOwnSizes().map((m) => [m.name, m.panel] as const))('%s', async (_name, panel) => {
     const laidOut = await troubled(panel, false);
     const cleared = await troubled(panel, true);
     const [before, after] = [laidOut.trouble, cleared.trouble];

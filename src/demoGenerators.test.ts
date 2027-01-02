@@ -82,3 +82,19 @@ describe('the README regenerates every demo dashboard', () => {
     expect(problems).toEqual([]);
   });
 });
+
+// Without it the demos' labels are drawn at 4 to 6 px in a 900 px browser
+// (#722).
+test('every demo map has Minimum Label Size on, at the 9 px of a new map', () => {
+  const sizes = fs
+    .readdirSync(path.join(repo, dashboards))
+    .filter((f) => f.endsWith('.json') && !HAND_MADE.includes(f))
+    .flatMap((f) => {
+      const { panels } = JSON.parse(fs.readFileSync(path.join(repo, dashboards, f), 'utf8'));
+      return panels
+        .filter((p: any) => p.type === 'tamirsuliman-weathermap-panel')
+        .map((p: any) => [f, p.options.weathermap.settings.fontSizing.minOnScreen]);
+    });
+  expect(sizes.length).toBeGreaterThan(100);
+  expect(sizes.filter(([, size]: any) => size !== 9)).toEqual([]);
+});

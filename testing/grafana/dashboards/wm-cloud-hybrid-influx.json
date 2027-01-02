@@ -2892,7 +2892,8 @@
             },
             "fontSizing": {
               "node": 11,
-              "link": 9
+              "link": 9,
+              "minOnScreen": 9
             },
             "colorScaleMode": "percent",
             "panel": {

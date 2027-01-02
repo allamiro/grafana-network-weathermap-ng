@@ -29,6 +29,10 @@ const path = require('path');
 
 const OUT_DIR = path.join(__dirname, '..', 'grafana', 'dashboards');
 const VERSION = 14; // CURRENT_VERSION in src/utils.ts
+// Minimum Label Size (#557, #722): the demo maps are wider than a laptop's
+// panel, and without it their labels are drawn at 4 to 6 px in a 900 px
+// browser. The demos made from these dashboards inherit it.
+const MIN_LABEL_PX = 9;
 
 // The Prometheus data source by the uid it is provisioned with
 // (testing/grafana/provisioning/datasources/prometheus.yml), not by name: a
@@ -323,7 +327,7 @@ function makeWeathermap(id, topology, settingsOverrides = {}) {
         flowAnimation: { enabled: false, speed: 2 },
         gradientColor: false,
       },
-      fontSizing: { node: 10, link: 8 },
+      fontSizing: { node: 10, link: 8, minOnScreen: MIN_LABEL_PX },
       colorScaleMode: 'percent',
       panel: {
         backgroundColor: '#111217',
@@ -974,7 +978,7 @@ const dashboards = [
         panel: {
           backgroundImage: bgImage('rack.svg'),
         },
-        fontSizing: { node: 9, link: 8 },
+        fontSizing: { node: 9, link: 8, minOnScreen: MIN_LABEL_PX },
         // The port colors are status colors (the ports' Threshold Mappings),
         // so the status legend is the one that explains them (#722). Up
         // first, then the two states to look for. Top left: in the band
@@ -1057,7 +1061,7 @@ const dashboards = [
         backgroundImage: bgImage('rack2.svg'),
         panelSize: { width: 1100, height: 1010 },
       },
-      fontSizing: { node: 8, link: 7 },
+      fontSizing: { node: 8, link: 7, minOnScreen: MIN_LABEL_PX },
       // The ports', inlets' and outlets' colors are status colors, which the
       // Load % scale says nothing of: the status legend names them (#722).
       // Top left, as on the interactive rack: in the band above the rack on a
@@ -1097,7 +1101,7 @@ const dashboards = [
         items: legendRows(RACK_STATUS, [1, 0, 2]),
         linkTypes: true,
       },
-      fontSizing: { node: 8, link: 7 },
+      fontSizing: { node: 8, link: 7, minOnScreen: MIN_LABEL_PX },
       // Bottom left, in the band below the rack on a narrow panel and the
       // gutter on a wide one, as the status legend is at the top. Short
       // enough to end above the rack's own key line (up, down / off...) on a

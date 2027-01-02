@@ -82,6 +82,8 @@ const demoMap = (file: string): Weathermap => {
   );
   const wm = dash.panels.map((p: { options?: { weathermap?: Weathermap } }) => p.options?.weathermap).find(Boolean);
   const migrated = handleVersionedStateUpdates(wm, theme);
+  // With the labels at their own sizes: the demos save Minimum Label Size on.
+  delete migrated.settings.fontSizing.minOnScreen;
   migrated.settings.missingData ??= 'down';
   return migrated;
 };
