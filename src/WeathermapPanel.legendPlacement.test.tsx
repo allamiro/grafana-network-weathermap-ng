@@ -1767,7 +1767,7 @@ describe('the corner timestamp keeps clear of the map content (#722)', () => {
     expect(near(control.container)).toEqual([]);
   });
 
-  test('as far as the other bottom corner; with no spot clear along the bottom, the top-right corner; along neither, it stays in its corner', () => {
+  test('as far as the other bottom corner; with no spot clear along the bottom, the top-right corner; along neither, its text alone clear; with no room for that, it stays', () => {
     // Node A at x 137 to 163: clear left of it with its text at 10, the
     // other corner, 10 px in from the left edge as it is from the right.
     const { container } = renderPanel(baseMap(alongBottom(150)), { panel: PANEL, timestamp: TIMESTAMP });
@@ -1782,12 +1782,21 @@ describe('the corner timestamp keeps clear of the map content (#722)', () => {
     expect(near(up.container)).toEqual([]);
     restoreLayout?.();
     // The query error notice across the top, x 100 to 500, y 8 to 38: no
-    // spot along the top is clear of it either, so it stays.
-    const control = renderPanel(
-      baseMap(alongBottom(149)),
-      { panel: PANEL, timestamp: TIMESTAMP, dataNotice: { width: 400, height: 30 } },
-      'Query failed'
-    );
+    // spot along the top is clear of it either. Left of Node A its text has
+    // the gap, with its padding nearer than that: there, not over the link.
+    const withNotice = (left: number) =>
+      renderPanel(
+        baseMap(alongBottom(left)),
+        { panel: PANEL, timestamp: TIMESTAMP, dataNotice: { width: 400, height: 30 } },
+        'Query failed'
+      );
+    const text = withNotice(149);
+    expect(text.getByTestId('weathermap-data-notice')).toBeInTheDocument();
+    expect(stampText(text.container)).toEqual({ left: 136 - GAP - 113, top: 579, width: 113, height: 16 });
+    text.unmount();
+    restoreLayout?.();
+    // Node A at x 126 to 152: not its text either, 10 px in, so it stays.
+    const control = withNotice(139);
     expect(control.getByTestId('weathermap-data-notice')).toBeInTheDocument();
     expect(stampEl(control.container).getAttribute('style')).toBeNull();
     expect(stampText(control.container).left).toBe(477);

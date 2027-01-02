@@ -589,7 +589,7 @@ const tooNearAlong = (box: Box, gap: number, boxes: Box[], lines: Line[]): Array
 
 /** Space round a box, on each side: the timestamp's padding round its text. */
 export type Sides = { left: number; top: number; right: number; bottom: number };
-const NO_SIDES: Sides = { left: 0, top: 0, right: 0, bottom: 0 };
+export const NO_SIDES: Sides = { left: 0, top: 0, right: 0, bottom: 0 };
 
 /**
  * Where the corner timestamp goes to keep clear of the map's content
@@ -605,6 +605,9 @@ const NO_SIDES: Sides = { left: 0, top: 0, right: 0, bottom: 0 };
  * as touching it. Its padding counts: it is the room the timestamp keeps from
  * the panel's edges, and from a legend beside it on the same line, which
  * would read as one line with it without.
+ *
+ * `contentPad` is the padding it keeps the gap from the content with, where
+ * that is not `pad`: none, when there is no room for it (placeLegends).
  */
 export const clearAlongRow = (
   box: Box,
@@ -614,7 +617,8 @@ export const clearAlongRow = (
   from: number,
   to: number,
   pad: Sides = NO_SIDES,
-  stay = true
+  stay = true,
+  contentPad: Sides = pad
 ): Box | undefined => {
   if (!shows(box)) {
     return box;
@@ -626,25 +630,27 @@ export const clearAlongRow = (
   }
   const n = (v: number) => Math.round(v * 100) / 100;
   const of = (b: Box) => `${n(b.left)},${n(b.top)},${n(b.width)},${n(b.height)}`;
-  const padded = {
-    left: box.left - pad.left,
-    top: box.top - pad.top,
-    width: box.width + pad.left + pad.right,
-    height: box.height + pad.top + pad.bottom,
-  };
-  const key = [of(box), of(padded), n(from), n(to), gap, stay, ...others.map(of)].join('|');
+  const padBy = (by: Sides) => ({
+    left: box.left - by.left,
+    top: box.top - by.top,
+    width: box.width + by.left + by.right,
+    height: box.height + by.top + by.bottom,
+  });
+  const padded = padBy(pad);
+  const fromContent = padBy(contentPad);
+  const key = [of(box), of(padded), of(fromContent), n(from), n(to), gap, stay, ...others.map(of)].join('|');
   let left = held.get(key);
   if (left === undefined) {
     const clearAt = (x: number, near: Array<[number, number]>) =>
       near.every(([lo, hi]) => x <= lo + EPS || x >= hi - EPS);
     // Worked out for its box, and given for its text's left.
-    const ofText = (near: Array<[number, number]>) =>
-      near.map(([lo, hi]): [number, number] => [lo + pad.left, hi + pad.left]);
-    const ofContent = ofText(tooNearAlong(padded, gap, content.boxes, content.lines));
+    const ofText = (near: Array<[number, number]>, by: Sides) =>
+      near.map(([lo, hi]): [number, number] => [lo + by.left, hi + by.left]);
+    const ofContent = ofText(tooNearAlong(fromContent, gap, content.boxes, content.lines), contentPad);
     if (stay && clearAt(box.left, ofContent)) {
       left = null;
     } else {
-      const near = [...ofContent, ...ofText(tooNearAlong(padded, gap, others, []))];
+      const near = [...ofContent, ...ofText(tooNearAlong(padded, gap, others, []), pad)];
       // The nearest clear left is where it is, or where something it is too
       // near ends, or a corner; of two as near, the one nearer its own corner.
       let best: number | undefined;
