@@ -81,6 +81,7 @@ import {
   pointAtPathPercent,
   directionAtPathLength,
   subPath,
+  lastFitBefore,
   polygonAreaInBox,
   pathToSvg,
   pathToPoints,
@@ -5844,16 +5845,10 @@ export const WeathermapPanel: React.FC<PanelProps<SimpleOptions>> = (props: Pane
     if (fits(length)) {
       return length;
     }
-    if (!fits(least)) {
-      return least;
-    }
-    // The nearest spot to the node that fits, to well under a pixel.
-    let [lo, hi] = [least, length];
-    for (let k = 0; k < 40; k++) {
-      const mid = (lo + hi) / 2;
-      [lo, hi] = fits(mid) ? [mid, hi] : [lo, mid];
-    }
-    return lo;
+    // By a quarter of an arrowhead at a time, so the last stretch of a link
+    // bent round its node, short as it may be, is found before where the link
+    // first passes it (#722).
+    return lastFitBefore(length, least, d.arrows.height / 4, fits);
   };
   // Minimum Label Size (#545): each label as large as it can be drawn, up to
   // the floor, without adding an overlap or a clip the map has with the
