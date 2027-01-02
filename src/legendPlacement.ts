@@ -1,7 +1,7 @@
 import { RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { WeathermapSettings } from 'types';
 import { safeCssNumber } from 'utils';
-import { clearAlongRow, clearOfContent, coversContent, MapContent, Sides } from './legendContent';
+import { clearAlongRow, clearOfContent, coversContent, MapContent, NO_SIDES, Sides } from './legendContent';
 import { dockLegend } from './compactLegend';
 
 // The legends a user places (#620): the color scale and the status legend.
@@ -33,8 +33,9 @@ import { dockLegend } from './compactLegend';
 // that show, the legend button too, as far as the other bottom corner; its
 // padding keeps the gap from those overlays as well, so it never reads as one
 // line with a legend beside it. With no such spot along the bottom it tries
-// the top edge the same way, nearest the top-right corner; with none there
-// either it stays.
+// the top edge the same way, nearest the top-right corner. With none there
+// either, and its text over the map, it goes where its text alone is the gap
+// from the map, if there is such a spot; else it stays.
 // One clear of the map stays exactly where it was.
 //
 // A moved legend is given a pixel left/top in place of its percentage, so it
@@ -445,18 +446,23 @@ export const placeLegends = (
   // too. Never onto the legend button: that docks where it did, on the one
   // spot it may have clear of the map. With no such spot along the bottom,
   // the nearest along the top edge to the top-right corner, as far in from
-  // the top as it is from the bottom; with none there either, it stays.
+  // the top as it is from the bottom. With none there either, where its text
+  // is over the map, the same again with its text alone the gap from the
+  // map: near it, but over none of it (the IX peering demo in a third of the
+  // width). Else it stays.
   if (timestamp && content) {
     const others = [...shown, notice, docked].filter((box): box is Box => box !== undefined);
     const pad = legends.timestampPadding;
     const inset = room.width - timestamp.left - timestamp.width;
     const from = Math.max(0, Math.min(inset, timestamp.left));
     const placed = timestampPlaced ?? timestamp;
-    let along = clearAlongRow(placed, others, gap, content, from, timestamp.left, pad);
     const top = room.height - timestamp.top - timestamp.height;
-    if (!along && top >= 0 && top < timestamp.top) {
-      along = clearAlongRow({ ...timestamp, top }, others, gap, content, from, timestamp.left, pad, false);
-    }
+    const clearSpot = (contentPad?: Sides) =>
+      clearAlongRow(placed, others, gap, content, from, timestamp.left, pad, true, contentPad) ??
+      (top >= 0 && top < timestamp.top
+        ? clearAlongRow({ ...timestamp, top }, others, gap, content, from, timestamp.left, pad, false, contentPad)
+        : undefined);
+    const along = clearSpot() ?? (coversContent(placed, content) ? clearSpot(NO_SIDES) : undefined);
     if (along && along !== placed) {
       spots.timestamp = shiftOf(timestamp, along);
     }
